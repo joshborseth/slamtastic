@@ -8,7 +8,8 @@ import { Sim } from '../shared/sim.ts'
 import { settings } from './settings.ts'
 
 export interface Link {
-  commands(list: Command[]): void; gun(id: number): void
+  /** False when they went nowhere. */
+  commands(list: Command[]): boolean; gun(id: number): void
   /** Nothing gets through: neither do we hear what happens, nor does anybody hear of us. */
   readonly stuck: boolean
 }
@@ -71,7 +72,7 @@ export class Net implements Link {
   again() { const w = this.ws; this.ws = null; this.key = undefined; w?.close(); this.open() }
   private set(s: Net['state']) { this.state = s; this.onState() }
   say(m: ToServer) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); else if (m.t !== 'ping') { this.asked.push(m); this.open() } }
-  commands(list: Command[]) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(packCommands(list)) }
+  commands(list: Command[]) { if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(packCommands(list)); return true }
   gun(id: number) { this.say({ t: 'gun', gun: id }) }
 }
 
@@ -88,6 +89,7 @@ export class Alone implements Link {
   commands(list: Command[]) {
     for (const c of list) { this.sim.input(0, [c]); this.sim.tick() }
     for (const [, d] of this.sim.news()) this.onSnapshot(readSnapshot(d.buffer as ArrayBuffer), d.buffer as ArrayBuffer)
+    return true
   }
   gun(id: number) { this.sim.gun(0, id) }
   /** Stands a target up or lays it down, somewhere else if told so. */

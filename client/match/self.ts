@@ -44,15 +44,14 @@ export class Self {
     return !!o.u[P.alive] && (!was || first)
   }
   back() { this.before.set(this.own.u) }
-  /** On a new line: what the old one did not deliver will never be heard of. */
-  resume() { this.pending = []; this.outbox = [] }
 
   /** Every frame: as many steps of the rules as have come due. */
   frame(dt: number) {
     this.shot += dt; if (this.bolt >= 0) { this.bolt += dt / 1.05; if (this.bolt > 1) this.bolt = -1 }
     this.acc = Math.min(this.acc + dt, TICK * 6)
     while (this.acc >= TICK) { this.acc -= TICK; this.act() }
-    if (this.outbox.length) { this.g.link.commands(this.outbox); this.outbox = [] }
+    // Without a line nobody will ever hear of these moves, nor of those the old one still had on it.
+    if (this.outbox.length) { if (!this.g.link.commands(this.outbox)) this.pending = []; this.outbox = [] }
   }
   private act() {
     const inp = this.g.input
