@@ -2,6 +2,7 @@
 export const DT = 0.016666668
 export const SEATS = 8
 export const PAST = 64
+export const GRACE = 10.0
 export const JUMP = 1
 export const CROUCH = 2
 export const SPRINT = 4

@@ -185,10 +185,25 @@ fn where_was(m: Match, ps: [Player], past: [Pose], j: u64, view: f32) -> Pose {
     if m.tick > 30 { seen(past, j, view) } else { Pose { x: ps[j].x, y: ps[j].y, z: ps[j].z, h: ps[j].height } }
 }
 
+/// Whether anything of a body can be seen from (x, y, z): the head, or one side of the chest.
+pub fn shows(w: World, x: f32, y: f32, z: f32, b: Pose) -> bool {
+    let far = hi(len2(b.x - x, b.z - z), 0.1)
+    let sx = (b.z - z) / far * 0.3
+    let sz = (x - b.x) / far * 0.3
+    let chest = b.y + b.h * 0.65
+    sees(w, x, y, z, b.x, b.y + b.h - 0.15, b.z) || sees(w, x, y, z, b.x + sx, chest, b.z + sz) || sees(w, x, y, z, b.x - sx, chest, b.z - sz)
+}
+
 /// Everyone player `i` may hit, where they stood on that player's screen.
-fn aimed_at(m: Match, ps: [Player], past: [Pose], i: u64, view: f32, mut them: [Pose]) {
-    let when = cap(view, m.tick.to_f32() - 26.0, m.tick.to_f32())
-    for j in 0..SEATS { if j != i && ps[j].active == 1 && ps[j].alive == 1 && ps[j].team != ps[i].team { them[j] = where_was(m, ps, past, j, when) } }
+fn aimed_at(m: Match, ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut them: [Pose]) {
+    let now = m.tick.to_f32()
+    let when = cap(view, now - 26.0, now)
+    let p = ps[i]
+    for j in 0..SEATS {
+        if j == i || ps[j].active == 0 || ps[j].alive == 0 || ps[j].team == p.team { continue }
+        if now - when > GRACE && !shows(w, p.x, p.y + p.height - EYE, p.z, where_was(m, ps, past, j, now - GRACE)) { continue }
+        them[j] = where_was(m, ps, past, j, when)
+    }
 }
 
 pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32, zone: u32, x: f32, y: f32, z: f32, mut ev: [Event], mut log: [u32]) {
@@ -288,7 +303,7 @@ pub fn volley(p: Player, i: u64, them: [Pose], w: World, mut got: [Wound], mut e
 /// Fires one shot and hurts whoever is first in the way of each pellet.
 pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
     let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
-    aimed_at(m, ps, past, i, view, mut them)
+    aimed_at(m, ps, past, w, i, view, mut them)
     let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
     volley(ps[i], i, them, w, mut got, mut ev, mut log)
     for j in 0..SEATS {
@@ -329,7 +344,7 @@ const CUT: f32 = 65.0
 pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
     let p = ps[i]
     let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
-    aimed_at(m, ps, past, i, view, mut them)
+    aimed_at(m, ps, past, w, i, view, mut them)
     let who = knifed(p, i, them, w)
     if who >= SEATS { return }
     let o = ps[who]

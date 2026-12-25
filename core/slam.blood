@@ -136,6 +136,10 @@ pub fn cast_out(world: [u32], ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f
     out[0] = cast(w, ox, oy, oz, dx, dy, dz, max, skip)
 }
 
+/// Whether anything of a body can be seen from (x, y, z): 1 or 0.
+@export("slam_shows")
+pub fn shows_out(world: [u32], x: f32, y: f32, z: f32, body: [Pose]) -> u32 { if shows(open(world), x, y, z, body[0]) { 1 } else { 0 } }
+
 /// Whether a body of height `h` fits with its feet at (x, y, z): 1 or 0.
 @export("slam_fits")
 pub fn fits_out(world: [u32], x: f32, y: f32, z: f32, h: f32) -> u32 { if fits(open(world), x, y, z, h) { 1 } else { 0 } }

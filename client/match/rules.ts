@@ -20,10 +20,10 @@ export class Rules {
   readonly guns: Float32Array[] = []
   /** The paint on each solid. */
   private tints: number[]; private feet = new V(); private down = new V(0, -1, 0); private none = new V()
-  private w; private cmd: Room; private log: Room; private hit: Room; /** The bodies one could hit, one `Pose` for each seat. */ readonly them: Room; private foes: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
+  private w; private cmd: Room; private log: Room; private hit: Room; /** The bodies one could hit, one `Pose` for each seat. */ readonly them: Room; /** The same bodies at a later moment, for `hide`. */ readonly later: Room; private foes: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
 
   constructor(readonly core: Core, private map: GameMap) {
-    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.foes = core.room(64); this.aid = core.room(3)
+    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.later = core.room(8 * L.PoseWords); this.foes = core.room(64); this.aid = core.room(3)
     for (let i = 0; i < L.GUNS; i++) { const r = core.room(L.GunWords); core.call.slam_gun(i, r.at, 1); this.guns.push(Float32Array.from(r.u, (n, k) => (L.GunFloats.includes(k) ? r.f[k] : n))) }
     const solids = solidsOf(map); this.mats = solids.map(s => s.mat); this.tints = solids.map(s => s.tint)
     this.cast = (o, d, max, n) => { core.call.slam_cast(this.w.at, this.w.count, o.x, o.y, o.z, d.x, d.y, d.z, max, L.THIN | L.CLIP, this.hit.at, 1); const f = this.hit.f; n.set(f[H.nx], f[H.ny], f[H.nz]); this.end.copy(d).multiplyScalar(f[H.t]).add(o); return this.hit.u[H.hit] ? f[H.t] : 1e9 }
@@ -40,6 +40,11 @@ export class Rules {
     handOver(this.cmd, c, this.own.f); this.log.u[0] = 0
     this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, seat, held ? 1 : 0, this.them.at, aim ? 8 : 0, this.ev.at, 32, this.log.at, 1)
     return this.log.u[0]
+  }
+  /** Takes everyone out of `them` who could not be seen from our eyes any more at that later moment. */
+  hide() {
+    const p = this.own.f, t = this.them.f, P = L.Player
+    for (let o = L.Pose.h; o < t.length; o += L.PoseWords) if (t[o] && !this.core.call.slam_shows(this.w.at, this.w.count, p[P.x], p[P.y] + p[P.height] - 0.14, p[P.z], this.later.at + (o - L.Pose.h) * 4, 1)) t[o] = 0
   }
   /** Tells the rules about one enemy the stick may lean toward. */
   foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number) { const t = this.foes.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = 0 }

@@ -58,7 +58,7 @@ export class Self {
     const keys = inp.keys(this.alive) | (this.alive ? 0 : IDLE), c: Command = { seq: ++this.seq, keys, mx: roundStick(inp.mx), my: roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift()
     this.outbox.push(c)
-    for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim()); i < n; i++) this.did(i * L.EventWords)
+    for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim(c.seq)); i < n; i++) this.did(i * L.EventWords)
   }
   private did(o: number) {
     const { rules, sound: s, eyes, fx, input } = this.g, u = rules.ev.u, f = rules.ev.f, at = new V(f[o + 4], f[o + 5], f[o + 6]), v = u[o + 3], hands = eyes.hands, hints = this.g.hud.hints

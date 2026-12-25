@@ -124,14 +124,14 @@ function hitting(id: string, wait: number, steps: number) {
       // Whoever was down already, on either end, could not hit or be hit: that is the line's doing, not the page's.
       for (const [q, b] of p.sent) if (q <= s.ack) { p.sent.delete(q); if (s.own[P.alive] && s.seen.find(x => x.seat === b)?.alive) said.wrong++ }
       const c = p.brain.think(s, { mode: L.M_ZONE, map: id, seat: i, warm: false }); c.seq = ++p.seq; c.view = Math.fround(g.tick); c.mx = roundStick(c.mx); c.my = roundStick(c.my); p.pending.push(c); p.up.push(c)
-      for (let k = 0, m = g.rules.step(c, i, held, p.hits.aim()); k < m; k++) { const o = k * L.EventWords, u = g.rules.ev.u, f = g.rules.ev.f; if (u[o] === L.E_HIT) { p.sent.set(c.seq, u[o + 2]); p.hits.guess(c.seq, u[o + 2], u[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7]) } }
+      for (let k = 0, m = g.rules.step(c, i, held, p.hits.aim(c.seq)); k < m; k++) { const o = k * L.EventWords, u = g.rules.ev.u, f = g.rules.ev.f; if (u[o] === L.E_HIT) { p.sent.set(c.seq, u[o + 2]); p.hits.guess(c.seq, u[o + 2], u[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7]) } }
       if (p.up.length > wait) sim.input(i, wire(p.up.shift()!))
     }
   }
   return said
 }
-for (const wait of [0, 3]) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
-  const said = hitting(FIELDS[0], wait, 60 * 150); if (process.env.TELL) console.log(wait, said)
+for (const wait of [0, 3, 7]) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
+  const said = hitting(FIELDS[0], wait, 60 * (150 + wait * 20)); if (process.env.TELL) console.log(wait, said)
   expect(said.right).toBeGreaterThan(200); expect(said.right / said.shown).toBeGreaterThan(wait ? 0.88 : 0.97)
   expect(said.wrong / said.shown).toBeLessThan(0.012); expect(said.late / said.right).toBeLessThan(0.03)
 }, 60000)

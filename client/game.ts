@@ -104,7 +104,7 @@ export class Game {
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {
-    const first = !this.last; if (this.clock.heard(s, performance.now() / 1000)) this.snaps = []
+    const first = !this.last; this.clock.heard(s, performance.now() / 1000)
     this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
     if (this.self.take(s, first)) this.back()
     if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); this.phase = s.match[M.phase] }

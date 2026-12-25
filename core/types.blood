@@ -8,6 +8,9 @@ namespace slam
 pub const DT: f32 = 0.016666668
 pub const SEATS: u64 = 8
 pub const PAST: u64 = 64
+/// How many steps back a shot may look at somebody who has got out of its sight since. Whoever has been behind cover for longer is safe there,
+/// however slow the line of whoever shoots.
+pub const GRACE: f32 = 10.0
 
 pub const JUMP: u32 = 1
 pub const CROUCH: u32 = 2
