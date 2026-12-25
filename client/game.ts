@@ -40,7 +40,7 @@ import { mix } from './match/util.ts'
 import { settings } from './settings.ts'
 
 const P = L.Player, M = L.Match, G = L.Gun
-export type GameInfo = { map: string; mode: number; kind: string; seat: number; warm: boolean; who: Who[]; /** Which match of the server's it is. */ run?: number }
+export type GameInfo = { map: string; mode: number; limit: number; kind: string; seat: number; warm: boolean; who: Who[]; /** Which match of the server's it is. */ run?: number }
 
 export class Game {
   readonly map; who: Who[]; me: number; mode: number; kind: string; warm: boolean

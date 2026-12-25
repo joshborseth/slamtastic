@@ -287,7 +287,7 @@ test('a private Team Deathmatch goes to the score its host wants', async () => {
   pal.say({ t: 'join', code: (await host.until('lobby')).lobby.code }); await host.until('lobby', x => x.lobby.people.length === 2)
   host.say({ t: 'setup', setup: { mode: 4, map: 'drydock' } }); expect((await host.until('lobby', x => x.lobby.setup.mode === 4)).lobby.setup).toMatchObject({ limit: 50, minutes: 10 })
   host.say({ t: 'setup', setup: { limit: 25, minutes: 5 } }); host.say({ t: 'setup', setup: { mode: 3 } }); await host.until('lobby', x => x.lobby.setup.limit === 25)
-  host.say({ t: 'start' }); expect((await host.until('match')).mode).toBe(4)
+  host.say({ t: 'start' }); expect(await host.until('match')).toMatchObject({ mode: 4, limit: 25 })
   for (const end = Date.now() + 20000; !host.last && Date.now() < end;) await Bun.sleep(50)
   expect(host.last!.match[L.Match.limit]).toBe(25); expect(host.last!.match[L.Match.mode]).toBe(4)
   for (const g of [host, pal]) g.close()

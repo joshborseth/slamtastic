@@ -1,7 +1,7 @@
 /** The screen between pressing Play and standing in the match. It says where, what, with whom, and one thing worth knowing. */
 import { asset } from '../file.ts'
 import type { GameInfo } from '../game.ts'
-import { mapOf, MODES, PLAY_MAPS } from '../../shared/modes.ts'
+import { mapOf, MODES, PLAY_MAPS, told } from '../../shared/modes.ts'
 import { playerCard } from './card.ts'
 import { h } from './kit.ts'
 
@@ -30,7 +30,7 @@ export class Loading {
   match(info: GameInfo) {
     const map = mapOf(info.map), tips = [...(MODE_TIPS[info.mode] ?? []), ...TIPS], team = info.who.find(w => w.seat === info.seat)?.team ?? 0, side = (t: number) => h('div', {}, ...info.who.filter(w => w.team === t).slice(0, 4).map(w => playerCard({ name: w.name, look: w.look, team: t === team ? 0 : 1, me: w.seat === info.seat }, 'small')))
     this.fill('', `/ui/map/${info.map}.webp`,
-      h('div', { class: 'name' }, h('div', { class: 'what' }, h('b', {}, MODES[info.mode].name), h('span', {}, MODES[info.mode].line)), h('h1', {}, map.name), h('p', { class: 'where' }, h('b', {}, (map.of ? mapOf(map.of) : map).place), HOURS[map.sky])),
+      h('div', { class: 'name' }, h('div', { class: 'what' }, h('b', {}, MODES[info.mode].name), h('span', {}, told(MODES[info.mode].line, info.mode, info.limit))), h('h1', {}, map.name), h('p', { class: 'where' }, h('b', {}, (map.of ? mapOf(map.of) : map).place), HOURS[map.sky])),
       info.kind === 'range' ? h('div') : h('div', { class: 'sides' }, side(team), side(1 - team)), this.foot(tips[Math.floor(Math.random() * tips.length)]))
     this.since = performance.now()
   }
