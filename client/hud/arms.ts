@@ -11,6 +11,8 @@ const ink = new THREE.ShaderMaterial({
   vertexShader: 'varying vec3 vN; void main() { vN = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
   fragmentShader: 'varying vec3 vN; void main() { vec3 n = normalize( vN ); if ( ! gl_FrontFacing ) n = - n; float l = 0.62 + 0.3 * n.z + 0.22 * n.y; gl_FragColor = vec4( vec3( 1.0 ), clamp( l, 0.4, 1.0 ) ); }',
 })
+/** The same pictures for whoever draws them somewhere else, and how much of the width each fills. */
+export const ARMS = new Map<number, { url: string; long: number }>()
 let done: Promise<void> | null = null
 export function drawArms(renderer: THREE.WebGLRenderer) { return (done ??= draw(renderer).catch(e => { done = null; throw e })) }
 async function draw(renderer: THREE.WebGLRenderer) {
@@ -30,9 +32,9 @@ async function draw(renderer: THREE.WebGLRenderer) {
     renderer.readRenderTargetPixels(to, 0, 0, W, H, raw); renderer.setRenderTarget(was); renderer.setClearColor(colour, alpha)
     const pic = g.createImageData(W, H)
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = ((H - 1 - y) * W + x) * 4, b = (y * W + x) * 4; pic.data[b] = pic.data[b + 1] = pic.data[b + 2] = 255; pic.data[b + 3] = raw[a + 3] }
-    g.putImageData(pic, 0, 0); document.documentElement.style.setProperty(`--gun${id}`, `url(${c.toDataURL('image/png')})`)
-    // How much of the width it fills, so small ones do not float in an empty box.
-    document.documentElement.style.setProperty(`--long${id}`, (size.z / k / W).toFixed(2))
+    // `long` is how much of the width it fills, so small ones do not float in an empty box.
+    g.putImageData(pic, 0, 0); const url = c.toDataURL('image/png'), long = size.z / k / W; ARMS.set(id, { url, long })
+    document.documentElement.style.setProperty(`--gun${id}`, `url(${url})`); document.documentElement.style.setProperty(`--long${id}`, long.toFixed(2))
   }
   to.dispose()
 }

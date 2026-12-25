@@ -15,7 +15,11 @@ export type Mate = { seat: number; up: boolean; hp: number; me: boolean; carry: 
 export type Prompt = { action: Action; text: string; hold: number }
 export type Row = { seat: number; name: string; team: number; ours: boolean; me: boolean; away: boolean; pad: boolean; kills: number; deaths: number; assists: number; score: number; alive: boolean }
 export type Frame = {
-  camera: THREE.PerspectiveCamera; marks: Marker[]; tags: Tag[]; dots: Dot[]; me: { x: number; z: number; yaw: number }; target: string
+  /** Playing, with no menu in front. `calm` is that nobody shoots, aims, bleeds or is in sight. `spread` is a part of half the height of the picture. */
+  on: boolean; calm: boolean
+  camera: THREE.PerspectiveCamera; marks: Marker[]; tags: Tag[]; dots: Dot[]; me: { x: number; z: number; yaw: number }
+  /** Whoever is in the sights, and where the top of their head is. */
+  target: string; targetAt: THREE.Vector3 | null
   us: number; them: number; limit: number; clock: number; urgent: boolean; bomb: boolean; status: { icon: Icon; text: string; time: string; tone: Tone; part: number } | null; ours: Mate[]; theirs: Mate[]
   alive: boolean; spawn: number; count: number; hp: number; streak: number; ammo: number; mag: number; reload: number; gun: number; spare: number; nades: number; fuel: number; burning: boolean; carry: boolean; prompt: Prompt | null
   spread: number; ads: number; scope: boolean; over: boolean; sprint: number; board: Row[] | null; pad: boolean

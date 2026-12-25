@@ -35,6 +35,8 @@ export class View {
   cut = false
   /** Draws a small picture of how far heat and shock push the picture aside, red across and green up, as parts of its size. */
   warps: { draw(r: THREE.WebGLRenderer, eye: THREE.Camera, w: number, h: number): THREE.Texture | null; warm(r: THREE.WebGLRenderer, eye: THREE.Camera): Promise<unknown> } | null = null
+  /** Draws what lies over the finished picture, straight to the screen. */
+  over: ((r: THREE.WebGLRenderer) => void) | null = null
   private warp: THREE.Texture | null = null
   quality: Quality = 'balanced'
   readonly pace = new Pace()
@@ -135,6 +137,7 @@ export class View {
     if (this.focus.y + this.focus.z > 0.01) lens.focus(p, stage.w, stage.h, shade.near2.texture, this.focus); else this.focus.setScalar(0)
     this.feel(); lens.bright(this.bright)
     lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, this.pace.part < 0.99 ? 0.16 : 0.09, q.grain)
+    this.over?.(r)
   }
   private solid() {
     this.renderer.shadowMap.needsUpdate = true

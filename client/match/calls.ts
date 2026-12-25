@@ -61,7 +61,7 @@ export class Calls {
     if (e.b === me) {
       const from = g.people.get(e.a)?.at, f = g.rules.own.f
       const yaw = from && e.a !== me ? Math.atan2(-(from.x - f[P.x]), -(from.z - f[P.z])) : undefined
-      if (yaw !== undefined) hud.hurt(yaw)
+      if (yaw !== undefined) hud.hurt(yaw, clamp(e.v / 70, 0.15, 1))
       g.eyes.hit(e.v, yaw === undefined ? 0 : yaw - g.input.yaw); sound.play('hurt', { gain: clamp(0.6 + e.v / 90, 0.6, 1.4) }); g.input.shake(0.5, 0.6, 90)
     }
   }

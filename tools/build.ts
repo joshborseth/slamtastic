@@ -46,9 +46,9 @@ async function page(lab = false) {
   const named = async (from: string, to: string) => Bun.write(`dist/${to}`, (await Bun.file(from).text()).replace(/(["(])(\/[\w./-]+)(?=[")])/g, (all, open, url) => (files[url] ? `${open}${url}?v=${files[url][0]}` : all)))
   await bundle(['client/helper/work.ts']); await count('dist', 'work.js')
   for (const f of ['style.css', 'hud.css']) { await named(`client/${f}`, f); await count('dist', f) }
-  await bundle(['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts'] : [])], files); await count('dist', 'main.js')
+  await bundle(['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts', 'tools/lab/hud.ts'] : [])], files); await count('dist', 'main.js')
   await named('client/index.html', 'index.html')
-  if (lab) await $`cp tools/lab/lab.html tools/lab/place.html tools/lab/fx.html dist/`
+  if (lab) await $`cp tools/lab/lab.html tools/lab/place.html tools/lab/fx.html tools/lab/hud.html dist/`
 }
 
 await layouts()

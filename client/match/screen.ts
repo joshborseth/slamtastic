@@ -7,7 +7,7 @@ import { clamp, floats, V } from './util.ts'
 
 const P = L.Player, M = L.Match, G = L.Gun, dir = new V(), c = new V(), none = new V()
 export class Screen {
-  private count = 0
+  private count = 0; private shotAge = 9; private hurtAge = 9; private aliveAge = 0; private hp = 100; private targetAt = new V()
   constructor(private g: Game) {}
 
   frame(dt: number) {
@@ -42,21 +42,26 @@ export class Screen {
 
     // Names over friends, and of whoever is under the sights.
     dir.set(0, 0, -1).applyQuaternion(g.view.camera.quaternion)
-    let target = ''
+    let target = '', near = 99
     for (const t of train?.targets.list ?? []) dots.push({ x: t.at.x, z: t.at.z, yaw: 0, ours: false, loud: t.up ? 1 : 0, dead: !t.up, carry: false, up: t.at.y - f[P.y] })
     for (const x of g.people.rest) {
       const s = x.seen
       if (!s || x.gone && !s.alive && s.dummy) continue
       const at = x.at, friend = s.team === team, head = new V(at.x, at.y + s.h + 0.3, at.z)
       if (friend && s.alive) tags.push({ seat: s.seat, at: head, name: g.name(s.seat), hp: s.hp, far: head.distanceTo(eye), carry: s.carry })
-      else if (s.alive && self.alive) { c.copy(head).sub(eye); const l = c.length(); c.y -= 0.8; if (l < 70 && c.normalize().dot(dir) > Math.cos(0.035 + 0.5 / l) && g.cast(eye, c, l, none) > l - 1) target = g.name(s.seat) }
+      else if (s.alive && self.alive) { c.copy(head).sub(eye); const l = c.length(); c.y -= 0.8; if (l < near && l < 70 && c.normalize().dot(dir) > Math.cos(0.035 + 0.5 / l) && g.cast(eye, c, l, none) > l - 1) { near = l; target = g.name(s.seat); this.targetAt.copy(head) } }
       dots.push({ x: at.x, z: at.z, yaw: x.yaw, ours: friend, loud: friend ? 1 : clamp(1 - (g.time - x.loud) / 1.6), dead: !s.alive, carry: s.carry, up: at.y - f[P.y] })
     }
+    // What is taught waits until nothing goes on.
+    const hp = f[P.hp], reload = f[P.reload_t] > 0 ? clamp(1 - self.at(P.reload_t) / gun[G.reload]) : -1
+    this.shotAge = Math.min(self.shot, g.time); this.hurtAge = hp < this.hp - 0.5 ? 0 : this.hurtAge + dt; this.hp = hp; this.aliveAge = self.alive ? this.aliveAge + dt : 0
+    const calm = self.alive && this.aliveAge > 3 && (range || phase !== 0) && this.shotAge > 5 && this.hurtAge > 6 && hp > 99 && ads < 0.05 && reload < 0 && !target && !u[P.carry] && f[P.work] <= 0 && !dots.some(p => !p.ours && !p.dead && p.loud > 0.2)
+    if (g.input.scores) hud.hints.did('scores'); if (f[P.mantle_t] > 0) hud.hints.did('mantle')
     hud.frame({
-      camera: g.view.camera, marks, tags, dots, me: { x: f[P.x], z: f[P.z], yaw: g.input.yaw }, target, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted, status, ours, theirs,
-      alive: self.alive, spawn: self.alive || mode === L.M_FUSE ? 0 : f[P.spawn_t], count: range ? (train?.run ? -train.run.time : 0) : phase === 0 ? mf[M.phase_t] : 0, hp: f[P.hp], streak: u[P.run], ammo: self.ammo, mag: gun[G.mag], reload: f[P.reload_t] > 0 ? clamp(1 - self.at(P.reload_t) / gun[G.reload]) : -1, gun: self.gun, spare: u[P.slot] ? u[P.main] : L.SIDEARM,
+      on: g.input.playing, calm, camera: g.view.camera, marks, tags, dots, me: { x: f[P.x], z: f[P.z], yaw: g.input.yaw }, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted, status, ours, theirs,
+      alive: self.alive, spawn: self.alive || mode === L.M_FUSE ? 0 : f[P.spawn_t], count: range ? (train?.run ? -train.run.time : 0) : phase === 0 ? mf[M.phase_t] : 0, hp, streak: u[P.run], ammo: self.ammo, mag: gun[G.mag], reload, gun: self.gun, spare: u[P.slot] ? u[P.main] : L.SIDEARM,
       nades: u[P.nades], fuel: f[P.boost], burning: !!u[P.jet], carry: !!u[P.carry], prompt: this.prompt(planted, attack, phase),
-      spread: (gun[G.hip] * (1 - ads) * (1 + Math.hypot(f[P.vx], f[P.vz]) * 0.05) + gun[G.aimed]) / Math.tan((g.view.camera.fov * Math.PI) / 360) * innerHeight / 2, ads, scope: g.eyes.scoped, over: g.over, sprint: f[P.sprint], board: g.input.scores ? g.table() : null, pad: g.input.using === 'pad',
+      spread: (gun[G.hip] * (1 - ads) * (1 + Math.hypot(f[P.vx], f[P.vz]) * 0.05) + gun[G.aimed]) / Math.tan((g.view.camera.fov * Math.PI) / 360), ads, scope: g.eyes.scoped, over: g.over, sprint: f[P.sprint], board: g.input.scores ? g.table() : null, pad: g.input.using === 'pad',
     }, dt, train?.readout() ?? null, seat => g.who.find(w => w.seat === seat)?.look, team)
     g.calls.score(us, them, limit, clock, m)
     if (phase === 0 && !range) { const t = Math.ceil(mf[M.phase_t]); if (t !== this.count && t <= 3 && t > 0) g.sound.play('count'); if (t !== this.count && t === 3) g.sound.say('ready', 0); this.count = t }

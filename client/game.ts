@@ -81,7 +81,7 @@ export class Game {
   /** Behind the loading screen: everything the match will show is loaded, compiled and sent to the graphics card, so nothing stops the picture later. */
   async prepare(step: (part: number) => void) {
     const r = this.view.renderer, slug = round(), spots = this.map.spots.filter(s => s.kind === 1)
-    await drawArms(r); step(0.2)
+    await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
     this.stocked = stock([settings.look, ...this.who.map(w => w.look)])
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look)])])
@@ -100,7 +100,7 @@ export class Game {
   get team() { return this.who.find(w => w.seat === this.me)?.team ?? this.rules.own.u[P.team] }
   side(seat: number) { return this.who.find(w => w.seat === seat)?.team ?? this.people.get(seat)?.seen?.team ?? (this.trainer ? 1 : 0) }
   name(seat: number) { return this.who.find(w => w.seat === seat)?.name ?? 'Someone' }
-  setWho(who: Who[]) { this.who = who; this.people.setWho(who) }
+  setWho(who: Who[]) { this.who = who; this.people.setWho(who); this.hud.setWho(who) }
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {

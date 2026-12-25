@@ -1,4 +1,4 @@
-/** What stands over the filmed moments: the black bars, the big words, and the cards of whoever they are about. */
+/** What stands over the filmed moments: the black bars, the big words, and the cards of whoever they are about. The killcam comes in the middle of a match, so the HUD draws it; the rest is a part of the page. */
 import { MODES, TEAMS } from '../../shared/modes.ts'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
@@ -6,17 +6,20 @@ import { GUN_NAMES } from '../gfx/guns.ts'
 import type { Deed } from '../match/tape.ts'
 import { emblem, patchId } from '../ui/emblems.ts'
 import { again, el, HOW } from './dom.ts'
+import type { KillCard } from './killcard.ts'
 import { glyph } from '../ui/glyphs.ts'
 
 export type Film = 'killcam' | 'final' | 'entrance' | 'stage'
 export class Cine {
-  readonly root = el('div', 'cine'); private film: Film | '' = ''; private pins: HTMLElement[] = []; private wait: HTMLElement | null = null; private leaving = 0
+  readonly root = el('div', 'cine'); private film: Film | '' = ''; private pins: HTMLElement[] = []; private leaving = 0
   constructor(private g: Game) { g.hud.root.append(this.root) }
 
   open(film: Film, deed?: Deed, winner = 2) {
-    const g = this.g, r = this.root; clearTimeout(this.leaving); this.film = film; this.pins = []; this.wait = null
-    r.replaceChildren(el('div', 'bar up'), el('div', 'bar low')); r.className = `cine at-${film}`; again(r, 'on'); g.hud.root.classList.add('filmed')
-    if (film === 'killcam') { const t = el('div', 'tag'); t.append(el('i'), el('b', '', 'Killcam')); r.append(t, this.killer(deed!, false), this.skip('Skip')) }
+    const g = this.g, r = this.root; this.film = film; g.hud.filmed = film === 'entrance' ? 'at once' : 'soon'
+    if (film === 'killcam') { g.hud.kill.open(this.card(deed!)); return }
+    g.hud.kill.close()
+    clearTimeout(this.leaving); this.pins = []
+    r.replaceChildren(el('div', 'bar up'), el('div', 'bar low')); r.className = `cine at-${film}`; again(r, 'on')
     if (film === 'final') { const w = el('div', 'word'); w.append(el('b', '', deed!.kind === 'score' ? 'Winning' : 'Final'), el('b', '', deed!.kind === 'score' ? 'score' : 'kill')); r.append(w); if (g.over) r.append(this.skip('Skip')) }
     if (film === 'entrance') r.append(this.lineup())
     if (film === 'stage') {
@@ -27,29 +30,29 @@ export class Cine {
     }
   }
   /** The decisive moment has been seen: who it was comes in. */
-  reveal(d: Deed) { if (this.film === 'final' && !this.root.querySelector('.killer')) { this.root.classList.add('told'); this.root.append(this.killer(d, true)) } }
+  reveal(d: Deed) { if (this.film === 'final' && !this.root.querySelector('.killer')) { this.root.classList.add('told'); this.root.append(this.killer(d)) } }
   close() {
     if (!this.film) return
-    this.film = ''; this.root.classList.remove('on'); this.root.classList.add('out'); this.g.hud.root.classList.remove('filmed')
+    const was = this.film; this.film = ''; this.g.hud.filmed = ''; if (was === 'killcam') { this.g.hud.kill.close(); return }
+    this.root.classList.remove('on'); this.root.classList.add('out')
     this.leaving = window.setTimeout(() => { this.root.replaceChildren(); this.root.className = 'cine' }, 380)
   }
-  private skip(word: string) { const s = el('div', 'skip'); s.append(this.wait = el('em'), glyph('jump', this.g.input.using === 'pad'), el('span', '', word)); return s }
+  private skip(word: string) { const s = el('div', 'skip'); s.append(glyph('jump', this.g.input.using === 'pad'), el('span', '', word)); return s }
   /** How long until we are back in play. */
-  count(left: number) { const t = left > 0 ? `Back in ${left.toFixed(1)}` : ''; if (this.wait && this.wait.textContent !== t) this.wait.textContent = t }
+  count(left: number) { this.g.hud.kill.count(left) }
 
-  private killer(d: Deed, large: boolean) {
-    const g = this.g, who = g.who.find(w => w.seat === d.by), k = el('div', `killer ${who?.team === g.team ? 'ours' : 'theirs'}`), pic = el('div', 'pic'), txt = el('div', 'txt'), how = el('p'), n = g.table().find(r => r.seat === d.by)
+  /** Who it was and how, for the killcam. */
+  private card(d: Deed): KillCard {
+    const g = this.g, who = g.who.find(w => w.seat === d.by), gun = d.how < L.GUNS, o = g.people.get(d.by)?.seen, v = g.calls.duel(d.by)
+    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp: o?.alive ? Math.max(0, Math.ceil(o.hp)) : 0 }
+  }
+  private killer(d: Deed) {
+    const g = this.g, who = g.who.find(w => w.seat === d.by), k = el('div', `killer ${who?.team === g.team ? 'ours' : 'theirs'}`), pic = el('div', 'pic'), txt = el('div', 'txt'), how = el('p'), n = g.table().find(r => r.seat === d.by), s = el('p', 'sum')
     pic.append(emblem(patchId(who?.look.patch ?? 0), 192))
     if (d.kind === 'kill') { const pic = el('i', 'arm'); pic.style.setProperty('--gun', `var(--gun${d.how})`); if (d.how < L.GUNS) how.append(pic); how.append(el('b', '', GUN_NAMES[d.how] ?? HOW[d.how] ?? '')); if (d.head) how.append(el('span', 'hot', 'Headshot')); if (d.far > 2 && d.how < L.GUNS) how.append(el('span', '', `${Math.round(d.far)} m`)) }
     else how.append(el('b', '', d.how === 2 ? 'Dunk' : 'Throw'), el('span', '', `+${d.how}`))
-    txt.append(el('h2', '', g.name(d.by)), how)
-    if (large) { const s = el('p', 'sum'); if (d.kind === 'kill') s.append(el('span', '', 'took down'), el('b', '', g.name(d.to))); if (n) s.append(el('span', '', `${n.kills} kills, ${n.deaths} deaths`)); txt.append(s) }
-    else {
-      const o = g.people.get(d.by)?.seen, s = el('p', 'sum'), v = g.calls.duel(d.by)
-      s.append(el('span', '', 'You'), el('b', '', `${v[0]} : ${v[1]}`)); if (o?.alive && o.hp > 0) { const bar = el('s'); bar.append(el('i')); (bar.firstChild as HTMLElement).style.width = `${o.hp}%`; s.append(bar, el('span', '', `${Math.ceil(o.hp)} health left`)) }
-      txt.append(s)
-    }
-    k.append(pic, txt); return k
+    if (d.kind === 'kill') s.append(el('span', '', 'took down'), el('b', '', g.name(d.to))); if (n) s.append(el('span', '', `${n.kills} kills, ${n.deaths} deaths`))
+    txt.append(el('h2', '', g.name(d.by)), how, s); k.append(pic, txt); return k
   }
   private lineup() {
     const g = this.g, m = g.last!.match, fuse = g.mode === L.M_FUSE, attack = m[L.Match.attack] === g.team, box = el('div', 'intro'), txt = el('div', 'txt'), names = el('ul')
@@ -70,5 +73,5 @@ export class Cine {
   }
   /** Keeps each card below its soldier. Places are what the camera sees, -1 to 1. */
   pin(at: [number, number, number][]) { at.forEach(([x], i) => { const p = this.pins[i]; if (p) p.style.setProperty('--x', `${((x * 0.5 + 0.5) * 100).toFixed(2)}vw`) }) }
-  dispose() { clearTimeout(this.leaving); this.root.remove(); this.g.hud.root.classList.remove('filmed') }
+  dispose() { clearTimeout(this.leaving); this.root.remove(); this.g.hud.filmed = '' }
 }

@@ -8,6 +8,7 @@ let kind: PadKind = 'xbox'
 /** Tells every glyph drawn from now on which controller is in hand. True when that changed. */
 export function setPad(id: string) { const k = padKind(id), new_ = k !== kind; kind = k; return new_ }
 
+export const padNow = () => kind
 const WORDS: Record<PadKind, Partial<Record<PadButton, string>>> = {
   xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', l3: 'L', r3: 'R' },
   play: { lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', l3: 'L3', r3: 'R3' },
@@ -40,14 +41,16 @@ export const stickArt = (which: 'L' | 'R') => svg(32, `<circle cx="16" cy="16" r
 const mouseArt = (part: 0 | 1 | 2 | 3) => svg(24, `<rect x="2" y="2" width="20" height="28" rx="10" fill="${GROUND}" stroke="${INK}" stroke-width="2"/>${part === 1 ? `<rect x="10" y="6" width="4" height="8" rx="2" fill="${INK}"/>` : part === 3 ? `<path d="M9 9 12 5 15 9M9 13 12 17 15 13" fill="none" stroke="${INK}" stroke-width="2"/>` : `<path d="${part === 0 ? 'M12 2v12H2v-2C2 6 6 2 12 2z' : 'M12 2v12h10v-2c0-6-4-10-10-10z'}" fill="${INK}"/><path d="M2 14h20M12 2v12" stroke="${INK}" stroke-width="1.6"/>`}`)
 
 const span = (cls: string, html: string, said: string) => { const e = document.createElement('span'); e.className = `glyph ${cls}`; e.innerHTML = html; e.role = 'img'; e.ariaLabel = said; return e }
+/** The mouse with the button or wheel that `code` means, or null for a key. */
+export function mouseSvg(code: string) { const m = /^Mouse(\d)$/.exec(code); return m && +m[1] < 3 ? mouseArt(+m[1] as 0 | 1 | 2) : code.startsWith('Wheel') ? mouseArt(3) : null }
+/** What stands on a key. */
+export function keyWord(code: string) {
+  const name = keyName(code)
+  return ({ Escape: 'Esc', 'Left Shift': 'Shift', 'Left Ctrl': 'Ctrl', 'Left Alt': 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[name] ?? ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[code] ?? name
+}
 export function keyGlyph(code: string) {
-  const name = keyName(code), m = /^Mouse(\d)$/.exec(code)
-  if (m && +m[1] < 3) return span('mouse', mouseArt(+m[1] as 0 | 1 | 2), name)
-  if (code.startsWith('Wheel')) return span('mouse', mouseArt(3), name)
-  const e = span('key', '', name), k = document.createElement('kbd')
-  k.textContent = ({ Escape: 'Esc', 'Left Shift': 'Shift', 'Left Ctrl': 'Ctrl', 'Left Alt': 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[name] ?? ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[code] ?? name
-  e.append(k)
-  return e
+  const name = keyName(code), art = mouseSvg(code); if (art) return span('mouse', art, name)
+  const e = span('key', '', name), k = document.createElement('kbd'); k.textContent = keyWord(code); e.append(k); return e
 }
 export const padGlyph = (b: PadButton) => span(`pad ${b}`, padArt(b), WORDS[kind][b] ?? b)
 export const stickGlyph = (which: 'L' | 'R') => span('pad stick', stickArt(which), `${which === 'L' ? 'Left' : 'Right'} stick`)

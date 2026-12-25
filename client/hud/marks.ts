@@ -1,45 +1,51 @@
-/** Signs that stand over places in the world, and the names over friends. */
+/** Signs that stand over places in the world, the names over friends, and the name of the enemy in the sights. */
 import { Vector3 } from 'three'
-import { Cell, el } from './dom.ts'
-import { icon } from './icons.ts'
-import { TONES, type Frame, type Marker, type Tag } from './types.ts'
+import { FIGHT, INK, NIGHT, OURS, SOFT, WHITE, type Ink } from './ink.ts'
+import { part } from './say.ts'
+import { TONE } from './top.ts'
+import type { Frame, Marker, Tag } from './types.ts'
 
-type Shown = { box: Cell; tile: Cell; label: Cell; far: Cell; seen: number; x: number; y: number }
 const v = new Vector3()
 export class Marks {
-  private marks = new Map<string, Shown>(); private tags = new Map<number, { box: Cell; name: Cell; life: Cell; seen: number }>(); private turn = 0
-  constructor(private root: HTMLElement) {}
-  clear() { this.root.replaceChildren(); this.marks.clear(); this.tags.clear() }
+  private seen = new Map<string, number>(); private meters = new Map<number, string>(); private taken: number[] = []; private near = new Map<number, number>()
+  private foe = ''; private foeAt = new Vector3(); private foeShown = 0; private foeAge = 0
+  clear() { this.seen.clear(); this.near.clear(); this.foe = ''; this.foeShown = 0 }
 
-  frame(f: Frame) {
-    const W = innerWidth, H = innerHeight, taken: [number, number][] = []; this.turn++
-    for (const m of f.marks) this.mark(m, f, W, H, taken)
-    for (const t of f.tags) this.tag(t, f, W, H)
-    for (const [k, m] of this.marks) if (m.seen !== this.turn) { m.box.e.remove(); this.marks.delete(k) }
-    for (const [k, m] of this.tags) if (m.seen !== this.turn) { m.box.e.remove(); this.tags.delete(k) }
+  frame(d: Ink, f: Frame, dt: number) {
+    this.taken.length = 0; for (const t of f.tags) this.tag(d, t, f, dt); for (const m of f.marks) this.mark(d, m, f, dt); this.enemy(d, f, dt)
   }
-  private mark(m: Marker, f: Frame, W: number, H: number, taken: [number, number][]) {
-    let s = this.marks.get(m.id)
-    if (!s) { const box = el('div', 'mark'), tile = el('i', 'tile'), label = el('b'), far = el('span'); box.append(tile, label, far); this.root.append(box); s = { box: new Cell(box), tile: new Cell(tile), label: new Cell(label), far: new Cell(far), seen: 0, x: 0, y: 0 }; this.marks.set(m.id, s) }
-    s.seen = this.turn; v.copy(m.at).project(f.camera)
-    let x = v.x, y = v.y, edge = false
+  private mark(d: Ink, m: Marker, f: Frame, dt: number) {
+    const { E, W, H } = d; v.copy(m.at).project(f.camera)
+    let x = v.x, y = v.y, edge = false, crowded = false
     if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
-    let px = (x * 0.5 + 0.5) * W, py = (-y * 0.5 + 0.5) * H, crowded = false
-    for (const [ax, ay] of taken) if (Math.abs(ax - px) < H * 0.06 && Math.abs(ay - py) < H * 0.075) { if (edge) py = ay + (ay > H * 0.6 ? -1 : 1) * H * 0.08; else crowded = true }
-    taken.push([px, py])
-    s.box.e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`
+    const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H
+    for (let i = 0; i < this.taken.length; i += 2) if (Math.abs(this.taken[i] - px) < H * 0.06 && Math.abs(this.taken[i + 1] - py) < H * 0.075) { if (edge) py = this.taken[i + 1] + (this.taken[i + 1] > H * 0.6 ? -1 : 1) * H * 0.08; else crowded = true }
+    this.taken.push(px, py)
     // Under the sights a sign must never hide who stands there.
-    const mid = Math.hypot((x * W) / H, y); s.box.css('opacity', m.far < 3 && !edge ? '0' : f.scope ? '.3' : mid < 0.14 ? (f.ads > 0.6 ? '.16' : '.32') : f.ads > 0.6 ? '.6' : '1'); s.box.css('--size', m.far > 45 ? '.86' : '1')
-    s.box.tone(m.tone, TONES); s.box.cls('edge', edge); s.box.cls('crowded', crowded); s.box.cls('ring', m.part !== undefined)
-    if (m.part !== undefined) s.box.css('--part', m.part.toFixed(2))
-    s.tile.html(m.letter ? `<b>${m.letter}</b>` : icon(m.icon)); s.label.text(m.label); s.far.text(`${m.far} m`)
+    const mid = Math.hypot((x * W) / H, y), wish = m.far < 3 && !edge ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
+    const c = TONE[m.tone], size = 2.6 * E * (m.far > 45 ? 0.86 : 1), ring = m.part !== undefined
+    if (ring) { const r = size * 0.63; d.arc(px, py, r - 0.1 * E, r + 0.1 * E, 0, 4, NIGHT, 0.5 * a, 1.2); const half = Math.PI * Math.min(1, m.part!); if (half > 0.01) d.arc(px, py, r - 0.1 * E, r + 0.1 * E, half - Math.PI / 2, half, c, a, 1.2) }
+    const s = size * (ring ? 0.88 : 1), ink = m.tone === 'open' ? INK : m.tone === 'ours' ? 0x04121d : m.tone === 'theirs' ? 0x1d0503 : 0x1a0f00
+    if (m.tone === 'open') { d.sign('disc', px, py, s, NIGHT, 0.75 * a, 0); if (!ring) d.arc(px, py, s * 0.44, s * 0.47, 0, 4, INK, a, 1.2) } else d.sign(m.tone === 'ours' ? 'shield' : m.tone === 'theirs' ? 'diamond' : 'disc', px, py, m.tone === 'theirs' ? s * 1.16 : s, c, a, 0.7)
+    const up = m.tone === 'ours' ? -0.03 * s : 0; if (m.letter) d.text('lead', m.letter, px, py + up, ink, a, 0.5, 1.02, m.tone === 'open' ? 0.85 : 0); else d.sign(m.icon, px, py + up, s * (m.tone === 'theirs' ? 0.52 : 0.6), ink, a, m.tone === 'open' ? 0.85 : 0)
+    if (crowded) return
+    let ty = py + size * 0.5 + (ring ? 0.98 : 0.78) * E; if (!edge) { d.text('bold', m.label, px, ty, WHITE, a, 0.5, 0.94); ty += 1.16 * E } d.text('tiny', this.far(m.far), px, ty, SOFT, a, 0.5)
   }
-  private tag(t: Tag, f: Frame, W: number, H: number) {
-    v.copy(t.at).project(f.camera)
-    if (v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.05) return
-    let s = this.tags.get(t.seat)
-    if (!s) { const box = el('div', 'tag'), name = el('b'), life = el('s'); life.append(el('i')); box.append(name, life); this.root.append(box); s = { box: new Cell(box), name: new Cell(name), life: new Cell(life), seen: 0 }; this.tags.set(t.seat, s) }
-    s.seen = this.turn; s.box.e.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-v.y * 0.5 + 0.5) * H).toFixed(1)}px)`
-    s.name.text(t.name); s.life.css('--hp', (t.hp / 100).toFixed(2)); s.life.cls('low', t.hp < 40); s.box.cls('far', t.far > 26); s.box.css('opacity', f.scope ? '.35' : t.far > 55 ? '.55' : '1')
+  private far(n: number) { let s = this.meters.get(n); if (!s) this.meters.set(n, (s = `${n} m`)); return s }
+
+  private tag(d: Ink, t: Tag, f: Frame, dt: number) {
+    v.copy(t.at).project(f.camera); if (v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.05) return
+    const { E } = d, x = (v.x * 0.5 + 0.5) * d.W, y = (-v.y * 0.5 + 0.5) * d.H, far = t.far > 26, mid = Math.hypot(x - d.W / 2, y - d.H / 2) < 5 * E, wish = f.scope ? 0.3 : (t.far > 55 ? 0.6 : 1) * (mid ? 0.35 : 1), a = part(this.near.get(t.seat) ?? wish, wish, dt, 14); this.near.set(t.seat, a)
+    if (far) { d.sign('down', x, y - 0.36 * E, 0.8 * E, OURS, a); d.text('bold', t.name, x, y - 1.2 * E, 0x9fdaff, a, 0.5, 0.86); return }
+    const w = 3.3 * E; d.slab(x - w / 2, y - 0.6 * E, w, 0.28 * E, NIGHT, 0.7 * a); d.slab(x - w / 2, y - 0.6 * E, (w * t.hp) / 100, 0.28 * E, t.hp < 40 ? WHITE : OURS, a); d.text('bold', t.name, x, y - 1.32 * E, 0x9fdaff, a, 0.5, 0.94); if (t.carry) d.sign('core', x, y - 2.7 * E, 1.4 * E, FIGHT, a)
+  }
+
+  /** Over their head and never lower than well above the sights, so it hides neither them nor whoever stands behind. Only after a moment, so a sweep over a crowd stays quiet. */
+  private enemy(d: Ink, f: Frame, dt: number) {
+    if (f.target && f.targetAt) { this.foeAge = f.target === this.foe ? this.foeAge + dt : 0; if (f.target !== this.foe) this.foeShown = 0; this.foe = f.target; this.foeAt.copy(f.targetAt) } else this.foeAge = 0
+    this.foeShown = part(this.foeShown, f.target && this.foeAge > 0.12 ? 1 : 0, dt, f.target ? 18 : 7); if (this.foeShown < 0.02 || !this.foe) return
+    v.copy(this.foeAt).project(f.camera); if (v.z > 1) return
+    const { E } = d, x = Math.max(8 * E, Math.min(d.W - 8 * E, (v.x * 0.5 + 0.5) * d.W)), y = Math.max(d.H * 0.27, Math.min((-v.y * 0.5 + 0.5) * d.H - 0.7 * E, d.H / 2 - 3.4 * E))
+    d.text('bold', this.foe, x, y, 0xff8a78, this.foeShown * (f.scope ? 0.75 : 0.95), 0.5, 0.94)
   }
 }
