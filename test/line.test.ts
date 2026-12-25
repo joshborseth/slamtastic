@@ -87,6 +87,18 @@ test('a second after a stall the picture is where it was before', () => {
   }
 })
 
+test('a page knows to the step when each round begins, long before it hears so', () => {
+  const sim = new Sim(Core.now(rules), wholeMap('foundry')), c = new Clock(), rounds: number[] = [], inner = sim as unknown as { m: { f: Float32Array } }; let said = 0
+  sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_FUSE, 6, 100, 5)
+  for (let n = 1; n < 60 * 45; n++) {
+    if (sim.get('phase') === 1) inner.m.f[L.Match.clock] = 0
+    sim.input(0, [{ seq: n, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }]); sim.tick(); const s = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer); c.heard(s, n * TICK)
+    if (sim.events.some(e => e.kind === L.E_LIVE)) rounds.push(s.tick - said)
+    if (s.match[L.Match.phase] === 0) for (said = s.tick; c.held(s.ack + 1 + said - s.tick);) said++
+  }
+  expect(rounds.length).toBeGreaterThan(2); expect(rounds).toEqual(rounds.map(() => 0))
+})
+
 /** Somebody who runs at 6 m/s along z and at `turn` goes off along x, as a page shows them that hears nothing between two steps. */
 function walk(from: number, to: number, turn: number, cast?: (o: V, d: V, max: number, n: V) => number) {
   const w = new Walk(), out: V[] = [], all = Array.from({ length: 120 }, (_, tick) => ({ tick, seen: { x: Math.max(0, tick - turn) * 0.1, y: 0, z: Math.min(tick, turn) * 0.1, vx: tick >= turn ? 6 : 0, vy: 0, vz: tick >= turn ? 0 : 6, h: 1.76, alive: true, ground: true } as Seen }))

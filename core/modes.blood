@@ -590,7 +590,8 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
     if m.phase == 3 { return }
     if m.phase != 1 {
         m.phase_t -= DT
-        if m.phase_t > 0.0 { return }
+        // A step has no exact length in these numbers, and every page counts down by itself: what is left over after the last step is nothing.
+        if m.phase_t > DT * 0.25 { return }
         if m.phase == 0 {
             m.phase = 1
             say(mut ev, mut log, at(E_LIVE, m.round, 0, 0, 0.0, 0.0, 0.0))

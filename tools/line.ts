@@ -1,6 +1,6 @@
 /** Whole matches of eight test players over lines of every kind, in a clock of their own, so a minute of play takes seconds and comes out the same each time.
  *  The parts are the real ones: the server's rules and queues, the page's own prediction, clock and walk of the others. Only the picture is missing.
- *  bun tools/line.ts [maps] [seconds] [matches on each]   prints what each kind of line does to a fight. */
+ *  bun tools/line.ts [maps] [seconds] [matches on each] [mode]   prints what each kind of line does to a fight. */
 import { Clock } from '../client/match/clock.ts'
 import { Rules } from '../client/match/rules.ts'
 import { Self } from '../client/match/self.ts'
@@ -97,7 +97,7 @@ export class Page {
       this.clock.heard(s, now / 1000)
       this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
       if (this.self.take(s, first)) this.self.back()
-      else if (lived && this.rules.own.u[P.alive]) { const by = Math.hypot(f[P.x] - was[0], f[P.y] - was[1], f[P.z] - was[2]); if (by > 0.01) { if (s.events.some(e => e.kind === L.E_BLAST)) this.told.blown++; else this.told.pulls.push(by) } }
+      else if (lived && this.rules.own.u[P.alive] && !s.events.some(e => e.kind === L.E_SPAWN && e.a === this.seat)) { const by = Math.hypot(f[P.x] - was[0], f[P.y] - was[1], f[P.z] - was[2]); if (by > 0.01) { if (s.events.some(e => e.kind === L.E_BLAST)) this.told.blown++; else this.told.pulls.push(by) } }
       this.news.push(...s.events)
       for (const e of s.events) if (e.kind === L.E_HIT && e.b === this.seat && e.a !== e.b) { this.hit?.(this.hidden(now, e.a)); while (this.struck.length && this.struck[0].tick < s.tick) this.struck.shift(); if (this.struck[0]?.tick === s.tick) this.told.late.push(now - this.struck.shift()!.at) }
       for (const e of s.events) if (e.kind === L.E_KILL && e.b === this.seat && e.a !== e.b && e.v < 7) this.told.cover.push(this.hidden(now, e.a))
@@ -211,16 +211,16 @@ export function rows(kinds: readonly Kind[], told: Told[][], seconds: number) {
 export function show(r: Record<string, string | number>[]) { for (const k of Object.keys(r[0])) console.log(k.padEnd(14), ...r.map(x => `${x[k]}`.padStart(8))) }
 
 if (import.meta.main) {
-  const [maps = 'drydock,foundry,stormbreak', secs = '60', seeds = '4'] = process.argv.slice(2), seconds = +secs, one = process.env.ONE
+  const [maps = 'drydock,foundry,stormbreak', secs = '60', seeds = '4', mode = `${L.M_ZONE}`] = process.argv.slice(2), seconds = +secs, one = process.env.ONE
   if (one) {
     const [map, seed] = one.split(' '), rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
     let s = +seed * 31; Math.random = () => (s = (s * 48271) % 2147483647) / 2147483647
-    const t = table(rules, new Ground(Core.now(rules), map), L.M_ZONE, KINDS, +seed); t.run(7000 + seconds * 1000)
+    const t = table(rules, new Ground(Core.now(rules), map), +mode, KINDS, +seed); t.run(7000 + seconds * 1000)
     await Bun.write(Bun.stdout, JSON.stringify(t.pages.map(p => ({ kind: KINDS.indexOf(p.kind), told: p.told }))))
   } else {
     // A match is one thread's work, so they go side by side.
     const jobs = maps.split(',').flatMap(m => Array.from({ length: +seeds }, (_, i) => `${m} ${i + 1}`)), told: Told[][] = KINDS.map(() => [])
-    await Promise.all(Array.from({ length: 4 }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) for (const { kind, told: t } of await new Response(Bun.spawn(['bun', import.meta.path, maps, secs], { env: { ...process.env, ONE: j }, stderr: 'inherit' }).stdout).json()) told[kind].push(t) }))
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) for (const { kind, told: t } of await new Response(Bun.spawn(['bun', import.meta.path, maps, secs, seeds, mode], { env: { ...process.env, ONE: j }, stderr: 'inherit' }).stdout).json()) told[kind].push(t) }))
     show(rows(KINDS, told, seconds))
   }
 }
