@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { Hall, Person, type Line } from '../server/arena.ts'
 import { Store } from '../server/store.ts'
 import * as L from '../shared/layout.ts'
+import { tidyCamos, tidyLook } from '../shared/look.ts'
 import { readSnapshot, type ToClient } from '../shared/net.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
@@ -83,4 +84,31 @@ test('whoever loses the line comes back into the same match, also when it has en
   // The other one leaves, which ends it, and the line is gone again just then.
   h.dropped(a); h.free(b); run(5); expect(a.last('result')).toBeUndefined(); a.line = line; a.gone = 0; a.arena!.again(a)
   expect(a.last('match')!.run).toBe(m.run); expect(a.last('result')!.winner).toBe(a.seat & 1); expect(a.last('result')!.next).toBeWithin(15, 26)
+})
+
+test('many matches, vanished players and same-tick churn leave no arenas, lobbies, seats or bogus records', async () => {
+  const bad = { toString: null, valueOf: null }
+  expect(tidyLook({ face: bad, cloth: bad, vest: bad, hat: bad, skin: bad }).cloth).toMatch(/^#[0-9a-f]{6}$/)
+  expect(tidyCamos([bad, bad]).length).toBe(7)
+
+  const { store, h, who: [a, b], run } = await hall('SoakA', 'SoakB')
+  for (let i = 0; i < 12; i++) {
+    // Same-tick join/leave and vanished guest.
+    const ghost = new Person(null); h.people.set(ghost.key, ghost)
+    h.quick(ghost, i % 3); h.free(ghost); h.host(ghost); h.start(ghost); h.dropped(ghost)
+    // Shortened private match (writes no DB rows).
+    h.host(a); h.join(b, a.lobby!.code); h.set(a, { mode: i % 3, limit: 1, minutes: 1 }); h.start(a)
+    ;(a.arena!.sim as unknown as { m: { f: Float32Array } }).m.f[L.Match.clock] = 0.2
+    run(1); h.free(a); h.free(b)
+    // Shortened ranked duel (forfeit -> writes 1 played row per account).
+    h.rank(a, 'duel', 'pad'); h.rank(b, 'duel', 'pad'); run(1.1)
+    h.free(i % 2 ? a : b); h.free(i % 2 ? b : a); run(0.1)
+  }
+  h.dropped(a); h.dropped(b); run(95)
+  expect(h.arenas.size).toBe(0); expect(h.people.size).toBe(0)
+  expect((h as unknown as { lobbies: Map<string, unknown> }).lobbies.size).toBe(0)
+  expect((h as unknown as { queue: unknown[] }).queue.length).toBe(0)
+  expect(store.career(a.account!.id).played.length).toBe(12)
+  expect(store.rating(a.account!.id, 'duel', 'pad').played).toBe(12)
+  store.end()
 })

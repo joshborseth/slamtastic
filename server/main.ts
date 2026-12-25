@@ -37,7 +37,7 @@ const LATER = 'Too many tries. Wait ten minutes.', LATER_HERE = 'Too many tries 
 /** What is wrong with a new password, if anything is. */
 const wrong = (password: string, name: string) => password.length < 8 ? 'Use a password with 8 characters or more.' : password.length > 200 ? 'That password is too long.' : easy(password, name) ? 'That password is too easy to guess. Pick another.' : ''
 /** Lines that were opened by somebody who is not logged in any more start again, as guests. */
-function cutOff(account: number) { for (const ws of open) if (ws.data.person?.account?.id === account && !store.who(ws.data.token)) ws.close(1000, 'Logged out') }
+function cutOff(account: number) { for (const ws of open) if (ws.data.person?.account?.id === account && !store.who(ws.data.token)) try { ws.close(1000, 'Logged out') } catch {} }
 
 async function api(q: Request, path: string, from: string): Promise<Response> {
   const token = cookie(q)
@@ -49,7 +49,7 @@ async function api(q: Request, path: string, from: string): Promise<Response> {
     return json({ error: 'Not found' }, 404)
   }
   if (q.method !== 'POST' || !q.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Not allowed' }, 405)
-  const b = ((await q.json().catch(() => null)) ?? {}) as Record<string, unknown>, me = store.who(token)
+  const raw = await q.json().catch(() => null), b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, me = store.who(token)
   const text = (x: unknown) => (typeof x === 'string' ? x.slice(0, 201) : ''), pass = text(b.password)
   /** Out on this computer, in every window. */
   const leave = () => { if (token) store.close(token); if (me) cutOff(me.id) }
@@ -153,9 +153,9 @@ const server = Bun.serve<Data>({
 })
 // A line that died without a word still takes what we send, for minutes. Browsers answer a ping by themselves, so silence means nobody is there.
 const open = new Set<Bun.ServerWebSocket<Data>>()
-setInterval(() => { const now = Date.now(); for (const ws of open) if (now - ws.data.heard > 10e3) ws.terminate(); else ws.ping() }, 3000)
+setInterval(() => { const now = Date.now(); for (const ws of open) try { if (now - ws.data.heard > 10e3) ws.terminate(); else ws.ping() } catch {} }, 3000)
 /** What messages cost. A player sends about 300 commands in five seconds, and a few words. Those that start a match cost the most. */
-const BUDGET = 1200, DEAR: Record<string, number> = { quick: 100, ranked: 100, host: 100, join: 50, start: 100 }
+const BUDGET = 1200, DEAR = new Map<string, number>([['quick', 100], ['ranked', 100], ['host', 100], ['join', 50], ['start', 100]])
 function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) {
   const d = ws.data, p = d.person, now = Date.now(), text = typeof raw === 'string'
   if (now - d.since > 5000) { d.since = now; d.spent = 0 }
@@ -164,7 +164,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
   if (!text) { const list = p && readCommands(raw); if (list) hall.input(p, list); return }
   let m: ToServer
   try { m = JSON.parse(raw) } catch { return ws.close(1007, 'Not JSON') }
-  if (!m || typeof m !== 'object') return
+  if (!m || typeof m !== 'object' || typeof m.t !== 'string') return
   if (m.t === 'hello') {
     if (p) return
     if (m.v !== PROTOCOL) return void ws.send(JSON.stringify({ t: 'old' }))
@@ -172,7 +172,11 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     who.account = account; dress(who, m); who.gun = mainOr(m.gun)
     const old = who.line, sent = new Sent()
     d.person = who; who.gone = 0; hall.people.set(who.key, who)
-    d.line = who.line = { send: x => void ws.send(typeof x === 'string' ? x : sent.pack(x)), full: () => ws.getBufferedAmount() > 24 * 1024, close: () => ws.close() }
+    d.line = who.line = {
+      send: x => { try { ws.send(typeof x === 'string' ? x : sent.pack(x)) } catch {} },
+      full: () => { try { return ws.getBufferedAmount() > 24 * 1024 } catch { return true } },
+      close: () => { try { ws.close() } catch {} },
+    }
     old?.close()
     who.tell({ t: 'welcome', key: who.key, name: who.name, account: !!account })
     if (who.arena) who.arena.again(who); else if (who.lobby) who.lobby.spread(); else if (who.wait) hall.tellQueue(who.wait.queue, who.wait.input)
@@ -181,20 +185,20 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     return
   }
   if (!p) return
-  d.spent += DEAR[m.t] ?? 0
+  if ((d.spent += DEAR.get(m.t) ?? 0) > BUDGET) return ws.close(1008, 'Too chatty')
   switch (m.t) {
     case 'quick': return hall.quick(p, [0, 1, 2].includes(m.mode) ? m.mode : -1)
     case 'ranked': if ((m.queue === 'duel' || m.queue === 'squad') && (m.input === 'pad' || m.input === 'mouse')) hall.rank(p, m.queue, m.input); return
     case 'leave': hall.free(p); return p.tell({ t: 'home' })
     case 'host': return hall.host(p)
-    case 'join': return hall.join(p, String(m.code ?? '').slice(0, 8))
+    case 'join': return hall.join(p, typeof m.code === 'string' ? m.code.slice(0, 8) : '')
     case 'setup': return hall.set(p, m.setup)
     case 'side': return hall.side(p, m.team)
     case 'start': return hall.start(p)
     case 'gun': if (MAINS.includes(m.gun)) { p.gun = m.gun; p.arena?.sim.gun(p.seat, m.gun) } return
     case 'ready': return p.arena?.done(p)
     case 'me': dress(p, m); p.arena?.tellWho(); p.lobby?.spread(); return
-    case 'ping': return p.tell({ t: 'pong', at: Number(m.at) || 0, online: hall.online, modes: hall.modes, soon: hall.soon(p) })
+    case 'ping': return p.tell({ t: 'pong', at: typeof m.at === 'number' && Number.isFinite(m.at) ? m.at : 0, online: hall.online, modes: hall.modes, soon: hall.soon(p) })
   }
 }
 function dress(p: Person, m: { name: string; look: unknown; pad: boolean }) {
