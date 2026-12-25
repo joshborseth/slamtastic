@@ -51,14 +51,26 @@ export class Sound {
     void this.bank.load('menu')
     onSettings(() => this.levels())
     // Browsers stay silent until the first press.
-    const wake = () => { this.start(); if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}) }
-    for (const e of ['pointerdown', 'pointerup', 'keydown', 'click']) addEventListener(e, wake, { capture: true })
+    for (const e of ['pointerdown', 'pointerup', 'keydown', 'click']) addEventListener(e, () => this.wake(), { capture: true })
     document.addEventListener('visibilitychange', () => this.levels())
   }
+  /** Wakes WebAudio after a user gesture, or after Safari suspends/interrupts it across sleep or route changes. */
+  wake() { this.start(); if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}) }
+  /** Suspends the audio thread while hidden in menus to save battery, and resumes on return. */
+  hidden(off: boolean, inMatch: boolean) {
+    this.levels(); const c = this.ctx; if (!c) return
+    if (off && !inMatch) { if (c.state === 'running') { this.parked = true; c.suspend().catch(() => {}) } }
+    else if (!off && (this.parked || c.state !== 'running')) { this.parked = false; c.resume().catch(() => {}) }
+  }
+  private parked = false
   start() {
     if (this.ctx || this.refused) return
     // No sound card, or a browser that allows none: the game goes on in silence.
-    try { this.ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: RATE }) } catch (e) { this.refused = true; console.warn('No sound:', e); return }
+    const Ctor = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctor) { this.refused = true; return }
+    try { this.ctx = new Ctor({ latencyHint: 'interactive', sampleRate: RATE }) } catch {
+      try { this.ctx = new Ctor() } catch (e) { this.refused = true; console.warn('No sound:', e); return }
+    }
     const c = this.ctx, gain = (g: number) => { const n = c.createGain(); n.gain.value = g; return n }
     const filter = () => { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = 0.4; return f }
     // The world is held together gently; then everything meets a ceiling. The browser's compressors add gain of their own, which is taken away again.
@@ -149,7 +161,7 @@ export class Sound {
       x.dull.frequency.value = Math.max(500, Math.min(20000, 24000 * l.bright * Math.exp(-d / 85)) * (1 - 0.95 * wall ** 0.6)); x.gain.gain.cancelScheduledValues(0); x.gain.gain.setValueAtTime(o.swell ? much * 0.35 : much, now)
       if (o.swell) x.gain.gain.setTargetAtTime(much, now + 0.09, 0.03)
       x.wet.gain.value = l.wet < -60 ? 0 : times(l.wet + Math.min(8, Math.max(0, 8 * Math.log10(Math.max(1, d / l.near)))) + wall * 5)
-      if (x.pan && at) { x.pan.positionX.value = at.x; x.pan.positionY.value = at.y; x.pan.positionZ.value = at.z }
+      if (x.pan && at) { if (x.pan.positionX) { x.pan.positionX.value = at.x; x.pan.positionY.value = at.y; x.pan.positionZ.value = at.z } else x.pan.setPosition(at.x, at.y, at.z) }
       src.connect(x.gain); src.onended = () => { src.disconnect(); this.strips[kind].push(x) }
     }
     src.start(start); if (l.cue && loud > -44) this.dip('back', 6, 0.16 + start - now, 0.2)
@@ -255,7 +267,7 @@ export class Sound {
         }
         if (at && now - looked > 0.15) { looked = now; wall = this.space.behind(this.ear, at, now) }
         const a = at ?? this.ear; x.gain.gain.setTargetAtTime(times(l.loud - x.loud + (at ? lost(l, d) : 0) - wall * l.wall) * gain, now, 0.05); x.src.playbackRate.setTargetAtTime(rate * Math.max(0.45, this.pace), now, 0.08)
-        x.dull.frequency.setTargetAtTime(Math.max(500, 20000 * l.bright * Math.exp(-d / 85) * (1 - 0.95 * wall ** 0.6)), now, 0.08); x.pan.positionX.value = a.x; x.pan.positionY.value = a.y; x.pan.positionZ.value = a.z
+        x.dull.frequency.setTargetAtTime(Math.max(500, 20000 * l.bright * Math.exp(-d / 85) * (1 - 0.95 * wall ** 0.6)), now, 0.08); if (x.pan.positionX) { x.pan.positionX.value = a.x; x.pan.positionY.value = a.y; x.pan.positionZ.value = a.z } else x.pan.setPosition(a.x, a.y, a.z)
       }, stop,
     }
   }

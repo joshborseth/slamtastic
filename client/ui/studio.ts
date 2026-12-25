@@ -37,6 +37,8 @@ export class Studio {
     }
   }
   close() { for (const t of this.tiles) { t.subject?.gone?.(); t.drawn?.() } this.tiles = []; this.group.clear(); this.view.scene.remove(this.group) }
+  /** True while locker tiles are still rendering or hold an animated camo. */
+  get busy() { return this.tiles.some(t => t.due || t.subject?.live) }
   /** They have changed: draws them all again. */
   again() { for (const t of this.tiles) t.due = true }
   /** Before the big picture is drawn, which then covers the corner used here. */

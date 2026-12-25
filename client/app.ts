@@ -8,7 +8,9 @@ import { ahead } from './ahead.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
+import { describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, snapHz } from './gfx/auto.ts'
 import { spread } from './gfx/spread.ts'
+import { press } from './gfx/squeeze.ts'
 import { gather } from './gfx/soldier/wardrobe.ts'
 import { QUALITY, View } from './gfx/view.ts'
 import { loadWorld, placeAhead, type World } from './gfx/world.ts'
@@ -57,9 +59,24 @@ export class App {
   /** What is on its way behind the loading screen: the range, which is the page's own, or a match of the server's. */
   private coming: 'range' | 'match' | null = null
   private loading: Promise<void> = Promise.resolve(); private task = new AbortController(); private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
+  private timer: GpuTimer; private hz = 0; private activeUntil = 0
+  private probe: { dts: number[]; skip: number; since: number } | null = null
+  private matchRun: { dts: number[]; partSum: number; partN: number; seconds: number; frames: number; warmup: number } | null = null
 
   constructor(readonly core: () => Promise<Core>, canvas: HTMLCanvasElement) {
-    this.view = new View(canvas); this.view.setQuality(settings.quality); this.view.onLost = () => this.lost(); this.view.onBack = () => this.mend(); this.input = new Input(canvas); this.stage = new Stage(this.view, canvas, name => this.sound.play(name))
+    this.view = new View(canvas)
+    const gl = this.view.renderer.getContext() as WebGL2RenderingContext
+    this.timer = new GpuTimer(gl)
+    const machine = probeMachine(gl, press.compressed)
+    if (!settings.auto || settings.auto.renderer !== machine.renderer) {
+      const c = initialChoice(machine)
+      settings.auto = { ...c, renderer: machine.renderer, probed: false, corrected: false }
+      if (!settings.pickedQuality) settings.quality = c.quality
+      if (!settings.pickedCap) settings.cap = c.cap
+      save()
+    }
+    this.applyQuality()
+    this.view.onLost = () => this.lost(); this.view.onBack = () => this.mend(); this.input = new Input(canvas); this.stage = new Stage(this.view, canvas, name => this.sound.play(name))
     this.hud = new Hud(document.body); document.body.append(this.strip.root, this.ui, this.typer.root, this.toastBox, this.load.root); line.dropped = () => this.load.waits()
     this.input.onMenu = () => { if (this.game && !this.paused) this.pause() }
     this.input.onChange = () => { document.body.dataset.using = this.input.using; this.tellMe(); if (this.screen) this.fresh() }
@@ -68,12 +85,16 @@ export class App {
     this.net.onMessage = m => this.told(m); this.net.onSnapshot = (s, raw) => { if (this.game && this.game.link === this.net) this.game.onSnapshot(s, raw) }; this.net.onState = () => this.status()
     window.addEventListener('keydown', e => this.key(e))
     // The mouse carries the focus with it, so there is only ever one thing that is lit.
-    this.ui.addEventListener('pointermove', e => { this.steered = false; const t = (e.target as HTMLElement).closest<HTMLElement>('button,input,.row'), f = t?.matches('label') ? t.querySelector('input') : t; if (f && !e.buttons && document.activeElement !== f && !(f instanceof HTMLInputElement && f.type !== 'range')) { const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'range'; if (!typing) f.focus({ preventScroll: true }) } })
+    this.ui.addEventListener('pointermove', e => { this.activeUntil = performance.now() + 1400; this.steered = false; const t = (e.target as HTMLElement).closest<HTMLElement>('button,input,.row'), f = t?.matches('label') ? t.querySelector('input') : t; if (f && !e.buttons && document.activeElement !== f && !(f instanceof HTMLInputElement && f.type !== 'range')) { const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'range'; if (!typing) f.focus({ preventScroll: true }) } })
     this.ui.addEventListener('focusin', () => this.sound.play('hover', { gain: 0.5 }))
-    this.ui.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button:not(.back)'); if (b) this.sound.play(b.classList.contains('toggle') ? 'toggle' : 'select', { gain: 0.6 }) })
-    this.ui.addEventListener('input', e => { if ((e.target as HTMLInputElement).type === 'range') this.sound.play('toggle', { gain: 0.35 }) })
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.input.playing && !this.input.locked) this.pause() })
-    document.addEventListener('fullscreenchange', () => { if (this.screen) this.fresh() })
+    this.ui.addEventListener('click', e => { this.activeUntil = performance.now() + 1400; const b = (e.target as HTMLElement).closest('button:not(.back)'); if (b) this.sound.play(b.classList.contains('toggle') ? 'toggle' : 'select', { gain: 0.6 }) })
+    this.ui.addEventListener('input', e => { this.activeUntil = performance.now() + 1400; if ((e.target as HTMLInputElement).type === 'range') this.sound.play('toggle', { gain: 0.35 }) })
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.input.playing && !this.input.locked) this.pause()
+      if (!document.hidden) this.view.cut = true
+      this.sound.hidden(document.hidden, !!this.game)
+    })
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (this.screen) this.fresh() })
   }
   /** Both sides in the colours the player chose, for everything the page draws. */
   private paint() { const [ours, theirs] = sides(), s = document.documentElement.style; s.setProperty('--ours', ours); s.setProperty('--theirs', theirs) }
@@ -91,13 +112,28 @@ export class App {
     const code = new URLSearchParams(location.search).get('join')
     this.show('home')
     if (code) { history.replaceState(null, '', '/'); this.net.say({ t: 'join', code }) }
-    let last = performance.now()
-    // A cap leaves out whole frames of the screen, on an even beat. A millisecond of grace, or a screen of just that speed would lose every other one.
+    let last = performance.now(), rawLast = last
+    // A cap leaves out whole frames of the screen, on an even beat. A tiny grace prevents losing every other tick on a screen of that exact rate.
     let due = last
     const loop = (now: number) => {
       requestAnimationFrame(loop)
-      if (settings.cap) { if (now < due - 1) return; due = Math.max(due + 1000 / settings.cap, now) }
-      const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt)
+      const rawDt = now - rawLast; rawLast = now
+      if (document.hidden) {
+        if (!this.game) { last = due = now; return }
+      }
+      // Track the screen's native refresh rate passively from the fastest uncapped intervals.
+      if (!document.hidden && rawDt > 3 && rawDt < 19) {
+        const seen = snapHz(rawDt)
+        if (seen > this.hz) this.hz = seen
+      }
+      const inPlay = !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
+      const menuCap = this.stage.busy || (this.screen === 'settings' && (this.tab.settings ?? 1) < 2 && now < this.activeUntil) ? 60 : 30
+      const cap = inPlay ? settings.cap : this.probe ? 0 : settings.cap ? Math.min(settings.cap, menuCap) : menuCap
+      if (!document.hidden && cap > 0 && (!this.hz || cap < this.hz - 3)) {
+        if (now < due - 1.5) return
+        due = Math.max(due + 1000 / cap, now)
+      } else due = now
+      const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt, inPlay)
     }
     requestAnimationFrame(loop)
     void this.load.hide()
@@ -115,7 +151,9 @@ export class App {
       await this.stage.open(this.world!, off); off.throwIfAborted()
       await this.view.warm(); off.throwIfAborted(); await this.drawn()
       if (off.aborted) return
-      document.body.classList.remove('still'); void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {})
+      document.body.classList.remove('still')
+      if (settings.auto && !settings.auto.probed && !this.game) { this.timer.reset(); this.probe = { dts: [], skip: 4, since: performance.now() } }
+      void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {})
     }).catch(e => { if (off.aborted) return; console.error(e); setTimeout(() => { if (!off.aborted) void this.home() }, 8000) })
   }
   private async bring(id: string, off: AbortSignal, step = (_: number) => {}) {
@@ -142,6 +180,7 @@ export class App {
   }
   /** The card is back, and empty. The place is built again, and whoever was in a match gets back into it. The second time in a while means it was too much for the card. */
   private mend() {
+    this.timer.reset()
     if (this.losses[1] - this.losses[0] < 180000) { const q = this.view.quality === 'cinematic' ? 'balanced' : 'competitive'; if (q !== this.view.quality) { this.view.setQuality(q); this.toast('Quality lowered: the graphics card could not keep up.') } }
     this.drawing = true; this.task.abort()
     this.loading = this.loading.then(() => { this.view.world(null); this.world?.dispose(); this.world = null })
@@ -163,7 +202,7 @@ export class App {
       const game = new Game(this.view, this.world!, core, this.input, this.sound, this.hud, link, info)
       if (link instanceof Alone) link.onSnapshot = (s, raw) => game.onSnapshot(s, raw)
       this.input.only = only; this.game = game; this.ended = null; this.paused = false
-      game.onOver = () => { if (this.game === game && this.ended) { this.input.playing = this.paused = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.sound.music('theme'); this.show('results') } }
+      game.onOver = () => { if (this.game === game && this.ended) { this.finishMatchCheck(); this.input.playing = this.paused = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.sound.music('theme'); this.show('results') } }
       await game.prepare(n => this.load.step(0.5 + n * 0.5))
       if (this.game !== game) return
       await this.drawn()
@@ -184,9 +223,12 @@ export class App {
   /** People, their clothes and the letters of the HUD are the same on every map: they are made while the map still comes. */
   private pack(who: Who[]) { for (const w of who) gather(w.look).catch(() => {}); drawArms(this.view.renderer).then(() => this.hud.ahead(this.view, who)).catch(() => {}) }
   /** Hands the controls to the match. */
-  play() { this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock() }
+  play() {
+    this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock()
+    if (settings.auto && !settings.auto.corrected && !this.matchRun && this.game && this.game.kind !== 'range') { this.timer.reset(); this.matchRun = { dts: [], partSum: 0, partN: 0, seconds: 0, frames: 0, warmup: 3 } }
+  }
   private pause() { this.paused = true; this.input.playing = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.show('pause') }
-  private end() { this.game?.dispose(); this.game = null; this.strip.frame(); this.hud.stop(); this.input.playing = false; this.input.only = null; this.input.unlock(); document.body.classList.remove('playing'); this.ended = null; this.paused = false }
+  private end() { this.finishMatchCheck(); this.matchRun = null; this.game?.dispose(); this.game = null; this.strip.frame(); this.hud.stop(); this.input.playing = false; this.input.only = null; this.input.unlock(); document.body.classList.remove('playing'); this.ended = null; this.paused = false }
   private leave() {
     this.coming = null; this.end(); this.lobby = null; this.queue = null; this.stack = []
     void this.home()
@@ -203,7 +245,54 @@ export class App {
   queueUp(queue: Queue) { this.full(); this.catchUp(); this.net.say({ t: 'ranked', queue, input: this.input.using }) }
   host() { this.full(); this.catchUp(); this.net.say({ t: 'host' }) }
   range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, limit: 0, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, away: false, guest: true }] }, null, true) }
-  full() { if (settings.full && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
+  full() {
+    const doc = document as Document & { webkitFullscreenElement?: Element }, el = document.documentElement as HTMLElement & { webkitRequestFullscreen?(): void }
+    if (!settings.full || doc.fullscreenElement || doc.webkitFullscreenElement) return
+    try { Promise.resolve(el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.()).catch(() => {}) } catch {}
+  }
+  /** Applies the current quality and picture-size fit to the renderer. */
+  applyQuality() {
+    const a = settings.auto
+    if (a) this.view.configure(settings.quality, settings.pickedQuality ? manualFit(settings.quality, a) : a)
+    else this.view.setQuality(settings.quality)
+  }
+  /** Plain-English summary of what was chosen for this machine and why, shown in Settings. */
+  pictureNote() {
+    const a = settings.auto, c = this.view.renderer.domElement, r = this.view.renderSize
+    if (!a) return ''
+    return describeChoice(a, settings.quality, settings.cap, r.width, r.height, c.width, c.height, { quality: settings.pickedQuality, cap: settings.pickedCap })
+  }
+  /** Finishes the short first-start menu measurement and quietly adjusts if needed. */
+  private stepProbe(now: number, dt: number) {
+    const p = this.probe; if (!p || document.hidden || this.game) { this.probe = null; return }
+    const ms = dt * 1000
+    if (p.skip > 0) { p.skip--; return }
+    if (ms > 2 && ms < 120) p.dts.push(ms)
+    if (p.dts.length < 28 && now - p.since < 2000) return
+    this.probe = null
+    const a = settings.auto; if (!a || a.probed) { this.timer.reset(); return }
+    const hz = snapHz(quantile(p.dts, 0.1)) || this.hz
+    if (hz > 0) this.hz = hz
+    const next = refineFromProbe(a, { medianMs: quantile(p.dts, 0.5), p90Ms: quantile(p.dts, 0.9), gpuMs: this.timer.medianMs(), hz, frames: p.dts.length }, { quality: settings.pickedQuality, cap: settings.pickedCap })
+    this.timer.reset()
+    settings.auto = { ...next, renderer: a.renderer, probed: true, corrected: a.corrected }
+    if (!settings.pickedQuality) settings.quality = next.quality
+    if (!settings.pickedCap) settings.cap = next.cap
+    save(); this.applyQuality()
+    if (this.screen === 'settings') this.fresh()
+  }
+  /** Quiet one-time adjustment after the first real match if actual combat load showed our guess was wrong. */
+  private finishMatchCheck() {
+    const run = this.matchRun, a = settings.auto; this.matchRun = null
+    if (!run || !a || a.corrected) { this.timer.reset(); return }
+    if (run.seconds < 15 || run.frames < 240) { this.timer.reset(); return }
+    const next = refineAfterMatch(a, { medianMs: quantile(run.dts, 0.5), p95Ms: quantile(run.dts, 0.95), gpuMs: this.timer.medianMs(), avgPart: run.partN ? run.partSum / run.partN : 1, hz: this.hz, seconds: run.seconds, frames: run.frames }, { quality: settings.pickedQuality, cap: settings.pickedCap })
+    this.timer.reset()
+    settings.auto = { ...next, renderer: a.renderer, probed: true, corrected: true }
+    if (!settings.pickedQuality) settings.quality = next.quality
+    if (!settings.pickedCap) settings.cap = next.cap
+    save(); this.applyQuality()
+  }
   /** Looking around with the settings as they are now. */
   tryOut() { this.range() }
 
@@ -271,8 +360,9 @@ export class App {
   }
 
   // ---- Every frame ----
-  private frame(now: number, dt: number) {
-    this.view.motion = settings.smear; this.view.bright = settings.bright; this.view.pace.on = settings.smooth; this.view.pace.goal = Math.min(QUALITY[this.view.quality].frames, settings.cap || 999); this.view.pace.frame(dt)
+  private frame(now: number, dt: number, inPlay: boolean) {
+    this.view.motion = settings.smear; this.view.bright = settings.bright; this.view.pace.on = settings.smooth; this.view.pace.goal = Math.min(QUALITY[this.view.quality].frames, settings.cap || 999)
+    if (inPlay) this.view.pace.frame(dt); else if (!this.game) this.view.pace.part = 1
     this.frames++; if (now - this.fpsAt > 500) { this.fps = Math.round((this.frames * 1000) / (now - this.fpsAt)); this.frames = 0; this.fpsAt = now; this.hud.numbers([settings.fps && `${this.fps} fps`, settings.ping && this.game && this.game.link === this.net && `${Math.round(this.net.ping)} ms`].filter(Boolean).join('   ')) }
     spread.haste = this.load.up
     const g = this.game
@@ -284,7 +374,21 @@ export class App {
       this.stage.frame(dt)
     }
     if (this.screen) { if (setPad(this.input.padName) && this.input.using === 'pad') this.fresh(); this.page.frame?.(dt); this.scroll(dt) }
-    if (this.drawing) this.view.draw(now / 1000)
+    if (this.drawing && !document.hidden) {
+      const timed = !!this.probe || (inPlay && !!this.matchRun && this.matchRun.warmup <= 0 && (this.matchRun.frames & 3) === 0)
+      if (timed) this.timer.begin()
+      this.view.draw(now / 1000)
+      if (timed) this.timer.end()
+    }
+    if (this.probe) this.stepProbe(now, dt)
+    if (inPlay && this.matchRun && !document.hidden) {
+      const r = this.matchRun
+      if (r.warmup > 0) r.warmup -= dt
+      else {
+        r.seconds += dt; r.frames++; r.partSum += this.view.pace.part; r.partN++
+        const ms = dt * 1000; if (ms > 2 && ms < 120) { if (r.dts.length < 1800) r.dts.push(ms); else r.dts[r.frames % 1800] = ms }
+      }
+    }
   }
   /** The right stick scrolls whatever is long. */
   private scroll(dt: number) { const y = sticks()[3]; if (!y || this.page.stick || (this.stage.on && this.screen === 'locker')) return; const s = this.ui.querySelector<HTMLElement>('.scroll,.shelf'); if (s) s.scrollTop += y * dt * 1400 }
@@ -292,7 +396,7 @@ export class App {
   // ---- Keys and buttons in menus ----
   private key(e: KeyboardEvent) {
     if (this.input.playing || !this.screen) return
-    if (e.code === 'Escape') { e.preventDefault(); if (document.pointerLockElement) document.exitPointerLock(); else this.back(); return }
+    if (e.code === 'Escape') { e.preventDefault(); if (document.pointerLockElement) document.exitPointerLock?.(); else this.back(); return }
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
     const d = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, PadButton>)[e.code]
     if (d && !(typing && (d === 'left' || d === 'right'))) { e.preventDefault(); this.steered = true; steer(this.ui, d); return }

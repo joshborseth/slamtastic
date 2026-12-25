@@ -30,14 +30,14 @@ const smear = (first: boolean) => pass(/* glsl */ `uniform sampler2D uTex, uShad
   }`, { uTex: { value: null }, uShade: { value: null }, uNear2: { value: null }, uPart: { value: new THREE.Vector2() }, uPart2: { value: new THREE.Vector2() }, uTexel: { value: new THREE.Vector2() }, uSize2: { value: new THREE.Vector2() }, uBefore: { value: new THREE.Matrix4() }, uRays: { value: new THREE.Vector4() }, uOpen: { value: new THREE.Vector3() } })
 
 export class Motion {
-  readonly out: THREE.WebGLRenderTarget
-  private mid: THREE.WebGLRenderTarget; private one = smear(true); private two = smear(false)
+  readonly out: THREE.WebGLRenderTarget | null
+  private mid: THREE.WebGLRenderTarget | null; private one = smear(true); private two = smear(false)
   private last = new THREE.Matrix4(); private lastAt = new THREE.Vector3(); private lastTurn = new THREE.Quaternion(); private rel = new THREE.Matrix4(); private at = new THREE.Vector3(); private turn = new THREE.Quaternion(); private known = false
   readonly rays = new THREE.Vector4(); readonly open = new THREE.Vector3(); readonly before = new THREE.Matrix4()
   /** Whether anything moved enough to be worth it in this picture. */
   on = false
-  constructor(w: number, h: number) { this.mid = sheet(w >> 1, h >> 1); this.out = sheet(w >> 1, h >> 1) }
-  get all() { return [this.one, this.two] }
+  constructor(w: number, h: number, enabled = true) { this.mid = enabled ? sheet(w >> 1, h >> 1) : null; this.out = enabled ? sheet(w >> 1, h >> 1) : null }
+  get all() { return this.out ? [this.one, this.two] : [] }
   /** Works out how the eye moved. `shutter` is how long it stays open, in seconds, `most` how far anything smears at most, as part of the picture's height, `all` how much of that the middle of the picture gets. */
   watch(cam: THREE.PerspectiveCamera, dt: number, shutter: number, most: number, all: number) {
     this.at.setFromMatrixPosition(cam.matrixWorld); this.turn.setFromRotationMatrix(cam.matrixWorld)
@@ -45,7 +45,7 @@ export class Motion {
     // A cut to another place is no movement.
     const real = this.known && dt > 0.0005 && dt < 0.1 && jump < 60 * dt + 0.2 && angle < 1
     this.on = false
-    if (real && shutter > 0) {
+    if (real && shutter > 0 && this.out) {
       // From what the eye sees now to where the same spot was a frame ago.
       this.rel.copy(this.last).multiply(cam.matrixWorld)
       this.before.multiplyMatrices(cam.projectionMatrix, this.rel)
@@ -58,6 +58,7 @@ export class Motion {
   /** The eye is somewhere else now, and did not move there. */
   forget() { this.known = false }
   draw(p: Painter, stage: Stage, shade: Shade) {
+    if (!this.mid || !this.out) return
     const from = [stage.pic, this.mid], to = [this.mid, this.out], w = shade.w, h = shade.h
     for (const [i, m] of [this.one, this.two].entries()) {
       const u = m.uniforms, t = from[i], pw = i ? w : stage.w, ph = i ? h : stage.h
@@ -67,5 +68,5 @@ export class Motion {
       p.draw(m, to[i], w, h)
     }
   }
-  dispose() { this.mid.dispose(); this.out.dispose(); retire(this.all) }
+  dispose() { this.mid?.dispose(); this.out?.dispose(); retire([this.one, this.two]) }
 }

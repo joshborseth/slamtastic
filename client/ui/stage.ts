@@ -60,8 +60,10 @@ export class Stage {
   private shot = 'home'; private eye = new THREE.Vector3(...SHOTS.home.eye); private at = new THREE.Vector3(...SHOTS.home.at); private fov = SHOTS.home.fov
   private heard = new MoveSounds(what => this.play(`${what}_${voiceOf(settings.look.face)}`), () => this.play('clap'))
   private spin = 0; private want = 0; private turn = 0.18; private speed = 0; private zoom = 0; private drag = false; private lean = new THREE.Vector2(); private pointer = new THREE.Vector2(); private time = 0; private pose = { move: -1, until: 0 }
-  private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private place: World | null = null; private cloth: THREE.BufferGeometry | null = null; private red = false; private hoarded: (() => void) | null = null
+  private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private place: World | null = null; private cloth: THREE.BufferGeometry | null = null; private red = false; private hoarded: (() => void) | null = null; private glide = 0
   on = false
+  /** True while the camera, a turn or locker swatches are moving quickly enough to warrant 60 fps instead of 30. */
+  get busy() { return this.on && (this.drag || Math.abs(this.speed) > 0.15 || Math.abs(this.want - this.spin) > 0.04 || this.time < this.glide || this.time < this.taken + 1.7 || this.studio.busy) }
   constructor(private view: View, canvas: HTMLElement, private play: (name: string) => void) {
     this.studio = new Studio(view)
     canvas.addEventListener('pointerdown', () => { if (this.on) this.drag = true })
@@ -165,7 +167,7 @@ export class Stage {
   /** The victory move, played once. */
   move(i: number) { this.pose = { move: i, until: this.time + 5 } }
   look(shot: string, turn = 0.18) {
-    if (shot !== this.shot) this.zoom = 0
+    if (shot !== this.shot) { this.zoom = 0; this.glide = this.time + 1.4 }
     this.shot = SHOTS[shot] ? shot : 'home'; this.turn = turn; this.speed = 0
     this.want = this.facing() + Math.round((this.spin - this.facing()) / (2 * Math.PI)) * 2 * Math.PI
     this.still = 9; this.show(); if (this.bench) void this.arm(); if (this.shot !== 'class') this.hoarded?.()
@@ -219,7 +221,7 @@ export class Stage {
   /** A kit that is only tried on, or -1. */
   set tries(kit: number) { if (kit === this.trying) return; this.trying = kit; if (this.bench) void this.arm() }
   /** Comes closer to one place of a kit, or looks at all of the gun again (-1). */
-  regard(slot: number) { this.seen = slot }
+  regard(slot: number) { if (slot !== this.seen) this.glide = this.time + 1.4; this.seen = slot }
   /** Puts the gun on the bench, whole and with every detail. The one before stays until the new one can be drawn. */
   private async arm() {
     if (!this.on) return
@@ -295,6 +297,6 @@ export class Stage {
     this.hung.rotation.set(Math.sin(this.time * 1.35) * 0.035 + Math.sin(this.time * 0.41) * 0.02, this.time * 0.02, Math.cos(this.time * 1.21) * 0.02)
     this.lamps(s.key ?? 1)
     this.studio.frame()
-    this.motes?.update(this.time, this.view.renderer.domElement.height, cam.fov)
+    this.motes?.update(this.time, this.view.renderSize.height, cam.fov)
   }
 }

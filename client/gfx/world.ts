@@ -97,7 +97,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   // Only switches haze on. What it looks like is in air.ts.
   scene.fog = new THREE.Fog(0, 1, map.hazeFar)
   group.add(above.dome)
-  const shade = new Sun(map, QUALITY[view.quality].shadow, renderer), { sun } = shade
+  const shade = new Sun(map, view.shadowSize, renderer), { sun } = shade
   group.add(sun, sun.target); trash.push(shade)
   const sea = map.water !== undefined ? out(() => water(map)) : null
   if (sea) { sea.sky(above.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }

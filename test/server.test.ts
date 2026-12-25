@@ -394,6 +394,30 @@ test('noise does not bring it down', async () => {
   const after = new Guest('After'); await after.until('welcome'); after.say({ t: 'quick', mode: 0 }); await after.until('match'); g.close(); after.close()
 })
 
+test('prototype names do not bypass the message limit, and object values never cause a 500 or 1011', async () => {
+  const raw = (g: Guest, m: unknown) => (g as unknown as { say(x: unknown): void }).say(m)
+  const flood = new Guest('Proto'); await flood.until('welcome')
+  for (const t of ['toString', 'constructor', 'valueOf', '__proto__']) raw(flood, { t })
+  for (let i = 0; i < 200; i++) raw(flood, { t: 'ping', at: i })
+  for (let i = 0; i < 100 && !flood.closed; i++) await Bun.sleep(20)
+  expect(flood.closed).toBe(true)
+
+  const bad = { toString: null, valueOf: null }, g = new Guest('Poison'); await g.until('welcome')
+  for (const m of [{ t: 'join', code: bad }, { t: 'ping', at: bad }, { t: 'me', name: bad, look: { face: bad, cloth: bad, hat: bad }, pad: false }]) raw(g, m)
+  const pong = await g.until('pong'); expect(pong.at).toBe(0); expect(g.closed).toBe(false); g.close()
+
+  // Same-tick join and leave churn leaves the server clean.
+  for (let i = 0; i < 8; i++) {
+    const c = new Guest(`Churn${i}`); await c.until('welcome')
+    c.say({ t: 'quick', mode: i % 3 }); c.say({ t: 'leave' }); c.say({ t: 'host' }); c.say({ t: 'start' }); c.say({ t: 'leave' }); c.close()
+  }
+
+  const up = await post('/api/signup', { name: 'Poisoner', password: 'tide 4 the harbour', look: { face: bad, cloth: bad, hat: bad }, camos: [bad] }, { 'x-forwarded-for': '198.51.100.77' })
+  expect(up.status).toBe(200)
+  const keep = await post('/api/keep', { look: { cloth: bad, face: bad }, camos: [bad] }, { cookie: up.headers.get('set-cookie')!.split(';')[0], 'x-forwarded-for': '198.51.100.77' })
+  expect(keep.status).toBe(200)
+})
+
 test('the hour of a private match: any by default, one the map has, and it does not outlive the map', async () => {
   const s = setupFor(0, 'drydock'); expect(s.hour).toBe('')
   for (const map of PLAY_MAPS) { const names = hoursOf(map).map(hourName); expect(names.length).toBeGreaterThan(1); expect(new Set(names).size).toBe(names.length) }

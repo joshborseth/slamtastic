@@ -45,19 +45,21 @@ export function anyLook(seed = Math.random()): Look {
 }
 /** One camo for each gun, by the gun's number. Who has never chosen gets a different showpiece on every gun. */
 const FIRST = ['Kintsugi', 'Ember', 'Storm', 'Nebula', 'Gold', 'Riot', 'Aurora'].map(n => GUN_CAMOS.indexOf(n))
-export const tidyCamos = (x: unknown) => FIRST.map((first, i) => { const v = Math.floor(Number(Array.isArray(x) ? x[i] : first)); return v > 0 && v < GUN_CAMOS.length ? v : 0 })
+const asNum = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN)
+export const tidyCamos = (x: unknown) => FIRST.map((first, i) => { const v = Math.floor(asNum(Array.isArray(x) ? x[i] : first)); return v > 0 && v < GUN_CAMOS.length ? v : 0 })
 /** What a gun is painted with. Whoever knows the camouflage of every gun brings them in `camos`. */
 export type Paint = { gun: string; gunCamo: number; sideCamo?: number; camos?: readonly number[] }
 export const camoOf = (id: number, l: Paint) => l.camos?.[id] ?? (id === 4 ? l.sideCamo : undefined) ?? l.gunCamo
 /** Soldiers saved before there were real faces and kits: the nearest thing there is now. */
-const before = (o: Record<string, unknown>) => ({ ...o, face: [4, 1, 3, 9, 5, 0][Number(o.skin)] ?? 1, head: [0, 1, 5, 6, 4, 8][Number(o.hat)] ?? 1, mask: [0, 1, 2, 7, 4, 3][Number(o.mask)] ?? 0 })
+const before = (o: Record<string, unknown>) => ({ ...o, face: [4, 1, 3, 9, 5, 0][asNum(o.skin)] ?? 1, head: [0, 1, 5, 6, 4, 8][asNum(o.hat)] ?? 1, mask: [0, 1, 2, 7, 4, 3][asNum(o.mask)] ?? 0 })
 /** Words somebody typed stay what they make them. Only what breaks a line or a list goes. */
 export const tidyText = (x: unknown, max: number) => [...(typeof x === 'string' ? x : '').normalize('NFC').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, max).join('').trim()
 /** Takes whatever someone sent and makes a look of it that nothing can choke on. */
 export function tidyLook(x: unknown): Look {
   const was = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, o: Record<string, unknown> = 'hat' in was ? before(was) : was, d = plain()
-  const num = (k: keyof Look, max: number) => { const v = Number(o[k] ?? d[k]); return Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : (d[k] as number) }
-  const one = (k: keyof Look, l: readonly unknown[]) => Math.floor(num(k, l.length - 1)), col = (k: keyof Look) => (/^#[0-9a-f]{6}$/i.test(String(o[k])) ? String(o[k]) : (d[k] as string))
+  const num = (k: keyof Look, max: number) => { const v = asNum(o[k] ?? d[k]); return Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : (d[k] as number) }
+  const one = (k: keyof Look, l: readonly unknown[]) => Math.floor(num(k, l.length - 1))
+  const col = (k: keyof Look) => (typeof o[k] === 'string' && /^#[0-9a-f]{6}$/i.test(o[k]) ? o[k] : (d[k] as string))
   return {
     face: one('face', FACES), build: num('build', 1), head: one('head', HEADS), mask: one('mask', MASKS), kit: one('kit', KITS), pack: one('pack', PACKS), cloth: col('cloth'), vest: col('vest'), gear: col('gear'), camo: one('camo', CAMOS),
     gun: col('gun'), gunCamo: one('gunCamo', GUN_CAMOS), sideCamo: one('sideCamo', GUN_CAMOS), patch: one('patch', PATCHES), tag: tidyText(o.tag, 5), win: one('win', WINS), card: one('card', CARDS), title: one('title', TITLES),
