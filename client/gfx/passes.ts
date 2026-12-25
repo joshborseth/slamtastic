@@ -217,8 +217,8 @@ export class Stage {
   part(k: number) { this.w = Math.max(2, Math.round(this.width * k)); this.h = Math.max(2, Math.round(this.height * k)); this.aim.viewport.set(0, 0, this.w, this.h) }
   aimAt() { this.r.setRenderTarget(this.aim) }
   begin() { this.aimAt(); this.r.clear() }
-  /** Called while the world is being drawn, or after it. `color` also takes the picture so far, for water to look through. */
-  takeDepth(color = false) { this.take(this.gl.DEPTH_BUFFER_BIT | (color ? this.gl.COLOR_BUFFER_BIT : 0)) }
+  /** Takes the picture so far and its depth while the world is being drawn, for water to look through. */
+  takeDepth() { this.take(this.gl.DEPTH_BUFFER_BIT | this.gl.COLOR_BUFFER_BIT) }
   finish() {
     this.take(this.gl.DEPTH_BUFFER_BIT | this.gl.COLOR_BUFFER_BIT)
     this.gl.invalidateFramebuffer(this.gl.FRAMEBUFFER, [this.gl.COLOR_ATTACHMENT0, this.gl.DEPTH_ATTACHMENT])

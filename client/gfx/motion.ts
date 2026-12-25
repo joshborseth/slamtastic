@@ -20,6 +20,8 @@ const smear = (first: boolean) => pass(/* glsl */ `uniform sampler2D uTex, uShad
   ${WAY}
   void main() {
     float z = texelFetch( uNear2, ivec2( gl_FragCoord.xy ), 0 ).r; vec2 v = way( vUv, abs( z ) )${first ? '' : ' / float( ' + TAPS + ' )'};
+    // Less than a third of a pixel is never looked at.
+    if ( length( v * uSize2 ) < 0.3 ) { ${first ? 'vec4 s = textureLod( uShade, min( vUv * uPart2, uPart2 - uTexel ), 0.0 ); gl_FragColor = vec4( min( textureLod( uTex, min( vUv * uPart, uPart - uTexel ), 0.0 ).rgb * s.a + s.rgb, vec3( 24.0 ) ), 1.0 )' : 'gl_FragColor = vec4( textureLod( uTex, min( vUv * uPart, uPart - uTexel ), 0.0 ).rgb, 1.0 )'}; return; }
     vec3 c = vec3( 0.0 ); float n = 0.0;
     for ( int i = 0; i < ${TAPS}; i ++ ) {
       vec2 at = clamp( vUv + v * ( ( float( i ) + 0.5 ) / float( ${TAPS} ) - 0.5 ), vec2( 0.0 ), vec2( 1.0 ) );

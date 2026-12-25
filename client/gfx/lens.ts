@@ -90,12 +90,14 @@ const spread = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uStep
 const soften = () => pass(/* glsl */ `uniform sampler2D uTex; uniform highp sampler2D uNear2; uniform vec2 uPart, uTexel, uSize2; uniform vec3 uFocus; uniform float uTight;
   float off( float z ) { return z < 0.0 ? clamp( ( 0.2 + z ) * 7.0, 0.0, 1.0 ) * uFocus.z : clamp( abs( 1.0 - uFocus.x / z ) - 0.06, 0.0, 1.0 ) * uFocus.y; }
   void main() {
-    float me = off( texelFetch( uNear2, ivec2( gl_FragCoord.xy ), 0 ).r ), n = 0.0; vec3 c = vec3( 0.0 );
+    float me = off( texelFetch( uNear2, ivec2( gl_FragCoord.xy ), 0 ).r ), n = 0.0, wide[ 16 ], any = 0.0; vec3 c = vec3( 0.0 ); vec2 far[ 16 ];
     for ( int i = 0; i < 16; i ++ ) {
-      float a = float( i ) * 2.39996, r = sqrt( ( float( i ) + 0.3 ) / 16.0 ); vec2 o = vec2( cos( a ), sin( a ) ) * r * uTight;
-      vec2 at = clamp( vUv + o * vec2( uSize2.y / uSize2.x, 1.0 ) * 0.022, vec2( 0.0 ), vec2( 1.0 ) );
-      float w = i == 0 ? 0.2 : max( me, off( texelFetch( uNear2, ivec2( min( at * uSize2, uSize2 - 1.0 ) ), 0 ).r ) );
-      at = clamp( vUv + o * w * vec2( uSize2.y / uSize2.x, 1.0 ) * 0.022, vec2( 0.0 ), vec2( 1.0 ) );
+      float a = float( i ) * 2.39996, r = sqrt( ( float( i ) + 0.3 ) / 16.0 ); far[ i ] = vec2( cos( a ), sin( a ) ) * r * uTight * vec2( uSize2.y / uSize2.x, 1.0 ) * 0.022;
+      wide[ i ] = i == 0 ? 0.2 : max( me, off( texelFetch( uNear2, ivec2( min( clamp( vUv + far[ i ], vec2( 0.0 ), vec2( 1.0 ) ) * uSize2, uSize2 - 1.0 ) ), 0 ).r ) ); if ( i > 0 ) any = max( any, wide[ i ] );
+    }
+    // Most of the picture is sharp and has nothing soft near it. There the first look is all there is.
+    for ( int i = 0; i < ( any > 0.0 ? 16 : 1 ); i ++ ) {
+      vec2 at = clamp( vUv + far[ i ] * wide[ i ], vec2( 0.0 ), vec2( 1.0 ) );
       float k = off( texelFetch( uNear2, ivec2( min( at * uSize2, uSize2 - 1.0 ) ), 0 ).r ); k = i == 0 ? 0.3 : smoothstep( 0.0, 0.35, k );
       c += min( textureLod( uTex, min( at * uPart, uPart - uTexel ), 0.0 ).rgb, vec3( 16.0 ) ) * k; n += k;
     }

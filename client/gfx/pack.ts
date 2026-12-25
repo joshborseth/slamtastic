@@ -1,10 +1,12 @@
 /** Many copies of many shapes in few calls. All shapes of a place lie in one heap, where each copy stands and how it is lit lies in one picture, and a short list says which copies to draw. So a material is set up once a frame, however many things are made of it. */
 import * as THREE from 'three'
 import { breath } from './breath.ts'
+import { common } from './numbers.ts'
+import { told } from './sun.ts'
 
 /** Copies in a row of the picture, and what each has there: three rows of its place, its tint and how much sky it sees, its patch of the light map, its own light. */
 const ROW = 64, TEXELS = 8, LIST = 1024
-const copies = { uCopies: { value: null as THREE.DataTexture | null }, uList: { value: null as THREE.DataTexture | null } }
+const copies = common({ uCopies: { value: null as THREE.DataTexture | null }, uList: { value: null as THREE.DataTexture | null } })
 const HEAD = /* glsl */ `
   #define USE_INSTANCING
   #define USE_INSTANCING_COLOR
@@ -73,7 +75,7 @@ type Located = { currentProgram?: { getUniforms(): { map: Record<string, { setVa
 export abstract class Runs extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> {
   private gl!: WebGL2RenderingContext; private info!: THREE.WebGLInfo; private from!: { setValue(gl: WebGL2RenderingContext, v: number): void }
   constructor(geo: THREE.InstancedBufferGeometry, m: THREE.Material) {
-    super(geo, m); this.frustumCulled = this.matrixAutoUpdate = false
+    super(geo, m); this.frustumCulled = this.matrixAutoUpdate = false; this.onBeforeShadow = told
     this.onAfterRender = (r, _s, _c, _g, m) => this.go(r, m, false); this.onAfterShadow = (r, _o, _c, _l, _g, m) => this.go(r, m, true)
   }
   private go(r: THREE.WebGLRenderer, m: THREE.Material, shadow: boolean) {
@@ -91,6 +93,8 @@ export abstract class Runs extends THREE.Mesh<THREE.InstancedBufferGeometry, THR
 export class Pack extends Runs {
   readonly draws: Draw[] = []
   constructor(heap: Heap, m: THREE.Material) { super(heap.geo, m); this.castShadow = this.receiveShadow = true }
+  /** Nothing is set up for a material nothing in sight is made of. */
+  look(all = false) { this.visible = all || this.draws.some(d => (d.simple ? d.seen.simple + d.cast.simple : d.seen.fine + d.cast.fine) > 0) }
   protected runs(shadow: boolean) {
     for (const d of this.draws) { const run = shadow ? d.cast : d.seen, n = d.simple ? run.simple : run.fine; if (n) this.run(d.shape, d.simple ? run.from + run.size - n : run.from, n) }
   }
@@ -108,6 +112,7 @@ export class Copies {
     copies.uCopies.value = this.pic; copies.uList.value = this.order
   }
   place(i: number, m: THREE.Matrix4) { const e = m.elements, o = i * TEXELS * 4, a = this.at; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) a[o + r * 4 + c] = e[c * 4 + r] }
+  where(i: number, to: THREE.Matrix4) { const o = i * TEXELS * 4, a = this.at, e = to.elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = a[o + r * 4 + c]; return to }
   /** Numbers from the fourth texel on. */
   put(i: number, texel: number, v: ArrayLike<number>, from = 0) { for (let k = 0; k < v.length; k++) this.at[(i * TEXELS + texel) * 4 + from + k] = v[k] }
   /** The first so many copies have moved. */

@@ -49,10 +49,11 @@ class Lawn extends Runs {
   constructor(geo: THREE.InstancedBufferGeometry, m: THREE.Material, private levels: Shape[]) { super(geo, m); this.receiveShadow = true }
   protected runs() { for (const c of this.cells) if (c.shown) this.run(this.levels[c.level], c.from, c.shown) }
   update() {
+    this.visible = false
     for (const c of this.cells) {
       c.shown = 0; if (!sees(c.x, c.y, c.z, c.r)) continue
       const x = Math.max(0, Math.abs(c.x - eye.x) - CELL / 2), y = c.y - eye.y, z = Math.max(0, Math.abs(c.z - eye.z) - CELL / 2), d = Math.sqrt(x * x + y * y + z * z), k = left(d); if (k < 0.005) continue
-      c.level = d < LEVELS[0][0] ? 0 : d < LEVELS[1][0] ? 1 : 2; c.shown = Math.ceil(c.many * Math.min(1, k / 0.97 + 0.02))
+      c.level = d < LEVELS[0][0] ? 0 : d < LEVELS[1][0] ? 1 : 2; c.shown = Math.ceil(c.many * Math.min(1, k / 0.97 + 0.02)); this.visible = true
     }
   }
 }

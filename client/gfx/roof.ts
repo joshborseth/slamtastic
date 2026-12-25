@@ -1,6 +1,7 @@
 /** What the weather hits first. The place is looked at once from where the rain comes from, and the depth of that picture says for any spot whether something is over it. */
 import * as THREE from 'three'
 import type { GameMap } from '../../shared/map.ts'
+import { common } from './numbers.ts'
 import { Pack, packed } from './pack.ts'
 
 /** `uRain` takes a place to that picture, `uRainBack` takes a spot in it back to the place. */
@@ -9,14 +10,15 @@ export const roofs = { uRoof: { value: null as THREE.Texture | null }, uRain: { 
 /** `openAbove(place)`: whether rain gets there. `struck(spot)`: where the rain that starts there lands, spots counting from 0 to 1 across the picture. */
 export const ROOF = /* glsl */ `
   uniform highp sampler2D uRoof; uniform mat4 uRain, uRainBack;
-  bool openAbove( vec3 p ) { vec3 q = ( uRain * vec4( p, 1.0 ) ).xyz; return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z < textureLod( uRoof, q.xy, 0.0 ).r + 0.0004; }
+  bool openAt( vec3 q ) { return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z < textureLod( uRoof, q.xy, 0.0 ).r + 0.0004; }
+  bool openAbove( vec3 p ) { return openAt( ( uRain * vec4( p, 1.0 ) ).xyz ); }
   vec3 struck( vec2 spot ) { return ( uRainBack * vec4( spot, textureLod( uRoof, spot, 0.0 ).r, 1.0 ) ).xyz; }`
 
 /** What lies on the surfaces of the place that is being built. They learn it as they are made. */
 export const cover = { of: '' as '' | 'wet' | 'snowy' }
 /** Makes something that lies out there. Whatever else is made meanwhile, a gun in the menu for one, stays dry. */
 export function outside<T>(of: typeof cover.of, make: () => T) { cover.of = of; try { return make() } finally { cover.of = '' } }
-export const wetUniforms = { ...roofs, uPools: { value: null as THREE.Texture | null }, uClock: { value: 0 } }
+export const wetUniforms = common({ ...roofs, uPools: { value: null as THREE.Texture | null }, uClock: { value: 0 } })
 export const WET_HEAD = /* glsl */ `
   ${ROOF} uniform sampler2D uPools; uniform float uClock;
   // Where water stands on level ground.
@@ -34,8 +36,8 @@ export const WET_HEAD = /* glsl */ `
 /** `wet` becomes how much the weather gets to a spot, with a soft edge, and `lies` the way its surface faces. */
 const REACHED = /* glsl */ `
     vec3 lies = inverseTransformDirection( normalize( vNormal ), viewMatrix ); lies *= gl_FrontFacing ? 1.0 : - 1.0;
-    float blur = 0.22 + 0.2 * fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), wet = 0.0; vec3 from = vWorld + lies * 0.1;
-    for ( int i = 0; i < 4; i ++ ) wet += openAbove( from + vec3( float( i & 1 ) - 0.5, 0.0, float( i >> 1 ) - 0.5 ) * blur ) ? 0.25 : 0.0;`
+    float blur = 0.22 + 0.2 * fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), wet = 0.0; vec3 from = ( uRain * vec4( vWorld + lies * 0.1, 1.0 ) ).xyz, over = uRain[ 0 ].xyz * blur, along = uRain[ 2 ].xyz * blur;
+    for ( int i = 0; i < 4; i ++ ) wet += openAt( from + over * ( float( i & 1 ) - 0.5 ) + along * ( float( i >> 1 ) - 0.5 ) ) ? 0.25 : 0.0;`
 /** Rain makes things darker and shiny where it gets to, and stands in pools on what is level. Goes in before the light falls on a surface. */
 export const WET = /* glsl */ `
   { ${REACHED}

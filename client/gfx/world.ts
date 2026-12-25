@@ -136,7 +136,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   // The card compiles while the pictures come. Shadows and roofs are looked at once, and leaves need theirs for that.
   const [made] = await live(Promise.all([view.compile(props.group, off), press.settled(n => step(0.5 + n * 0.3))]))
   await live(view.compiled([...first, ...made], off)); step(0.85)
-  props.whole(); await live(view.rehearse(group, off)); step(0.92); shade.settle(scene, still); step(0.95); await live(breath())
+  props.whole(); await live(view.rehearse(group, off)); step(0.92); shade.settle(scene, still, [...props.swaying, ...(cloth?.reach ?? [])]); step(0.95); await live(breath())
   // Nothing of these ever moves again, so nobody has to ask each of their parts, every frame, where it is.
   for (const g of [fixed, lights.group, flat.group]) g.updateMatrixWorld = () => {}
   const falls = new Falls(map, sun, still, scene, renderer, texture('/tex/clouds.webp'))

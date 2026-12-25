@@ -7,7 +7,7 @@ import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
-import { mendNumbers } from './numbers.ts'
+import { byProgram, mendNumbers } from './numbers.ts'
 import { Pace } from './pace.ts'
 import { compile, compiled, HELD, linked, Painter, probeTargets, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
@@ -67,7 +67,7 @@ export class View {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = false
-    this.renderer.autoClear = false
+    this.renderer.autoClear = false; this.renderer.setOpaqueSort(byProgram)
     this.renderer.info.autoReset = false
     // Asked of every program, that would make the page wait for the card each time. `compiled` looks after it.
     this.renderer.debug.checkShaderErrors = false
@@ -76,7 +76,7 @@ export class View {
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
     this.near.layers.set(1)
     press.start(this.renderer); sheets.start(this.renderer); this.pace.start(this.renderer.getContext() as WebGL2RenderingContext)
-    this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth(this.place?.map.water !== undefined)
+    this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth()
     this.scene.add(this.mark)
     // Somebody who pulls at the window gets the picture stretched until they stop, and then one of the right size.
     let pulled = 0; addEventListener('resize', () => { clearTimeout(pulled); pulled = window.setTimeout(() => this.resize(), 80) })
@@ -116,14 +116,15 @@ export class View {
     if (Math.abs(this.camera.fov - (up * 180) / Math.PI) > 0.01) { this.camera.fov = (up * 180) / Math.PI; this.camera.updateProjectionMatrix() }
   }
   /** Tells the picture where it is: its air, light, weather and colours. Null while there is no place. */
-  world(w: World | null) { this.place = w; this.settle() }
+  world(w: World | null) { this.place = w; this.mark.visible = w?.map.water !== undefined; this.settle() }
   /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
   async warm() {
     await Promise.all([press.settled(), glassReady()])
     const { shade, moving, lens, painter: p } = this
     p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
-    await Promise.all([this.compile(this.scene).then(m => this.compiled(m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
-    mendNumbers(this.renderer)
+    let made = new Set<THREE.Material>()
+    await Promise.all([this.compile(this.scene).then(m => this.compiled(made = m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
+    mendNumbers(this.renderer, made)
   }
   /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
   compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }

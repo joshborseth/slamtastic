@@ -1,12 +1,13 @@
 /** What hangs between the eye and the world: haze and ground fog that take the colour of the sky behind them, and the depth of the picture for whatever has to melt into it.
  *  Every material uses the same few lines of GLSL, so walls, water, plants, smoke and sky agree. */
 import * as THREE from 'three'
+import { common } from './numbers.ts'
 import type { GameMap } from '../../shared/map.ts'
 
 /** The layer of everything that hangs in the air. It must use `soft` below to hide behind things. */
 export const AIRY = 2
 
-export const air = {
+export const air = common({
   /** One over how far one sees, how thick the mist on the ground is, one over how deep it lies, and the height it lies on. */
   uAir: { value: new THREE.Vector4(0.003, 0, 0.3, 0) },
   /** The low sky toward the sun, to the sides and away from it. */
@@ -14,14 +15,14 @@ export const air = {
   uAirDir: { value: new THREE.Vector3(0, 1, 0) }, uAirGlow: { value: new THREE.Color(1, 0.9, 0.7) },
   /** How much brighter a far flash of lightning makes everything the sky lights. */
   uAirFlash: { value: 0 },
-}
+})
 /** Stands in for the sun's shadows while there is no sun: everything is in the shade. */
 export const NO_SUN = new THREE.DepthTexture(1, 1); NO_SUN.compareFunction = THREE.LessEqualCompare
 /** The world as far as it is drawn before anything see-through: `uDeep` is its depth, `uDeepIn` holds how big a texel is and the near and far ends. `uShot` is its colour (only where there is water), `uDeepTo` how much of both pictures is in use. */
-export const deep = { uDeep: { value: null as THREE.Texture | null }, uDeepIn: { value: new THREE.Vector4(1, 1, 0.06, 900) }, uShot: { value: null as THREE.Texture | null }, uDeepTo: { value: new THREE.Vector2(1, 1) } }
+export const deep = common({ uDeep: { value: null as THREE.Texture | null }, uDeepIn: { value: new THREE.Vector4(1, 1, 0.06, 900) }, uShot: { value: null as THREE.Texture | null }, uDeepTo: { value: new THREE.Vector2(1, 1) } })
 
 /** How far the eyes are open: what `lens.ts` measured in the last picture, and the exposure. Light that is only made of light holds back by `calm()`, so it is as strong to the eye in a cellar as in the sun. */
-export const eyes = { uEyes: { value: null as THREE.Texture | null }, uEyesAt: { value: 1 } }
+export const eyes = common({ uEyes: { value: null as THREE.Texture | null }, uEyesAt: { value: 1 } })
 export const CALM = /* glsl */ `
   uniform sampler2D uEyes; uniform float uEyesAt;
   float calm() { return pow( clamp( pow( 0.3 / max( texelFetch( uEyes, ivec2( 0 ), 0 ).r * uEyesAt, 0.002 ), 0.42 ), 0.72, 3.0 ), - 0.8 ); }`
