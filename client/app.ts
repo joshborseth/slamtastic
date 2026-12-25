@@ -1,7 +1,7 @@
 /** Everything around a match: which page is up, the account, queues and lobbies, and getting in and out. The pages are in client/ui/pages. */
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
-import { className, tidyClasses, type Classes } from '../shared/classes.ts'
+import { tidyClasses, type Classes } from '../shared/classes.ts'
 import { tidyLook } from '../shared/look.ts'
 import type { Input as InputKind, LobbyState, Queue, Result, ToClient } from '../shared/net.ts'
 import { Sound } from './audio.ts'
@@ -253,7 +253,6 @@ export class App {
     const c = settings.classes, g = this.game
     if (!c.list[i] || (i === c.at && !g)) return
     this.setClasses({ ...c, at: i })
-    if (!this.atOnce) this.toast(`${className(c.list[i])} from your next life.`)
   }
   /** These are the five from now on. Everybody who has to know hears what is in our hands. */
   setClasses(c: Classes) {

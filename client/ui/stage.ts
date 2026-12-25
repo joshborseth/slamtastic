@@ -5,7 +5,7 @@ import { withPart } from '../../shared/kits.ts'
 import { MAINS } from '../../shared/modes.ts'
 import type { LobbyState } from '../../shared/net.ts'
 import { free } from '../gfx/free.ts'
-import { gun3D, type Gun3D, type Mark, type PartName } from '../gfx/guns.ts'
+import { bring, gun3D, leave, stay, stock, type Gun3D, type Mark, type PartName, type Seat } from '../gfx/guns.ts'
 import { fitKit } from '../gfx/kit3d.ts'
 import { alive } from '../gfx/gunskin.ts'
 import { shared } from '../gfx/materials.ts'
@@ -40,10 +40,10 @@ const SQUAD: [number, number, number][] = [[1.55, -2.6, 0.35], [-1.35, -2.9, -0.
 const LINE: [number, number][] = [[-0.52, -2.2], [0.52, -2.2], [-1.42, -2.4], [1.42, -2.4], [-0.98, -3.2], [0.98, -3.2], [-1.98, -3.05], [1.98, -3.05]]
 /** From where a gun is looked at, and how far to the right of the middle it lies, because the lists are on the left. */
 const BESIDE = new THREE.Vector3(-1, 0.2, -0.27).normalize(), ASIDE = 0.4
-/** For each slot of a kit: the place on the gun it belongs to, how far the gun turns to show it, and how much of the way is left between it and the eye. */
-const SHOWS: [Mark, number, number][] = [['eye', 0.42, 0.62], ['muzzle', -0.5, 0.66], ['fore', -0.22, 0.66], ['well', 0.18, 0.7]]
-/** And for the small pictures: how high a piece of the gun is on them, in metres, and how far they look beside the place. */
-const CUTS: [number, number, number, number][] = [[0.2, 0, -0.03, -0.05], [0.24, 0, -0.035, 0.03], [0.24, 0, -0.06, -0.03], [0.3, 0, -0.1, 0]]
+/** For each slot of a kit: the place on the gun it belongs to, how far the gun turns to show it, how much of the way is left between it and the eye, and how high it hangs on the screen. */
+const SHOWS: [Mark | Seat, number, number, number][] = [['rail', 0.42, 0.74, 0.27], ['nose', -0.5, 0.66, 0.12], ['under', -0.22, 0.66, 0.15], ['well', 0.18, 0.84, 0.15]]
+/** And for the small pictures: how high a piece of the gun is on them, in metres, and how far above and before the place they look. */
+const CUTS: [number, number, number][] = [[0.19, 0.012, 0], [0.19, -0.02, -0.045], [0.22, -0.045, 0], [0.32, -0.09, 0]]
 /** Where your soldier tries things on for the small pictures. For each thing: how high it is, from how far and how wide it is seen, and from which side. */
 const BOOTH = new THREE.Vector3(-0.9, 0, -0.4)
 const FIT = { face: [1.66, 1.1, 19, 0.35], head: [1.7, 1.2, 21, 0.45], mask: [1.66, 1.1, 19, 0.3], kit: [1.22, 1.9, 27, 0.35], pack: [1.3, 2, 24, Math.PI - 0.6], camo: [0.95, 1.7, 21, 0.5], win: [1.02, 3, 40, 0.3] } as const
@@ -60,7 +60,7 @@ export class Stage {
   private shot = 'home'; private eye = new THREE.Vector3(...SHOTS.home.eye); private at = new THREE.Vector3(...SHOTS.home.at); private fov = SHOTS.home.fov
   private heard = new MoveSounds(what => this.play(`${what}_${voiceOf(settings.look.face)}`), () => this.play('clap'))
   private spin = 0; private want = 0; private turn = 0.18; private speed = 0; private zoom = 0; private drag = false; private lean = new THREE.Vector2(); private pointer = new THREE.Vector2(); private time = 0; private pose = { move: -1, until: 0 }
-  private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private place: World | null = null; private cloth: THREE.BufferGeometry | null = null; private red = false
+  private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private place: World | null = null; private cloth: THREE.BufferGeometry | null = null; private red = false; private hoarded: (() => void) | null = null
   on = false
   constructor(private view: View, canvas: HTMLElement, private play: (name: string) => void) {
     this.studio = new Studio(view)
@@ -88,7 +88,7 @@ export class Stage {
   }
   /** Before a match: everybody and everything here gives its place on the graphics card back. */
   close() {
-    this.clear(); this.on = false; this.cloth = null; this.view.scene.remove(this.group); shared.flares.value = 0; this.view.look.focus = 0
+    this.clear(); this.hoarded?.(); this.on = false; this.cloth = null; this.view.scene.remove(this.group); shared.flares.value = 0; this.view.look.focus = 0
     for (const m of [this.hero, ...this.squad, ...this.guests.values()]) m?.man.dispose()
     free(this.hung); this.dummy?.dispose(); for (const g of this.racked) g.dispose(); this.gun?.dispose(); this.motes?.dispose()
     this.hero = this.dummy = this.gun = this.motes = null; this.squad = []; this.racked = []; this.guests.clear(); this.gunKey = ''; this.stand.clear(); this.hung.clear(); this.group.clear()
@@ -140,9 +140,9 @@ export class Stage {
     void this.studio.open(list.map(({ canvas, slot, part }) => ({ canvas, make: async () => {
       const g = await (one ??= gun3D(id, { ...settings.look, camos: settings.camos }, 1, 1).then(g => { g.root.position.copy(BENCH); this.samples.push(g); return g }))
       await fitKit(g, withPart(0, slot, part), 1)
-      const [high, x, y, z] = CUTS[slot], at = g.at[SHOWS[slot][0]].clone().add(BENCH).add(new THREE.Vector3(x, y, z)), far = 1.4
+      const [high, y, z] = CUTS[slot], at = g.at[SHOWS[slot][0]]!.clone().add(BENCH).add(new THREE.Vector3(0, y, z)), far = 1.4
       return { thing: g.root, at, eye: at.clone().add(new THREE.Vector3(-far, 0.28, -0.42)), fov: (Math.atan(high / 2 / far) * 360) / Math.PI, bright: 3.4, once: true }
-    } })), this.place).then(() => one?.then(g => g.dispose()))
+    } })), this.place).then(() => { void one?.then(g => g.dispose()); if (this.on && this.shot === 'class') this.hoard().catch(() => {}) })
   }
   /** Your soldier once more, changed in one thing for each canvas. */
   fittings(key: Fit, list: HTMLCanvasElement[]) {
@@ -167,7 +167,7 @@ export class Stage {
     if (shot !== this.shot) this.zoom = 0
     this.shot = SHOTS[shot] ? shot : 'home'; this.turn = turn; this.speed = 0
     this.want = this.facing() + Math.round((this.spin - this.facing()) / (2 * Math.PI)) * 2 * Math.PI
-    this.still = 9; this.show(); if (this.bench) void this.arm()
+    this.still = 9; this.show(); if (this.bench) void this.arm(); if (this.shot !== 'class') this.hoarded?.()
   }
   /** Whether the gun on the bench is what we look at. */
   private get bench() { return this.shot === 'gun' || this.shot === 'class' }
@@ -205,6 +205,14 @@ export class Stage {
     }
     this.show()
   }
+  /** While classes are built, all guns and the parts stay at hand, so the next one lies there at once. Those of the classes come first. */
+  private async hoard() {
+    if (this.hoarded) return
+    const look = { ...settings.look, camos: settings.camos }; let over = false, free = () => {}
+    this.hoarded = () => { over = true; this.hoarded = null; leave('kit', false); free() }
+    stay('kit', false); void bring('kit', false).catch(() => {})
+    free = await stock(MAINS.map(id => ({ gun: look.gun, gunCamo: camoOf(id, look) })), settings.classes.list.map(c => c.gun)); if (over) free()
+  }
   /** Which gun lies on the bench: -1 for the one chosen. The pistol is in every loadout, so it is only looked at. */
   shows = -1
   /** A kit that is only tried on, or -1. */
@@ -224,7 +232,7 @@ export class Stage {
     let on = -1
     // The kit may change while we wait for it.
     while (this.gunKey === key && on !== kit()) await fitKit(g, (on = kit()), 0)
-    if (this.gunKey === key) { g.root.position.sub(b.getCenter(new THREE.Vector3())); g.root.visible = false; this.stand.add(g.root); await this.view.warm() }
+    if (this.gunKey === key) { g.root.position.sub(b.getCenter(new THREE.Vector3())); g.root.visible = false; this.stand.add(g.root); if (!this.gun) await this.view.warm() }
     if (this.gunKey !== key) { this.stand.remove(g.root); g.dispose(); return }
     const was = this.gun; this.gun = g; this.worn = on; g.root.visible = true
     if (was) { this.stand.remove(was.root); was.dispose() }
@@ -264,9 +272,9 @@ export class Stage {
     const k = near(4, dt), at = new THREE.Vector3(...s.at), to = new THREE.Vector3(...s.eye)
     // Every gun fills the same part of the screen, however long it is. That of a class lies in the space beside the lists and above the numbers, and so does the part of it one looks at.
     if (gun) {
-      const mine = this.shot === 'class', half = this.long * (mine ? 1.14 : 1) * (part ? part[2] : 1), far = half / Math.tan((s.fov * Math.PI) / 360), spot = new THREE.Vector3()
-      if (part) spot.copy(this.gun!.at[part[0]]).add(this.gun!.root.position).applyEuler(this.stand.rotation).add(this.stand.position).sub(BENCH)
-      at.copy(BENCH).add(spot); to.copy(at).addScaledVector(BESIDE, far); at.addScaledVector(new THREE.Vector3(BESIDE.z, 0, -BESIDE.x).normalize(), -half * (mine ? 0.51 : ASIDE)); at.y -= mine ? half * 0.1 : 0.03
+      const mine = this.shot === 'class', half = this.long * (mine ? 1.26 : 1) * (part ? part[2] : 1), far = half / Math.tan((s.fov * Math.PI) / 360), spot = new THREE.Vector3()
+      if (part) spot.copy(this.gun!.at[part[0]]!).add(this.gun!.root.position).applyEuler(this.stand.rotation).add(this.stand.position).sub(BENCH)
+      at.copy(BENCH).add(spot); to.copy(at).addScaledVector(BESIDE, far); at.addScaledVector(new THREE.Vector3(BESIDE.z, 0, -BESIDE.x).normalize(), -half * (mine ? 0.505 : ASIDE)); at.y -= mine ? half * (part ? part[3] : 0.1) : 0.03
     }
     const side = new THREE.Vector3().subVectors(at, to).normalize().cross(new THREE.Vector3(0, 1, 0))
     to.lerp(at, this.zoom * 0.42).addScaledVector(side, this.lean.x * (gun ? 0.07 : 0.17) + Math.sin(this.time * 0.23) * 0.05); to.y += -this.lean.y * 0.07 + Math.sin(this.time * 0.31) * 0.025

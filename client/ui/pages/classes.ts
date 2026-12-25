@@ -17,7 +17,7 @@ const only = (box: HTMLElement, on: Element) => { for (const x of box.children) 
 
 export function classes(app: App, nav: HTMLElement | null): Page {
   const s = app.settings, mine = () => s.classes.list[s.classes.at], bars = new Bars(), gun = h('h3'), line = h('p', { class: 'says' }), side = gunSide(s.gun), facts = h('aside', { class: 'gun-facts' }, nav ? null : side, h('div', { class: 'what' }, gun, line), bars.root)
-  const rail = h('nav', { class: 'rail five' }), shelf = h('section', { class: 'shelf class' }), others = h('div', { class: 'others' }), undo = button('Undo', () => { if (was) { app.setClasses(was); was = null; all() } })
+  const rail = h('nav', { class: 'rail five' }), shelf = h('section', { class: 'shelf class' }), others = h('div', { class: 'others' }), undo = button('Undo', () => { if (was) { app.setClasses(was); was = null; all(); (rail.children[s.classes.at] as HTMLElement).focus({ preventScroll: true }) } })
   let ask = 0, was: typeof s.classes | null = null
   /** The bars and the line under the gun, for the class as it is or with one part tried on. */
   const tell = (slot = -1, part = 0) => {
@@ -53,18 +53,20 @@ export function classes(app: App, nav: HTMLElement | null): Page {
   /** A bigger step than one part, so it can be taken back. */
   const over = (i: number, c: Class, said: string) => { was = s.classes; app.setClasses({ ...was, list: was.list.map((x, k) => (k === i ? { ...c } : x)) }); app.toast(said); const back = document.activeElement as HTMLElement | null; all(); back?.focus({ preventScroll: true }) }
 
-  rail.dataset.group = 'rail'; others.dataset.group = 'others'
+  // Down from the parts one comes to Done, never to a button that writes over another class.
+  const row = h('div', { class: 'do' }, button('Done', () => app.back(), 'on'), nav && !app.lobby && !app.queue && button('Try it', () => app.tryOut()), button('Reset', () => over(s.classes.at, READY[s.classes.at], `Class ${s.classes.at + 1} is as it came.`)), h('span', { class: 'copy' }, 'Copy over', others), undo)
+  rail.dataset.group = 'rail'; row.dataset.group = 'do'
   rail.append(...s.classes.list.map((c, i) => h('button', { type: 'button', key: `class${i}`, class: i === s.classes.at ? 'on first' : '', onclick: () => open(i), onfocus: () => { if (app.steered) open(i); tell() } }, h('i', {}, `${i + 1}`), h('b'), h('span'), gunSide(c.gun))))
   others.append(...READY.map((_, i) => h('button', { type: 'button', class: 'num', key: `over${i}`, label: `Copy over class ${i + 1}`, onclick: () => over(i, mine(), `Class ${i + 1} is now a copy of ${className(mine())}.`) }, `${i + 1}`)))
-  shelf.addEventListener('pointerleave', () => tell()); app.stage.shows = -1; all()
+  // What was only tried on comes off again.
+  shelf.addEventListener('pointerleave', () => tell()); row.addEventListener('focusin', () => tell()); app.stage.shows = -1; all()
   return {
     shot: 'class', gone: () => { app.stage.tries = -1; app.stage.regard(-1); app.stage.clear() },
     pad: b => { if (b !== 'rt' && b !== 'lt') return false; app.stage.closer(b === 'rt' ? 0.5 : -0.5); return true },
     key: code => { const i = /^Digit([1-5])$/.exec(code)?.[1]; if (!i) return false; open(+i - 1); (rail.children[+i - 1] as HTMLElement).focus({ preventScroll: true }); return true },
     body: [
       nav ? top(app, 'Locker') : top(app, 'Classes', 'What you change counts from your next life.'),
-      h('div', { class: 'locker-page classes-page' }, nav, h('div', { class: 'cols' }, rail, shelf),
-        h('div', { class: 'do' }, button('Done', () => app.back()), button('Reset', () => over(s.classes.at, READY[s.classes.at], `Class ${s.classes.at + 1} is as it came.`)), h('span', { class: 'copy' }, 'Copy over', others), undo)),
+      h('div', { class: 'locker-page classes-page' }, nav, h('div', { class: 'cols' }, rail, shelf), row),
       facts, bar(app, nav ? [['Tabs', 'rb'], ['Turn', 'R', 'Mouse0', 'Drag to turn'], ['Closer', 'rt', 'WheelUp']] : []),
     ],
   }

@@ -12,7 +12,7 @@ The rules of the game (movement, guns, hits, modes) are written in [Blood](https
 |---|---|---|
 | ![Drydock](assets/drydock.jpg) | ![Foundry](assets/foundry.jpg) | ![Stormbreak in the storm](assets/night.jpg) |
 
-Three maps, each at two hours: **Stormbreak**, an island fort with a harbour and a wreck, **Drydock**, a working shipyard, and **Foundry**, a steelworks. Seven guns, twenty camouflages, soldiers you put together yourself, killcams, medals, and a practice range with a timed course.
+Three maps, each at two hours: **Stormbreak**, an island fort with a harbour and a wreck, **Drydock**, a working shipyard, and **Foundry**, a steelworks. Seven guns, five classes you build from them with sights, muzzles, grips and magazines, twenty camouflages, soldiers you put together yourself, killcams, medals, and a practice range with a timed course.
 
 ## Play it
 
