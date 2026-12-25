@@ -14,7 +14,7 @@ import { Feel } from './feel.ts'
 import { lit } from './lasers.ts'
 import { Magazines } from './magazines.ts'
 import type { Deed } from './tape.ts'
-import { clamp, ease, floats, mix, part, turnBy, V } from './util.ts'
+import { clamp, ease, floats, mix, part, spotOf, turnBy, V } from './util.ts'
 
 const P = L.Player, G = L.Gun, EYE = 0.14, t1 = new V(), t2 = new V()
 export class Eyes {
@@ -23,6 +23,8 @@ export class Eyes {
   readonly ready: Promise<void>
   /** Looking through the scope, where there is no gun to see. */
   scoped = false
+  /** Where in the picture our shots go, and which way that is. The head nods and trembles, the gun does not follow it. */
+  readonly aim = { x: 0, y: 0 }; readonly way = new V(0, 0, -1)
   /** While we are down: how long, who did it and what there is to show of it. */
   dead: Down | null = null
   private stairs = 0; private lastY = 0; private lastYaw = 0; private lastPitch = 0; private steps = 0; private hurt = 0; private orbit = 0; private limbo = 0
@@ -68,8 +70,8 @@ export class Eyes {
       const feel = this.feel, head = this.hands.sway.head, near = 1 - ads * 0.7
       feel.step(dt, { beat, speed, side, up: f[P.vy], ground, wall, slide, jet, zip, ads, sprint }, g.fx.shake)
       cam.position.set(x, y + h - EYE + this.stairs + feel.y + head.y * settings.bob, z)
-      cam.rotation.set(inp.pitch + self.at(P.kick_p) + feel.pitch + head.pitch * settings.bob * near, inp.yaw + self.at(P.kick_y) + feel.yaw, feel.roll + head.roll * settings.bob * near, 'YXZ')
-      g.view.setFov(settings.fov + feel.fov, mix(1, gun[G.zoom], ease(ads)))
+      cam.rotation.set(inp.pitch + self.at(P.kick_p) + feel.pitch + head.pitch * settings.bob * (1 - ads), inp.yaw + self.at(P.kick_y) + feel.yaw, feel.roll + head.roll * settings.bob * near, 'YXZ')
+      g.view.setFov(settings.fov + feel.fov, mix(1, gun[G.zoom], ease(ads))); spotOf(cam, inp.pitch + self.at(P.kick_p), inp.yaw + self.at(P.kick_y), this.way, this.aim)
       this.lens(ads)
     } else if (over && !alive) this.gone(dt)
     else if (over && g.director.done) {
@@ -91,7 +93,7 @@ export class Eyes {
     if (inp.peeked()) { const what = this.hands.inspect(); if (what) { g.sound.play(what === 'gun' ? 'inspect' : 'knifespin'); g.hud.hints.did('inspect') } }
     this.hands.update(dt, s, this.wears, cam); if (alive && !over) { this.noise.frame(dt, s, this.hands.over); this.mags.frame(this.hands.gun, s, cam, g.view.near, t1.set(f[P.vx], f[P.vy], f[P.vz])) }
     this.scoped = sniper && ads > 0.9 && alive && !over
-    g.view.handsOn = this.hands.root.visible = alive && !over && !this.scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(self.kit, s)) g.people.lasers.own(g.me, g.team)
+    g.view.handsOn = this.hands.root.visible = alive && !over && !this.scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(self.kit, s)) g.people.lasers.own(g.me, g.team, this.way)
 
     // Our own shadow.
     const m = this.ghost, d = m.doing; m.root.visible = alive && !over
@@ -143,7 +145,5 @@ export class Eyes {
     look.hurt = mix(look.hurt, 0, k); look.blur = mix(look.blur, 0, k); look.dying = mix(look.dying, 0, k); look.gone = mix(look.gone, 0, k); look.aim = 0; look.cine = mix(look.cine, 1, k); look.dark = mix(look.dark, 0, k); look.flash = mix(look.flash, 0, part(dt, 12)); look.exposure = this.g.map.exposure
   }
   private hush() { this.flame.set(0); this.rail.set(0); this.air.set(0); this.noise.rest() }
-  /** The next team mate to watch. */
-  next() { this.dead?.next() }
   dispose() { this.hands.dispose(); this.ghost.dispose(); for (const h of [this.flame, this.rail, this.air]) h.stop(); Object.assign(this.g.view.look, { hurt: 0, dying: 0, gone: 0, aim: 0, flash: 0, dark: 0, blur: 0, slow: 0, cine: 0, focus: 0 }); this.g.view.handsOn = false }
 }

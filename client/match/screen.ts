@@ -7,7 +7,7 @@ import type { Dot, Fall, Frame, Marker, Mate, Ping, Prompt, Tag, Tone } from '..
 import type { Icon } from '../hud/icons.ts'
 import { clamp, floats, V } from './util.ts'
 
-const P = L.Player, M = L.Match, G = L.Gun, dir = new V(), c = new V(), none = new V()
+const P = L.Player, M = L.Match, G = L.Gun, c = new V(), none = new V()
 /** Things that are filled in anew each frame, so nothing has to be thrown away. */
 class Pool<T extends object> {
   readonly list: T[] = []; private all: T[] = []
@@ -21,7 +21,7 @@ export class Screen {
   /** For each seat, life, last hit and last death, so radar flashes and three-second death pulses never miss a step. */
   private lives = new Map<number, { hp: number; hurt: number; alive: boolean; diedAt: number; dx: number; dz: number }>()
   private count = 0; private shotAge = 9; private hurtAge = 9; private aliveAge = 0; private hp = 100; private targetAt = new V()
-  constructor(private g: Game) { const of = (kind: number) => g.map.spots.filter(s => s.kind === kind).map(s => ({ ...s, over: new V(s.at[0], s.at[1] + 1.8, s.at[2]), mid: new V(...s.at) })); this.zones = of(2); this.sites = of(3); this.rings = of(4) }
+  constructor(private g: Game) { const of = (kind: number) => g.map.spots.filter(s => s.kind === kind).map(s => ({ ...s, over: new V(s.at[0], s.at[1] + 2.2, s.at[2]), mid: new V(...s.at) })); this.zones = of(2); this.sites = of(3); this.rings = of(4) }
   /** Who is up on one side, ourselves first, then by seat. */
   private crew(i: 0 | 1, team: number, carrier: number): Mate[] {
     const g = this.g, pool = this.crews[i]; pool.clear(); if (g.mode === L.M_RANGE) return pool.list
@@ -76,7 +76,6 @@ export class Screen {
     if (mode === L.M_FUSE && !g.warm && phase === 1 && theirs.length > 1 && up(theirs) === 1 && up(ours) > 1) g.calls.nearly()
 
     // Names over friends, and of whoever is under the sights.
-    dir.set(0, 0, -1).applyQuaternion(g.view.camera.quaternion)
     let target = '', near = 99
     for (const t of train?.targets.list ?? []) dots.add({ x: t.at.x, z: t.at.z, yaw: 0, ours: false, loud: t.up ? 1 : 0, dead: !t.up, carry: false, up: t.at.y - f[P.y], shot: 9, hurt: 9, fell: 9 })
     for (const x of g.people.rest) {
@@ -84,7 +83,7 @@ export class Screen {
       if (!s || x.gone && !s.alive && s.dummy) continue
       const at = x.at, friend = s.team === team, top = at.y + s.h + 0.3
       if (friend && s.alive) tags.add({ seat: s.seat, name: g.name(s.seat), hp: s.hp, far: c.set(at.x, top, at.z).distanceTo(eye), work: s.work }).at.copy(c)
-      else if (s.alive && self.alive) { c.set(at.x, top, at.z).sub(eye); const l = c.length(); c.y -= 0.8; if (l < near && l < 70 && c.normalize().dot(dir) > Math.cos(0.035 + 0.5 / l) && g.cast(eye, c, l, none) > l - 1) { near = l; target = g.name(s.seat); this.targetAt.set(at.x, top, at.z) } }
+      else if (s.alive && self.alive) { c.set(at.x, top, at.z).sub(eye); const l = c.length(); c.y -= 0.8; if (l < near && l < 70 && c.normalize().dot(g.eyes.way) > Math.cos(0.035 + 0.5 / l) && g.cast(eye, c, l, none) > l - 1 && !g.veiled(at.x, at.y + s.h * 0.7, at.z)) { near = l; target = g.name(s.seat); this.targetAt.set(at.x, top, at.z) } }
       let life = this.lives.get(s.seat); if (!life) this.lives.set(s.seat, (life = { hp: s.hp, hurt: -9, alive: s.alive, diedAt: -9, dx: at.x, dz: at.z }))
       if (s.alive && life.alive && s.hp < life.hp - 0.5) life.hurt = g.time
       if (friend && life.alive && !s.alive) { life.diedAt = g.time; life.dx = at.x; life.dz = at.z }
@@ -107,7 +106,7 @@ export class Screen {
     // In overtime of Team Deathmatch the line below the clock says it already.
     const stake = g.warm || (mode === L.M_TEAM && m[M.overtime]) ? '' : stakeOf(mode, us, them, limit, !!m[M.overtime])
     hud.frame({
-      on: g.input.playing, calm, camera: g.view.camera, marks, pings: pings.list, tags: tags.list, dots: dots.list, falls: falls.list, frags: this.frags.list, me: { x: f[P.x], z: f[P.z], yaw: g.input.yaw }, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted, stake, status, ours, theirs,
+      on: g.input.playing, calm, camera: g.view.camera, aim: g.eyes.aim, marks, pings: pings.list, tags: tags.list, dots: dots.list, falls: falls.list, frags: this.frags.list, me: { x: f[P.x], z: f[P.z], yaw: g.input.yaw }, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted, stake, status, ours, theirs,
       alive: self.alive, spawn: self.alive || mode === L.M_FUSE ? 0 : Math.max(0, f[P.spawn_t]), count: range ? (train?.run ? -train.run.time : 0) : phase === 0 ? mf[M.phase_t] : 0, hp, streak: range ? 0 : u[P.run], ammo: self.ammo, mag: gun[G.mag], reload, gun: self.gun, spare: u[P.slot] ? u[P.main] : L.SIDEARM,
       nades: u[P.nades], fuel: f[P.boost], burning: !!u[P.jet], carry: mode === L.M_DUNK && !!u[P.carry], bag: mode === L.M_FUSE && !g.warm && carrier === g.me, prompt: this.prompt(planted, attack, phase),
       spread: (gun[G.hip] * (1 - ads) * (1 + Math.hypot(f[P.vx], f[P.vz]) * 0.05) + gun[G.aimed]) / Math.tan((g.view.camera.fov * Math.PI) / 360), ads, scope: g.eyes.scoped, over: g.over, sprint: f[P.sprint], board: g.input.scores ? g.table() : null, pad: g.input.using === 'pad',

@@ -16,8 +16,8 @@ export function settingsPage(app: App): Page {
   const at = app.tab.settings ?? (app.input.using === 'pad' ? 0 : 1), about = h('aside', { class: 'about' }), title = h('h3'), text = h('p'), view = padView(), curve = curveView(), pads = h('p', { class: 'fine' }), gallery = trial(() => app.input.shake(0.35, 0.5, 60), name => app.sound.play(name))
   const bind = (a: Action) => {
     const twice = (Object.keys(s.keys) as Action[]).some(o => o !== a && s.keys[o] === s.keys[a])
-    const b = h('button', { type: 'button', class: `row bind ${twice ? 'clash' : ''}`, key: `key:${a}`, onclick: () => { b.lastChild!.replaceWith(h('em', {}, 'Press a key')); setTimeout(() => app.input.catch(c => { if (c) { for (const [o, k] of Object.entries(s.keys)) if (k === c && o !== a) s.keys[o as Action] = s.keys[a]; s.keys[a] = c; save() } app.fresh() })) } }, h('span', {}, ACTIONS[a]), keyGlyph(s.keys[a]))
-    b.dataset.tip = 'Press it, then the key or mouse button you want. A key that is taken swaps places. Escape leaves it as it was.'
+    const b = h('button', { type: 'button', class: `row bind ${twice ? 'clash' : ''}`, key: `key:${a}`, onclick: () => setTimeout(() => { app.input.catch(a, c => { if (c) { for (const [o, k] of Object.entries(s.keys)) if (k === c && o !== a) s.keys[o as Action] = s.keys[a]; s.keys[a] = c; save() } app.fresh() }); app.fresh() }) }, h('span', {}, ACTIONS[a]), app.input.wanted === a ? h('em', {}, 'Press a key') : keyGlyph(s.keys[a]))
+    b.dataset.tip = 'Press it, then the key or mouse button you want. A key that is taken swaps places. Escape, or any button of a controller, leaves it as it was.'
     return b
   }
   const there = button('Try it in the Range', () => app.tryOut()); there.style.margin = '1em .4em'

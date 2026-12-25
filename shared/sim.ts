@@ -11,17 +11,20 @@ const EVENTS = 128, NADES = 12, P = L.Player, W = L.PlayerWords
 /** For how many steps somebody whose moves do not come keeps going the way they went, and may make up for it afterwards: a quarter of a second, what one lost packet costs on a long line. */
 const LATE = 15
 /** Moves that may wait beyond that, how many times in a row somebody is out of step before we do something about it, the most steps they may take beyond one for each of ours,
- *  and the keys one still holds down when nothing is heard. */
-const WAIT = 6, BEATS = 12, SPARE = 10, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
+ *  the keys one still holds down when nothing is heard, and after how many steps of that the guess is the truth. */
+const WAIT = 6, BEATS = 12, SPARE = 10, GONE = 60, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
 /** What is left after each step of the way between where the others saw somebody and where they are, and how many metres of it nobody sees. */
 const EASE = 0.8, SMALL = 0.02
+/** Nobody aims at a match older than their line can show: what it takes there and back, half as much again because it wavers, these steps for the picture behind it, and what the move itself came late. */
+const LOOSE = 5
 /** What is worth telling a second or more after it happened. */
 const LASTS = new Set([L.E_KILL, L.E_ZONE, L.E_HOLD, L.E_PLANT, L.E_DEFUSE, L.E_BOOM, L.E_ROUND, L.E_LIVE, L.E_GRAB, L.E_DROP, L.E_SCORE, L.E_OVER, L.E_HOME])
 type Mine = { u: Uint32Array; f: Float32Array }
 const mine = (): Mine => { const u = new Uint32Array(W); return { u, f: new Float32Array(u.buffer) } }
 /** `owed` are the steps the others have seen without a move of ours, `spare` those we may take beyond one for each step of the match.
+ *  `far` is how many steps back they can have seen the match, as far as we know their line.
  *  `real` is our record without the owed steps, as our own page knows it, and `guess` the one with them, as they left it. */
-type Seat = { cmds: Command[]; last: Command; owed: number; least: number; most: number; beats: number; spare: number; quiet: number; ahead: boolean; loose: boolean; stood: Float32Array; real: Mine; guess: Mine; pending: Uint8Array[] }
+type Seat = { cmds: Command[]; last: Command; owed: number; least: number; most: number; beats: number; spare: number; quiet: number; ahead: boolean; loose: boolean; far: number; stood: Float32Array; real: Mine; guess: Mine; pending: Uint8Array[] }
 
 export class Sim {
   private m: Room; private ps: Room; private past: Room; private pr: Room; private cmd: Room; private keys: Room; private ev: Room; private log: Room; private w: Room & { count: number }; private spots: Room & { count: number }; readonly arsenal: Arsenal
@@ -56,17 +59,18 @@ export class Sim {
     this.m.u.fill(0); this.pr.u.fill(0); this.past.u.fill(0)
     this.m.u[L.Match.mode] = mode; this.m.u[L.Match.limit] = limit; this.m.f[L.Match.clock] = seconds; this.m.u[L.Match.seed] = seed >>> 0 || 1; this.m.u[L.Match.attack] = seed & 1
     for (let i = 0; i < 8; i++) {
-      const o = i * W, team = this.ps.u[o + P.team], main = this.ps.u[o + P.main], kit = this.ps.u[o + P.kit], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
+      const o = i * W, team = this.ps.u[o + P.team], [main, kit] = this.later.get(i) ?? [this.ps.u[o + P.main], this.ps.u[o + P.kit]], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
       this.ps.u.fill(0, o, o + W)
       this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = main; this.ps.u[o + P.kit] = kit; this.ps.u[o + P.seq] = seq; this.ps.u[o + P.active] = on
     }
     for (const s of this.seats) if (s) { s.ahead = false; s.owed = 0 }
+    this.later.clear()
     this.live = 0; this.log.u[0] = 0
     this.core.call.slam_start(this.m.at, 1, this.ps.at, 8, this.pr.at, NADES, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
     this.spread()
   }
   sit(seat: number, team: number, gun: number, late: boolean, kit = 0) {
-    this.seats[seat] = { cmds: [], last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, owed: 0, least: 99, most: 99, beats: 0, spare: SPARE, quiet: 0, ahead: false, loose: false, stood: new Float32Array(3), real: mine(), guess: mine(), pending: [] }
+    this.seats[seat] = { cmds: [], last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, owed: 0, least: 99, most: 99, beats: 0, spare: SPARE, quiet: 0, ahead: false, loose: false, far: 99, stood: new Float32Array(3), real: mine(), guess: mine(), pending: [] }
     const o = seat * W
     this.ps.u.fill(0, o, o + W)
     this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = gun; this.ps.u[o + P.kit] = tidyKit(gun, kit); this.ps.u[o + P.active] = 1
@@ -85,7 +89,7 @@ export class Sim {
     }
     this.ps.u.fill(0, o, o + W)
   }
-  /** Another gun, or other parts on it: at once if nothing has started, otherwise the next time they come back. */
+  /** Another gun, or other parts on it: at once if nothing has started, otherwise the next time they come back or a round begins. */
   gun(seat: number, id: number, kit = 0) {
     if (!this.seats[seat] || !MAINS.includes(id)) return
     this.later.set(seat, [id, tidyKit(id, kit)]); this.rearm()
@@ -142,14 +146,18 @@ export class Sim {
     } finally { hit.free(); pose.free() }
   }
   private later = new Map<number, [gun: number, kit: number]>()
+  /** How long the line of a player takes there and back, in ms. */
+  line(seat: number, ms: number) { const s = this.seats[seat]; if (s) s.far = Math.ceil((ms / 1000 / L.DT) * 1.5) + LOOSE }
   team(seat: number, team: number) { this.ps.u[seat * W + P.team] = team }
   input(seat: number, list: readonly Command[]) {
     const s = this.seats[seat]
     if (!s) return
     for (const c of list) if (c.seq > (s.cmds.at(-1) ?? s.last).seq && s.cmds.length < 120) s.cmds.push(c)
   }
-  private drive(seat: number, c: Command) {
-    handOver(this.cmd, c, this.ps.f, seat * W)
+  /** A guess moves only this body. What it would do to others waits for the real move. */
+  private drive(seat: number, c: Command, guess = false) {
+    const s = this.seats[seat]!; handOver(this.cmd, c, this.ps.f, seat * W); this.cmd.u[L.Cmd.guess] = guess ? 1 : 0
+    this.cmd.f[L.Cmd.view] = Math.max(c.view, this.m.u[L.Match.tick] - s.far - s.owed)
     this.core.call.slam_drive(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.w.at, this.w.count, this.cmd.at, 1, seat, this.ev.at, EVENTS, this.log.at, 1)
   }
   /** Takes the steps that have become due for one player. Moves come in lumps, or late: the body goes on as it went until they are here, so nobody sees it stop and leap,
@@ -180,15 +188,15 @@ export class Sim {
     if (s.owed || s.loose) {
       if (!s.ahead) s.real.u.set(ps.u.subarray(at, at + W))
       // Nobody there any more: the body stays under the same laws, only nobody steers it. After a second that is the truth for their own page as well.
-      const said = this.log.u[0], on = s.quiet > LATE ? { ...s.last, keys: 0, mx: 0, my: 0 } : { ...s.last, keys: s.last.keys & HELD }
-      while (steps--) this.drive(i, on)
-      this.log.u[0] = said
+      const said = this.log.u[0], guess = s.quiet < GONE, on = s.quiet > LATE ? { ...s.last, keys: 0, mx: 0, my: 0 } : { ...s.last, keys: s.last.keys & HELD }
+      while (steps--) this.drive(i, on, guess)
+      if (guess) this.log.u[0] = said
       // Where the guess was wrong the body does not leap to the right place, it goes there while it goes on.
       if (s.loose) {
         const off = [0, 1, 2].map(k => (stood[k] + ps.f[at + P.vx + k] / 60 - ps.f[at + k]) * EASE), far = Math.hypot(...off); s.loose = far > SMALL && far < 2
         if (s.loose) for (let k = 0; k < 3; k++) ps.f[at + k] += off[k]
       }
-      s.guess.u.set(ps.u.subarray(at, at + W)); s.ahead = s.quiet < 60; if (!s.ahead) s.owed = 0
+      s.guess.u.set(ps.u.subarray(at, at + W)); s.ahead = guess; if (!s.ahead) s.owed = 0
       if (s.owed) s.loose = true
     }
     for (let k = 0; k < 3; k++) stood[k] = ps.f[at + k]

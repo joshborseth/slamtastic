@@ -16,7 +16,7 @@ const mouse = (type: 'mousedown' | 'mouseup', button = 2) => heard[type].forEach
 /** A controller with these buttons down and its sticks here. */
 const pad = (on: number[] = [], axes = [0, 0, 0, 0]) => { pads = [{ connected: true, timestamp: 1, id: 'pad', axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: +on.includes(i) })) }]; input.poll(1 / 60); return input.keys(true) }
 const A_LT = 6, A_RT = 7, A_B = 1, A_L3 = 10, FORWARD = [0, -1, 0, 0]
-beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true }; input.picking = false; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ', 'KeyZ']) up(c); mouse('mouseup', 1); mouse('mouseup', 2); input.using = 'mouse' })
+beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true, carry: false }; input.picking = false; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ', 'KeyZ']) up(c); mouse('mouseup', 1); mouse('mouseup', 2); input.using = 'mouse' })
 
 test('aiming is held, or switched on and off, by mouse and by trigger', () => {
   mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy(); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
@@ -26,6 +26,14 @@ test('aiming is held, or switched on and off, by mouse and by trigger', () => {
   mouse('mousedown'); mouse('mouseup'); input.keys(true); expect(tap('KeyQ') & K.ADS).toBe(0); expect(input.keys(true) & K.ADS).toBe(0)
   settings.padAimToggle = true
   expect(pad([A_LT]) & K.ADS).toBeTruthy(); expect(pad() & K.ADS).toBeTruthy(); expect(pad([A_LT]) & K.ADS).toBe(0); expect(pad() & K.ADS).toBe(0)
+})
+test('with the core in the hands each press of aim passes, also where aiming is switched, and the sights stay down', () => {
+  settings.aimToggle = settings.padAimToggle = true
+  for (let n = 0; n < 3; n++) {
+    input.body.carry = true; mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy()
+    input.body.carry = false; expect(input.keys(true) & K.ADS).toBe(0); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
+    input.body.carry = true; expect(pad([A_LT]) & K.ADS).toBeTruthy(); input.body.carry = false; expect(pad() & K.ADS).toBe(0)
+  }
 })
 test('nobody comes back from death or a menu with the sights still up', () => {
   settings.aimToggle = true; mouse('mousedown'); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBeTruthy()
@@ -57,6 +65,11 @@ test('a tap of crouch in a run slides, a second one ends the slide, and below a 
   Object.assign(input.body, { sliding: false }); expect(input.keys(true) & K.CROUCH).toBe(0)
   // As fast as the quickest gun walks, and in a run on legs that have just slid: down, and staying there.
   for (const body of [{ speed: 5.75, slides: true }, { speed: 7.6, slides: false }]) { Object.assign(input.body, body); tap('KeyC'); for (let n = 0; n < 30; n++) expect(input.keys(true) & K.CROUCH).toBeTruthy(); expect(tap('KeyC') & K.CROUCH).toBe(0) }
+})
+test('a key is only waited for until somebody calls it off', () => {
+  const got: string[] = []; input.catch('nade', c => got.push(c)); down('KeyG'); down('KeyH'); expect(got).toEqual(['KeyG'])
+  input.catch('nade', c => got.push(c)); down('Escape'); input.catch('nade', c => got.push(c)); mouse('mousedown'); mouse('mouseup'); expect(got.splice(0)).toEqual(['KeyG', '', 'Mouse2'])
+  input.catch('nade', c => got.push(c)); expect(input.uncatch()).toBeFunction(); expect(input.uncatch()).toBeUndefined(); mouse('mousedown'); mouse('mouseup'); down('KeyG'); expect(got).toEqual([]); up('KeyG'); up('KeyH'); input.keys(false)
 })
 test('each kind of sight has its own speed', () => {
   Object.assign(settings, { sensAds: 1, sensMid: 0.5, sensFar: 0.25, padAds: 1, padMid: 0.5, padFar: 0.25 })

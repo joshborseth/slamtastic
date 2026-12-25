@@ -14,7 +14,7 @@ import { classesOf, Store, type Account } from './store.ts'
 const root = join(import.meta.dir, '..'), port = Number(process.env.PORT ?? 5190)
 const store = new Store(process.env.SLAM_DB ?? join(root, 'data/slam.db'))
 const hall = new Hall(store, await WebAssembly.compile(await Bun.file(join(root, 'public/slam.wasm')).arrayBuffer()))
-type Data = { person: Person | null; line: Line | null; token: string | undefined; from: string; spent: number; since: number; heard: number }
+type Data = { person: Person | null; line: Line | null; token: string | undefined; from: string; spent: number; since: number; heard: number; /** When we asked the line for a sign, if it has not come yet, and how long the last few took. */ asked: number; trips: number[] }
 
 const json = (x: unknown, status = 200, cookies: string[] = []) => new Response(JSON.stringify(x), { status, headers: [['content-type', 'application/json'], ['cache-control', 'no-store'], ...cookies.map((c): [string, string] => ['set-cookie', c])] })
 /** `slam` is who is logged in. `slam_known` shows that this computer has been in before. */
@@ -136,7 +136,7 @@ const server = Bun.serve<Data>({
       const page = q.headers.get('origin')
       if (page && page.split('//')[1] !== (q.headers.get('x-forwarded-host') ?? q.headers.get('host'))) return new Response('Not from here', { status: 403 })
       if (((lines.get(from) ?? 0) >= 32 || count(calls, from) > 400) && !/^(127\.|::1)/.test(from)) return new Response('Too many players from one place', { status: 429 })
-      return s.upgrade(q, { data: { person: null, line: null, token: cookie(q), from, spent: 0, since: Date.now(), heard: Date.now() } }) ? undefined : new Response('This is where matches connect.', { status: 426 })
+      return s.upgrade(q, { data: { person: null, line: null, token: cookie(q), from, spent: 0, since: Date.now(), heard: Date.now(), asked: 0, trips: [] } }) ? undefined : new Response('This is where matches connect.', { status: 426 })
     }
     if (path.startsWith('/api/')) return api(q, path, from)
     return file(q, path)
@@ -145,7 +145,8 @@ const server = Bun.serve<Data>({
   websocket: {
     maxPayloadLength: 8192, sendPings: false, perMessageDeflate: false, backpressureLimit: 1 << 20, closeOnBackpressureLimit: true,
     open(ws) { count(lines, ws.data.from); open.add(ws) },
-    pong(ws) { ws.data.heard = Date.now() },
+    // The browser answers a ping by itself, so a page cannot say its line is slower than it is. The slowest of the last few counts, because lines waver.
+    pong(ws) { const d = ws.data; d.heard = Date.now(); if (!d.asked) return; d.trips.push(performance.now() - d.asked); d.asked = 0; if (d.trips.length > 4) d.trips.shift(); if (d.person) hall.line(d.person, Math.max(...d.trips)) },
     // Whatever one client sends, everybody else plays on.
     message(ws, raw) { try { hear(ws, raw) } catch (e) { console.error(e); ws.close(1011, 'Something broke on our side') } },
     // A page that came back already has a new line. Only the loss of the current one counts.
@@ -154,7 +155,7 @@ const server = Bun.serve<Data>({
 })
 // A line that died without a word still takes what we send, for minutes. Browsers answer a ping by themselves, so silence means nobody is there.
 const open = new Set<Bun.ServerWebSocket<Data>>()
-setInterval(() => { const now = Date.now(); for (const ws of open) try { if (now - ws.data.heard > 10e3) ws.terminate(); else ws.ping() } catch {} }, 3000)
+setInterval(() => { const now = Date.now(); for (const ws of open) try { if (now - ws.data.heard > 10e3) ws.terminate(); else { ws.data.asked ||= performance.now(); ws.ping() } } catch {} }, 3000)
 /** What messages cost. A player sends about 300 commands in five seconds, and a few words. Those that start a match cost the most. */
 const BUDGET = 1200, DEAR = new Map<string, number>([['quick', 100], ['ranked', 100], ['host', 100], ['join', 50], ['start', 100]])
 function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) {

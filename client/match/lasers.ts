@@ -33,8 +33,8 @@ export class Lasers {
     // The lamp is only seen from in front, and dazzles whoever it points at.
     const off = way.angleTo(to.copy(cam).sub(from)); if (off < 0.5) this.dots.add(from, hue, off < 0.06 ? 1 + 1.6 * clamp(1 - off / 0.06) * clamp(to.length() / 12) : 0.7 * (1 - off / 0.5))
   }
-  /** The one on the gun in front of our eye points where we look. */
-  own(seat: number, team: number) { const cam = this.g.view.camera; from.copy(cam.position); way.set(0, 0, -1).applyQuaternion(cam.quaternion); this.point(seat, seat, team === this.g.team ? OURS : THEIRS) }
+  /** The one on the gun in front of our eye points where we look, or along `shots` when the head nods. */
+  own(seat: number, team: number, shots?: V) { const cam = this.g.view.camera; from.copy(cam.position); if (shots) way.copy(shots); else way.set(0, 0, -1).applyQuaternion(cam.quaternion); this.point(seat, seat, team === this.g.team ? OURS : THEIRS) }
   /** The dot where the way from `from` along `way` meets something. */
   private point(holder: number, eyes: number, hue: THREE.Color) {
     const { g } = this; let far = g.cast(from, way, FAR, none), skin = 0.015

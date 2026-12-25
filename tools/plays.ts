@@ -9,7 +9,7 @@ import { Sim } from '../shared/sim.ts'
 import { Brain, Ground } from './brain.ts'
 
 const id = process.argv[2] ?? 'drydock', mode = +(process.argv[3] ?? 0), matches = +(process.argv[4] ?? 6), out = process.argv[5], first = +(process.argv[6] ?? 1)
-const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), map = wholeMap(id), ground = new Ground(Core.now(rules), id), CELL = 0.5
+const rules = await WebAssembly.compile(await Bun.file(process.env.WASM ?? new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), map = wholeMap(id), ground = new Ground(Core.now(rules), id), CELL = 0.5
 const [x0, z0, x1, z1] = map.bounds, nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), names = ['Marrow', 'Teller', 'Sable', 'Quill', 'Lind', 'Pike', 'Vasquez', 'Varga']
 let dice = 1
 Math.random = () => (dice = (dice * 48271) % 2147483647) / 2147483647

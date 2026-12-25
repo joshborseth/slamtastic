@@ -61,6 +61,8 @@ export const told = () => {}
 export class Sun {
   readonly sun: THREE.DirectionalLight
   private kept?: THREE.WebGLRenderTarget
+  /** What `settle` was given, to do it again when the map gets another size. */
+  private still?: Parameters<Sun['settle']>
   private copying = false
   /** Where something threw its shadow in the last picture, and where something always does: only there the map has to be mended before the next one. `lost` is when nobody knows. */
   private spots = new Spots(); private always = new Spots(); private lost = false
@@ -70,11 +72,9 @@ export class Sun {
     const dir = new THREE.Vector3(...map.sun).normalize(), [bx0, bz0, bx1, bz1] = map.bounds, mid = new THREE.Vector3((bx0 + bx1) / 2, 0, (bz0 + bz1) / 2)
     sun.position.copy(mid).addScaledVector(dir, 90); sun.target.position.copy(mid)
     sun.castShadow = true
-    sun.shadow.mapSize.setScalar(size); sun.shadow.map = depthOnly(size, renderer)
     const r = Math.hypot(bx1 - bx0, bz1 - bz0) / 2 + 2, cam = sun.shadow.camera
     cam.left = -r; cam.right = r; cam.top = r * 0.86; cam.bottom = -r * 0.86; cam.near = 1; cam.far = 190; cam.updateProjectionMatrix()
-    // As far as those looks reach, whatever the slope.
-    sun.shadow.bias = 0; sun.shadow.normalBias = (r * 2 / size) * 1.7
+    this.size(size)
     // It must light every layer: Three.js looks up each material's program anew whenever the number of lights changes from one drawing of the scene to the next, which cost half of the page's work.
     sun.layers.enableAll()
     // Three.js asks for this just before it draws the first shadow. The moment to put back what stands still.
@@ -82,6 +82,13 @@ export class Sun {
     sun.shadow.updateMatrices = light => { own(light); if (this.copying) this.mend() }
   }
 
+  private size(n: number) {
+    const s = this.sun.shadow, cam = s.camera; s.mapSize.setScalar(n); s.map = depthOnly(n, this.renderer)
+    // As far as those looks reach, whatever the slope.
+    s.bias = 0; s.normalBias = ((cam.right - cam.left) / n) * 1.7
+  }
+  /** Another size, for another quality. */
+  fit(n: number) { if (n === this.sun.shadow.mapSize.x || !this.still) return; this.drop(); this.size(n); this.always.clear(); this.settle(...this.still) }
   private copy(from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, ...only: Spots[]) {
     const { renderer } = this, gl = renderer.getContext() as WebGL2RenderingContext, fb = (t: THREE.WebGLRenderTarget) => (renderer.properties.get(t) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer
     const state = renderer.state as unknown as { bindFramebuffer(target: number, f: WebGLFramebuffer | null): void }, put = (x0: number, y0: number, x1: number, y1: number) => gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, gl.DEPTH_BUFFER_BIT, gl.NEAREST)
@@ -107,7 +114,7 @@ export class Sun {
 
   /** Draws the shadows of `still` once and for all. They cast none of their own after this. `restless` says where things always move. */
   settle(scene: THREE.Scene, still: THREE.Object3D[], restless: THREE.Sphere[]) {
-    const { renderer } = this, away: THREE.Object3D[] = [], keep = new Set(still)
+    const { renderer } = this, away: THREE.Object3D[] = [], keep = new Set(still); this.still = [scene, still, restless]
     scene.traverse(o => { if (o.castShadow && !(o as THREE.Light).isLight && !keep.has(o)) { o.castShadow = false; away.push(o) } })
     for (const o of still) o.castShadow = true
     this.copying = false
@@ -125,5 +132,6 @@ export class Sun {
     const map = this.sun.shadow.map as THREE.WebGLRenderTarget; map.scissorTest = true; map.scissor.set(0, 0, 0, 0)
     this.copying = this.lost = true; sunny = this
   }
-  dispose() { if (sunny === this) sunny = null; this.sun.shadow.map?.depthTexture?.dispose(); this.sun.shadow.map?.dispose(); this.kept?.depthTexture?.dispose(); this.kept?.dispose() }
+  private drop() { for (const t of [this.sun.shadow.map, this.kept]) { t?.depthTexture?.dispose(); t?.dispose() } this.kept = undefined }
+  dispose() { if (sunny === this) sunny = null; this.drop() }
 }

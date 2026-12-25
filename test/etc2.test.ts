@@ -1,6 +1,7 @@
 /** Verifies our GPU ETC2/EAC bit packing against the Khronos OpenGL ES 3.0.6 Appendix C.1 decoder spec, plus Safari/Firefox input fallbacks. */
 import { describe, expect, test } from 'bun:test'
 import { ETC_LINE, ETC_PAIR } from '../client/gfx/squeeze.ts'
+import { pickSheetFormat } from '../client/gfx/soldier/sheets.ts'
 import { pads } from '../client/input.ts'
 
 // Khronos OpenGL ES 3.0.6 Table C.12: EAC modifier tables.
@@ -27,24 +28,10 @@ function encodeEac(v: readonly number[]): Uint8Array {
     dv.setUint32(4, bswap(0x24924924), true)
     return out
   }
-  const T9 = EAC_MODS[9]
-  let bestM = 1, bestB = base, bestErr = 1e20
-  const m0 = clamp(Math.floor((hi - lo) / 19), 1, 15), m1 = Math.min(15, m0 + 1)
-  for (let m = m0; m <= m1; m++) {
-    const b = clamp(Math.round(0.5 * (lo + hi + m)), 0, 255)
-    let err = 0
-    for (let i = 0; i < 16; i++) {
-      let be = 1e9
-      for (let j = 0; j < 8; j++) { const d = clamp(b + T9[j] * m, 0, 255) - v[i]; be = Math.min(be, d * d) }
-      err += be
-    }
-    if (err < bestErr) { bestErr = err; bestM = m; bestB = b }
-  }
-  let w0 = ((bestB << 24) | (bestM << 20) | (9 << 16)) >>> 0, w1 = 0
+  const m = clamp(Math.round((hi - lo) / 19), 1, 15), fb = clamp(Math.round(0.5 * (lo + hi + m)), 0, 255), inv = 1 / (3 * m)
+  let w0 = ((fb << 24) | (m << 20) | (9 << 16)) >>> 0, w1 = 0
   for (let k = 0; k < 16; k++) {
-    let idx = 0, be = 1e9
-    for (let j = 0; j < 8; j++) { const d = Math.abs(clamp(bestB + T9[j] * bestM, 0, 255) - v[k]); if (d < be) { be = d; idx = j } }
-    const s = 45 - k * 3
+    const q = clamp(Math.floor((v[k] - fb) * inv + 4.1666667), 0, 7), idx = q < 4 ? 3 - q : q, s = 45 - k * 3
     if (s >= 32) w0 = (w0 | (idx << (s - 32))) >>> 0
     else if (s >= 30) { w0 = (w0 | (idx >>> (32 - s))) >>> 0; w1 = (w1 | (idx << s)) >>> 0 }
     else w1 = (w1 | (idx << s)) >>> 0
@@ -55,46 +42,51 @@ function encodeEac(v: readonly number[]): Uint8Array {
 
 /** Exact TypeScript mirror of `etc2rgb()` in `client/gfx/squeeze.ts`. */
 function encodeEtc2Rgb(c: readonly [number, number, number][]): Uint8Array {
-  let bestW0 = 0, bestW1 = 0, bestErr = 1e20
-  for (let flip = 0; flip < 2; flip++) {
-    const a0 = [0, 0, 0], a1 = [0, 0, 0]
-    for (let k = 0; k < 16; k++) { const s1 = flip === 0 ? k >= 8 : (k & 3) >= 2, t = s1 ? a1 : a0; t[0] += c[k][0]; t[1] += c[k][1]; t[2] += c[k][2] }
-    for (let i = 0; i < 3; i++) { a0[i] *= 0.125; a1[i] *= 0.125 }
-    const q0 = a0.map(v => clamp(Math.round(v * 31 / 255), 0, 31)), q1 = a1.map(v => clamp(Math.round(v * 31 / 255), 0, 31)), dq = q1.map((v, i) => v - q0[i])
-    const diff = dq.every(d => d >= -4 && d <= 3)
-    let b0: number[], b1: number[], hdr: number
-    if (diff) {
-      b0 = q0.map(v => (v << 3) | (v >> 2)); b1 = q1.map(v => (v << 3) | (v >> 2))
-      hdr = ((q0[0] << 27) | (((dq[0] + 8) & 7) << 24) | (q0[1] << 19) | (((dq[1] + 8) & 7) << 16) | (q0[2] << 11) | (((dq[2] + 8) & 7) << 8) | 2 | flip) >>> 0
-    } else {
-      const p0 = a0.map(v => clamp(Math.round(v * 15 / 255), 0, 15)), p1 = a1.map(v => clamp(Math.round(v * 15 / 255), 0, 15))
-      b0 = p0.map(v => v * 17); b1 = p1.map(v => v * 17)
-      hdr = ((p0[0] << 28) | (p1[0] << 24) | (p0[1] << 20) | (p1[1] << 16) | (p0[2] << 12) | (p1[2] << 8) | flip) >>> 0
+  const q00 = [0, 0, 0], q01 = [0, 0, 0], q10 = [0, 0, 0], q11 = [0, 0, 0]
+  for (let k = 0; k < 16; k++) {
+    const q = k < 8 ? ((k & 3) < 2 ? q00 : q01) : ((k & 3) < 2 ? q10 : q11)
+    q[0] += c[k][0]; q[1] += c[k][1]; q[2] += c[k][2]
+  }
+  const d0 = [q00[0] + q01[0] - q10[0] - q11[0], q00[1] + q01[1] - q10[1] - q11[1], q00[2] + q01[2] - q10[2] - q11[2]]
+  const d1 = [q00[0] + q10[0] - q01[0] - q11[0], q00[1] + q10[1] - q01[1] - q11[1], q00[2] + q10[2] - q01[2] - q11[2]]
+  const flip = d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2] > d0[0] * d0[0] + d0[1] * d0[1] + d0[2] * d0[2] ? 1 : 0
+  const a0 = flip ? [(q00[0] + q10[0]) * 0.125, (q00[1] + q10[1]) * 0.125, (q00[2] + q10[2]) * 0.125] : [(q00[0] + q01[0]) * 0.125, (q00[1] + q01[1]) * 0.125, (q00[2] + q01[2]) * 0.125]
+  const a1 = flip ? [(q01[0] + q11[0]) * 0.125, (q01[1] + q11[1]) * 0.125, (q01[2] + q11[2]) * 0.125] : [(q10[0] + q11[0]) * 0.125, (q10[1] + q11[1]) * 0.125, (q10[2] + q11[2]) * 0.125]
+  const q0 = a0.map(v => clamp(Math.round(v * 31 / 255), 0, 31)), q1 = a1.map(v => clamp(Math.round(v * 31 / 255), 0, 31)), dq = q1.map((v, i) => v - q0[i])
+  const diff = dq.every(d => d >= -4 && d <= 3)
+  let b0: number[], b1: number[], hdr: number
+  if (diff) {
+    b0 = q0.map(v => (v << 3) | (v >> 2)); b1 = q1.map(v => (v << 3) | (v >> 2))
+    hdr = ((q0[0] << 27) | (((dq[0] + 8) & 7) << 24) | (q0[1] << 19) | (((dq[1] + 8) & 7) << 16) | (q0[2] << 11) | (((dq[2] + 8) & 7) << 8) | 2 | flip) >>> 0
+  } else {
+    const p0 = a0.map(v => clamp(Math.round(v * 15 / 255), 0, 15)), p1 = a1.map(v => clamp(Math.round(v * 15 / 255), 0, 15))
+    b0 = p0.map(v => v * 17); b1 = p1.map(v => v * 17)
+    hdr = ((p0[0] << 28) | (p1[0] << 24) | (p0[1] << 20) | (p1[1] << 16) | (p0[2] << 12) | (p1[2] << 8) | flip) >>> 0
+  }
+  let t0 = 0, t1 = 0, msb = 0, lsb = 0
+  for (let sub = 0; sub < 2; sub++) {
+    const base = sub === 0 ? b0 : b1, ks: number[] = [], al: number[] = []
+    for (let i = 0; i < 8; i++) {
+      const k = flip === 0 ? sub * 8 + i : (i >> 1) * 4 + sub * 2 + (i & 1)
+      ks.push(k)
+      const lum = (c[k][0] - base[0] + c[k][1] - base[1] + c[k][2] - base[2]) / 3
+      if (lum < 0) msb |= 1 << k
+      al.push(Math.abs(lum))
     }
-    let t0 = 0, t1 = 0, msb = 0, lsb = 0, err = 0
-    for (let sub = 0; sub < 2; sub++) {
-      const base = sub === 0 ? b0 : b1
-      let bt = 0, bm = 0, bl = 0, bse = 1e20
-      for (let t = 0; t < 8; t++) {
-        const off = [ETC_MODS[t][0], ETC_MODS[t][1], -ETC_MODS[t][0], -ETC_MODS[t][1]]
-        let m = 0, l = 0, se = 0
-        for (let k = 0; k < 16; k++) {
-          const s1 = flip === 0 ? k >= 8 : (k & 3) >= 2; if (+s1 !== sub) continue
-          let pe = 1e9, bi = 0
-          for (let j = 0; j < 4; j++) {
-            const dr = clamp(base[0] + off[j], 0, 255) - c[k][0], dg = clamp(base[1] + off[j], 0, 255) - c[k][1], db = clamp(base[2] + off[j], 0, 255) - c[k][2]
-            const e = dr * dr + dg * dg + db * db; if (e < pe) { pe = e; bi = j }
-          }
-          se += pe; if (bi >= 2) m |= 1 << k; if (bi & 1) l |= 1 << k
-        }
-        if (se < bse) { bse = se; bt = t; bm = m; bl = l }
-      }
-      err += bse; msb |= bm; lsb |= bl; if (sub === 0) t0 = bt; else t1 = bt
+    let bt = 0, bse = 1e20
+    for (let t = 0; t < 8; t++) {
+      const [sm, bg] = ETC_MODS[t], mid = 0.5 * (sm + bg)
+      let se = 0
+      for (let i = 0; i < 8; i++) { const d = (al[i] > mid ? bg : sm) - al[i]; se += d * d }
+      if (se < bse) { bse = se; bt = t }
     }
-    if (err < bestErr) { bestErr = err; bestW0 = (hdr | (t0 << 5) | (t1 << 2)) >>> 0; bestW1 = ((msb << 16) | lsb) >>> 0 }
+    const mid = 0.5 * (ETC_MODS[bt][0] + ETC_MODS[bt][1])
+    for (let i = 0; i < 8; i++) if (al[i] > mid) lsb |= 1 << ks[i]
+    if (sub === 0) t0 = bt; else t1 = bt
   }
   const out = new Uint8Array(8), dv = new DataView(out.buffer)
-  dv.setUint32(0, bswap(bestW0), true); dv.setUint32(4, bswap(bestW1), true)
+  dv.setUint32(0, bswap((hdr | (t0 << 5) | (t1 << 2)) >>> 0), true)
+  dv.setUint32(4, bswap(((msb << 16) | lsb) >>> 0), true)
   return out
 }
 
@@ -193,6 +185,23 @@ describe('ETC2/EAC texture compression shaders and bit layout', () => {
     expect(ETC_LINE).toContain('0x9249u')
     expect(ETC_PAIR).toContain('eac( r )')
     expect(ETC_PAIR).toContain('eac( g )')
+  })
+
+  test('pickSheetFormat cures Firefox TEXTURE_2D_ARRAY rejection of RGTC2 across platforms', () => {
+    // Desktop Chrome: all BPTC/RGTC 2D_ARRAY formats accepted.
+    expect(pickSheetFormat('bptc', 'slope', true, () => true)).toEqual({ format: 0x8dbd, enc: 'pair', small: false })
+    // Firefox on Linux/macOS: rejects RGTC2 (0x8dbd) on TEXTURE_2D_ARRAY, accepts EAC_RG11 (0x9272).
+    const ffLinux = (f: number) => f !== 0x8dbd
+    expect(pickSheetFormat('bptc', 'colour', true, ffLinux)).toEqual({ format: 0x8e8d, enc: 'line', small: false })
+    expect(pickSheetFormat('bptc', 'slope', true, ffLinux)).toEqual({ format: 0x9272, enc: 'etc_pair', small: false })
+    expect(pickSheetFormat('bptc', 'what', true, ffLinux)).toEqual({ format: 0x8e8c, enc: 'line', small: false })
+    // Firefox on Windows (no ETC2): rejects RGTC2 on TEXTURE_2D_ARRAY, falls back to BPTC_RGBA (0x8e8c) at same 1 BPP.
+    expect(pickSheetFormat('bptc', 'slope', false, ffLinux)).toEqual({ format: 0x8e8c, enc: 'line', small: false })
+    // Safari Apple Silicon: ETC2/EAC everywhere.
+    expect(pickSheetFormat('etc', 'colour', true, () => true)).toEqual({ format: 0x9279, enc: 'etc_line', small: false })
+    expect(pickSheetFormat('etc', 'slope', true, () => true)).toEqual({ format: 0x9272, enc: 'etc_pair', small: false })
+    // No supported 2D_ARRAY compressed format: falls back cleanly to half-size RGBA8.
+    expect(pickSheetFormat('bptc', 'slope', false, () => false)).toEqual({ format: null, enc: 'plain', small: true })
   })
 
   test('pads() safely handles non-Array GamepadList and sparse nulls', () => {

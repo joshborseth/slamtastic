@@ -47,8 +47,9 @@ pub struct Brush { x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u
 @derive(Copy)
 pub struct Rope { ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32, long: f32 }
 
+/// `guess` is 1 for a step nobody has asked for yet, which only shows how somebody goes on until their own move is here. It does nothing to anybody else.
 @repr(C) @derive(Copy)
-pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, pad: u32 }
+pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, guess: u32 }
 
 /// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
 /// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.
@@ -116,10 +117,12 @@ pub const E_ZIP: u32 = 30
 pub const E_PELLET: u32 = 31
 /// A wound held off: `b` has only just come back.
 pub const E_SAFE: u32 = 32
+/// What is left of a wound for whoever carries the core.
+pub const HARDY: f32 = 0.65
 /// Added to a seat in `v` of a shot that hit someone.
 pub const ON_BODY: u32 = 60000
 
-/// A grenade in flight. `ball` is 1 for the core of a Dunk, but only on the page that threw it.
+/// A grenade in flight. `ball` is 1 for the core of a Dunk, but only on the page that threw it. `by` is then whom it goes to.
 @repr(C) @derive(Copy)
 pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, ball: u32 }
 

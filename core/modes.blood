@@ -224,8 +224,8 @@ fn ball_home(mut m: Match, spots: [Spot], lock: f32, mut ev: [Event], mut log: [
     if lock <= 0.0 { say(mut ev, mut log, at(E_HOME, 0, 0, 0, q.x, q.y, q.z)) }
 }
 
-/// Passes the core toward the clearest team mate in front, or drops it short if nobody is there.
-pub fn pass_core(mut m: Match, mut ps: [Player], w: World, i: u64, mut ev: [Event], mut log: [u32]) {
+/// Where a pass goes: how fast the core leaves, and to whom. That is the clearest team mate in front, or 99 and a short throw if nobody is there.
+pub fn pass(ps: [Player], w: World, i: u64) -> (f32, f32, f32, u32) {
     let p = ps[i]
     let cp = std.f32.cos(p.pitch)
     let fx = 0.0 - std.f32.sin(p.yaw) * cp
@@ -252,24 +252,26 @@ pub fn pass_core(mut m: Match, mut ps: [Player], w: World, i: u64, mut ev: [Even
             pick = j
         }
     }
-    if pick < SEATS {
-        let o = ps[pick]
-        let dx = o.x - ox
-        let dy = o.y + o.height * 0.6 - oy
-        let dz = o.z - oz
-        let d = hi(std.f32.sqrt(dx * dx + dy * dy + dz * dz), 1.0)
-        let t = cap(d / 17.5, 0.1, 1.5)
-        let tx = o.x + o.vx * t * 0.35 - ox
-        let ty = o.y + o.height * 0.6 + o.vy * t * 0.2 - oy
-        let tz = o.z + o.vz * t * 0.35 - oz
-        let_go(mut m, mut ps, i, tx / t, ty / t + 8.0 * t, tz / t, mut ev, mut log)
-        m.site = 1
-        say(mut ev, mut log, at(E_TOSS, i.to_u32(), 1, pick.to_u32(), p.x, p.y, p.z))
-    } else {
-        let_go(mut m, mut ps, i, fx * 5.5 + p.vx * 0.4, fy * 4.0 + 2.0, fz * 5.5 + p.vz * 0.4, mut ev, mut log)
-        m.site = 0
-        say(mut ev, mut log, at(E_TOSS, i.to_u32(), 0, 0, p.x, p.y, p.z))
-    }
+    if pick >= SEATS { return (fx * 5.5 + p.vx * 0.4, fy * 4.0 + 2.0, fz * 5.5 + p.vz * 0.4, 99) }
+    let o = ps[pick]
+    let dx = o.x - ox
+    let dy = o.y + o.height * 0.6 - oy
+    let dz = o.z - oz
+    let d = hi(std.f32.sqrt(dx * dx + dy * dy + dz * dz), 1.0)
+    let t = cap(d / 17.5, 0.1, 1.5)
+    let tx = o.x + o.vx * t * 0.35 - ox
+    let ty = o.y + o.height * 0.6 + o.vy * t * 0.2 - oy
+    let tz = o.z + o.vz * t * 0.35 - oz
+    (tx / t, ty / t + 8.0 * t, tz / t, pick.to_u32())
+}
+
+/// Passes the core. What is told of it is `b` 1 and the seat it goes to, or neither.
+pub fn pass_core(mut m: Match, mut ps: [Player], w: World, i: u64, mut ev: [Event], mut log: [u32]) {
+    let p = ps[i]
+    let (vx, vy, vz, to) = pass(ps, w, i)
+    let_go(mut m, mut ps, i, vx, vy, vz, mut ev, mut log)
+    m.site = if to < 99 { 1 } else { 0 }
+    say(mut ev, mut log, at(E_TOSS, i.to_u32(), m.site, if to < 99 { to } else { 0 }, p.x, p.y, p.z))
 }
 
 /// Starts a round, or the match: everyone back, three seconds or more to look around.

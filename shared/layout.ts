@@ -55,6 +55,7 @@ export const E_DRY = 29
 export const E_ZIP = 30
 export const E_PELLET = 31
 export const E_SAFE = 32
+export const HARDY = 0.65
 export const ON_BODY = 60000
 export const M_ZONE = 0
 export const M_FUSE = 1
@@ -73,7 +74,7 @@ export const Brush = { x0: 0, y0: 1, z0: 2, x1: 3, y1: 4, z1: 5, kind: 6, flags:
 export const BrushWords = 11
 export const BrushFloats: readonly number[] = [0, 1, 2, 3, 4, 5, 8, 9, 10]
 /** Word of each field in a Cmd. */
-export const Cmd = { seq: 0, keys: 1, mx: 2, my: 3, yaw: 4, pitch: 5, view: 6, pad: 7 } as const
+export const Cmd = { seq: 0, keys: 1, mx: 2, my: 3, yaw: 4, pitch: 5, view: 6, guess: 7 } as const
 export const CmdWords = 8
 export const CmdFloats: readonly number[] = [2, 3, 4, 5, 6]
 /** Word of each field in a Player. */

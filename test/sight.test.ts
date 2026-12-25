@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { hole } from '../client/gfx/gunskin.ts'
 import { FOE, FRIEND } from '../client/gfx/sides.ts'
 import { SIGHTS, widened } from '../client/gfx/widen.ts'
+import { Feel } from '../client/match/feel.ts'
+import { spotOf, V } from '../client/match/util.ts'
 import { ENEMIES, FRIENDS, save, settings } from '../client/settings.ts'
 
 test('Sights open up, their housing gets thinner, and what holds them stays', () => {
@@ -27,3 +29,15 @@ test('Whatever colours a player picks, friends and enemies are lit equally stron
 })
 
 test('Nothing is cut out of a gun before somebody looks through a scope', () => { expect(hole.value.w).toBe(0) })
+
+test('the crosshair stands where the shots go while the head nods, and the sights stay in the middle', () => {
+  const body = { beat: 0, speed: 0, side: 0, up: 0, ground: true, wall: 0, slide: false, jet: false, zip: false, sprint: 0 }, cam = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 200), way = new V(), at = { x: 0, y: 0 }
+  for (const ads of [0, 1]) {
+    const feel = new Feel(); feel.landed(12); let most = 0
+    for (let n = 0; n < 60; n++) {
+      feel.step(1 / 120, { ...body, ads }, 0.9); cam.rotation.set(0.2 + feel.pitch, 1 + feel.yaw, feel.roll, 'YXZ'); spotOf(cam, 0.2, 1, way, at); cam.updateMatrixWorld()
+      const real = new V().copy(cam.position).addScaledVector(way, 30).project(cam); expect(at.x).toBeCloseTo(real.x, 5); expect(at.y).toBeCloseTo(real.y, 5); most = Math.max(most, Math.hypot(at.x, at.y))
+    }
+    if (ads) expect(most).toBeLessThan(1e-6); else expect(most).toBeGreaterThan(0.01)
+  }
+})

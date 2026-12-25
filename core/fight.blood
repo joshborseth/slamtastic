@@ -29,7 +29,8 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         p.want = fresh
         p.want_t = EARLY
     } else if p.want_t <= 0.0 { p.want = 0 }
-    let ask = p.want
+    // A guess goes on with what is under way and begins nothing. The move that is still to come does that, or it would be done twice.
+    let ask = if c.guess == 1 { 0 } else { p.want }
     p.swap_t = down(p.swap_t)
     p.melee_t = down(p.melee_t)
     if p.fire_cd > 0.0 { p.fire_cd -= DT }
@@ -49,7 +50,10 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
 
     // A grenade stays in the hand for as long as its key is held, and burns all the while.
     p.nade_t = down(p.nade_t)
-    if p.cook > 0.0 {
+    if p.cook > 0.0 && c.guess == 1 {
+        // Only a real move lets go of it, even when its time is up.
+        p.cook = hi(p.cook - DT, DT)
+    } else if p.cook > 0.0 {
         p.cook = down(p.cook)
         if p.nade_t <= 0.0 && (c.keys & NADE == 0 || p.cook <= 0.0) { p.nade_t = THROW }
         if p.nade_t > 0.0 && p.nade_t <= OPEN || p.cook <= 0.0 {
@@ -243,7 +247,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
         if by != j { say(mut ev, mut log, at(E_SAFE, by.to_u32(), j.to_u32(), 0, x, y, z)) }
         return
     }
-    let dmg = if ps[j].carry == 1 && how != 23 { much * 0.65 } else { much }
+    let dmg = if ps[j].carry == 1 && how != 23 { much * HARDY } else { much }
     let took = lo(ps[j].hp, dmg)
     ps[j].hp -= dmg
     ps[j].regen_t = 4.0

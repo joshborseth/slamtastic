@@ -4,9 +4,11 @@ import * as THREE from 'three'
 import { GpuTimer } from '../client/gfx/auto.ts'
 import { free, keep, kept } from '../client/gfx/free.ts'
 import { newRound, sweep, texture } from '../client/gfx/materials.ts'
+import { model, Props } from '../client/gfx/props.ts'
 import { spread } from '../client/gfx/spread.ts'
 import { press } from '../client/gfx/squeeze.ts'
 import { swayDepth } from '../client/gfx/wind.ts'
+import { samples } from '../client/gfx/world.ts'
 import { Player } from '../client/sound/long.ts'
 import { Bank } from '../client/sound/pack.ts'
 
@@ -76,6 +78,8 @@ function makeAudioGraph() {
 
 const saved = {
   fetch: globalThis.fetch,
+  Request: globalThis.Request,
+  ProgressEvent: globalThis.ProgressEvent,
   Off: globalThis.OfflineAudioContext,
   AudioContext: globalThis.AudioContext,
   Worker: globalThis.Worker,
@@ -85,6 +89,8 @@ const saved = {
 }
 afterAll(() => {
   globalThis.fetch = saved.fetch
+  globalThis.Request = saved.Request
+  globalThis.ProgressEvent = saved.ProgressEvent
   globalThis.OfflineAudioContext = saved.Off
   globalThis.AudioContext = saved.AudioContext
   globalThis.Worker = saved.Worker
@@ -371,4 +377,93 @@ test('GpuTimer.reset clears active and pending queries and refreshes extension a
   timer.end()
   timer.reset()
   expect(deleted.length).toBe(2)
+})
+
+test('model geometries stay pinned across map Props.load while evicted map prop shapes dispose', async () => {
+  globalThis.Worker = class {
+    onmessage: ((e: { data: unknown }) => void) | null = null
+    onerror: ((e: { preventDefault(): void }) => void) | null = null
+    postMessage() {}
+  } as unknown as typeof Worker
+  globalThis.ProgressEvent = Event as unknown as typeof ProgressEvent
+  globalThis.Request = class extends saved.Request {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init)
+    }
+  }
+  const fetches = new Map<string, number>()
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+    const path = raw.replace(/^https?:\/\/[^/]+/, '').split('?')[0]
+    fetches.set(path, (fetches.get(path) ?? 0) + 1)
+    if (path.startsWith('/props/')) return new Response(Bun.file(new URL(`../public${path}`, import.meta.url)))
+    return new Response(new ArrayBuffer(0), { status: 404 })
+  }) as unknown as typeof fetch
+
+  const geosOf = (root: THREE.Object3D) => {
+    const out: THREE.BufferGeometry[] = []
+    root.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) out.push(g) })
+    return out
+  }
+
+  // Home stage calls model('front_rope') + model('front_lantern') and calls free() on Stage.close().
+  const rope1 = await model('front_rope')
+  const lamp1 = await model('front_lantern')
+  const geos1 = [...geosOf(rope1), ...geosOf(lamp1)]
+  expect(geos1.length).toBe(3)
+  let pinnedDisposed = 0
+  for (const g of geos1) g.addEventListener('dispose', () => { pinnedDisposed++ })
+  free(rope1, lamp1)
+  expect(pinnedDisposed).toBe(0)
+
+  // A match map loads another prop ('blades') and runs Props.load() without front_rope / front_lantern.
+  const emptyPatches = { width: 1, height: 1, groups: new Map(), props: new Map() } as unknown as Parameters<typeof Props.samples>[1]
+  const mapA = { id: 'a', bounds: [-50, -50, 50, 50], props: [{ name: 'blades', at: [0, 0, 0], yaw: 0, size: 1 }] } as unknown as Parameters<typeof Props.fetch>[0]
+  const mapB = { id: 'b', bounds: [-50, -50, 50, 50], props: [] } as unknown as Parameters<typeof Props.fetch>[0]
+  const [bladesShape] = await Props.fetch(mapA)
+  let evictedDisposed = 0
+  for (const part of [...bladesShape.near, ...bladesShape.far]) part.geo.addEventListener('dispose', () => { evictedDisposed++ })
+
+  const pB = new Props(mapB, emptyPatches, null, () => new Float32Array(12), () => 1)
+  await pB.load(new AbortController().signal, '')
+  pB.dispose()
+  await Bun.sleep(5)
+
+  // Unpinned prop shape ('blades') is disposed on eviction; pinned model() shapes stay intact and are reused without refetching.
+  expect(evictedDisposed).toBe(bladesShape.near.length + bladesShape.far.length)
+  expect(pinnedDisposed).toBe(0)
+
+  const rope2 = await model('front_rope')
+  const lamp2 = await model('front_lantern')
+  const geos2 = [...geosOf(rope2), ...geosOf(lamp2)]
+  expect(geos2).toEqual(geos1)
+  expect(fetches.get('/props/front_rope.glb')).toBe(1)
+  expect(fetches.get('/props/front_lantern.glb')).toBe(1)
+})
+
+test('world.samples and Props.samples dispose temporary geometry and light texture on finish and early break', async () => {
+  const emptyPatches = { width: 1, height: 1, groups: new Map([['concrete', {}], ['metal', {}]]), props: new Map() } as unknown as Parameters<typeof Props.samples>[1]
+  const plan = { map: { id: 'sample_test', weather: 'clear', bounds: [-10, -10, 10, 10], props: [] }, mesh: emptyPatches } as unknown as Parameters<typeof samples>[0]
+
+  // Track BufferGeometry & DataTexture disposals inside samples().
+  const origGeoDispose = THREE.BufferGeometry.prototype.dispose
+  const origTexDispose = THREE.DataTexture.prototype.dispose
+  let geoDisposed = 0, texDisposed = 0
+  THREE.BufferGeometry.prototype.dispose = function () { geoDisposed++; return origGeoDispose.call(this) }
+  THREE.DataTexture.prototype.dispose = function () { texDisposed++; return origTexDispose.call(this) }
+  try {
+    // 1) Consume samples() to completion: disposes world dot + Props dot + Props Heap.geo (3 geos) and 1 light DataTexture.
+    for await (const _ of samples(plan)) { /* consume all */ }
+    expect(geoDisposed).toBe(3)
+    expect(texDisposed).toBe(1)
+
+    // 2) Break out of samples() early (simulating aborted warm-up): still disposes world dot + light DataTexture.
+    geoDisposed = 0; texDisposed = 0
+    for await (const _ of samples(plan)) { break }
+    expect(geoDisposed).toBe(1)
+    expect(texDisposed).toBe(1)
+  } finally {
+    THREE.BufferGeometry.prototype.dispose = origGeoDispose
+    THREE.DataTexture.prototype.dispose = origTexDispose
+  }
 })
