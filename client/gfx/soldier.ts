@@ -6,9 +6,8 @@ import { gun3D, type Gun3D } from './guns.ts'
 import { trolley } from './hands/kit.ts'
 import { Badge } from './soldier/badge.ts'
 import { Fall, type Cast } from './soldier/fall.ts'
-import { moves } from './soldier/moves.ts'
 import { camo, HITS, paint } from './soldier/paint.ts'
-import { armpits, COUNT, I, rest, Rig, still } from './soldier/rig.ts'
+import { armpits, COUNT, I, ready, rest, Rig, still } from './soldier/rig.ts'
 import { Strap } from './soldier/strap.ts'
 import { dressed, gather } from './soldier/wardrobe.ts'
 export { still, type Doing } from './soldier/rig.ts'
@@ -47,7 +46,7 @@ const AXES: ({ v: THREE.Vector3; k: number } | null)[] = Array.from({ length: CO
 for (const [b, to, k] of [['hips', 'waist', 0.05], ['waist', 'ribs', 0.06], ['ribs', 'chest', 0.06], ['chest', 'neck', 0.05], ['armR', 'foreR', 0.09], ['armL', 'foreL', 0.09], ['foreR', 'handR', 0.07], ['foreL', 'handL', 0.07], ['legR', 'shinR', 0.06], ['legL', 'shinL', 0.06], ['shinR', 'footR', 0.04], ['shinL', 'footL', 0.04]] as const) AXES[I[b]] = { v: new V().subVectors(rest[I[to]], rest[I[b]]).normalize(), k }
 
 /** Everything that has to be there before the first soldier can be drawn as they are. */
-export const soldiersReady = Promise.all([moves, camo])
+export const soldiersReady = Promise.all([ready, camo])
 
 export class Soldier {
   readonly root = new THREE.Group()
@@ -81,7 +80,7 @@ export class Soldier {
     const here = this.ghost ? soldiersReady : Promise.all([gather(look), soldiersReady])
     // Whoever has nothing on yet is shown in plain colours while the pictures come in.
     const bare = !this.ranges.length
-    if (bare) { await moves; if (turn !== this.asked) return; await this.put(look, turn) }
+    if (bare) { await ready; if (turn !== this.asked) return; await this.put(look, turn) }
     await here
     if (turn !== this.asked) return
     if (!bare) await this.put(look, turn)
