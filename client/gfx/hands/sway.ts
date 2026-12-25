@@ -49,7 +49,7 @@ export class Sway {
   fired(h: Hold, aimed: number, id = 0) {
     const k = h.kick, odd = 0.88 + Math.random() * 0.24, way = Math.sin(this.streak++ * 0.62 + id * 1.9); this.rest = 0
     this.back.hit(k.back * odd); this.up.hit(k.up * odd); this.side.hit(-k.side * way); this.twist.hit(k.twist * (way < 0 ? -1 : 1) * (Math.random() < 0.75 ? odd : -odd))
-    this.shove.v += k.push * 17; this.tip.v += (way < 0 ? 1 : -1) * k.back * mix(3.2, 2.2, aimed)
+    this.shove.v += k.push * 17; this.tip.v += (way < 0 ? 1 : -1) * k.back * mix(3.6, 2.4, aimed)
   }
   landed(hard: number) { const h = clamp(hard / 10, 0.15, 1.7); this.dip.v -= h * 1.5; this.nod.v -= h * 0.34; this.tip.v += (Math.random() - 0.5) * h * 0.25 }
   /** The body goes with the arm that cuts, to one side or the other. */
@@ -89,7 +89,7 @@ export class Sway {
     e.y += (-x * 0.115 + late * 0.014 * m + drift(t, 4) * 0.0035 * free + veer * 0.006) * loose
     e.z += (roll * 0.13 - late * 0.022 * m - lean * 0.075 + drift(t, 6) * 0.004 * free) * loose - lean * 0.022 * a + swing * 0.35 * mix(1, 0.35, a)
     // The shot: on the sights it comes straight back at the eye and hardly climbs, for the view itself climbs with the rules.
-    at.z += back * mix(1, 0.62, a) + shove; e.x += up * mix(1, h.kick.calm ?? 0.12, a) + shove * 1.6 * free; e.y += side * mix(1, 0.12, a); e.z += twist * mix(1, 0.55, a)
+    at.z += back * mix(1, 0.44, a) + shove; at.y += up * a * h.kick.calm * 0.1; e.x += up * mix(1, h.kick.calm, a) + shove * 1.6 * free; e.y += side * mix(1, 0.12, a); e.z += twist * mix(1, 0.55, a)
 
     if (l.jet > 0.01) { const k = l.jet * loose; at.x += drift(t * 29, 1) * 0.0022 * k; at.y += drift(t * 33, 3) * 0.0028 * k + l.jet * 0.006 * free; e.z += drift(t * 25, 5) * 0.012 * k; e.x += (drift(t * 31, 7) * 0.007 + 0.03) * k }
     if (l.wet > 0.01) { at.y += l.wet * free * (0.034 + Math.sin(t * 2.1) * 0.005); e.x += l.wet * free * 0.12; e.z += l.wet * free * Math.sin(t * 1.4) * 0.03 }
@@ -104,7 +104,7 @@ export class Sway {
     at.x += o[0] * k; at.y += o[1] * k; at.z += o[2] * k; e.x += o[3] * k; e.y += o[4] * k; e.z += o[5] * k
     if (this.run > 0.001) {
       const [q, f] = h.run ?? (h.set === 'pistol' ? PISTOL_RUN : ACROSS), k = this.run
-      at.x = mix(at.x, q[0] + step * 0.034 * m, k); at.y = mix(at.y, q[1] + rise * 0.03 * m + dip * 0.09, k); at.z = mix(at.z, q[2] + late * 0.014 * m, k)
+      at.x = mix(at.x, q[0] + step * 0.04 * m, k); at.y = mix(at.y, q[1] + rise * 0.036 * m + dip * 0.09, k); at.z = mix(at.z, q[2] + late * 0.014 * m, k)
       e.x = mix(e.x, f[0] + two * 0.05 * m + dip * 0.4, k); e.y = mix(e.y, f[1] + late * 0.075 * m - x * 0.1, k); e.z = mix(e.z, f[2] - step * 0.08 * m + roll * 0.12, k)
     }
     this.turn.setFromEuler(e)
