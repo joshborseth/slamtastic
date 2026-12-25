@@ -48,7 +48,7 @@ fn nobody() -> Player {
 }
 
 fn none() -> Event { at(0, 0, 0, 0, 0.0, 0.0, 0.0) }
-fn cmd(keys: u32, my: f32) -> Cmd { Cmd { seq: 1, keys, mx: 0.0, my, yaw: 0.0, pitch: 0.0, view: 0.0, pad: 0 } }
+fn cmd(keys: u32, my: f32) -> Cmd { Cmd { seq: 1, keys, mx: 0.0, my, yaw: 0.0, pitch: 0.0, view: 0.0, guess: 0 } }
 
 /// Holds the same keys for `n` steps and returns the highest the feet got.
 fn hold(mut p: Player, world: [u32], c: Cmd, n: u64) -> f32 {
@@ -516,6 +516,23 @@ test "dunk locks the core at home for about four seconds after a score and tells
     }
     assert opened
     assert ps[1].carry == 1
+}
+
+test "a guessed step fires nothing and lets go of nothing" {
+    let p = nobody()
+    let ev: Vec<Event> = [none(), none(), none(), none()]
+    let log: Vec<u32> = [0]
+    let g = cmd(0, 0.0)
+    g.guess = 1
+    p.want = FIRE
+    p.want_t = EARLY
+    assert hands(mut p, g, 0, mut ev, mut log) == 0
+    assert hands(mut p, cmd(0, 0.0), 0, mut ev, mut log) == 1
+    // Neither once the key is up, nor once the fuse has burnt down. The first real move does it.
+    p.cook = 0.1
+    for i in 0..60 { assert hands(mut p, g, 0, mut ev, mut log) == 0 }
+    assert p.cook > 0.0
+    assert hands(mut p, cmd(NADE, 0.0), 0, mut ev, mut log) == 3
 }
 
 test "fuse inter-round downtime is around nine seconds" {

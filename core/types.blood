@@ -47,8 +47,9 @@ pub struct Brush { x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u
 @derive(Copy)
 pub struct Rope { ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32, long: f32 }
 
+/// `guess` is 1 for a step nobody has asked for yet, which only shows how somebody goes on until their own move is here. It does nothing to anybody else.
 @repr(C) @derive(Copy)
-pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, pad: u32 }
+pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, guess: u32 }
 
 /// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
 /// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.

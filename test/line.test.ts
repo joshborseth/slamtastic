@@ -53,6 +53,41 @@ test('whoever is hurt or falls while their moves are late is hurt and falls all 
   inner.ps.u[P.alive] = 0; inner.ps.f[P.spawn_t] = 3; sim.tick(); expect(readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer).own[P.alive]).toBe(0)
 })
 
+/** An open field with one enemy a few metres ahead, who stands still. `keys` says what our player does from step to step, `gap` when their moves wait. Returns what came of it, what was told of it, and for how many steps the core lay about without a throw. */
+function deed(mode: number, gun: number, keys: (n: number) => number, late: (n: number) => boolean, ready: (f: Float32Array, u: Uint32Array, sim: Sim) => void = () => {}) {
+  const b = new Builder(); b.box('concrete', -30, -1, -30, 30, 0, 30).spawn(0, 0, 20, 0).spawn(1, 0, -4, 0).spot(2, 0, [25, 1, 25], [1, 1, 1]).spot(4, 0, [25, 3, 25], [1, 1, 1]).spot(4, 1, [-25, 3, 25], [1, 1, 1]).spot(5, 0, [25, 1, -25], [1, 1, 1])
+  const field = { ...wholeMap('foundry'), solids: b.solids, props: [], spots: b.spots, bounds: [-30, -30, 30, 30], ground: undefined, zips: [], water: undefined } as GameMap
+  const sim = new Sim(Core.now(rules), field); sim.sit(0, 0, gun, false); sim.sit(1, 1, 0, false); sim.start(mode, 200, 480, 7)
+  const { f, u } = (sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }).ps, W = L.PlayerWords, kept: Command[] = [], told: Record<number, number> = {}; let hurt = 0, stray = 0
+  for (let n = 1; n < 400; n++) sim.tick()
+  f[P.x] = f[P.y] = 0; f[P.z] = 9; ready(f, u, sim)
+  for (let n = 1; n < 420; n++) {
+    f[W + P.x] = f[W + P.y] = f[W + P.z] = f[W + P.vx] = f[W + P.vy] = f[W + P.vz] = f[W + P.safe_t] = 0; const had = f[W + P.hp]
+    kept.push({ seq: n, keys: keys(n), mx: 0, my: n < 30 && keys(n) & L.SPRINT ? 1 : 0, yaw: 0, pitch: -0.05, view: 1e6 }); if (!late(n)) sim.input(0, kept.splice(0))
+    sim.tick(); hurt += Math.max(0, had - f[W + P.hp]); for (const e of sim.events) told[e.kind] = (told[e.kind] ?? 0) + 1
+    if (sim.get('thing') === 2 && !told[L.E_TOSS]) stray++
+  }
+  return { hurt: Math.round(hurt), stray, told: [L.E_SHOT, L.E_HIT, L.E_KILL, L.E_THROW, L.E_BLAST, L.E_MELEE, L.E_TOSS].map(k => told[k] ?? 0), left: [u[P.ammo_a], u[P.nades]] }
+}
+const lumps = (size: number) => (n: number) => n % size !== 0, gap = (from: number, steps: number) => (n: number) => n >= from && n < from + steps
+test('what somebody does is done once, however late their moves are: a grenade held, a shot out of a run, a blow asked for early', () => {
+  const nade = (n: number) => (n >= 20 && n < 150 ? L.NADE : 0), whole = deed(L.M_ZONE, 0, nade, () => false); expect(whole.told.slice(3, 5)).toEqual([1, 1])
+  for (const size of [2, 3, 5, 6, 7, 8, 10, 12, 15]) { const { told, left } = deed(L.M_ZONE, 0, nade, lumps(size)); expect([size, ...told.slice(3, 5), left[1]]).toEqual([size, 1, 1, 0]) }
+  // The line is dead while the fuse burns down: it bursts in the hand once they are here again, or once everybody has given up waiting.
+  for (const steps of [15, 40, 90, 300]) expect([steps, ...deed(L.M_ZONE, 0, n => (n >= 20 ? L.NADE : 0), gap(170, steps)).told.slice(3, 5)]).toEqual([steps, 1, 1])
+  for (const gun of [0, 1, 3, 5]) {
+    const tap = (n: number) => (n < 80 ? L.SPRINT : 0) | (n >= 30 && n < 33 ? L.FIRE : 0), clean = deed(L.M_ZONE, gun, tap, () => false); expect(clean.told[1]).toBeGreaterThan(0)
+    for (const steps of [6, 8, 10, 12, 15]) expect([gun, steps, deed(L.M_ZONE, gun, tap, gap(31, steps))]).toEqual([gun, steps, clean])
+  }
+  const near = (f: Float32Array) => { f[P.z] = 1.6 }, twice = (n: number) => (n === 10 || n === 40 ? L.MELEE : 0), blows = deed(L.M_ZONE, 0, twice, () => false, near); expect(blows.told[5]).toBe(2)
+  for (const steps of [6, 10, 15]) expect([steps, deed(L.M_ZONE, 0, twice, gap(41, steps), near)]).toEqual([steps, blows])
+})
+
+test('the core is thrown once, and is nobody\'s before the real throw', () => {
+  const take = (f: Float32Array, u: Uint32Array, sim: Sim) => { const m = (sim as unknown as { m: { u: Uint32Array } }).m; u[P.carry] = 1; f[P.swap_t] = 0.3; m.u[L.Match.thing] = 1; m.u[L.Match.thing_by] = 0 }
+  for (const steps of [0, 8, 12, 15]) { const { stray, told } = deed(L.M_DUNK, 0, n => (n === 14 ? L.FIRE : 0), gap(15, steps), take); expect([steps, stray, told[6]]).toEqual([steps, 0, 1]) }
+})
+
 test('nobody is moved by the server but by a blast, at the start, back in play or on a bad line', () => {
   const t = table(rules, new Ground(Core.now(rules), 'drydock'), L.M_ZONE, [{ trip: 60, jitter: 10, loss: 0.005 }, { trip: 150, jitter: 20, loss: 0.01 }]); t.run(36000)
   const pulls = t.pages.flatMap(p => p.told.pulls); expect(t.pages.reduce((n, p) => n + p.told.cover.length, 0)).toBeGreaterThan(5)

@@ -9,8 +9,8 @@ const EVENTS = 128, NADES = 12, P = L.Player, W = L.PlayerWords
 /** For how many steps somebody whose moves do not come keeps going the way they went, and may make up for it afterwards: a quarter of a second, what one lost packet costs on a long line. */
 const LATE = 15
 /** Moves that may wait beyond that, how many times in a row somebody is out of step before we do something about it, the most steps they may take beyond one for each of ours,
- *  and the keys one still holds down when nothing is heard. */
-const WAIT = 6, BEATS = 12, SPARE = 10, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
+ *  the keys one still holds down when nothing is heard, and after how many steps of that the guess is the truth. */
+const WAIT = 6, BEATS = 12, SPARE = 10, GONE = 60, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
 /** What is left after each step of the way between where the others saw somebody and where they are, and how many metres of it nobody sees. */
 const EASE = 0.8, SMALL = 0.02
 /** What is worth telling a second or more after it happened. */
@@ -106,8 +106,9 @@ export class Sim {
     if (!s) return
     for (const c of list) if (c.seq > (s.cmds.at(-1) ?? s.last).seq && s.cmds.length < 120) s.cmds.push(c)
   }
-  private drive(seat: number, c: Command) {
-    handOver(this.cmd, c, this.ps.f, seat * W)
+  /** A guess moves only this body. What it would do to others waits for the real move. */
+  private drive(seat: number, c: Command, guess = false) {
+    handOver(this.cmd, c, this.ps.f, seat * W); this.cmd.u[L.Cmd.guess] = guess ? 1 : 0
     this.core.call.slam_drive(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.w.at, this.w.count, this.cmd.at, 1, seat, this.ev.at, EVENTS, this.log.at, 1)
   }
   /** Takes the steps that have become due for one player. Moves come in lumps, or late: the body goes on as it went until they are here, so nobody sees it stop and leap,
@@ -138,15 +139,15 @@ export class Sim {
     if (s.owed || s.loose) {
       if (!s.ahead) s.real.u.set(ps.u.subarray(at, at + W))
       // Nobody there any more: the body stays under the same laws, only nobody steers it. After a second that is the truth for their own page as well.
-      const said = this.log.u[0], on = s.quiet > LATE ? { ...s.last, keys: 0, mx: 0, my: 0 } : { ...s.last, keys: s.last.keys & HELD }
-      while (steps--) this.drive(i, on)
-      this.log.u[0] = said
+      const said = this.log.u[0], guess = s.quiet < GONE, on = s.quiet > LATE ? { ...s.last, keys: 0, mx: 0, my: 0 } : { ...s.last, keys: s.last.keys & HELD }
+      while (steps--) this.drive(i, on, guess)
+      if (guess) this.log.u[0] = said
       // Where the guess was wrong the body does not leap to the right place, it goes there while it goes on.
       if (s.loose) {
         const off = [0, 1, 2].map(k => (stood[k] + ps.f[at + P.vx + k] / 60 - ps.f[at + k]) * EASE), far = Math.hypot(...off); s.loose = far > SMALL && far < 2
         if (s.loose) for (let k = 0; k < 3; k++) ps.f[at + k] += off[k]
       }
-      s.guess.u.set(ps.u.subarray(at, at + W)); s.ahead = s.quiet < 60; if (!s.ahead) s.owed = 0
+      s.guess.u.set(ps.u.subarray(at, at + W)); s.ahead = guess; if (!s.ahead) s.owed = 0
       if (s.owed) s.loose = true
     }
     for (let k = 0; k < 3; k++) stood[k] = ps.f[at + k]

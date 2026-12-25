@@ -144,8 +144,9 @@ export function table(rules: WebAssembly.Module, ground: { map: GameMap }, mode:
   const sim = new Sim(Core.now(rules), ground.map), FPS = [144, 60, 90, 120], pages = brains.map((b, i) => new Page(i, kinds[(i >> 1) % kinds.length], FPS[(i * 3) % 4], Core.now(rules), ground.map, b, mode, rnd))
   brains.forEach((_, i) => sim.sit(i, i & 1, MAINS[(i * 5 + (i >> 1)) % 6], false)); sim.start(mode, 1e6, 6000, 7 + seed)
   // Every command as the server runs it, with what came of it.
-  const inner = sim as unknown as { drive(seat: number, c: Command): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive.bind(sim), done = new Set<string>(), stood: number[][] = []
-  inner.drive = (seat, c) => {
+  const inner = sim as unknown as { drive(seat: number, c: Command, guess?: boolean): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive.bind(sim), done = new Set<string>(), stood: number[][] = []
+  inner.drive = (seat, c, guess) => {
+    if (guess) return drive(seat, c, true)
     const n = inner.log.u[0], alive = Array.from({ length: 8 }, (_, i) => sim.player(i, 'alive')), t = pages[seat].told, fire = sim.player(seat, 'ammo_a') + sim.player(seat, 'ammo_b'); drive(seat, c)
     const hit = new Set<number>(), screen = pages[seat].met.get(c.seq), u = inner.ev.u
     for (let k = n; k < inner.log.u[0]; k++) { const o = k * L.EventWords; if (u[o] === L.E_HIT && u[o + 1] === seat) { hit.add(u[o + 2]); pages[u[o + 2]].struck.push({ tick: sim.get('tick') + 1, at: stood[Math.max(Math.floor(c.view), sim.get('tick') - 26) % 512]?.[u[o + 2]] ?? me.now }) } if (u[o] === L.E_KILL && u[o + 1] === seat) t.kills++ }
