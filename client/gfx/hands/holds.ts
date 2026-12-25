@@ -1,5 +1,5 @@
 /** How each gun is held, how it kicks, and which moves belong to it. Lengths in metres, turns in radians, frames 30 a second. */
-import { FOREGRIP, GRIP, partOf, QUICKDRAW, SCOPE, SIGHT } from '../../../shared/kits.ts'
+import { FOREGRIP, GRIP, partOf, QUICKDRAW, SIGHT } from '../../../shared/kits.ts'
 import type { SetName, Spot } from './moves.ts'
 
 export type N3 = readonly [number, number, number]
@@ -83,6 +83,6 @@ export const FISTS: Rest[] = [
 /** How a gun is held with these parts on it. */
 export function holdOf(id: number, kit: number): Hold {
   const grip = partOf(kit, GRIP), hold = grip === FOREGRIP || grip === QUICKDRAW ? { ...HOLDS[id], cup: 'carbine' as const, rest: FISTS[grip - 1] } : HOLDS[id]
-  // Behind a scope the eye stays far enough back to see the world beside it.
-  return partOf(kit, SIGHT) === SCOPE ? { ...hold, eye: 0.09 } : hold
+  // These sights have wide windows as they are: from a little further back more of the world is seen beside them.
+  return partOf(kit, SIGHT) ? { ...hold, eye: Math.max(hold.eye, 0.095) } : hold
 }

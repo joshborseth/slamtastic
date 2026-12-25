@@ -178,15 +178,16 @@ def holo():
 
 
 def scope():
-    hc = 38.5; n = 26; o = clamp(48, 0, 28); at = (0, 0, hc)
-    o.append(turned([(-52, 18.6), (-58.2, 18.8), (-59.4, 19.8), (-59.4, 21.8), (-58, 23), (-50.5, 23), (-49.6, 21.6), (-46, 21.6)], RUBBER, n, 'y', at, open_=True))
+    hc = 38.5; n = 20; o = clamp(48, 0, 28); at = (0, 0, hc)
+    # What is right before the eye is as round as it can be.
+    o.append(turned([(-52, 18.6), (-58.2, 18.8), (-59.4, 19.8), (-59.4, 21.8), (-58, 23), (-50.5, 23), (-49.6, 21.6), (-46, 21.6)], RUBBER, 44, 'y', at, open_=True))
     o.append(turned([(-46.4, 22.3), (-30, 22.3), (-28.6, 21.2), (-22, 18), (30, 18), (36, 19.6), (41, 22), (60, 22), (61.6, 21), (61.6, 19.4), (56, 19.2)], BLACK, n, 'y', at, open_=True))
     # The ring one turns to focus, the block the turrets stand on, and the caps.
     ring = turned([(-41, 23.4), (-40.2, 24.2), (-33.8, 24.2), (-33, 23.4)], BLACK, 20, 'y', at, False); o.append(ring)
     o.append(solid([(u, v + hc) for u, v in round_box(39, 39, 8, 3)], 'y', -12, 16, BLACK, 1.6))
     for axis, way in (('z', (0, 2, hc)), ('x', (0, 2, hc))):
-        o.append(turned([(18.5, 9.6), (21.4, 9.6), (22.2, 10.4), (29.4, 10.4), (30.4, 9.4), (30.4, 0)], BLACK, 18, axis, way))
-    o.append(turned([(-18.5, 8), (-20.6, 8), (-21.2, 9.4), (-26.4, 9.4), (-27.2, 8.6), (-27.2, 0)], BLACK, 20, 'x', (0, 2, hc)))
+        o.append(turned([(18.5, 9.6), (21.4, 9.6), (22.2, 10.4), (29.4, 10.4), (30.4, 9.4), (30.4, 0)], BLACK, 16, axis, way))
+    o.append(turned([(-18.5, 8), (-20.6, 8), (-21.2, 9.4), (-26.4, 9.4), (-27.2, 8.6), (-27.2, 0)], BLACK, 16, 'x', (0, 2, hc)))
     # Two legs with a gap between them carry the tube.
     legs = solid([(-26, 5.6), (-24, 24), (28, 24), (30, 5.6)], 'x', -11, 11, BLACK, 1); cut(legs, box((-20, 20), (-11, 15), (9.5, 17.5), DARK, 0, 0)); o.append(legs)
     for y in (-18, 22):
