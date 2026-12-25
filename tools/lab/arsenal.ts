@@ -16,7 +16,7 @@ export function arsenal(view: View) {
   let gun: Gun3D | null = null
   /** id 7 is the knife, 8 the grenade. `far` pulls the camera back, `x` and `y` move the gun on the screen. */
   async function show(id: number, pose: Pose, camo = 0, color = '#3b4149', o: { far?: number; x?: number; y?: number; set?: [PartName, number][]; detail?: number; spin?: [number, number]; kit?: number } = {}) {
-    const look = { gun: color, gunCamo: camo }, nade = id === 8 ? grenade(1) : null; await nade?.ready
+    view.handsOn = true; const look = { gun: color, gunCamo: camo }, nade = id === 8 ? grenade(1) : null; await nade?.ready
     const got = nade ? { root: nade } : id === 7 ? await knife3D(look, 1) : await gun3D(id, look, 1, o.detail ?? 0)
     gun = id > 6 ? null : (got as Gun3D); if (gun) await fitKit(gun, o.kit ?? 0, 1)
     hold.clear(); hold.add(got.root); got.root.position.set(0, 0, 0); got.root.rotation.set(0, 0, 0)

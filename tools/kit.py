@@ -143,9 +143,11 @@ def pane(c, r, way):
 # ---- the parts. Each gives its shapes, its glass by name, and its marks.
 def reflex():
     hc = 33; o = clamp(38, -2)
-    body = box((-14.2, 14.2), (-23, 17), (5.6, 19.4), BLACK, 1.1)
-    cut(body, box((-20, 20), (-15, 9), (8.6, 14.4), DARK, 0, 0), box((-10.4, 10.4), (-19.5, 3), (16.6, 24), DARK, .8))
-    o += [body, frame(29.5, 23, 1.9, 2.3, 7.5, hc, 6, 16, down=2.5)]
+    # A thin tray on a narrow neck: what is right before the eye hides as little as it can.
+    body = solid([(-22, 13.6), (-23, 15.2), (-23, 17.2), (-21, 19.4), (17, 19.4), (17, 12.4), (-14, 12.4)], 'x', -14.2, 14.2, BLACK, .9)
+    cut(body, box((-10.4, 10.4), (-19.5, 3), (16.6, 24), DARK, .8))
+    neck = solid([(-13, 5.6), (-9, 13), (13, 13), (16, 5.6)], 'x', -7.6, 7.6, BLACK, .8)
+    o += [body, neck, frame(29.5, 23, 1.9, 2.3, 7.5, hc, 6, 16, down=2.5)]
     # Cheeks run down from the window to the back and keep it from being knocked off.
     for s in (-1, 1):
         o.append(solid([(-22.5, 17), (-22.5, 21.6), (-18, 23), (7.5, 38.5), (7.5, 17)], 'x', s * 14.8, s * 16.7, BLACK, .4))
@@ -153,7 +155,7 @@ def reflex():
     # The lamp that throws the dot forward, and the two keys for its strength.
     o += [box((-3.4, 3.4), (-14, -8.5), (16.4, 19.2), PLASTIC, .7), turned([(-8.6, 1.5), (-8.2, 1.2), (-8.4, 0)], LENS, 10, 'y', (0, 0, 17.9))]
     o += [box((-9.4, -5.6), (-18.6, -14.4), (16.4, 18), RUBBER, .5, 1), box((5.6, 9.4), (-18.6, -14.4), (16.4, 18), RUBBER, .5, 1)]
-    o.append(turned([(13.9, 6.2), (16.6, 6.2), (17.4, 5.5), (17.4, 0)], BLACK, 18, 'x', (0, -3, 11.6)))
+    o.append(turned([(7.4, 3.3), (10.2, 3.3), (11, 2.6), (11, 0)], BLACK, 16, 'x', (0, 2, 9.2)))
     return o, dict(lens=glass(29.5, 23, 7.5, hc, 11)), dict(eye=(0, -18, hc))
 
 

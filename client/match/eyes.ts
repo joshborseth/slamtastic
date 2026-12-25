@@ -98,7 +98,7 @@ export class Eyes {
     m.root.position.set(x, y, z); m.root.rotation.y = inp.yaw
     d.forward = ahead; d.side = side; d.up = f[P.vy]; d.h = h; d.pitch = inp.pitch; d.ground = ground; d.wall = wall; d.slide = slide; d.ads = ads; d.sprint = sprint
     d.reload = reload; d.melee = s.melee; d.nade = s.nade; d.swap = s.swap; d.jet = jet; d.carry = s.carry; d.work = f[P.work] > 0; d.gun = self.gun; d.shot = self.shot; d.zip = zip ? 1 : 0
-    if (m.gun?.id !== self.gun) void m.arm(self.gun)
+    if (m.gun?.id !== self.gun || m.kit !== self.kit) void m.arm(self.gun, undefined, self.kit)
     m.update(dt, cam.position)
     if (m.rig.steps !== this.steps) { this.steps = m.rig.steps; if (alive && (ground || wall) && !slide && !over && h > 1.5) g.people.step(m.root.position, speed) }
     if (this.jet && !jet) g.sound.play('jetoff')
