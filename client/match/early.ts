@@ -17,10 +17,11 @@ let hands: Hands | null = null, guns: { dispose(): void }[] = []
 export function letGo() { hands?.dispose(); for (const g of guns) g.dispose(); hands = null; guns = []; made.clear() }
 
 const nowhere = () => 99, gun = async (id: number, kit = 0) => { const g = await gun3D(id, { ...settings.look, camos: [...settings.camos] }, 1); await fitKit(g, kit, 1); guns.push(g); return g.root }
+/** What needs no files comes first, so that nothing waits behind the hands. */
 const KIT: ((view: View) => THREE.Object3D | Promise<THREE.Object3D>)[] = [
+  v => new Effects(nowhere, v.camera).group, round, () => core(), () => core(1), () => new Bomb(), () => new Zone([0, 0, 0], [1, 1, 1], nowhere).mesh, () => new Ring(1.4, OURS).group, () => grenade(), () => grenade(1),
+  () => gun(settings.gun, settings.kit), () => gun(L.SIDEARM),
   async () => { const h = (hands = new Hands(settings.look)); await h.carry([], settings.look); for (let i = 0; i < 60 && !h.arms; i++) await new Promise(r => setTimeout(r, 50)); return h.root },
-  () => gun(settings.gun, settings.kit), () => gun(L.SIDEARM), v => new Effects(nowhere, v.camera).group, round, () => core(), () => core(1), () => grenade(), () => grenade(1), () => new Bomb(),
-  () => new Zone([0, 0, 0], [1, 1, 1], nowhere).mesh, () => new Ring(1.4, OURS).group,
 ]
 let done = 0, busy: Promise<void> | null = null
 /** Pieces of the kit that have been begun and wait for their programs. */
@@ -30,7 +31,7 @@ async function learn(view: View, place: string, off: AbortSignal, rest: () => Pr
   const kit = async () => { while (done < KIT.length) { const o = await piece(done, view); off.throwIfAborted(); await view.learn(o, off, rest); made.delete(done++) } }
   const paint = async () => { if (place && !known.has(place)) { for await (const o of samples(plan)) await view.learn(o, off, rest); known.add(place) } }
   // Whoever is on the way there already needs the place first.
-  try { for (const part of plan ? [paint, kit, () => view.films()] : [kit, paint]) await part() } catch (e) { if (!off.aborted) { console.warn('Not ready ahead:', e); done++; known.add(place) } }
+  try { for (const part of plan ? [paint, () => view.films(), kit] : [kit, paint]) await part() } catch (e) { if (!off.aborted) { console.warn('Not ready ahead:', e); done++; known.add(place) } }
 }
 /** `place` is the one whose files are all here, or nothing. `off` ends it, and the next call goes on from there. `rest` waits for a moment when nobody uses the menus. */
 export function early(view: View, place: string, off: AbortSignal, rest: () => Promise<unknown>) { if (!busy && !view.lost) busy = learn(view, place, off, rest).finally(() => { busy = null }) }
