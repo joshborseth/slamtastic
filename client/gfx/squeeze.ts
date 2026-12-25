@@ -150,12 +150,14 @@ class Press {
   private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private mode: CompressMode = 'none'; private ways = 1
   private programs = new Map<string, WebGLProgram>(); private bench: WebGLTexture | null = null; private room = 0; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
   private ready!: () => void
-  private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>()
+  private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>(); private pending = 0
 
   /** Whether textures are compressed natively on this card (BC7/BC5 or ETC2/EAC). */
   get compressed() { return this.mode !== 'none' }
   /** Active GPU texture compression path: 'bptc' (BC7/BC5), 'etc' (ETC2/EAC), or 'none' (half-size RGBA8 fallback). */
   get format(): CompressMode { return this.mode }
+  /** True while textures are still being fetched, unpacked, or compressed on the card. */
+  get busy() { return this.pending > 0 || spread.busy }
   /** Once, before anything is drawn. Once more after the card lost everything: all pictures come back. */
   start(r: THREE.WebGLRenderer) {
     const gl = (this.gl = r.getContext() as WebGL2RenderingContext), again = !!this.r, more = gl.getExtension('EXT_texture_filter_anisotropic'); this.r = r
@@ -202,10 +204,11 @@ class Press {
     for (const t of p.shown) { t.sourceTexture = null; t.dispose() }
   }
   private async bring(p: Pic) {
+    this.pending++
     try {
       const im = await pixels(p.url, p.flip); await this.started
       try { await spread.run(this.squeeze(p, im)) } finally { im.close() }
-    } catch (e) { console.error(`No picture ${p.url}`, e) }
+    } catch (e) { console.error(`No picture ${p.url}`, e) } finally { this.pending-- }
   }
   private program(kind: Kind) {
     const key = this.mode === 'etc' ? (kind === 'slope' ? ETC_PAIR : ETC_LINE) : kind === 'slope' ? PAIR : LINE

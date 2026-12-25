@@ -9,6 +9,8 @@ class Spread {
   /** Whether a loading screen is up, where nobody waits for a frame. */
   haste = false
   private jobs: { job: Job; done(): void; bad(e: unknown): void }[] = []; private running = false; private r!: WebGLRenderer; private under: WebGLSync[] = []
+  /** Whether any GPU texture upload or compression work is still queued or running. */
+  get busy() { return this.running || this.jobs.length > 0 }
   start(r: WebGLRenderer) { this.r = r }
   /** Done when all of the job is. */
   run(job: Job) { return new Promise<void>((done, bad) => { this.jobs.push({ job, done, bad }); if (!this.running) { this.running = true; setTimeout(this.some, 0) } }) }

@@ -7,12 +7,13 @@ import { ahead } from './ahead.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
-import { describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, snapHz } from './gfx/auto.ts'
+import { DEFAULT_FIT, describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, snapHz } from './gfx/auto.ts'
 import { GUN_NAMES } from './gfx/guns.ts'
+import { isCompiling } from './gfx/passes.ts'
 import { spread } from './gfx/spread.ts'
 import { press } from './gfx/squeeze.ts'
 import { gather } from './gfx/soldier/wardrobe.ts'
-import { QUALITY, View } from './gfx/view.ts'
+import { QUALITY, View, type Quality } from './gfx/view.ts'
 import { loadWorld, placeAhead, type World } from './gfx/world.ts'
 import { Hud } from './hud.ts'
 import { drawArms } from './hud/arms.ts'
@@ -58,8 +59,8 @@ export class App {
   /** What is on its way behind the loading screen: the range, which is the page's own, or a match of the server's. */
   private coming: 'range' | 'match' | null = null
   private loading: Promise<void> = Promise.resolve(); private task = new AbortController(); private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
-  private timer: GpuTimer; private hz = 0; private activeUntil = 0
-  private probe: { dts: number[]; skip: number; since: number } | null = null
+  private timer: GpuTimer; private hz = 0; private activeUntil = 0; private menuBusy = false; private pinned = false
+  private probe: { dts: number[]; quietMs: number; collecting: boolean; since: number } | null = null
   private matchRun: { dts: number[]; partSum: number; partN: number; seconds: number; frames: number; warmup: number } | null = null
 
   constructor(readonly core: () => Promise<Core>, canvas: HTMLCanvasElement) {
@@ -67,14 +68,19 @@ export class App {
     const gl = this.view.renderer.getContext() as WebGL2RenderingContext
     this.timer = new GpuTimer(gl)
     const machine = probeMachine(gl, press.compressed)
-    if (!settings.auto || settings.auto.renderer !== machine.renderer) {
-      const c = initialChoice(machine)
-      settings.auto = { ...c, renderer: machine.renderer, probed: false, corrected: false }
-      if (!settings.pickedQuality) settings.quality = c.quality
-      if (!settings.pickedCap) settings.cap = c.cap
-      save()
+    const pinned = this.readPin()
+    if (pinned) {
+      this.pin(pinned.quality, pinned.cap)
+    } else {
+      if (!settings.auto || settings.auto.renderer !== machine.renderer) {
+        const c = initialChoice(machine)
+        settings.auto = { ...c, renderer: machine.renderer, probed: false, corrected: false }
+        if (!settings.pickedQuality) settings.quality = c.quality
+        if (!settings.pickedCap) settings.cap = c.cap
+        save()
+      }
+      this.applyQuality()
     }
-    this.applyQuality()
     this.view.onLost = () => this.lost(); this.view.onBack = () => this.mend(); this.input = new Input(canvas); this.stage = new Stage(this.view, canvas, name => this.sound.play(name))
     this.hud = new Hud(document.body); document.body.append(this.ui, this.typer.root, this.toastBox, this.load.root); line.dropped = () => this.load.waits()
     this.input.onMenu = () => { if (this.game && !this.paused) this.pause() }
@@ -127,7 +133,8 @@ export class App {
       }
       const inPlay = !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
       const menuCap = this.stage.busy || (this.screen === 'settings' && (this.tab.settings ?? 1) < 2 && now < this.activeUntil) ? 60 : 30
-      const cap = inPlay ? settings.cap : this.probe ? 0 : settings.cap ? Math.min(settings.cap, menuCap) : menuCap
+      const probing = !!this.probe && !this.menuBusy && !press.busy && !isCompiling()
+      const cap = inPlay ? settings.cap : probing ? 0 : settings.cap ? Math.min(settings.cap, menuCap) : menuCap
       if (!document.hidden && cap > 0 && (!this.hz || cap < this.hz - 3)) {
         if (now < due - 1.5) return
         due = Math.max(due + 1000 / cap, now)
@@ -151,8 +158,9 @@ export class App {
       await this.view.warm(); off.throwIfAborted(); await this.drawn()
       if (off.aborted) return
       document.body.classList.remove('still')
-      if (settings.auto && !settings.auto.probed && !this.game) { this.timer.reset(); this.probe = { dts: [], skip: 4, since: performance.now() } }
-      void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {})
+      this.menuBusy = true
+      if (!this.pinned && settings.auto && !settings.auto.probed && !this.game) { this.timer.reset(); this.probe = { dts: [], quietMs: 0, collecting: false, since: performance.now() } }
+      void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {}).finally(() => { this.menuBusy = false })
     }).catch(e => { if (off.aborted) return; console.error(e); setTimeout(() => { if (!off.aborted) void this.home() }, 8000) })
   }
   private async bring(id: string, off: AbortSignal, step = (_: number) => {}) {
@@ -224,7 +232,7 @@ export class App {
   /** Hands the controls to the match. */
   play() {
     this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock()
-    if (settings.auto && !settings.auto.corrected && !this.matchRun && this.game && this.game.kind !== 'range') { this.timer.reset(); this.matchRun = { dts: [], partSum: 0, partN: 0, seconds: 0, frames: 0, warmup: 3 } }
+    if (!this.pinned && settings.auto && !settings.auto.corrected && !this.matchRun && this.game && this.game.kind !== 'range') { this.timer.reset(); this.matchRun = { dts: [], partSum: 0, partN: 0, seconds: 0, frames: 0, warmup: 3 } }
   }
   private pause() { this.paused = true; this.input.playing = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.show('pause') }
   private end() { this.finishMatchCheck(); this.matchRun = null; this.game?.dispose(); this.game = null; this.hud.stop(); this.input.playing = false; this.input.only = null; this.input.unlock(); document.body.classList.remove('playing'); this.ended = null; this.paused = false }
@@ -249,8 +257,26 @@ export class App {
     if (!settings.full || doc.fullscreenElement || doc.webkitFullscreenElement) return
     try { Promise.resolve(el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.()).catch(() => {}) } catch {}
   }
+  /** Reads an optional test pin from `?quality=...` or `window.pin` so benchmarks always measure the exact quality requested. */
+  private readPin(): { quality: Quality; cap: number } | null {
+    const valid = (v: unknown): v is Quality => v === 'competitive' || v === 'balanced' || v === 'cinematic'
+    const params = new URLSearchParams(location.search), qParam = params.get('quality'), capParam = params.get('cap')
+    if (valid(qParam)) return { quality: qParam, cap: capParam !== null && Number.isFinite(+capParam) ? Math.max(0, +capParam) : 0 }
+    const w = (window as { pin?: Quality | { quality?: Quality; cap?: number } }).pin
+    if (valid(w)) return { quality: w, cap: 0 }
+    if (w && typeof w === 'object' && valid(w.quality)) return { quality: w.quality, cap: typeof w.cap === 'number' && Number.isFinite(w.cap) ? Math.max(0, w.cap) : 0 }
+    return null
+  }
+  /** Pins quality, cap and desktop-standard render ceiling for repeatable tests, disabling auto-probes and post-match adjustments. */
+  pin(q: Quality, cap = 0) {
+    this.pinned = true; this.probe = null; this.matchRun = null
+    settings.quality = q; settings.pickedQuality = true; settings.cap = cap; settings.pickedCap = true
+    if (settings.auto) settings.auto = { ...settings.auto, probed: true, corrected: true }
+    this.view.configure(q, manualFit(q, { ...DEFAULT_FIT, quality: q, cap, tier: 'mid', why: 'Pinned for test' }))
+  }
   /** Applies the current quality and picture-size fit to the renderer. */
   applyQuality() {
+    if (this.pinned) return
     const a = settings.auto
     if (a) this.view.configure(settings.quality, settings.pickedQuality ? manualFit(settings.quality, a) : a)
     else this.view.setQuality(settings.quality)
@@ -258,21 +284,29 @@ export class App {
   /** Plain-English summary of what was chosen for this machine and why, shown in Settings. */
   pictureNote() {
     const a = settings.auto, c = this.view.renderer.domElement, r = this.view.renderSize
+    if (this.pinned) return `Pinned for testing: ${settings.quality} at ${r.width}×${r.height}.`
     if (!a) return ''
     return describeChoice(a, settings.quality, settings.cap, r.width, r.height, c.width, c.height, { quality: settings.pickedQuality, cap: settings.pickedCap })
   }
-  /** Finishes the short first-start menu measurement and quietly adjusts if needed. */
+  /** Finishes the short first-start menu measurement only after loading and shader compilation are completely quiet for 1 s without a long frame. */
   private stepProbe(now: number, dt: number) {
-    const p = this.probe; if (!p || document.hidden || this.game) { this.probe = null; return }
-    const ms = dt * 1000
-    if (p.skip > 0) { p.skip--; return }
+    const p = this.probe; if (!p || this.pinned || document.hidden || this.game) { this.probe = null; return }
+    const ms = dt * 1000, busy = this.menuBusy || press.busy || isCompiling()
+    if (!p.collecting) {
+      if (busy || ms > 33) { p.quietMs = 0; return }
+      p.quietMs += ms
+      if (p.quietMs >= 1000) { p.collecting = true; p.since = now; p.dts = []; this.timer.reset() }
+      return
+    }
+    // If background loading or compilation starts mid-probe, reset rather than letting a stall brand a fast laptop slow.
+    if (busy) { p.collecting = false; p.quietMs = 0; p.dts = []; this.timer.reset(); return }
     if (ms > 2 && ms < 120) p.dts.push(ms)
     if (p.dts.length < 28 && now - p.since < 2000) return
     this.probe = null
     const a = settings.auto; if (!a || a.probed) { this.timer.reset(); return }
     const hz = snapHz(quantile(p.dts, 0.1)) || this.hz
     if (hz > 0) this.hz = hz
-    const next = refineFromProbe(a, { medianMs: quantile(p.dts, 0.5), p90Ms: quantile(p.dts, 0.9), gpuMs: this.timer.medianMs(), hz, frames: p.dts.length }, { quality: settings.pickedQuality, cap: settings.pickedCap })
+    const next = refineFromProbe(a, { medianMs: quantile(p.dts, 0.5), gpuMs: this.timer.medianMs(), hz, frames: p.dts.length }, { quality: settings.pickedQuality, cap: settings.pickedCap })
     this.timer.reset()
     settings.auto = { ...next, renderer: a.renderer, probed: true, corrected: a.corrected }
     if (!settings.pickedQuality) settings.quality = next.quality
@@ -283,9 +317,9 @@ export class App {
   /** Quiet one-time adjustment after the first real match if actual combat load showed our guess was wrong. */
   private finishMatchCheck() {
     const run = this.matchRun, a = settings.auto; this.matchRun = null
-    if (!run || !a || a.corrected) { this.timer.reset(); return }
+    if (!run || this.pinned || !a || a.corrected) { this.timer.reset(); return }
     if (run.seconds < 15 || run.frames < 240) { this.timer.reset(); return }
-    const next = refineAfterMatch(a, { medianMs: quantile(run.dts, 0.5), p95Ms: quantile(run.dts, 0.95), gpuMs: this.timer.medianMs(), avgPart: run.partN ? run.partSum / run.partN : 1, hz: this.hz, seconds: run.seconds, frames: run.frames }, { quality: settings.pickedQuality, cap: settings.pickedCap })
+    const next = refineAfterMatch(a, { medianMs: quantile(run.dts, 0.5), p95Ms: quantile(run.dts, 0.95), gpuMs: this.timer.medianMs(), avgPart: run.partN ? run.partSum / run.partN : 1, paceOn: settings.smooth, hz: this.hz, seconds: run.seconds, frames: run.frames }, { quality: settings.pickedQuality, cap: settings.pickedCap })
     this.timer.reset()
     settings.auto = { ...next, renderer: a.renderer, probed: true, corrected: true }
     if (!settings.pickedQuality) settings.quality = next.quality
@@ -364,7 +398,7 @@ export class App {
     }
     if (this.screen) { if (setPad(this.input.padName) && this.input.using === 'pad') this.fresh(); this.page.frame?.(dt); this.scroll(dt) }
     if (this.drawing && !document.hidden) {
-      const timed = !!this.probe || (inPlay && !!this.matchRun && this.matchRun.warmup <= 0 && (this.matchRun.frames & 3) === 0)
+      const timed = !!this.probe?.collecting || (inPlay && !!this.matchRun && this.matchRun.warmup <= 0 && (this.matchRun.frames & 3) === 0)
       if (timed) this.timer.begin()
       this.view.draw(now / 1000)
       if (timed) this.timer.end()
