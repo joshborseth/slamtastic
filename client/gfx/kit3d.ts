@@ -45,7 +45,7 @@ export async function fitKit(gun: Gun3D, kit: number, layer = 0) {
   own.away(); own.kit = kit
   const undo: (() => void)[] = []; own.away = () => { for (const u of undo.splice(0)) u(); own.away = () => {} }
   if (!shapes) return
-  const { parts, at } = gun, skin = own.skin!, far = gun.far, was = Object.fromEntries((['eye', 'muzzle', 'fore'] as const).map(k => [k, at[k].clone()])); undo.push(() => { for (const k in was) at[k as 'eye'].copy(was[k]); gun.beam = null; gun.front = null })
+  const { parts, at } = gun, skin = own.skin!, far = gun.far, was = Object.fromEntries((['eye', 'muzzle', 'fore'] as const).map(k => [k, at[k].clone()])); undo.push(() => { for (const k in was) at[k as 'eye'].copy(was[k]); gun.beam = gun.front = gun.window = null; gun.fist = 0 })
   const lib = shapes, marks = (await library(far)).at
   /** What is put on, by the part of the gun it goes along with. */
   const loads = new Map<THREE.Object3D, THREE.BufferGeometry[]>(), glass: [THREE.Object3D, THREE.BufferGeometry, THREE.Material][] = [], gone: string[] = []
@@ -54,9 +54,9 @@ export async function fitKit(gun: Gun3D, kit: number, layer = 0) {
   }
 
   if (sight) {
-    gone.push('sight'); const on = parts.cover, m = m4.makeTranslation(at.rail!).clone(), mark = put(sight, on, m); at.eye.copy(mark('eye')!)
+    gone.push('sight', 'post'); const on = parts.cover, m = m4.makeTranslation(at.rail!).clone(), mark = put(sight, on, m); at.eye.copy(mark('eye')!)
     for (const k of ['lens', 'pane', 'glass'] as const) if (parts[k as 'lens']) { const o = parts[k as 'lens']!; o.visible = false; undo.push(() => { o.visible = true }) }
-    for (const [k, g] of lib) if (k.startsWith(`${sight}.`)) { const own = g.clone().applyMatrix4(m), what = k.slice(sight.length + 1); glass.push([on ?? parts.body, own, what === 'lens' ? kitGlass[sight as 'reflex'] : what === 'pane' ? frontGlass : darkGlass]) }
+    for (const [k, g] of lib) if (k.startsWith(`${sight}.`) && !k.endsWith('pane')) { const own = g.clone().applyMatrix4(m), what = k.slice(sight.length + 1); glass.push([on ?? parts.body, own, what === 'lens' ? kitGlass[sight as 'reflex'] : darkGlass]); if (sight === 'scope' && what === 'lens') { own.computeBoundingBox(); const b = own.boundingBox!; gun.window = { at: b.getCenter(new V()), wide: (b.max.y - b.min.y) / 2 + 0.0012 } } }
     gun.front = mark('front')
   }
   if (muzzle) {
@@ -67,7 +67,7 @@ export async function fitKit(gun: Gun3D, kit: number, layer = 0) {
     const laser = grip === 'laser', to = laser ? at.side! : at.under!, turned = laser ? q.setFromAxisAngle(AHEAD, ROLL[gun.id] ?? Math.PI / 2) : q.identity()
     if (!laser) gone.push('stop')
     const mark = put(grip, laser ? undefined : parts.pump, m4.compose(to, turned, new V(1, 1, 1)).clone())
-    if (laser) gun.beam = mark('beam'); else at.fore.copy(mark('fore')!)
+    if (laser) gun.beam = mark('beam'); else { at.fore.copy(mark('fore')!); gun.fist = grip === 'foregrip' ? 1 : 2 }
   }
   if (mag) {
     const geo = mags!.get(`${MAGS[mag]}${far ? '_far' : ''}`)!, m = parts.mag as THREE.Mesh | undefined

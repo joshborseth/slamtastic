@@ -10,6 +10,7 @@ import { Soldier } from '../gfx/soldier.ts'
 import { OURS, THEIRS } from '../gfx/things.ts'
 import { onSettings, settings } from '../settings.ts'
 import type { Cry } from '../sound/moves.ts'
+import { Lasers } from './lasers.ts'
 import { SHED, shed } from './magazines.ts'
 import { clamp, DOWN, mix, turnTo, UP, V } from './util.ts'
 import { around, leapt, Walk } from './walk.ts'
@@ -40,10 +41,10 @@ export class People {
   readonly all = new Map<number, Other>()
   /** Everyone but us. */
   rest: Other[] = []
-  private glints = new Glints()
+  private glints = new Glints(); readonly lasers: Lasers
   /** New colours for the sides are worn at once. */
   private quit = onSettings(() => { for (const o of this.all.values()) this.tint(o, o.who?.team ?? o.seen?.team ?? 1) })
-  constructor(private g: Game) { g.group.add(this.glints.mesh) }
+  constructor(private g: Game) { g.group.add(this.glints.mesh); this.lasers = new Lasers(g) }
 
   setWho(who: Who[]) {
     for (const [seat, o] of this.all) {
@@ -68,7 +69,7 @@ export class People {
 
   /** Shows everyone as they were at `tick`. `hide` is the one whose eyes we look through. `live` is the match itself, where news can be late. */
   show(snaps: readonly Snapshot[], tick: number, dt: number, hide: number, live: boolean) {
-    this.glints.clear(); if (!snaps.length) return
+    this.glints.clear(); this.lasers.clear(); if (!snaps.length) return
     const [a, b, k, late] = around(snaps, tick), g = this.g, eye = g.view.camera.position
     for (const o of this.all.values()) if (!b.seen.some(s => s.seat === o.seat)) { o.man.root.visible = false; this.quiet(o) }
     for (const s of b.seen) {
@@ -103,6 +104,7 @@ export class People {
       // Whoever aims at us through a scope gives themselves away.
       if (scoped(s.gun, s.kit) && s.team !== g.team && !man.dead && man.root.visible && man.doing.ads > 0.5) this.glints.add(man.glass(on), glare(on, yaw, man.doing.pitch, eye) * clamp(man.doing.ads * 2 - 1))
     }
+    for (const o of this.all.values()) if (o.seat !== hide) this.lasers.of(o, hide)
   }
   /** How high the ground is where a foot comes down, and which way it faces. Nothing inside walls and crates. */
   private floorAt = (x: number, y: number, z: number, n: V) => { const t = this.g.cast(foot.set(x, y + 0.5, z), DOWN as V, 1, n); return t < 1 && t > 0.02 ? y + 0.5 - t : null }
@@ -152,5 +154,5 @@ export class People {
   cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.fell = 0; o.walk.still(); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
   private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
   mates() { return this.rest.filter(o => o.seen?.alive && o.seen.team === this.g.team) }
-  dispose() { this.quit(); for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }
+  dispose() { this.quit(); for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose(); this.lasers.dispose() }
 }

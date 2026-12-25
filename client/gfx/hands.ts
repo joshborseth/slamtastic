@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { camoOf, type Look, type Paint } from '../../shared/look.ts'
 import { free } from './free.ts'
 import { gun3D, type Gun3D } from './guns.ts'
+import { hole } from './gunskin.ts'
 import { fitKit } from './kit3d.ts'
 import { Arms, BODY, type Side } from './hands/arms.ts'
 import { Blade } from './hands/blade.ts'
@@ -83,7 +84,7 @@ export class Hands {
 
   /** Nobody looks at these hands again. */
   dispose() {
-    for (const h of this.guns.values()) h.gun.dispose()
+    hole.value.w = 0; for (const h of this.guns.values()) h.gun.dispose()
     // What is still on its way finds that nobody wants it any more.
     this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); free(this.ball, this.nade, this.ride.root, this.box.root)
   }
@@ -150,7 +151,7 @@ export class Hands {
     // With one hand the gun hangs a little lower and further out, and out of the way of what the other one does.
     if (one > 0) { const k = one * (1 - sway.aim * 0.7), low = Math.max(cutting, throws * 0.8, climbs, knife); g.position.x += k * (0.012 + low * 0.03); g.position.y -= k * (0.004 + low * 0.045); g.quaternion.premultiply(q2.setFromEuler(tilt.set(-0.02 * k - low * 0.1, -low * 0.22, -0.1 * k - low * 0.16))) }
     if (down > 0) { g.position.y -= down * 0.24; g.position.x += down * 0.02; g.quaternion.premultiply(q2.setFromEuler(tilt.set(-down * 0.75, down * 0.3, 0))) }
-    this.parts(h, s)
+    this.parts(h, s); this.window(gun)
 
     // The knife changes its cut every time.
     if (s.melee >= 0 && this.lastMelee < 0) sway.swung(++this.cuts % 2 ? -1 : 1)
@@ -213,6 +214,11 @@ export class Hands {
     if (gun.parts.shell) gun.parts.shell.visible = play.move === SHELL.move && play.frame >= SHELL.from && play.frame <= SHELL.to
   }
 
+  /** With the eye behind a scope the gun beyond its glass is left out. From aside one looks at dark glass instead. */
+  private window(gun: Gun3D) {
+    const w = gun.window; hole.value.w = 0; if (!w || p2.set(0, 0, -1).applyQuaternion(this.hold.quaternion).z > -0.985) return
+    p1.copy(w.at).applyQuaternion(this.hold.quaternion).add(this.hold.position); if (p1.z < -0.02) hole.value.set(-p1.x / p1.z, -p1.y / p1.z, -p1.z, -w.wide / p1.z)
+  }
   /** Where the muzzle seems to be in the world, for the main camera's wider lens. */
   muzzle(out: V, camera: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera) {
     if (!this.gun) return out.copy(camera.position)

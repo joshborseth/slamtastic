@@ -327,7 +327,7 @@ def make(name):
         write(f'{OUT}/{name}_far.glb', few, marks, {k: v for k, v in moves.items() if k in ('mag', 'pump', 'slide')}, {}, loose)
         if other:
             other = {k: v[seen(v)] for k, v in other.items()}
-            write(f'{OUT}/{name}_mags.glb', {**other, **{f'{k}_far': light(v[seen(v, 24)], 420) for k, v in other.items()}}, {}, {}, {})
+            write(f'{OUT}/{name}_mags.glb', {**{k: light(v, 2400) if len(v.p) > 2500 else v for k, v in other.items()}, **{f'{k}_far': light(v[seen(v, 24)], 420) for k, v in other.items()}}, {}, {}, {})
     np.savez(f'{WORK}/{name}.npz', p=s.p, n=s.n, u=s.u, kind=kind, slot=s.slot, piece=s.piece, part=part, origin=origin, size=size)
 
 

@@ -9,6 +9,7 @@ import { core as coreModel, grenade, OURS, THEIRS } from '../gfx/things.ts'
 import { settings } from '../settings.ts'
 import { HandSounds } from '../sound/hands.ts'
 import { Feel } from './feel.ts'
+import { lit } from './lasers.ts'
 import type { Other } from './people.ts'
 import { BREAKER, ease, mix, part, turnBy, V } from './util.ts'
 
@@ -53,7 +54,7 @@ export class Pov {
     const dark = scoped(d.gun, s.kit) && ads > 0.9
     g.eyes.scoped = dark; g.eyes.lens(ads)
     // Until their gun is here there is nothing to hold.
-    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null)
+    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(s.kit, s)) g.people.lasers.own(o.seat, s.team)
   }
   /** What they do themselves, as they saw and heard it. */
   did(e: Happening) {

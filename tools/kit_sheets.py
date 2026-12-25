@@ -28,7 +28,6 @@ def bumps(part, p, f, kind):
         a, b = c; ribs(k & (np.hypot(a, b) > r), np.arctan2(b, a) * n / (2 * np.pi), 1, deep)
     seam = lambda k, v, at, wide=.28, deep=.22: np.where(k, np.maximum(out, (1 - S.step(wide * .5, wide, abs(v - at))) * deep), out)
     if part == 'reflex':
-        milled(side & (x > 13), (y + 3, z - 11.6), 0, 24, 0) if False else None
         milled((x > 13.6) & ~side, (y + 3, z - 11.6), 5, 26, .5); ribs((x > 16.9) & side & (np.hypot(y + 3, z - 11.6) < 6) & (abs(z - 11.6) < .8), x * 0, 1, .6)
         out = seam(side & (z < 19) & (kind == BLACK), z, 7.4); out = np.maximum(out, wave(z / 1.5) * .3 * (back & (y < -22) & (z > 9) & (z < 17.5)))
     if part == 'holo':

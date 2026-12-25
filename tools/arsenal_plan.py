@@ -100,7 +100,7 @@ GUNS = {
         moves=dict(cover=[('cover', 0, 1, None, ('X', 75, (0, -.07, .112)))], belt=[('belt', 0, 1, (.0123, 0, 0))], bolt=[('bolt', 0, 1, (0, -.09, 0))], mag=[('mag', 0, 1, (-.03, 0, -.2)), ('belt', 0, 1, (-.03, 0, -.2))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, .012, .03)))]),
         text=[('MAULER', 'R', .004, .068, .011), ('ML-60  70261948', 'R', .004, .056, .005), ('MAULER', 'L', .022, .066, .012), ('100', 'L', .13, -.03, .016)],
         seats=dict(rail=(0, .03, .1214), nose=(0, .595, .087), under=(0, .25, .004), side=(-.0224, .345, .075)),
-        loose=dict(sight=[i for i in range(1000, 1014) if i not in (1009, 1010)], muzzle=[(19, (-1, .590, -1), (1, 1, 1))]), mags=dict(extended=(-.042, -.076), fast=(-.050, -.070), light=(-.040, -.078)),
+        loose=dict(sight=[i for i in range(1000, 1014) if i not in (1009, 1010)], post=[18, 23], muzzle=[(19, (-1, .590, -1), (1, 1, 1))]), mags=dict(extended=(-.042, -.076), fast=(-.050, -.070), light=(-.040, -.078)),
         # The shadow of a back sight that is no longer there: on top, between these two places along the barrel.
         unshade=[(-.06, .045, .1195)], scrub=[[], [(.45, .82, .615, 1)]]),
     'knife': dict(

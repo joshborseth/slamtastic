@@ -83,8 +83,10 @@ export type Gun3D = {
   parts: { body: THREE.Object3D } & Partial<Record<PartName, THREE.Object3D>>
   /** Places on the gun, in metres: `well` is where the magazine goes in, `bolt` where a hand pulls. */
   at: Record<Mark, THREE.Vector3> & Partial<Record<Seat, THREE.Vector3>>
-  /** Where a laser leaves the gun, and the front glass of a scope put on it. */
-  beam: THREE.Vector3 | null; front: THREE.Vector3 | null
+  /** Where a laser leaves the gun, the front glass of a scope put on it, and the window one looks into: its middle and how wide it is. */
+  beam: THREE.Vector3 | null; front: THREE.Vector3 | null; window: { at: THREE.Vector3; wide: number } | null
+  /** What the left hand has: the fore end, an upright grip, or an angled one. */
+  fist: 0 | 1 | 2
   /** Moves a part along its own way: 0 is at rest, 1 all the way. A gun without that part ignores it. */
   set(part: PartName, k: number): void
   /** One more magazine, in the world where this one is now, to let fall. Good for some seconds. */
@@ -119,7 +121,7 @@ export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ?
   const letGo = () => leave(file, detail > 0)
   let gone = false
   return {
-    root, parts: parts as Gun3D['parts'], at: Object.fromEntries(Object.entries(k.at).map(([n, p]) => [n, p.clone()])) as Gun3D['at'], id, skin, set, far: detail > 0, paint, loose: k.loose, beam: null, front: null,
+    root, parts: parts as Gun3D['parts'], at: Object.fromEntries(Object.entries(k.at).map(([n, p]) => [n, p.clone()])) as Gun3D['at'], id, skin, set, far: detail > 0, paint, loose: k.loose, beam: null, front: null, window: null, fist: 0,
     spent() {
       const m = parts.mag as THREE.Mesh | undefined
       if (!m) return null

@@ -11,6 +11,7 @@ import { settings } from '../settings.ts'
 import { HandSounds } from '../sound/hands.ts'
 import { Down } from './down.ts'
 import { Feel } from './feel.ts'
+import { lit } from './lasers.ts'
 import { Magazines } from './magazines.ts'
 import type { Deed } from './tape.ts'
 import { clamp, ease, floats, mix, part, turnBy, V } from './util.ts'
@@ -90,7 +91,7 @@ export class Eyes {
     if (inp.peeked()) { const what = this.hands.inspect(); if (what) { g.sound.play(what === 'gun' ? 'inspect' : 'knifespin'); g.hud.hints.did('inspect') } }
     this.hands.update(dt, s, this.wears, cam); if (alive && !over) { this.noise.frame(dt, s, this.hands.over); this.mags.frame(this.hands.gun, s, cam, g.view.near, t1.set(f[P.vx], f[P.vy], f[P.vz])) }
     this.scoped = sniper && ads > 0.9 && alive && !over
-    g.view.handsOn = this.hands.root.visible = alive && !over && !this.scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null)
+    g.view.handsOn = this.hands.root.visible = alive && !over && !this.scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(self.kit, s)) g.people.lasers.own(g.me, g.team)
 
     // Our own shadow.
     const m = this.ghost, d = m.doing; m.root.visible = alive && !over

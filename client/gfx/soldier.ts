@@ -169,6 +169,8 @@ export class Soldier {
   hand(out: THREE.Vector3) { return this.spot(I.handR, new V().copy(rest[I.middleR1]).lerp(rest[I.handR], 0.3).add(new V(-0.05, -0.05, 0)), out) }
   private onGun(p: THREE.Vector3) { return p.applyQuaternion(this.rig.gunRot).add(this.rig.gunAt).applyMatrix4(this.root.matrixWorld) }
   muzzle(out: THREE.Vector3) { return this.onGun(out.copy(this.gun?.at.muzzle ?? out.set(0, 0.05, -0.6))) }
+  /** Where the laser leaves the gun, if there is one. */
+  beam(out: THREE.Vector3) { return this.gun?.beam ? this.onGun(out.copy(this.gun.beam)) : null }
   /** The front glass of a scope. */
   glass(out: THREE.Vector3) { if (this.gun?.front) return this.onGun(out.copy(this.gun.front)); out.copy(this.gun?.at.eye ?? out.set(0, 0.11, 0)); out.z -= 0.32; return this.onGun(out) }
   headTop(out: THREE.Vector3) { return out.copy(this.rig.pos[I.head]).applyMatrix4(this.root.matrixWorld) }

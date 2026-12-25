@@ -178,7 +178,7 @@ def holo():
 
 
 def scope():
-    hc = 38.5; n = 30; o = clamp(48, 0, 28); at = (0, 0, hc)
+    hc = 38.5; n = 26; o = clamp(48, 0, 28); at = (0, 0, hc)
     o.append(turned([(-52, 18.6), (-58.2, 18.8), (-59.4, 19.8), (-59.4, 21.8), (-58, 23), (-50.5, 23), (-49.6, 21.6), (-46, 21.6)], RUBBER, n, 'y', at, open_=True))
     o.append(turned([(-46.4, 22.3), (-30, 22.3), (-28.6, 21.2), (-22, 18), (30, 18), (36, 19.6), (41, 22), (60, 22), (61.6, 21), (61.6, 19.4), (56, 19.2)], BLACK, n, 'y', at, open_=True))
     # The ring one turns to focus, the block the turrets stand on, and the caps.
@@ -197,7 +197,7 @@ def scope():
 
 
 def short():
-    hc = 37; n = 28; o = clamp(18, -26, 28) + clamp(18, 30, 28); at = (0, 0, hc)
+    hc = 37; n = 24; o = clamp(18, -26, 28) + clamp(18, 30, 28); at = (0, 0, hc)
     o.append(turned([(-98, 0), (-98, 16.4), (-99.4, 17.6), (-99.4, 19.6), (-98, 20.6), (-90, 20.6), (-89, 19.8), (-66, 19.8), (-60, 16.5), (-52, 15), (40, 15), (52, 16.2), (74, 21), (100, 21), (101.4, 20), (101.4, 18.4), (97, 18), (97, 0)], BLACK, n, 'y', at))
     o.append(turned([(-82, 21), (-81, 22), (-72, 22), (-71, 21)], BLACK, 20, 'y', at, False)); o.append(solid([(u, v + hc) for u, v in round_box(35, 35, 8, 3)], 'y', -13, 15, BLACK, 1.6))
     for axis in 'zx':
@@ -223,11 +223,11 @@ def suppressor():
 
 def compensator():
     b = loft([[(u * k, y, v * k) for u, v in round_box(28.6, 28.6, 8, 3)] for y, k in ((2, .86), (4, 1), (64, 1), (66.4, .9))], DARK)
-    b.data.polygons.foreach_set('material_index', [STEEL if False else BLACK] * len(b.data.polygons))
+    b.data.polygons.foreach_set('material_index', [BLACK] * len(b.data.polygons))
     cut(b, turned([(1, 8.8), (70, 8.8)], DARK, 20))
     for y in (13, 30, 47):
-        cut(b, tilt(box((-30, 30), (y, y + 10.5), (-6.4, 6.4), DARK, 0, 2.5), x=0))
-    cut(b, *[tilt(box((-2.6, 2.6), (y, y + 11), (4, 30), DARK, 0), y=a) for y in (12.5, 29.5, 46.5) for a in (0,)])
+        cut(b, box((-30, 30), (y, y + 10.5), (-6.4, 6.4), DARK, 0, 2.5))
+    cut(b, *[box((-2.6, 2.6), (y, y + 11), (4, 30), DARK, 0) for y in (12.5, 29.5, 46.5)])
     cut(b, *[tilt(turned([(4, 1.9), (30, 1.9)], DARK, 8, 'z', (0, y, 0)), y=a) for y in (25.8, 43) for a in (-32, 32)])
     o = [b, turned([(-12, 8.4), (-12, 13), (-11, 14), (-3, 14), (-2.4, 12.8), (2.6, 12.8)], STEEL, 24)]
     # The bore goes on inside, so one does not look through the ports into nothing.
