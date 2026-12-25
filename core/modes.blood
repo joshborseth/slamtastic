@@ -6,6 +6,8 @@ const PLANT: f32 = 4.0
 const DEFUSE: f32 = 5.0
 const FUSE_TIME: f32 = 40.0
 const ZONE_TIME: f32 = 60.0
+const CORE_LOCK: f32 = 4.0
+const OT_CORE_LOCK: f32 = 3.0
 
 pub fn dress(mut p: Player) {
     p.vx = 0.0
@@ -90,12 +92,51 @@ pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev
     me.x = q.x
     me.y = q.y
     me.z = q.z
-    me.yaw = q.yaw
+    me.yaw = face_goal(m, spots, w, q)
     me.pitch = 0.0
     me.spawn_t = 0.0
     me.safe_t = if open { 1.2 } else { 0.0 }
     ps[i] = me
     say(mut ev, mut log, at(E_SPAWN, i.to_u32(), 0, 0, q.x, q.y, q.z))
+}
+
+fn open_way(w: World, q: Spot, yaw: f32) -> bool {
+    let y = q.y + 1.62
+    for k in 0..3 {
+        let a = yaw + (k.to_f32() - 1.0) * 0.25
+        let h = cast(w, q.x, y, q.z, 0.0 - std.f32.sin(a), 0.0, 0.0 - std.f32.cos(a), 4.5, CLIP)
+        if h.hit == 1 && h.t < 4.5 { return false }
+    }
+    true
+}
+
+/// Turns a returning player toward the active zone or core when that way is clear.
+fn face_goal(m: Match, spots: [Spot], w: World, q: Spot) -> f32 {
+    if m.mode != M_ZONE && m.mode != M_DUNK { return q.yaw }
+    let tx: f32 = 0.0
+    let tz: f32 = 0.0
+    if m.mode == M_ZONE {
+        let z = spots[find(spots, 2, m.zone)]
+        tx = z.x
+        tz = z.z
+    } else if m.phase == 1 {
+        tx = m.thing_x
+        tz = m.thing_z
+    } else {
+        let b = spots[find(spots, 5, 0)]
+        tx = b.x
+        tz = b.z
+    }
+    let dx = tx - q.x
+    let dz = tz - q.z
+    if len2(dx, dz) < 2.0 { return q.yaw }
+    let goal = std.f32.atan2(0.0 - dx, 0.0 - dz)
+    if open_way(w, q, goal) { return goal }
+    if open_way(w, q, goal + 0.4) { return goal + 0.4 }
+    if open_way(w, q, goal - 0.4) { return goal - 0.4 }
+    if open_way(w, q, goal + 0.8) { return goal + 0.8 }
+    if open_way(w, q, goal - 0.8) { return goal - 0.8 }
+    q.yaw
 }
 
 fn find(spots: [Spot], kind: u32, nth: u32) -> u64 {
@@ -123,25 +164,25 @@ fn give(mut m: Match, team: u32, n: u32) {
     if team == 0 { m.score_a += n } else { m.score_b += n }
 }
 
-fn ball_home(mut m: Match, spots: [Spot], mut ev: [Event], mut log: [u32]) {
+fn ball_home(mut m: Match, spots: [Spot], lock: f32, mut ev: [Event], mut log: [u32]) {
     let q = spots[find(spots, 5, 0)]
     m.thing = 0
     m.thing_by = 99
     m.worker = 99
-    m.thing_t = 0.0
+    m.thing_t = 0.0 - lock
     m.thing_x = q.x
     m.thing_y = q.y
     m.thing_z = q.z
     m.thing_vx = 0.0
     m.thing_vy = 0.0
     m.thing_vz = 0.0
-    say(mut ev, mut log, at(E_HOME, 0, 0, 0, q.x, q.y, q.z))
+    if lock <= 0.0 { say(mut ev, mut log, at(E_HOME, 0, 0, 0, q.x, q.y, q.z)) }
 }
 
 /// Starts a round, or the match: everyone back, three seconds or more to look around.
 pub fn begin(mut m: Match, mut ps: [Player], mut pr: [Proj], spots: [Spot], w: World, mut ev: [Event], mut log: [u32]) {
     m.phase = 0
-    m.phase_t = if m.round == 0 && m.mode != M_RANGE { 6.0 } else if m.mode == M_RANGE { 0.1 } else { 4.0 }
+    m.phase_t = if m.round == 0 && m.mode != M_RANGE { 6.0 } else if m.mode == M_RANGE { 0.1 } else { 3.0 }
     m.zone_team = 3
     for k in 0..pr.len() { pr[k].on = 0 }
     for i in 0..SEATS {
@@ -170,7 +211,7 @@ pub fn begin(mut m: Match, mut ps: [Player], mut pr: [Proj], spots: [Spot], w: W
             }
         }
     }
-    if m.mode == M_DUNK { ball_home(mut m, spots, mut ev, mut log) }
+    if m.mode == M_DUNK { ball_home(mut m, spots, 0.0, mut ev, mut log) }
     say(mut ev, mut log, at(E_ROUND, m.round, m.attack, 0, 0.0, 0.0, 0.0))
 }
 
@@ -178,7 +219,7 @@ fn round_won(mut m: Match, team: u32, why: u32, mut ev: [Event], mut log: [u32])
     if m.phase != 1 { return }
     give(mut m, team, 1)
     m.phase = 2
-    m.phase_t = 8.5
+    m.phase_t = 6.2
     m.winner = team
     say(mut ev, mut log, at(E_SCORE, team, 99, why, 0.0, 0.0, 0.0))
 }
@@ -195,6 +236,8 @@ fn zone_rules(mut m: Match, mut ps: [Player], spots: [Spot], mut ev: [Event], mu
     if m.zone_t <= 0.0 {
         m.zone = (m.zone + 1) % count(spots, 2)
         m.zone_t = ZONE_TIME
+        m.zone_acc = 0.0
+        m.zone_team = 3
         let q = spots[find(spots, 2, m.zone)]
         say(mut ev, mut log, at(E_ZONE, m.zone, 0, 0, q.x, q.y, q.z))
     }
@@ -334,7 +377,7 @@ fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
     if m.thing == 1 {
         let i = m.thing_by.to_u64()
         let p = ps[i]
-        if p.active == 0 || p.carry == 0 { ball_home(mut m, spots, mut ev, mut log) }
+        if p.active == 0 || p.carry == 0 { ball_home(mut m, spots, 0.0, mut ev, mut log) }
         else {
             let x = p.x
             let y = p.y + p.height * 0.6
@@ -347,9 +390,16 @@ fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
             m.thing_x = x
             m.thing_y = y
             m.thing_z = z
-            if sunk(w, p.y) { ball_home(mut m, spots, mut ev, mut log) }
+            if sunk(w, p.y) { ball_home(mut m, spots, 0.0, mut ev, mut log) }
         }
     } else {
+        if m.thing == 0 && m.thing_t < 0.0 {
+            m.thing_t += DT
+            if m.thing_t >= 0.0 {
+                m.thing_t = 0.0
+                say(mut ev, mut log, at(E_HOME, 1, 0, 0, m.thing_x, m.thing_y, m.thing_z))
+            }
+        }
         if m.thing == 2 {
             let ax = m.thing_x
             let ay = m.thing_y
@@ -364,9 +414,9 @@ fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
                     by = i
                 }
             }
-            if sunk(w, m.thing_y) || m.thing_t > 14.0 { ball_home(mut m, spots, mut ev, mut log) }
+            if sunk(w, m.thing_y) || m.thing_t > 14.0 { ball_home(mut m, spots, 0.0, mut ev, mut log) }
         }
-        if scored == 0 {
+        if scored == 0 && !(m.thing == 0 && m.thing_t < 0.0) {
             for i in 0..SEATS {
                 let p = ps[i]
                 if p.active == 0 || p.alive == 0 || p.dummy == 1 { continue }
@@ -393,8 +443,7 @@ fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
         ps[by].carry = 0
         ps[by].swap_t = 0.3
         say(mut ev, mut log, at(E_SCORE, ps[by].team, by.to_u32(), scored, m.thing_x, m.thing_y, m.thing_z))
-        ball_home(mut m, spots, mut ev, mut log)
-        m.thing_t = -2.0
+        ball_home(mut m, spots, CORE_LOCK, mut ev, mut log)
         if m.overtime == 1 { finish(mut m, mut ev, mut log) }
     }
 }
@@ -458,10 +507,26 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
     else if m.clock <= 0.0 {
         if m.score_a != m.score_b { finish(mut m, mut ev, mut log) }
         else if m.overtime == 0 {
-            // Level at the end: the next point wins.
+            // Level at the end: start fresh so it takes a real play to win.
             m.overtime = 1
             m.clock = 120.0
-            if m.mode == M_ZONE { m.limit = m.score_a + 1 }
+            if m.mode == M_ZONE {
+                m.zone = (m.zone + 1) % count(spots, 2)
+                m.zone_t = ZONE_TIME
+                m.zone_team = 3
+                m.zone_acc = 0.0
+                m.limit = m.score_a + 10
+                let q = spots[find(spots, 2, m.zone)]
+                say(mut ev, mut log, at(E_ZONE, m.zone, 0, 0, q.x, q.y, q.z))
+            } else if m.mode == M_DUNK {
+                for i in 0..SEATS {
+                    if ps[i].carry == 1 {
+                        ps[i].carry = 0
+                        ps[i].swap_t = 0.3
+                    }
+                }
+                ball_home(mut m, spots, OT_CORE_LOCK, mut ev, mut log)
+            }
         } else { finish(mut m, mut ev, mut log) }
     }
 }

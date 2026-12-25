@@ -114,7 +114,7 @@ export class Calls {
     const point = mode === L.M_ZONE ? limit - 15 : limit - (mode === L.M_DUNK ? 2 : 1)
     if (us >= point && !this.points[0]) { this.points[0] = true; sound.say('match_ours', 2) }
     if (them >= point && !this.points[1]) { this.points[1] = true; sound.say('match_theirs', 2) }
-    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say('overtime', 4); hud.banner('Overtime', 'Next point wins', 3000) }
+    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say('overtime', 4); hud.banner('Overtime', mode === L.M_ZONE ? 'First to 10 points' : 'Next score wins', 3000) }
     const left = mode === L.M_FUSE && m[M.thing] === 3 ? 0 : Math.ceil(clock)
     if (left !== this.left) { this.left = left; if (left === 60) sound.say('minute', 2); if (left === 10) sound.say('ten', 3); if (left <= 10 && left > 0) sound.play('tick', { gain: 1.2 - left / 16 }) }
     if ((clock < 30 || us >= point || them >= point) && mode !== L.M_FUSE && !this.soon) { this.soon = true; if (clock < 30) sound.say('soon', 2) }

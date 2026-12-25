@@ -44,10 +44,10 @@ export class Screen {
       if (!g.warm) status = { icon: sign, text: g.map.zones[i], time: `${Math.ceil(left)}`, tone, part: left / 60 }
     }
     if (mode === L.M_DUNK) {
-      const ours = g.side(carrier) === team, held = carrier >= 0
+      const ours = g.side(carrier) === team, held = carrier >= 0, lock = m[M.thing] === 0 && mf[M.thing_t] < 0 ? -mf[M.thing_t] : 0
       for (const s of this.rings) mark(s.team ? 'ring1' : 'ring0', s.mid, s.team === team ? 'defend' : 'ring', s.team === team ? 'ours' : 'theirs', s.team === team ? 'Defend' : 'Score')
-      if (carrier !== g.me) mark('core', g.things.ball.position.clone().add(new V(0, held ? 1.1 : 0.7, 0)), 'core', held ? (ours ? 'ours' : 'theirs') : 'fight', held ? (ours ? 'Escort' : 'Stop') : 'Core')
-      if (!g.warm) status = { icon: 'core', text: held ? (carrier === g.me ? 'You have the core' : `${g.name(carrier)} has the core`) : 'Core is loose', time: '', tone: held ? (ours ? 'ours' : 'theirs') : 'fight', part: 0 }
+      if (carrier !== g.me) mark('core', g.things.ball.position.clone().add(new V(0, held ? 1.1 : 0.7, 0)), 'core', lock > 0 ? 'open' : held ? (ours ? 'ours' : 'theirs') : 'fight', lock > 0 ? `Core ${Math.ceil(lock)}` : held ? (ours ? 'Escort' : 'Stop') : 'Core', lock > 0 ? { part: 1 - clamp(lock / 4) } : undefined)
+      if (!g.warm) status = { icon: 'core', text: lock > 0 ? 'Core locked' : held ? (carrier === g.me ? 'You have the core' : `${g.name(carrier)} has the core`) : 'Core is loose', time: lock > 0 ? `${Math.ceil(lock)}` : '', tone: lock > 0 ? 'open' : held ? (ours ? 'ours' : 'theirs') : 'fight', part: lock > 0 ? 1 - clamp(lock / 4) : 0 }
     }
     const attack = m[M.attack] === team, train = g.trainer, gate = train?.run?.mark(); if (gate) mark('gate', gate.at, 'zone', 'fight', gate.label)
     if (mode === L.M_FUSE && !g.warm) {

@@ -44,7 +44,7 @@ export class Director {
     if (phase === 2) {
       if (this.waited === 0) this.ready(m[M.winner])
       this.waited += dt
-      if (this.waited > 1.5 && !this.played) { this.played = true; const c = g.tape.final(m[M.winner]); if (c && left > 3.4) { this.cut(null); this.cut(new FinalKill(g, c, left - 0.35)) } }
+      if (this.waited > 1.0 && !this.played) { this.played = true; const c = g.tape.final(m[M.winner]); if (c && left > 2.8) { this.cut(null); this.cut(new FinalKill(g, c, left - 0.25)) } }
       return
     }
     // Down: a look back first, then through the eyes of whoever did it.

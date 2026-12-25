@@ -357,3 +357,230 @@ test "a press that comes a moment too early still counts" {
     let _ = hands(mut p, cmd(FIRE, 0.0), 0, mut ev, mut log)
     assert p.reload_t == 0.0
 }
+
+fn spot_of(kind: u32, team: u32, x: f32, y: f32, z: f32, yaw: f32, sx: f32, sy: f32, sz: f32) -> Spot {
+    Spot { kind, team, x, y, z, yaw, sx, sy, sz, pad: 0 }
+}
+
+fn match_of(mode: u32) -> Match {
+    Match {
+        mode, phase: 1, tick: 1, clock: 100.0, phase_t: 0.0, score_a: 0, score_b: 0, limit: 200, round: 0, attack: 0, zone: 0, zone_t: 60.0
+        zone_team: 3, zone_acc: 0.0, winner: 0, seed: 1, thing: 0, thing_by: 99, thing_x: 0.0, thing_y: 0.0, thing_z: 0.0, thing_vx: 0.0, thing_vy: 0.0
+        thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0
+    }
+}
+
+fn flat_floor() -> Vec<u32> {
+    packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0)], [], 0, [], -100.0)
+}
+
+test "lockdown overtime resets progress, moves to an empty zone and needs a real hold" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [
+        spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0),
+        spot_of(2, 0, 18.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0),
+    ]
+    let m = match_of(M_ZONE)
+    m.score_a = 100
+    m.score_b = 100
+    m.clock = 0.02
+    m.zone = 0
+    m.zone_team = 0
+    m.zone_acc = 0.96
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].team = 0
+    ps[0].x = 0.0
+    ps[0].z = 0.0
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    // Trigger overtime: team 0 was at 0.96s in zone 0, must NOT win in 0.1s.
+    // Move player out for 2 ticks so clock expires if clock pauses while held.
+    ps[0].x = 10.0
+    for _ in 0..3 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert m.overtime == 1
+    assert m.phase == 1
+    assert m.zone == 1
+    assert m.zone_acc < 0.05
+    assert m.zone_team == 3
+    assert m.limit >= 110
+    // Standing in the new zone for 2 s is not enough; 10 s wins it.
+    ps[0].x = 18.0
+    for _ in 0..120 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert m.phase == 1
+    for _ in 0..500 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert m.phase == 3 && m.winner == 0
+}
+
+test "dunk overtime sends the core home with a lock and strips the carrier" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [
+        spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(4, 0, -20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 1, 20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+    ]
+    let m = match_of(M_DUNK)
+    m.limit = 20
+    m.score_a = 10
+    m.score_b = 10
+    m.clock = 0.02
+    m.thing = 1
+    m.thing_by = 0
+    m.thing_x = 19.0
+    m.thing_y = 2.0
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].team = 0
+    ps[0].carry = 1
+    ps[0].x = 19.0
+    ps[1].active = 1
+    ps[1].team = 1
+    ps[1].x = 0.0
+    ps[1].z = 0.0
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    for _ in 0..3 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert m.overtime == 1
+    assert m.phase == 1
+    assert m.thing == 0
+    assert ps[0].carry == 0
+    assert ps[1].carry == 0
+    assert m.thing_t < -1.5
+}
+
+test "dunk locks the core at home for about four seconds after a score and tells when it opens" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [
+        spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(4, 0, -20.0, 1.2, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 1, 20.0, 1.2, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+    ]
+    let m = match_of(M_DUNK)
+    m.limit = 20
+    m.thing = 1
+    m.thing_by = 0
+    m.thing_x = 19.5
+    m.thing_y = 1.2
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].team = 0
+    ps[0].carry = 1
+    ps[0].x = 20.5
+    ps[0].y = 0.2
+    ps[1].active = 1
+    ps[1].team = 1
+    ps[1].x = 0.0
+    ps[1].y = 0.0
+    ps[1].z = 0.0
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    assert m.score_a == 2
+    assert m.thing == 0
+    assert m.thing_t < -3.5
+    // Camper standing on mid cannot grab it for 3.5 s.
+    for _ in 0..210 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+        assert ps[1].carry == 0
+    }
+    // Opens around 4.0 s, emits E_HOME, and then camper picks it up.
+    let opened = false
+    for _ in 0..50 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+        for k in 0..log[0].to_u64() { if ev[k].kind == E_HOME { opened = true } }
+    }
+    assert opened
+    assert ps[1].carry == 1
+}
+
+test "fuse inter-round downtime is around nine seconds" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [
+        spot_of(6, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(6, 1, 15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(3, 0, 0.0, 0.0, -8.0, 0.0, 3.0, 3.0, 3.0),
+        spot_of(3, 1, 0.0, 0.0, 8.0, 0.0, 3.0, 3.0, 3.0),
+    ]
+    let m = match_of(M_FUSE)
+    m.limit = 6
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].team = 0
+    ps[1].active = 1
+    ps[1].team = 1
+    ps[1].alive = 0
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    assert m.phase == 2
+    let p2: u32 = 0
+    let p0: u32 = 0
+    for _ in 0..900 {
+        if m.phase == 2 { p2 += 1 }
+        else if m.phase == 0 { p0 += 1 }
+        else { break }
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert m.phase == 1
+    let total = (p2 + p0).to_f32() * DT
+    assert p2.to_f32() * DT >= 5.8
+    assert p0.to_f32() * DT >= 2.7
+    assert total >= 8.5 && total <= 9.6
+}
+
+test "spawning faces the active zone or core when that way is open, never into a wall" {
+    // Wall right south of spawn 1 (z = 2..3), open space around spawn 0.
+    let solids: Vec<Brush> = [
+        box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0),
+        box_of(-4.0, 0.0, 2.0, 4.0, 4.0, 3.0),
+    ]
+    let w = packed(solids, [], 0, [], -100.0)
+    let ev: Vec<Event> = [none() for _ in 0..16]
+    let log: Vec<u32> = [0]
+    // Open spawn at (20, 0, 0) with q.yaw = 0 (facing -z), zone at (20, 0, 20) (south, +z -> yaw = +-pi).
+    let spots_open: Vec<Spot> = [
+        spot_of(1, 0, 20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(2, 0, 20.0, 0.0, 20.0, 0.0, 4.0, 3.0, 4.0),
+    ]
+    let m = match_of(M_ZONE)
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    place(m, mut ps, spots_open, open(w), 0, mut ev, mut log)
+    // Facing +z means -cos(yaw) > 0.9.
+    assert 0.0 - std.f32.cos(ps[0].yaw) > 0.9
+
+    // Blocked spawn at (0, 0, 0) with q.yaw = 0 (north, open), wall at z = 2..3 blocking zone at (0, 0, 20).
+    let spots_blocked: Vec<Spot> = [
+        spot_of(1, 0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(2, 0, 0.0, 0.0, 20.0, 0.0, 4.0, 3.0, 4.0),
+    ]
+    place(m, mut ps, spots_blocked, open(w), 0, mut ev, mut log)
+    // Must not stare straight into the wall at +z.
+    assert std.f32.abs(ps[0].yaw) < 0.1
+}
