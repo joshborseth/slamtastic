@@ -53,8 +53,9 @@ const lean = (c: THREE.Color, side: number, k: number) => c.lerp(deep.copy(DYES[
 function sided(look: Look, side: number) {
   const cloth = new THREE.Color(look.cloth), vest = new THREE.Color(look.vest), gear = new THREE.Color(look.gear)
   if (side < 0) return { cloth, vest, gear }
+  // Dark yellow is olive and dark orange brown, so those and white are worn lighter.
   const at = side ? THEIRS : OURS, light = vest.getHSL(hsl).l; at.getHSL(hsl)
-  vest.setHSL(hsl.h, 0.75 * (Math.max(at.r, at.g, at.b) - Math.min(at.r, at.g, at.b)), 0.08 + 0.08 * Math.min(1, light * 1.5))
+  vest.setHSL(hsl.h, 0.75 * (Math.max(at.r, at.g, at.b) - Math.min(at.r, at.g, at.b)), (0.08 + 0.08 * Math.min(1, light * 1.5)) * (1 + 1.4 * at.r * at.g))
   const l = lum(cloth); lean(cloth, side, 0.15).multiplyScalar(Math.min(0.08, Math.max(0.02, l)) / Math.max(l, 1e-4)); lean(gear, side, 0)
   return { cloth, vest, gear }
 }
