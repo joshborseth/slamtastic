@@ -103,7 +103,7 @@ export class Sway {
     at.x -= l.slide * 0.035 * free; at.y -= l.slide * 0.006 * free; at.z += l.slide * 0.015 * free
     e.z += (l.slide * 0.52 - l.wall * 0.24 + l.low * 0.07) * free + l.slide * a * 0.05; e.x += l.slide * 0.05 * free; e.y -= l.slide * 0.06 * free
 
-    const o = this.out, slow = 1 - Math.exp(-dt * 11); this.shown += ((show ? 1 : 0) - this.shown) * slow
+    const o = this.out, slow = 1 - Math.exp(-dt * (!show && (s.ads > 0 || s.shot < 0.25) ? 30 : 11)); this.shown += ((show ? 1 : 0) - this.shown) * slow
     // With the sights up a pump or bolt is worked without losing them.
     const k = mix(1, this.shown * 0.12, a)
     for (let i = 0; i < 6; i++) { this.lag[i] += ((show ? show[i < 3 ? 0 : 1][i % 3] : 0) - this.lag[i]) * slow; o[i] += (this.lag[i] - o[i]) * (1 - Math.exp(-dt * 24)) }
