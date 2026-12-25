@@ -36,7 +36,7 @@ export const PARTS: readonly (readonly Part[])[] = [
   ],
 ]
 /** The Verdict comes with a long scope, so its other sights are something else. */
-const VERDICT = 2, SHORT: Part = { name: 'Short scope', gives: 'Faster to aim.', takes: 'Not as close.' }, BARE: Part = { name: 'Reflex', gives: 'Quickest to aim.', takes: 'No scope at all.' }
+const VERDICT = 2, SHORT: Part = { name: 'Short scope', gives: 'Faster to aim.', takes: 'Not as close, less exact far away.' }, BARE: Part = { name: 'Reflex', gives: 'Quickest to aim.', takes: 'No scope. Not exact far away.' }
 const ALL = [[1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3]]
 /** What fits, by gun and place. A part that would do nothing for a gun is not offered: a bolt-action has no climb to tame. */
 const FITS: Readonly<Record<number, readonly (readonly number[])[]>> = {

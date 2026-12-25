@@ -1,5 +1,5 @@
 /** Is any kit the one right answer? Two people with the same hands fight at 5, 12, 25 and 45 m, one with the kit, one with the same gun as issued: `bun tools/kits.ts [kills a cell] [gun, or -1] [all]`.
- *  A cell is the part of the kills that went to the kit, in percent. Without `all` it is one part at a time, with it every kit a gun can carry, and only the ends of the list are printed.
+ *  A cell is the part of the kills that went to the kit, in percent. Without `all` it is one part at a time, with it every kit a gun can carry, and only the ends of the list are printed. `FAR=3,6,9` asks about other distances.
  *  Runs the real rules. Hands tremble, lag behind and have to find the target first; whoever wins goes on to the next with what is left in the magazine. */
 import { availableParallelism } from 'node:os'
 import { Core, type Room } from '../shared/core.ts'
@@ -10,7 +10,7 @@ import { stormbreak } from '../shared/maps/stormbreak.ts'
 import { MAINS } from '../shared/modes.ts'
 import { Sim } from '../shared/sim.ts'
 
-export const FARS = [5, 12, 25, 45], NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
+export const FARS = (process.env.FAR ?? '5,12,25,45').split(',').map(Number), NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
 /** Steps between two pulls of the trigger; 0 holds it. */
 const PULL = [0, 0, 0, 14, 9, 0, 0], P = L.Player, G = L.Gun, W = L.PlayerWords, LONG = 60 * 12
 const b = new Builder().box('concrete', -80, -1, -80, 80, 0, 80).spawn(0, 0, 10, 0).spawn(1, 0, -10, 0).spot(2, 0, [0, 0, 0], [4, 3, 4]).spot(2, 0, [9, 0, 0], [4, 3, 4])
@@ -108,9 +108,9 @@ export class Versus {
   private move(h: Hands, way: number, yaw: number, pitch: number, i: number, keys: number) { return { keys, mx: h.dir * way * Math.cos(yaw), my: -h.dir * way * Math.sin(yaw), yaw: yaw + (i ? Math.PI : 0), pitch } }
 }
 
-/** Everybody fights the way that suits what they hold, whichever wins most against somebody who fights like `them`. */
+/** Everybody fights the way that suits what they hold. That is the way of `them`, who fight as well as they can, unless another one is clearly better. */
 export function best(v: Versus, gun: number, kit: number, far: number, kills: number, them: Way): Way {
-  const won = ([0, 1, 2] as const).map(way => (way === 2 && far < 9 ? 0 : v.fight({ gun, kit, way }, { gun, kit: 0, way: them }, far, kills)))
+  const won = ([0, 1, 2] as const).map(way => (way === 2 && far < 9 ? 0 : v.fight({ gun, kit, way }, { gun, kit: 0, way: them }, far, kills) + (way === them ? 0.06 : 0)))
   return won.indexOf(Math.max(...won)) as Way
 }
 export const share = (v: Versus, gun: number, kit: number, far: number, kills: number, issued: Way) => v.fight({ gun, kit, way: best(v, gun, kit, far, kills / 5, issued) }, { gun, kit: 0, way: issued }, far, kills)

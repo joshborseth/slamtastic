@@ -7,6 +7,7 @@ import { Self } from '../client/match/self.ts'
 import { around, Walk } from '../client/match/walk.ts'
 import { Heard, Sent } from '../shared/changes.ts'
 import { Core } from '../shared/core.ts'
+import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { MAINS, mapOf } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, TICK, type Command, type Happening, type Seen, type Snapshot } from '../shared/net.ts'
@@ -136,7 +137,7 @@ export type Table = { sim: Sim; pages: Page[]; now: number; run(ms: number): voi
 export function table(rules: WebAssembly.Module, ground: Ground, mode: number, kinds: readonly Kind[] = KINDS, seed = 1): Table {
   let dice = seed * 7919 + 1; const rnd = () => (dice = (dice * 48271) % 2147483647) / 2147483647
   const sim = new Sim(Core.now(rules), ground.map), FPS = [144, 60, 90, 120], pages = NAMES.map((_, i) => new Page(i, kinds[(i >> 1) % kinds.length], FPS[(i * 3) % 4], Core.now(rules), ground, mode, rnd))
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[(i * 5 + (i >> 1)) % 6], false)); sim.start(mode, 1e6, 6000, 7 + seed)
+  NAMES.forEach((_, i) => { const gun = MAINS[(i * 5 + (i >> 1)) % 6]; sim.sit(i, i & 1, gun, false, anyKit(gun, rnd)) }); sim.start(mode, 1e6, 6000, 7 + seed)
   // Every command as the server runs it, with what came of it.
   const inner = sim as unknown as { drive(seat: number, c: Command): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive.bind(sim), done = new Set<string>()
   inner.drive = (seat, c) => {

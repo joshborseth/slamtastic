@@ -2,6 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { Heard, Sent } from '../shared/changes.ts'
 import { Core } from '../shared/core.ts'
+import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { MAPS } from '../shared/maps/index.ts'
 import { MAINS, mapOf, setupFor } from '../shared/modes.ts'
@@ -25,12 +26,12 @@ const wire = (c: Command) => readCommands(packCommands([c]))!
 
 test('what goes over a line is small, and whole again at the other end', () => {
   const id = FIELDS[0], sim = new Sim(Core.now(rules), mapOf(id)), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), ends = NAMES.map(() => ({ sent: new Sent(), heard: new Heard() }))
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 200, 300, 3)
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(L.M_ZONE, 200, 300, 3)
   let whole = 0, small = 0
   for (let n = 0; n < 3600; n++) {
     sim.tick()
     // Somebody leaves and comes back, one gets nothing for a while, and one has a new line.
-    if (n === 1500) sim.stand(5); if (n === 1800) sim.sit(5, 1, 0, true); if (n === 2400) ends[3] = { sent: new Sent(), heard: new Heard() }
+    if (n === 1500) sim.stand(5); if (n === 1800) sim.sit(5, 1, 0, true, 0x1311); if (n === 2400) ends[3] = { sent: new Sent(), heard: new Heard() }
     for (const [i, d] of sim.news()) {
       const snap = readSnapshot(d.buffer as ArrayBuffer)
       sim.input(i, wire(brains[i].think(snap, { mode: L.M_ZONE, map: id, seat: i, warm: false })))
@@ -44,7 +45,7 @@ test('what goes over a line is small, and whole again at the other end', () => {
 
 for (const id of FIELDS) for (const mode of [L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
   const map = mapOf(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), s = { ...setupFor(mode, id), ...(mode !== L.M_FUSE && { minutes: 4 }) }
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
   let over = 0, kills = 0
   for (let n = 0; n < 60 * 60 * 20 && !over; n++) {
     sim.tick()
@@ -112,7 +113,7 @@ function hitting(id: string, wait: number, steps: number) {
     const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ } }, news: { struck() {} } }
     return { g, hits: new Hits(g as never), sent: new Map<number, number>(), brain: new Brain(n, grounds.get(id)!), pending: [] as Command[], up: [] as Command[], down: [] as Snapshot[], seq: 0 }
   })
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 1e6, 6000, 11)
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(L.M_ZONE, 1e6, 6000, 11)
   for (let n = 0; n < steps; n++) {
     sim.tick()
     for (const [i, d] of sim.news()) {
