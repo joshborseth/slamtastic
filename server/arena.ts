@@ -4,7 +4,7 @@ import * as L from '../shared/layout.ts'
 import { plain, type Look } from '../shared/look.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { hoursOf, mapOf, PLAY_MAPS, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
-import type { Command, Input, LobbyState, Queue, Result, Setup, ToClient, Who } from '../shared/net.ts'
+import { IDLE, type Command, type Input, type LobbyState, type Queue, type Result, type Setup, type ToClient, type Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { START, type Account, type Store } from './store.ts'
 
@@ -307,7 +307,8 @@ export class Hall {
   input(p: Person, list: Command[]) {
     if (!p.arena) return
     const now = Date.now()
-    if (list.some(c => c.keys || c.mx || c.my)) p.moved = now
+    // The page itself marks the moves of whoever is down: that is no sign of anybody there.
+    if (list.some(c => c.keys & ~(IDLE | L.WAIT) || c.mx || c.my)) p.moved = now
     if (now - p.told > 400) p.there = true
     p.arena.sim.input(p.seat, list)
   }

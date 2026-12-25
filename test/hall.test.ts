@@ -4,7 +4,7 @@ import { Hall, Person, type Line } from '../server/arena.ts'
 import { Store } from '../server/store.ts'
 import * as L from '../shared/layout.ts'
 import { tidyCamos, tidyLook } from '../shared/look.ts'
-import { readSnapshot, type ToClient } from '../shared/net.ts'
+import { IDLE, readSnapshot, type ToClient } from '../shared/net.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 /** A hall with its own clock, and people who remember what they were told. */
@@ -84,6 +84,14 @@ test('whoever loses the line comes back into the same match, also when it has en
   // The other one leaves, which ends it, and the line is gone again just then.
   h.dropped(a); h.free(b); run(5); expect(a.last('result')).toBeUndefined(); a.line = line; a.gone = 0; a.arena!.again(a)
   expect(a.last('match')!.run).toBe(m.run); expect(a.last('result')!.winner).toBe(a.seat & 1); expect(a.last('result')!.next).toBeWithin(15, 26)
+})
+
+test('whoever has walked away is sent home, however often they are shot meanwhile', async () => {
+  const { h, who: [a, b], run } = await hall('A', 'B'); h.quick(a, 0); h.quick(b, 0); b.moved += 1e6
+  const move = (keys: number, mx = 0) => { a.moved = 0; h.input(a, [{ seq: 1, keys, mx, my: 0, yaw: 0, pitch: 0, view: 0 }]); return a.moved > 0 }
+  // What their page sends by itself while they stand there, and while they are down, is no sign of life.
+  expect([0, IDLE, IDLE | L.WAIT].map(k => move(k))).toEqual([false, false, false]); expect(move(L.CROUCH)).toBe(true); expect(move(0, 1)).toBe(true)
+  run(140); expect(a.arena).not.toBeNull(); run(12); expect(a.arena).toBeNull(); expect(a.last('home')!.why).toContain('away'); expect(b.arena).not.toBeNull()
 })
 
 test('many matches, vanished players and same-tick churn leave no arenas, lobbies, seats or bogus records', async () => {
