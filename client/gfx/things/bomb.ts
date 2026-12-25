@@ -47,11 +47,11 @@ export class Bomb extends THREE.Group {
           gl_FragColor = vec4( hazed( c, vP, cameraPosition ), 1.0 ); }`,
     }))
     face.rotation.set(-Math.PI / 2, 0, 0); const tilt = new THREE.Group(); face.rotation.z = Math.PI / 2; tilt.add(face); tilt.position.set(0.149, 0.2165, 0); tilt.rotation.z = -0.22; this.add(tilt)
-    // The beam that shows everyone where it stands.
+    // The beam that shows everyone where it stands. Not to whoever is beside it: so near it only hides who comes.
     const u = { uBeat: this.beat, uRed: { value: RED } }, head = 'uniform vec3 uRed; uniform float uBeat;'
     const column = airy(new THREE.CylinderGeometry(0.26, 0.09, 30, 24, 1, true).translate(0, 15.2, 0), energy(u, head, /* glsl */ `
       float h = vUv.y, f = abs( dot( normalize( vN ), normalize( vec3( cameraPosition.x - vP.x, 0.0, cameraPosition.z - vP.z ) ) ) ), run = fract( h * 5.0 - uTime * 0.9 ); if ( ! gl_FrontFacing ) discard;
-      float k = pow( f, 3.0 ) * ( 0.22 + 0.4 * uBeat ) + pow( f, 22.0 ) * ( 1.1 + uBeat * 2.0 ) + pow( f, 4.0 ) * smoothstep( 0.8, 1.0, run ) * 0.35; c = ( uRed * 2.6 + vec3( 0.5 ) * pow( f, 18.0 ) * uBeat ) * k * pow( max( 1.0 - h, 0.0 ), 1.8 ) * smoothstep( 0.0, 0.4, gap );`), 8)
+      float k = pow( f, 3.0 ) * ( 0.22 + 0.4 * uBeat ) + pow( f, 22.0 ) * ( 1.1 + uBeat * 2.0 ) + pow( f, 4.0 ) * smoothstep( 0.8, 1.0, run ) * 0.35; c = ( uRed * 2.6 + vec3( 0.5 ) * pow( f, 18.0 ) * uBeat ) * k * pow( max( 1.0 - h, 0.0 ), 1.8 ) * smoothstep( 0.0, 0.4, gap ) * smoothstep( 1.0, 8.0, near );`), 8)
     this.beam = column; this.beam.visible = false; this.add(column)
   }
   /** `left` is how many seconds it still has, or below 0 when it is not set. `beat` flashes from 1 to 0 with every beep. */
