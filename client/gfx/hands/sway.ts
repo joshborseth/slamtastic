@@ -23,7 +23,7 @@ export class Snap {
 }
 export type Pose = readonly [N3, N3]
 /** Running: a long gun low across the body, a pistol up beside the chest. */
-const ACROSS: Pose = [[0.13, -0.225, -0.36], [0.3, 0.74, 0.34]], PISTOL_RUN: Pose = [[0.15, -0.165, -0.4], [0.62, 0.3, 0.1]]
+const ACROSS: Pose = [[0.18, -0.19, -0.34], [0.14, 0.68, 0.5]], PISTOL_RUN: Pose = [[0.15, -0.165, -0.4], [0.62, 0.3, 0.1]]
 /** On the way up the sights are before the eye early, and then come closer until they are there, exactly when the rules say so. On the way down they leave at once. */
 const before = (a: number, falling: number) => mix(ease(a * (2 - a)), ease(a), falling)
 /** Smooth noise that never repeats soon. */
@@ -97,8 +97,9 @@ export class Sway {
     at.x -= l.slide * 0.035 * free; at.y -= l.slide * 0.006 * free; at.z += l.slide * 0.015 * free
     e.z += (l.slide * 0.52 - l.wall * 0.24 + l.low * 0.07) * free + l.slide * a * 0.05; e.x += l.slide * 0.05 * free; e.y -= l.slide * 0.06 * free
 
-    const o = this.out, k = mix(1, 0.45, a), slow = 1 - Math.exp(-dt * 11)
-    this.shown += ((show ? 1 : 0) - this.shown) * slow
+    const o = this.out, slow = 1 - Math.exp(-dt * 11); this.shown += ((show ? 1 : 0) - this.shown) * slow
+    // With the sights up a pump or bolt is worked without losing them.
+    const k = mix(1, this.shown * 0.12, a)
     for (let i = 0; i < 6; i++) { this.lag[i] += ((show ? show[i < 3 ? 0 : 1][i % 3] : 0) - this.lag[i]) * slow; o[i] += (this.lag[i] - o[i]) * (1 - Math.exp(-dt * 24)) }
     at.x += o[0] * k; at.y += o[1] * k; at.z += o[2] * k; e.x += o[3] * k; e.y += o[4] * k; e.z += o[5] * k
     if (this.run > 0.001) {

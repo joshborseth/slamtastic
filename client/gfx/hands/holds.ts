@@ -25,8 +25,8 @@ export type Cut = readonly [number, string, number]
 /** A shot from the hip, at its most: metres back, radians up, sideways and over. It is home after `home` seconds, before the next one can go.
  *  `push` is what the shoulder gives, in metres: slower, and a burst holds it there. `calm` is how much of the climb is left on the sights. */
 export type Kick = { back: number; up: number; side: number; twist: number; home: number; push: number; calm?: number }
-/** A support hand moved and turned about the middle of its palm (as the eye sees it: metres, pitch yaw roll), three turns on the joints of its thumb, and how far its fingers close. */
-export type Rest = { at: N3; turn: N3; thumb?: readonly N3[]; close?: number }
+/** A support hand moved and turned about the middle of its palm (as the eye sees it: metres, pitch yaw roll), and turns on the joints of its thumb. `curl` closes the first, second and third joint of its fingers, 0 is a flat hand and 1 a fist around something thick; `arm` is the way from the elbow to the wrist. */
+export type Rest = { at: N3; turn: N3; arm?: N3; thumb?: readonly N3[]; curl?: N3 }
 export type Hold = {
   set: SetName
   /** The gun at the hip: where its grip is seen from the eye, and its pitch, yaw and roll. */
@@ -42,6 +42,8 @@ export type Hold = {
   cup?: SetName
   /** The support hand laid otherwise than its moves have it. */
   rest?: Rest
+  /** The way from the right elbow to the wrist, where its moves would lay the sleeve across the picture. */
+  arm?: N3
   /** Turns on the joints of the right thumb, so that it lies along the frame and hides less. */
   thumb?: readonly N3[]
   /** Where the gun is carried in a run, for guns that need another place than the rest. */
@@ -58,21 +60,19 @@ export type Hold = {
 const LIFT: readonly [N3, N3] = [[-0.03, 0.065, -0.05], [0.1, 0.02, -0.2]]
 /** The muzzle to the left, so that the front of the slide is seen beside the hand that pulls it. */
 export const RACKED: readonly [N3, N3] = [[-0.045, 0.05, -0.02], [0.24, 0.6, 0.3]]
-/** Low under the rail, the thumb along it and the fingers bent: nothing stands up beside the sight. */
-const FLAT: Rest = { at: [-0.006, -0.026, 0], turn: [0, 0, -0.17], close: 2.1, thumb: [[-0.44, 0.255, -0.06], [0.01, 0, 0]] }
 export const HOLDS: Hold[] = [
-  { set: 'carbine', rest: FLAT, fit: { grip: [0, 0.018, -0.004] }, hip: [0.12, -0.155, -0.37], turn: [0.045, 0.11, -0.09], eye: 0.095, show: LIFT, kick: { back: 0.017, up: 0.024, side: 0.012, twist: 0.026, home: 0.083, push: 0.0035 },
+  { set: 'carbine', rest: { at: [-0.01, 0, 0.004], turn: [0.2, 0.2, -0.3], arm: [0.35, 0.65, -0.7], thumb: [[-0.612, 0.243, -0.077], [0.115, -0.235, -0.014]], curl: [1.17, 1.44, 1.47] }, fit: { grip: [0, 0.018, -0.004] }, hip: [0.12, -0.155, -0.37], turn: [0.045, 0.11, -0.09], eye: 0.095, show: LIFT, kick: { back: 0.017, up: 0.024, side: 0.012, twist: 0.026, home: 0.083, push: 0.0035 },
   acts: { reload: [[0, 'reload', 0], [1, 'reload', 56]], empty: [[0, 'empty', 0], [1, 'empty', 66]], raise: [[0, 'raise', 0], [1, 'raise', 34]], check: [[0, 'raise', 9], [1, 'raise', 34]] } },
-  { set: 'smg', cup: 'carbine', rest: FLAT, fit: { grip: [0, 0.015, -0.003] }, hip: [0.115, -0.152, -0.36], turn: [0.045, 0.11, -0.09], eye: 0.095, show: LIFT, kick: { back: 0.0115, up: 0.017, side: 0.014, twist: 0.04, home: 0.067, push: 0.002 },
+  { set: 'smg', cup: 'carbine', rest: { at: [-0.012, -0.008, -0.012], turn: [0.3, 0.25, -0.3], arm: [0.3, 0.7, -0.7], thumb: [[-0.664, 0.191, -0.066], [0.079, -0.251, -0.01]], curl: [1.23, 1.68, 2.16] }, fit: { grip: [0, 0.015, -0.003] }, hip: [0.115, -0.152, -0.36], turn: [0.045, 0.11, -0.09], eye: 0.095, show: LIFT, kick: { back: 0.0115, up: 0.017, side: 0.014, twist: 0.04, home: 0.067, push: 0.002 },
   acts: { reload: [[0, 'reload', 0], [1, 'reload', 53]], empty: [[0, 'empty', 0], [1, 'empty', 71]], raise: [[0, 'raise', 0], [1, 'raise', 40]], check: [[0, 'raise', 13], [1, 'raise', 40]] } },
-  { set: 'sniper', fit: { grip: [0, 0.026, -0.004] }, hip: [0.125, -0.165, -0.38], turn: [0.04, 0.1, -0.07], eye: 0.1, show: LIFT, turned: [[-0.035, 0.035, -0.05], [0.04, 0.14, 0.3]], kick: { back: 0.062, up: 0.15, side: 0.02, twist: 0.05, home: 0.42, push: 0.014 },
+  { set: 'sniper', rest: { at: [0, 0, 0], turn: [0.1, 0.15, -0.25], arm: [0.3, 0.6, -0.75], thumb: [[-0.416, 0.257, -0.055], [0.227, -0.126, -0.014]], curl: [1.5, 0.6, 1.3] }, fit: { grip: [0, 0.026, -0.004] }, hip: [0.125, -0.165, -0.38], turn: [0.04, 0.1, -0.07], eye: 0.1, show: LIFT, turned: [[-0.035, 0.035, -0.05], [0.04, 0.14, 0.3]], kick: { back: 0.062, up: 0.15, side: 0.02, twist: 0.05, home: 0.42, push: 0.014 },
   acts: { reload: [[0, 'reload', 0], [0.6, 'reload', 45], [0.6, 'bolt', 3], [1, 'bolt', 36]], empty: [[0, 'reload', 0], [0.6, 'reload', 45], [0.6, 'bolt', 3], [1, 'bolt', 36]], raise: [[0, 'raise', 0], [1, 'raise', 43]], cycle: [[0, 'bolt', 0], [1, 'bolt', 38]], check: [[0, 'bolt', 0], [1, 'bolt', 38]] } },
-  { set: 'rifle', fit: { grip: [0, 0.014, -0.002] }, hip: [0.13, -0.19, -0.41], turn: [0.045, 0.11, -0.09], eye: 0.095, show: LIFT, kick: { back: 0.034, up: 0.06, side: 0.014, twist: 0.03, home: 0.2, push: 0.007 },
+  { set: 'rifle', rest: { at: [0, 0, 0], turn: [0.1, 0.15, -0.25], arm: [0.3, 0.6, -0.75], thumb: [[-0.502, 0.271, -0.07], [0.226, -0.239, -0.027]], curl: [0.7, 1.2, 1.4] }, fit: { grip: [0, 0.014, -0.002] }, hip: [0.13, -0.19, -0.41], turn: [0.045, 0.11, -0.09], eye: 0.095, show: LIFT, kick: { back: 0.034, up: 0.06, side: 0.014, twist: 0.03, home: 0.2, push: 0.007 },
   acts: { reload: [[0, 'reload', 0], [1, 'reload', 54]], empty: [[0, 'smg2/empty', 0], [1, 'smg2/empty', 73]], raise: [[0, 'smg2/raise', 0], [1, 'smg2/raise', 41]], check: [[0, 'smg2/empty', 40], [1, 'smg2/empty', 73]] } },
-  { set: 'pistol', fit: { grip: [0, 0.018, 0], fore: [0, 0.018, 0] }, rest: { at: [0, -0.03, 0.012], turn: [0, -0.05, 0.15], thumb: [[-0.418, -0.372, 0.08], [0.131, 0.372, 0.025]] }, thumb: [[-0.371, 1.052, -0.218], [0.14, -0.282, -0.02]], hip: [0.105, -0.108, -0.4], turn: [0.06, 0.2, -0.16], eye: 0.18, dot: -0.003, show: [[-0.02, 0.05, 0], [0.12, 0, -0.1]], racked: RACKED, kick: { back: 0.016, up: 0.12, side: 0.016, twist: 0.035, home: 0.14, push: 0.002, calm: 0.07 },
+  { set: 'pistol', arm: [-0.15, 0.7, -0.65], fit: { grip: [0, 0.018, 0], fore: [0, 0.018, 0] }, rest: { at: [0, -0.03, 0.012], turn: [0, -0.05, 0.15], thumb: [[-0.418, -0.372, 0.08], [0.131, 0.372, 0.025]] }, thumb: [[-0.371, 1.052, -0.218], [0.14, -0.282, -0.02]], hip: [0.1, -0.115, -0.36], turn: [0.06, 0.2, -0.16], eye: 0.18, dot: -0.003, show: [[-0.02, 0.05, 0], [0.12, 0, -0.1]], racked: RACKED, kick: { back: 0.016, up: 0.12, side: 0.016, twist: 0.035, home: 0.14, push: 0.002, calm: 0.07 },
   acts: { reload: [[0, 'reload', 0], [1, 'reload', 51]], empty: [[0, 'empty', 3], [1, 'empty', 71]], raise: [[0, 'raise', 0], [1, 'raise', 36]], check: [[0, 'raise', 10], [1, 'raise', 36]] } },
-  { set: 'shotgun', fit: { grip: [0, 0.016, 0], well: [0.02, -0.045, 0.022] }, hip: [0.12, -0.158, -0.37], turn: [0.045, 0.11, -0.09], eye: 0.11, show: LIFT, turned: [[-0.01, 0.02, 0], [0.05, 0, -0.08]], kick: { back: 0.05, up: 0.13, side: 0.02, twist: 0.07, home: 0.34, push: 0.014 },
+  { set: 'shotgun', rest: { at: [0, 0, 0.045], turn: [0.1, 0.15, -0.25], arm: [0.35, 0.7, -0.6], thumb: [[-0.524, 0.312, -0.084], [0.298, -0.267, -0.04]], curl: [1.5, 1.1, 1.45] }, fit: { grip: [0, 0.016, 0], well: [0.02, -0.045, 0.022] }, hip: [0.12, -0.158, -0.37], turn: [0.045, 0.11, -0.09], eye: 0.11, show: LIFT, turned: [[-0.01, 0.02, 0], [0.05, 0, -0.08]], kick: { back: 0.05, up: 0.13, side: 0.02, twist: 0.07, home: 0.34, push: 0.014 },
   acts: { reload: [[0, 'shell', 8], [1, 'shell', 28]], empty: [[0, 'shell', 8], [1, 'shell', 28]], raise: [[0, 'raise', 0], [1, 'raise', 32]], cycle: [[0, 'pump', 0], [1, 'pump', 21]], check: [[0, 'pump', 0], [1, 'pump', 21]] } },
-  { set: 'lmg', cup: 'carbine', fit: { grip: [0, 0.014, 0] }, hip: [0.13, -0.19, -0.4], turn: [0.04, 0.1, -0.08], eye: 0.105, show: LIFT, kick: { back: 0.021, up: 0.02, side: 0.012, twist: 0.022, home: 0.09, push: 0.005 },
+  { set: 'lmg', cup: 'carbine', rest: { at: [0, 0, 0], turn: [0.1, 0.15, -0.25], arm: [0.3, 0.6, -0.75], thumb: [[-0.518, 0.281, -0.075], [0.095, -0.173, -0.008]], curl: [1, 1.6, 1.5] }, fit: { grip: [0, 0.014, 0] }, hip: [0.13, -0.19, -0.4], turn: [0.04, 0.1, -0.08], eye: 0.105, show: LIFT, kick: { back: 0.021, up: 0.02, side: 0.012, twist: 0.022, home: 0.09, push: 0.005 },
   acts: { reload: [[0, 'reload', 0], [1, 'reload', 172]], empty: [[0, 'reload', 0], [1, 'reload', 172]], raise: [[0, 'raise', 0], [1, 'raise', 28]], check: [[0, 'reload', 2], [0.6, 'reload', 24], [1, 'reload', 2]] } },
 ]
