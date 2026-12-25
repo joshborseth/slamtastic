@@ -191,7 +191,7 @@ export class Feet {
     } else {
       f.k = k
       const [x, y, m] = this.pair, u = b.u < 0 ? 1 : b.u, wy = this.way > 0, along = (u: number) => wy ? look(x[f.d].along, y[f.d].along, m, u) : 1 - look(x[f.d].along, y[f.d].along, m, 1 - u), up = (u: number) => look(x[f.d].high, y[f.d].high, m, wy ? u : 1 - u) * (1 - 0.45 * g.low) * (wy ? 1 : 0.7), s0 = along(f.first)
-      s = clamp((along(u) - s0) / (1 - s0 || 1)); high = Math.max(0, up(u) - up(f.first) * (1 - s)); left = (1 - k) * (1 - f.first) * air
+      s = clamp((along(u) - s0) / (1 - s0 || 1)); high = Math.max(Math.sin(k * Math.PI) * 0.05, up(u) - up(f.first) * (1 - s)); left = (1 - k) * (1 - f.first) * air
     }
     this.place(f, g, left, gone, f.to); f.toTurn.copy(this.frame)
     if (!g.wall && (!f.asked || (f.asked < 2 && k > 0.35) || (f.asked < 3 && k > 0.7))) { f.asked++; if (this.ask(f, g, left)) f.toTurn.premultiply(q1.setFromUnitVectors(Y, this.none)) } 

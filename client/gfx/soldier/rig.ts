@@ -4,7 +4,7 @@ import type { Gun3D } from '../guns.ts'
 import { NAMES, PARENT, REST, type Bone } from './bones.ts'
 import { Feet, type Foot, type Going } from './feet.ts'
 import { BODY, clip, long, read, track, type Track } from './moves.ts'
-import { clamp, ease, mix } from '../../sums.ts'
+import { clamp, ease, mix, ramp } from '../../sums.ts'
 
 const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
@@ -95,7 +95,10 @@ class Spring {
 /** Something the hands do, 0 to 1 through it. Broken off, it fades out from where it was. */
 class Act {
   at = 0; k = 0
-  step(dt: number, now: number) { if (now >= 0) this.at = now; this.k = toward(this.k, now >= 0 ? 1 : 0, dt, 22); return this.k * bump(this.at) }
+  step(dt: number, now: number) { if (now >= 0) this.at = now; this.k = toward(this.k, now >= 0 ? 1 : 0, dt, 22) }
+  get bump() { return this.k * bump(this.at) }
+  /** 1 between b and c, 0 before 0 and after d. */
+  hold(b: number, c: number, d: number) { return this.k * ramp(this.at, 0, b) * (1 - ramp(this.at, c, d)) }
 }
 /** From joint to joint up the back, and on to the middle of the head. */
 const BACKBONE = (['hips', 'waist', 'ribs', 'chest', 'neck', 'head'] as const).map((b, i, l) => (i < 5 ? new V().subVectors(rest[I[l[i + 1]]], rest[I[b]]) : new V(0, 0.125, -0.012)))
@@ -116,13 +119,15 @@ export class Rig {
   get steps() { return this.feet.steps }
   /** Where the legs are in their stride, in radians: a foot comes down at every whole half turn. */
   get beat() { return (this.feet.phase - this.feet.comes) * 2 * Math.PI }
+  /** Which way the knife points while they strike. */
+  readonly blade = new V(0, 0, -1)
   /** 0 to 1: the gun hangs on its strap. */
   slung = 0
   /** How far behind the hand the gun ends: that end goes to the shoulder. */
   butt = 0.25
   private run = 0; private turned = 0; private air = 0; private low = 0; private down = 0; private roll = 0; private jet = 0; private carry = 0; private sprint = 0; private zip = 0; private climb = 0; private edge = 0; private work = 0; private calm = 0; private way = 1
   private go = new THREE.Vector2(); private vel = new V(); private push = new THREE.Vector2(); private breath = Math.random() * 9; private fell = 0; private look = { yaw: 0, pitch: 0, next: 0, ty: 0, tp: 0 }; private blink = { at: Math.random() * 4, k: 0 }
-  private dip = new Spring(160, 17); private bow = new Spring(190, 15); private twist = new Spring(170, 14); private tilt = new Spring(170, 14); private kick = new Spring(420, 26)
+  private dip = new Spring(160, 17); private bow = new Spring(150, 13); private twist = new Spring(140, 13); private tilt = new Spring(150, 13); private kick = new Spring(420, 26); private nod = new Spring(260, 17); private cant = new Spring(260, 17)
   private reload = new Act(); private strike = new Act(); private toss = new Act(); private swap = new Act(); private gunNow = -1; private slip = new V(); private held = new V(); private left = new V(); private slipL = new V()
   private win = { move: -1, t: 0, k: 0 }; private show = track(); private pose = { salute: 0, high: 0, rest: 0 }; private grips = { R: new Float32Array(15), L: new Float32Array(15) }
   private bent: Partial<Record<Bone, V>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
@@ -130,8 +135,15 @@ export class Rig {
 
   /** Forgets how it got here: for jumps in time and place. */
   reset() { this.fresh = true; this.feet.reset() }
-  /** Something struck the body: `from` is the way it flew, seen from the soldier, `high` how far up. */
-  flinch(from: V, high: number, force: number) { const k = force * (high > 1.1 ? 1 : 0.5); this.bow.v += from.z * -9 * k; this.twist.v += (high > 1.1 ? 7 : 3) * k * (Math.random() < 0.5 ? -1 : 1) + from.x * 3 * k; this.tilt.v += from.x * -7 * k; this.dip.v -= 0.9 * k }
+  /** Something struck the body: `from` is the way it flew and `at` where it hit, both seen from the soldier. What was hit goes with it: a shoulder is turned back, the head snaps away, a leg gives. */
+  flinch(at: V, from: V, force: number) {
+    const y = at.y / (1 - 0.38 * this.low), k = force / (1 + 2.5 * (Math.abs(this.bow.at) + Math.abs(this.twist.at) + Math.abs(this.tilt.at)))
+    const head = y > 1.42, leg = y < 0.8, body = k * (head ? 0.45 : leg ? 0.4 : 1), up = leg ? -0.6 : clamp((y - 0.95) / 0.3, -0.5, 1)
+    this.bow.v += from.z * 12 * up * body; this.tilt.v -= from.x * 12 * up * body
+    this.twist.v += clamp(at.z * from.x - at.x * from.z, -0.22, 0.22) * 75 * body; this.dip.v -= (leg ? 2.4 : 0.6) * k
+    if (head) { this.nod.v += from.z * 20 * k; this.cant.v -= from.x * 20 * k }
+    if (leg) this.tilt.v -= Math.sign(at.x) * 3.5 * k
+  }
 
   /** Puts a joint where its parent holds it. */
   private hang(c: number) { const p = PARENT[c]; this.pos[c].subVectors(rest[c], rest[p]).applyQuaternion(this.rot[p]).add(this.pos[p]) }
@@ -166,7 +178,8 @@ export class Rig {
     this.fell = s.ground ? 0 : s.up
     if (s.shot < this.shotBefore) this.kick.v += s.gun === 2 || s.gun === 5 ? 1.7 : s.gun === 4 ? 1.1 : 0.75
     this.shotBefore = s.shot
-    for (const sp of [this.dip, this.bow, this.twist, this.tilt, this.kick]) sp.step(Math.min(dt, 0.03))
+    for (const sp of [this.dip, this.bow, this.twist, this.tilt, this.kick, this.nod, this.cant]) sp.step(Math.min(dt, 0.03))
+    this.reload.step(dt, s.reload); this.strike.step(dt, s.melee); this.toss.step(dt, s.nade); this.swap.step(dt, s.swap)
     // Stairs lift the body all at once. It takes a moment to follow.
     const step = this.home.y - this.high; this.high = this.home.y; this.rise = !this.fresh && this.stood > 0.06 && Math.abs(step) > 4.5 * dt ? clamp(this.rise - step, -0.32, 0.32) : this.rise * Math.exp(-dt * 18); this.stood = s.ground ? this.stood + dt : 0
     this.breath += dt; this.slung = 0
@@ -196,6 +209,7 @@ export class Rig {
     this.lean(air, -0.04, -0.14, -0.3, 0, -0.05); this.lean(this.jet * air, -0.2, -0.3, -0.24, 0, -0.07); this.lean(zip, 0, -0.04, -0.16, 0, -0.03); this.lean(wall, -0.06, -0.2, -0.2, 0, -0.06)
     this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, -0.3, -0.72, -0.08, 0, -0.08)
     this.lean(c, mix(-0.24, -0.56, run), mix(-0.84, -0.96, run), -0.24, 0, -0.085); this.lean(down, 0.42, 0.16, -0.1, 0, 0.055)
+    this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(this.toss.hold(0.16, 0.45, 0.95), -0.12, -0.3, -0.85, 0, -0.075)
     const side = -push.x * 0.14 - go.x * 0.008 * run + this.roll, start = -push.y * 0.16 * (1 - c), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.
     q3.set(t.q[0], t.q[1], t.q[2], t.q[3]).normalize()
@@ -207,7 +221,7 @@ export class Rig {
     if ((l.next -= dt) < 0) { l.next = 1.2 + Math.random() * 3.2; l.ty = (Math.random() - 0.5) * 0.9; l.tp = (Math.random() - 0.5) * 0.22 }
     l.yaw = toward(l.yaw, l.ty * this.calm, dt, 4); l.pitch = toward(l.pitch, l.tp * this.calm, dt, 4)
     const tuck = aim * (s.gun === 4 ? 0.3 : 1) * (1 - zip)
-    euler(s.pitch * 0.82 - 0.03 - tuck * 0.1 + down * 0.06 + l.pitch, l.yaw - tuck * 0.05, -tuck * 0.2 + side * 0.35, rot[I.head]); rot[I.neck].copy(chest).slerp(rot[I.head], 0.55)
+    euler(s.pitch * 0.82 - 0.03 - tuck * 0.1 + down * 0.06 + l.pitch - this.reload.bump * 0.3, l.yaw - tuck * 0.05, -tuck * 0.2 + side * 0.35, rot[I.head]); rot[I.neck].copy(chest).slerp(rot[I.head], 0.55)
     // The head is where the rules look for it. Whatever the back does, the hips make up for it.
     const up = a1.set(0, 0, 0); for (let i = 0; i < 6; i++) up.add(a2.copy(BACKBONE[i]).applyQuaternion(rot[i]))
     const free = 1 - this.calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872, t.hips[1] - 0.012, run) + air * 0.03, height = Math.max(0.2, mix(own, s.h - CROWN + HIGH - up.y + bob * 0.5, low))
@@ -216,6 +230,7 @@ export class Rig {
     // What strikes the body and what the gun gives back come on top.
     const bow = this.bow.at + this.kick.at * 0.12, tw = this.twist.at, tilt = this.tilt.at
     if (Math.abs(bow) + Math.abs(tw) + Math.abs(tilt) > 1e-4) { const all = euler(bow, tw, tilt); chest.premultiply(all); rot[I.ribs].premultiply(quat().slerp(all, 0.7)); rot[I.waist].premultiply(quat().slerp(all, 0.35)); rot[I.head].premultiply(quat().slerp(all, 0.6)); rot[I.neck].premultiply(quat().slerp(all, 0.8)) }
+    if (Math.abs(this.nod.at) + Math.abs(this.cant.at) > 1e-4) { const all = euler(this.nod.at, 0, this.cant.at); rot[I.head].premultiply(all); rot[I.neck].premultiply(quat().slerp(all, 0.5)) }
     for (const b of ['waist', 'ribs', 'chest', 'neck', 'head', 'clavR', 'clavL', 'legR', 'legL'] as const) this.hang(I[b])
     this.face(dt)
   }
@@ -264,19 +279,18 @@ export class Rig {
   }
 
   private arms(dt: number, s: Doing, gun: Pick<Gun3D, 'at' | 'id'> | null) {
-    const { pos, rot } = this, chest = rot[I.chest], pistol = s.gun === 4, tend = Math.min(1, this.reload.step(dt, s.reload) * 2.2), throws = Math.min(1, this.toss.step(dt, s.nade) * 2.4), swap = this.swap.step(dt, s.swap), aim = s.ads * (1 - this.carry), sprint = this.sprint * (1 - aim) * (1 - 0.85 * this.reload.k), calm = this.calm * (1 - aim), one = this.zip
+    const { pos, rot } = this, chest = rot[I.chest], pistol = s.gun === 4, tend = Math.min(1, this.reload.bump * 2.2), throws = this.toss.hold(0.1, 0.45, 0.95), cut = this.strike.hold(0.12, 0.42, 0.95), swap = this.swap.bump, aim = s.ads * (1 - this.carry), sprint = this.sprint * (1 - aim) * (1 - 0.85 * this.reload.k), calm = this.calm * (1 - aim), one = this.zip
     const from = (x: number, y: number, z: number) => vec(x, y, z).sub(rest[I.chest]).applyQuaternion(chest).add(pos[I.chest])
     // The gun: at the shoulder and level with the eye to aim, lower and across the body when running, low at ease.
     const face = euler(s.pitch, 0, 0), step = Math.sin(this.feet.phase * 4 * Math.PI) * this.run * 0.016, sway = Math.sin(this.feet.phase * 2 * Math.PI) * this.run
     const pose = euler(-0.5 * Math.max(sprint, calm * 0.98), (0.95 + sway * 0.1) * sprint + calm * 0.62, mix(0, 0.22, sprint) + calm * 0.12)
-    this.strike.step(dt, s.melee); const swing = this.strike.k * bump(this.strike.at * 1.6)
     const g = this.gunRot.copy(face).multiply(pose)
-    g.multiply(euler(swing * 0.5 - swap * 0.95 + tend * 0.26 + this.kick.at * 0.5, swing * -0.9, tend * -0.42, q1))
+    g.multiply(euler(cut * 0.45 - throws * 0.35 - swap * 0.95 + tend * 0.26 + this.kick.at * 0.5, cut * -0.6, tend * -0.42 + cut * -0.3, q1))
     const mark = gun?.at, eye = vec().subVectors(vec(0, 0, 0), rest[I.head]).add(a1.copy(rest[I.eyeR]).setX(0.03)).applyQuaternion(rot[I.head]).add(pos[I.head])
     const stock = from(pistol ? 0.05 : 0.135, pistol ? 1.36 : 1.355, -0.125), back = pistol ? vec(0, 0.03, 0.34) : vec(0, -0.005, clamp(this.butt, 0.2, 0.34) - 0.015)
     const at = this.gunAt.copy(stock).sub(back.applyQuaternion(g))
     if (mark && aim > 0) at.lerp(a2.set(pistol ? 0 : 0.012, 0, pistol ? -0.5 : 0.055 - this.butt).applyQuaternion(face).add(eye).sub(a1.set(mark.eye.x, mark.eye.y, 0).applyQuaternion(g)), ease(aim))
-    at.add(a1.set(0, -0.09 * sprint + step * (1 - aim), 0.02 * sprint)).add(a1.set(0, 0, this.kick.at * 0.9 - swing * 0.3).applyQuaternion(face)).add(a1.set(-0.03 * calm, -0.15 * calm, 0.03 * calm))
+    at.add(a1.set(0, -0.09 * sprint + step * (1 - aim), 0.02 * sprint)).add(a1.set(0.05 * cut, -0.1 * cut, this.kick.at * 0.9 + cut * 0.1).applyQuaternion(face)).add(a1.set(-0.03 * calm, -0.15 * calm, 0.03 * calm))
     if (one > 0.01) at.lerp(from(0.2, 1.22, -0.3), one)
     if (this.climb > 0.01) { g.slerp(euler(0.95, 0.3, -0.2, q1), this.climb); at.lerp(from(0.23, 1.3, -0.2), this.climb) }
     if (this.carry > 0.01) at.lerp(from(0.2, 1, 0.1), this.carry)
@@ -309,8 +323,15 @@ export class Rig {
       const w = (r < 0.82 ? k(0.02, 0.12) : 1 - k(0.84, 0.97)) * this.reload.k; fL.lerp(dir(0.25, 0.75, -0.6), w).normalize(); nL.lerp(dir(0.95, -0.1, 0.1), w).normalize(); wL.lerp(wrist(to, fL, nL, 0.09, mix(0.05, 0.035, w)), this.reload.k); if (w > 0.5) gL = 'hold'
     }
     if (throws > 0.01) {
-      const k = this.toss.at, w = throws, hand = k < 0.4 ? from(-0.36, 1.5, 0.22) : from(-0.36, 1.5, 0.22).lerp(from(-0.12, 1.62, -0.55), ease((k - 0.4) / 0.2))
-      wL.lerp(hand, w); fL.lerp(a1.set(0, 1, k < 0.45 ? 0.2 : -0.7), w).normalize(); nL.lerp(a1.set(0.3, 0.2, -1), w).normalize(); if (w > 0.4) gL = k < 0.5 ? 'ball' : 'open'
+      // The rules let go of it at once: the arm is up and over before anyone looks, and follows through.
+      const w = ramp(this.toss.at, 0.08, 0.4); wL.lerp(a1.set(mix(-0.27, 0.06, w), mix(0.2, -0.24, w), mix(-0.2, -0.58, w)).applyQuaternion(face).add(eye), throws)
+      fL.lerp(a1.set(0.1, mix(1, -0.35, w), -0.6), throws).normalize(); nL.lerp(a1.set(0.3, mix(0.1, -1, w), mix(-1, -0.2, w)), throws).normalize(); poleL.lerp(a1.set(-1, -0.2, 0.2), throws); if (throws > 0.4) gL = 'open'
+    }
+    if (cut > 0.01) {
+      // The blade goes across from the left, as far out as the arm goes.
+      const w = ramp(this.strike.at, 0.02, 0.32); wL.lerp(a1.set(mix(-0.42, 0.14, w), mix(0.04, -0.16, w), mix(-0.42, -0.62, w)).applyQuaternion(face).add(eye), cut)
+      fL.lerp(a1.set(mix(-0.2, 0.5, w), 0.05, -1).applyQuaternion(face), cut).normalize(); nL.lerp(a1.set(1, -0.25, mix(-0.1, 0.4, w)).applyQuaternion(face), cut).normalize(); poleL.lerp(a1.set(-1, -0.5, 0.2), cut); if (cut > 0.4) gL = 'fist'
+      this.blade.set(mix(-0.35, 0.75, w), 0.55, -0.75).applyQuaternion(face).normalize()
     }
     if (this.climb > 0.01) {
       // The free hand lies on the edge and pushes down.
