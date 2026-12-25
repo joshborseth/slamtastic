@@ -145,7 +145,7 @@ export class App {
       } else due = now
       const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt, inPlay)
     }
-    // While the card is still at the last two frames nobody asks for another. Otherwise each would wait in line behind them, and what the mouse does would show that much later.
+    // While three frames wait for the card nobody asks for another: they would only stand in line, and what the mouse does would show that much later.
     const loop = (now: number) => {
       try { tick(now) } finally {
         held = this.drawing && !this.view.pace.ready(performance.now())

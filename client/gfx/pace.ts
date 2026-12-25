@@ -1,4 +1,4 @@
-/** Keeps the card from falling behind. Never more than two frames are on their way to it, so what the mouse does is seen at once and the page never has to wait in the middle of a frame.
+/** Keeps the card from falling behind. Never more than two frames wait for it when the next one begins, so what the mouse does is seen soon and the page never has to stop in the middle of a frame.
  *  And the world is drawn with fewer pixels when the card needs too long for them, with more again when there is room. A frame that is late because the page or the browser was busy says nothing about pixels: only the card's own clock counts, or, where it has none, how often it is behind. */
 
 import { GpuTimer } from './auto.ts'
@@ -34,7 +34,8 @@ export class Pace {
   ready(now: number) {
     const { gl, way } = this; if (!gl) return true
     while (way.length && (gl.getSyncParameter(way[0].done, gl.SYNC_STATUS) === gl.SIGNALED || now - way[0].at > 250)) gl.deleteSync(way.shift()!.done)
-    if (way.length < 2) return true
+    // One would do for a card that is quick enough. On a fast screen one that is nearly so would then miss every second picture.
+    if (way.length < 3) return true
     this.held = true; return false
   }
   /** Calls back as soon as it can. A timer alone would soon be held to four milliseconds, so every other step is a message. */
