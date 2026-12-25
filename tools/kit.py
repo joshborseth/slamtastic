@@ -191,7 +191,9 @@ def scope():
     legs = solid([(-26, 5.6), (-24, 24), (28, 24), (30, 5.6)], 'x', -11, 11, BLACK, 1); cut(legs, box((-20, 20), (-11, 15), (9.5, 17.5), DARK, 0, 0)); o.append(legs)
     for y in (-18, 22):
         o.append(turned([(y - 5, 19.2), (y - 4.4, 19.8), (y + 4.4, 19.8), (y + 5, 19.2)], BLACK, n, 'y', at)); o += screw((-14, y, 25.5), '-x', 2.4, 3.2) + screw((14, y, 25.5), 'x', 2.4, 3.2)
-    return o, dict(lens=pane((0, -52.4, hc), 18.7, 1), glass=pane((0, 57, hc), 19.3, -1)), dict(eye=(0, -48, hc))
+    if ROUGH:
+        o += [turned([(-54, 19), (-54, 0)], LENS, n, 'y', at), turned([(57, 19.4), (57.1, 0)], LENS, n, 'y', at)]
+    return o, dict(lens=pane((0, -52.4, hc), 18.7, 1), glass=pane((0, 57, hc), 19.3, -1)), dict(eye=(0, -48, hc), front=(0, 60, hc))
 
 
 def short():
@@ -205,7 +207,9 @@ def short():
         o.append(box((-9, 9), (y - 8, y + 8), (5.6, 24), BLACK, .8)); o.append(turned([(y - 8, 16.6), (y - 7.2, 17.4), (y + 7.2, 17.4), (y + 8, 16.6)], BLACK, n, 'y', at))
         for s in (-1, 1):
             o += screw((s * 15.6, y, hc + 7), 'x' if s > 0 else '-x', 2.3, 1.2, deep=3)
-    return o, dict(back=pane((0, -97.4, hc), 16.5, 1), glass=pane((0, 98, hc), 18.2, -1)), dict(eye=(0, -70, hc))
+    if ROUGH:
+        o += [turned([(-98.4, 17), (-98.5, 0)], LENS, n, 'y', at), turned([(100.2, 19), (100.3, 0)], LENS, n, 'y', at)]
+    return o, dict(back=pane((0, -97.4, hc), 16.5, 1), glass=pane((0, 98, hc), 18.2, -1)), dict(eye=(0, -70, hc), front=(0, 99, hc))
 
 
 def suppressor():
