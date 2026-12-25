@@ -69,7 +69,7 @@ bun run bake [map]       # after moving walls or lights in shared/maps
 
 `tools/build.ts` reads `BLOOD_CC` and `BLOOD_WASM_LD` if clang and wasm-ld are not where it looks.
 
-Four more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. `bun tools/spawns.ts 4 8` plays eight matches of Team Deathmatch on every map and says how often somebody was down again within three seconds of coming back: run it after moving a wall or a spawn. None of them is part of the game: there are no bots in it.
+Five more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. `bun tools/spawns.ts 4 8` plays eight matches of Team Deathmatch on every map and says how often somebody was down again within three seconds of coming back: run it after moving a wall or a spawn. `bun tools/kits.ts 400 -1 all` lets every gun fight with every set of parts against the same gun as issued, to see that no set is the one right answer: run it after changing a gun. None of them is part of the game: there are no bots in it.
 
 ## Credits
 

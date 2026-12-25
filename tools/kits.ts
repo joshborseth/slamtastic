@@ -109,8 +109,8 @@ export class Versus {
 }
 
 /** Everybody fights the way that suits what they hold. That is the way of `them`, who fight as well as they can, unless another one is clearly better. */
-export function best(v: Versus, gun: number, kit: number, far: number, kills: number, them: Way): Way {
-  const won = ([0, 1, 2] as const).map(way => (way === 2 && far < 9 ? 0 : v.fight({ gun, kit, way }, { gun, kit: 0, way: them }, far, kills) + (way === them ? 0.06 : 0)))
+export function best(v: Versus, gun: number, kit: number, far: number, kills: number, them: Way, edge = 0.06): Way {
+  const won = ([0, 1, 2] as const).map(way => (way === 2 && far < 9 ? 0 : v.fight({ gun, kit, way }, { gun, kit: 0, way: them }, far, kills) + (way === them ? edge : 0)))
   return won.indexOf(Math.max(...won)) as Way
 }
 export const share = (v: Versus, gun: number, kit: number, far: number, kills: number, issued: Way) => v.fight({ gun, kit, way: best(v, gun, kit, far, kills / 5, issued) }, { gun, kit: 0, way: issued }, far, kills)
@@ -122,7 +122,7 @@ declare const self: { onmessage: ((e: MessageEvent<Ask>) => void) | null; postMe
 if (!Bun.isMainThread) {
   const core = await Core.load(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
   // Without kits the question is how the gun as issued fights best at each distance.
-  self.onmessage = e => { const { gun, kits, kills, ways, seed } = e.data, v = new Versus(core, seed); self.postMessage(kits.length ? kits.map(kit => ({ gun, kit, won: FARS.map((far, k) => share(v, gun, kit, far, kills, ways[k])) })) : FARS.map(far => best(v, gun, 0, far, 800, best(v, gun, 0, far, 400, 1)))) }
+  self.onmessage = e => { const { gun, kits, kills, ways, seed } = e.data, v = new Versus(core, seed); self.postMessage(kits.length ? kits.map(kit => ({ gun, kit, won: FARS.map((far, k) => share(v, gun, kit, far, kills, ways[k])) })) : FARS.map(far => best(v, gun, 0, far, 2000, best(v, gun, 0, far, 400, 1), 0.02))) }
   self.postMessage('ready')
 } else if (import.meta.main) {
   const kills = +(process.argv[2] ?? 1000), only = +(process.argv[3] ?? -1), all = process.argv[4] === 'all', guns = only < 0 ? [...MAINS] : [only]
