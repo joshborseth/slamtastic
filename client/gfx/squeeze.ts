@@ -56,21 +56,13 @@ uvec2 eac( float v[ 16 ] ) {
   for ( int i = 0; i < 16; i ++ ) { lo = min( lo, v[ i ] ); hi = max( hi, v[ i ] ); }
   uint base = uint( clamp( round( lo ), 0.0, 255.0 ) );
   if ( hi - lo < 0.5 ) return uvec2( bswap( ( base << 24 ) | ( 13u << 16 ) | 0x9249u ), bswap( 0x24924924u ) );
-  const float T9[ 8 ] = float[ 8 ]( -2.0, -5.0, -8.0, -10.0, 1.0, 4.0, 7.0, 9.0 );
-  uint bestM = 1u, bestB = base; float bestErr = 1e20;
-  int m0 = clamp( int( floor( ( hi - lo ) / 19.0 ) ), 1, 15 ), m1 = min( 15, m0 + 1 );
-  for ( int m = m0; m <= m1; m ++ ) {
-    float fm = float( m ); int b = clamp( int( round( 0.5 * ( lo + hi + fm ) ) ), 0, 255 ); float fb = float( b ), err = 0.0;
-    for ( int i = 0; i < 16; i ++ ) {
-      float be = 1e9; for ( int j = 0; j < 8; j ++ ) { float d = clamp( fb + T9[ j ] * fm, 0.0, 255.0 ) - v[ i ]; be = min( be, d * d ); }
-      err += be;
-    }
-    if ( err < bestErr ) { bestErr = err; bestM = uint( m ); bestB = uint( b ); }
-  }
-  uint w0 = ( bestB << 24 ) | ( bestM << 20 ) | ( 9u << 16 ), w1 = 0u; float fm = float( bestM ), fb = float( bestB );
+  // Table 9 (-10,-8,-5,-2,+1,+4,+7,+9) has uniform step 3, so every pixel quantizes in O(1).
+  int m = clamp( int( round( ( hi - lo ) / 19.0 ) ), 1, 15 );
+  float fm = float( m ), fb = clamp( round( 0.5 * ( lo + hi + fm ) ), 0.0, 255.0 ), inv = 1.0 / ( 3.0 * fm );
+  uint w0 = ( uint( fb ) << 24 ) | ( uint( m ) << 20 ) | ( 9u << 16 ), w1 = 0u;
   for ( int k = 0; k < 16; k ++ ) {
-    uint idx = 0u; float be = 1e9;
-    for ( int j = 0; j < 8; j ++ ) { float d = abs( clamp( fb + T9[ j ] * fm, 0.0, 255.0 ) - v[ k ] ); if ( d < be ) { be = d; idx = uint( j ); } }
+    int q = clamp( int( floor( ( v[ k ] - fb ) * inv + 4.1666667 ) ), 0, 7 );
+    uint idx = q < 4 ? uint( 3 - q ) : uint( q );
     int s = 45 - k * 3;
     if ( s >= 32 ) w0 |= idx << ( s - 32 );
     else if ( s >= 30 ) { w0 |= idx >> ( 32 - s ); w1 |= idx << s; }
@@ -84,41 +76,45 @@ export const ETC_LINE = `out uvec4 o;
 ${EAC_HELP}
 uvec2 etc2rgb( vec3 c[ 16 ] ) {
   const vec2 MOD[ 8 ] = vec2[ 8 ]( vec2( 2.0, 8.0 ), vec2( 5.0, 17.0 ), vec2( 9.0, 29.0 ), vec2( 13.0, 42.0 ), vec2( 18.0, 60.0 ), vec2( 24.0, 80.0 ), vec2( 33.0, 106.0 ), vec2( 47.0, 183.0 ) );
-  uint bestW0 = 0u, bestW1 = 0u; float bestErr = 1e20;
-  for ( int flip = 0; flip < 2; flip ++ ) {
-    vec3 a0 = vec3( 0.0 ), a1 = vec3( 0.0 );
-    for ( int k = 0; k < 16; k ++ ) { bool s1 = flip == 0 ? k >= 8 : ( k & 3 ) >= 2; if ( s1 ) a1 += c[ k ]; else a0 += c[ k ]; }
-    a0 *= 0.125; a1 *= 0.125;
-    ivec3 q0 = ivec3( clamp( round( a0 * ( 31.0 / 255.0 ) ), 0.0, 31.0 ) ), q1 = ivec3( clamp( round( a1 * ( 31.0 / 255.0 ) ), 0.0, 31.0 ) ), dq = q1 - q0;
-    bool diff = all( greaterThanEqual( dq, ivec3( -4 ) ) ) && all( lessThanEqual( dq, ivec3( 3 ) ) );
-    vec3 b0, b1; uint hdr;
-    if ( diff ) {
-      b0 = vec3( ( q0 << 3 ) | ( q0 >> 2 ) ); b1 = vec3( ( q1 << 3 ) | ( q1 >> 2 ) );
-      hdr = ( uint( q0.r ) << 27 ) | ( ( uint( dq.r + 8 ) & 7u ) << 24 ) | ( uint( q0.g ) << 19 ) | ( ( uint( dq.g + 8 ) & 7u ) << 16 ) | ( uint( q0.b ) << 11 ) | ( ( uint( dq.b + 8 ) & 7u ) << 8 ) | 2u | uint( flip );
-    } else {
-      ivec3 p0 = ivec3( clamp( round( a0 * ( 15.0 / 255.0 ) ), 0.0, 15.0 ) ), p1 = ivec3( clamp( round( a1 * ( 15.0 / 255.0 ) ), 0.0, 15.0 ) );
-      b0 = vec3( p0 * 17 ); b1 = vec3( p1 * 17 );
-      hdr = ( uint( p0.r ) << 28 ) | ( uint( p1.r ) << 24 ) | ( uint( p0.g ) << 20 ) | ( uint( p1.g ) << 16 ) | ( uint( p0.b ) << 12 ) | ( uint( p1.b ) << 8 ) | uint( flip );
-    }
-    uint t0 = 0u, t1 = 0u, msb = 0u, lsb = 0u; float err = 0.0;
-    for ( int sub = 0; sub < 2; sub ++ ) {
-      vec3 base = sub == 0 ? b0 : b1; uint bt = 0u, bm = 0u, bl = 0u; float bse = 1e20;
-      for ( int t = 0; t < 8; t ++ ) {
-        float off[ 4 ] = float[ 4 ]( MOD[ t ].x, MOD[ t ].y, - MOD[ t ].x, - MOD[ t ].y );
-        uint m = 0u, l = 0u; float se = 0.0;
-        for ( int k = 0; k < 16; k ++ ) {
-          bool s1 = flip == 0 ? k >= 8 : ( k & 3 ) >= 2; if ( int( s1 ) != sub ) continue;
-          float pe = 1e9; int bi = 0;
-          for ( int j = 0; j < 4; j ++ ) { vec3 d = clamp( base + off[ j ], 0.0, 255.0 ) - c[ k ]; float e = dot( d, d ); if ( e < pe ) { pe = e; bi = j; } }
-          se += pe; if ( bi >= 2 ) m |= 1u << k; if ( ( bi & 1 ) != 0 ) l |= 1u << k;
-        }
-        if ( se < bse ) { bse = se; bt = uint( t ); bm = m; bl = l; }
-      }
-      err += bse; msb |= bm; lsb |= bl; if ( sub == 0 ) t0 = bt; else t1 = bt;
-    }
-    if ( err < bestErr ) { bestErr = err; bestW0 = hdr | ( t0 << 5 ) | ( t1 << 2 ); bestW1 = ( msb << 16 ) | lsb; }
+  vec3 q00 = vec3( 0.0 ), q01 = vec3( 0.0 ), q10 = vec3( 0.0 ), q11 = vec3( 0.0 );
+  for ( int k = 0; k < 16; k ++ ) {
+    if ( k < 8 ) { if ( ( k & 3 ) < 2 ) q00 += c[ k ]; else q01 += c[ k ]; }
+    else { if ( ( k & 3 ) < 2 ) q10 += c[ k ]; else q11 += c[ k ]; }
   }
-  return uvec2( bswap( bestW0 ), bswap( bestW1 ) );
+  vec3 d0 = ( q00 + q01 ) - ( q10 + q11 ), d1 = ( q00 + q10 ) - ( q01 + q11 );
+  int flip = dot( d1, d1 ) > dot( d0, d0 ) ? 1 : 0;
+  vec3 a0 = ( flip == 0 ? q00 + q01 : q00 + q10 ) * 0.125, a1 = ( flip == 0 ? q10 + q11 : q01 + q11 ) * 0.125;
+  ivec3 q0 = ivec3( clamp( round( a0 * ( 31.0 / 255.0 ) ), 0.0, 31.0 ) ), q1 = ivec3( clamp( round( a1 * ( 31.0 / 255.0 ) ), 0.0, 31.0 ) ), dq = q1 - q0;
+  bool diff = all( greaterThanEqual( dq, ivec3( -4 ) ) ) && all( lessThanEqual( dq, ivec3( 3 ) ) );
+  vec3 b0, b1; uint hdr;
+  if ( diff ) {
+    b0 = vec3( ( q0 << 3 ) | ( q0 >> 2 ) ); b1 = vec3( ( q1 << 3 ) | ( q1 >> 2 ) );
+    hdr = ( uint( q0.r ) << 27 ) | ( ( uint( dq.r + 8 ) & 7u ) << 24 ) | ( uint( q0.g ) << 19 ) | ( ( uint( dq.g + 8 ) & 7u ) << 16 ) | ( uint( q0.b ) << 11 ) | ( ( uint( dq.b + 8 ) & 7u ) << 8 ) | 2u | uint( flip );
+  } else {
+    ivec3 p0 = ivec3( clamp( round( a0 * ( 15.0 / 255.0 ) ), 0.0, 15.0 ) ), p1 = ivec3( clamp( round( a1 * ( 15.0 / 255.0 ) ), 0.0, 15.0 ) );
+    b0 = vec3( p0 * 17 ); b1 = vec3( p1 * 17 );
+    hdr = ( uint( p0.r ) << 28 ) | ( uint( p1.r ) << 24 ) | ( uint( p0.g ) << 20 ) | ( uint( p1.g ) << 16 ) | ( uint( p0.b ) << 12 ) | ( uint( p1.b ) << 8 ) | uint( flip );
+  }
+  uint t0 = 0u, t1 = 0u, msb = 0u, lsb = 0u;
+  for ( int sub = 0; sub < 2; sub ++ ) {
+    vec3 base = sub == 0 ? b0 : b1; int ks[ 8 ]; float al[ 8 ];
+    for ( int i = 0; i < 8; i ++ ) {
+      int k = flip == 0 ? sub * 8 + i : ( i >> 1 ) * 4 + sub * 2 + ( i & 1 );
+      ks[ i ] = k; vec3 dc = c[ k ] - base; float lum = ( dc.r + dc.g + dc.b ) * 0.3333333;
+      if ( lum < 0.0 ) msb |= 1u << k;
+      al[ i ] = abs( lum );
+    }
+    uint bt = 0u; float bse = 1e20;
+    for ( int t = 0; t < 8; t ++ ) {
+      float sm = MOD[ t ].x, bg = MOD[ t ].y, mid = 0.5 * ( sm + bg ), se = 0.0;
+      for ( int i = 0; i < 8; i ++ ) { float d = ( al[ i ] > mid ? bg : sm ) - al[ i ]; se += d * d; }
+      if ( se < bse ) { bse = se; bt = uint( t ); }
+    }
+    float mid = 0.5 * ( MOD[ bt ].x + MOD[ bt ].y );
+    for ( int i = 0; i < 8; i ++ ) if ( al[ i ] > mid ) lsb |= 1u << ks[ i ];
+    if ( sub == 0 ) t0 = bt; else t1 = bt;
+  }
+  return uvec2( bswap( hdr | ( t0 << 5 ) | ( t1 << 2 ) ), bswap( ( msb << 16 ) | lsb ) );
 }
 void main() {
   ivec2 at = ivec2( gl_FragCoord.xy ) * 4; vec3 rgb[ 16 ]; float a[ 16 ];
