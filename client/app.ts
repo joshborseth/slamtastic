@@ -384,8 +384,8 @@ export class App {
   /** Saves here, and with the account a moment later. */
   changed() { save(); later('keep', () => { this.tellMe(); if (this.me) void api('keep', { look: settings.look, gun: settings.gun, camos: settings.camos, classes: settings.classes }).catch(() => {}) }, 700) }
   dress() { this.changed(); later('dress', () => this.stage.dress(), 60) }
-  /** Whether another class is in our hands at once. In the middle of a life it waits for the next one. */
-  get atOnce() { const g = this.game; return !g || g.kind === 'range' || !g.alive || g.last?.match[L.Match.phase] === 0 }
+  /** When another class is in our hands: in the middle of a life it waits for the next one. */
+  get counts() { const g = this.game; return !g || g.kind === 'range' || (g.alive && g.last?.match[L.Match.phase] === 0) ? 'at once' : 'from your next life' }
   /** Takes one of the five classes. */
   takeClass(i: number) {
     const c = settings.classes, g = this.game

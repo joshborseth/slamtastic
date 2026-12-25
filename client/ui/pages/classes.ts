@@ -7,7 +7,7 @@ import { MAINS } from '../../../shared/modes.ts'
 import { GUN_NAMES } from '../../gfx/guns.ts'
 import { Bars } from '../bars.ts'
 import { GUN_LINES, gunSide, wears } from '../classcard.ts'
-import { button, h } from '../kit.ts'
+import { button, h, write } from '../kit.ts'
 import { bar, top, type Page } from './page.ts'
 
 let arsenal: Promise<Arsenal> | null = null
@@ -18,6 +18,7 @@ const only = (box: HTMLElement, on: Element) => { for (const x of box.children) 
 export function classes(app: App, nav: HTMLElement | null): Page {
   const s = app.settings, mine = () => s.classes.list[s.classes.at], bars = new Bars(), gun = h('h3'), line = h('p', { class: 'says' }), side = gunSide(s.gun), facts = h('aside', { class: 'gun-facts' }, nav ? null : side, h('div', { class: 'what' }, gun, line), bars.root)
   const rail = h('nav', { class: 'rail five' }), shelf = h('section', { class: 'shelf class' }), others = h('div', { class: 'others' }), undo = button('Undo', () => { if (was) { app.setClasses(was); was = null; all(); (rail.children[s.classes.at] as HTMLElement).focus({ preventScroll: true }) } })
+  const cap = nav ? top(app, 'Locker') : top(app, 'Classes', ' '), when = cap.querySelector('p')
   let ask = 0, was: typeof s.classes | null = null
   /** The bars and the line under the gun, for the class as it is or with one part tried on. */
   const tell = (slot = -1, part = 0) => {
@@ -62,10 +63,11 @@ export function classes(app: App, nav: HTMLElement | null): Page {
   shelf.addEventListener('pointerleave', () => tell()); row.addEventListener('focusin', () => tell()); app.stage.shows = -1; all()
   return {
     shot: 'class', gone: () => { app.stage.tries = -1; app.stage.regard(-1); app.stage.clear() },
+    frame: () => { if (when) write(when, `What you change counts ${app.counts}.`) },
     pad: b => { if (b !== 'rt' && b !== 'lt') return false; app.stage.closer(b === 'rt' ? 0.5 : -0.5); return true },
     key: code => { const i = /^Digit([1-5])$/.exec(code)?.[1]; if (!i) return false; open(+i - 1); (rail.children[+i - 1] as HTMLElement).focus({ preventScroll: true }); return true },
     body: [
-      nav ? top(app, 'Locker') : top(app, 'Classes', 'What you change counts from your next life.'),
+      cap,
       h('div', { class: 'locker-page classes-page' }, nav, h('div', { class: 'cols' }, rail, shelf), row),
       facts, bar(app, nav ? [['Tabs', 'rb'], ['Turn', 'R', 'Mouse0', 'Drag to turn'], ['Closer', 'rt', 'WheelUp']] : []),
     ],

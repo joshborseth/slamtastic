@@ -12,7 +12,7 @@ const issued = (gives: string): Part => ({ name: 'As issued', gives, takes: '' }
 export const PARTS: readonly (readonly Part[])[] = [
   [
     issued('The sight it came with.'),
-    { name: 'Reflex', gives: 'Quickest to aim.', takes: 'Hardly any closer.' },
+    { name: 'Reflex', gives: 'Quickest to aim.', takes: 'Not as close.' },
     { name: 'Holo', gives: 'A little closer.', takes: 'A little slower to aim.' },
     { name: 'Marksman scope', gives: 'Two and a half times closer.', takes: 'Slower to aim.' },
   ],

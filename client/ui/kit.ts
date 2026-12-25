@@ -22,6 +22,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 }
 export const button = (text: string, go: () => void, cls = '', sub = '') => h('button', { class: `btn ${cls}`, type: 'button', key: text, onclick: go }, h('b', {}, text), sub && h('span', {}, sub))
 
+/** Says something else, and leaves the page alone when it is the same. */
+export const write = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text }
+
 type Slide = { min: number; max: number; step: number; show?: (v: number) => string }
 const tip = (row: HTMLElement, text?: string) => { if (text) row.dataset.tip = text; return row }
 /** Every row is one thing to focus. Left and right change it. `help` shows beside the list while it has the focus. */
