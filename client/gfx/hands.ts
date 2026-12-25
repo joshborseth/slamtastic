@@ -85,7 +85,7 @@ export class Hands {
     this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); free(this.ball, this.nade, this.ride.root, this.box.root)
   }
 
-  fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed, this.held.gun.id) }
+  fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed) }
   landed(hard: number) { this.sway.landed(hard) }
   hop() { this.sway.hop() }
   /** We were hit from one side, -1 left to 1 right. */

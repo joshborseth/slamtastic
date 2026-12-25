@@ -45,11 +45,11 @@ export class Sway {
   private out = [0, 0, 0, 0, 0, 0]; private lag = [0, 0, 0, 0, 0, 0]
   private e = new THREE.Euler(0, 0, 0, 'YXZ'); private eye = new V()
 
-  /** A shot. The gun jumps at once and is home before the next one. It wanders the way the rules' recoil does, so the hand can learn it. */
-  fired(h: Hold, aimed: number, id = 0) {
-    const k = h.kick, odd = 0.88 + Math.random() * 0.24, way = Math.sin(this.streak++ * 0.62 + id * 1.9); this.rest = 0
-    this.back.hit(k.back * odd); this.up.hit(k.up * odd); this.side.hit(-k.side * way); this.twist.hit(k.twist * (way < 0 ? -1 : 1) * (Math.random() < 0.75 ? odd : -odd))
-    this.shove.v += k.push * 17; this.tip.v += (way < 0 ? 1 : -1) * k.back * mix(3.6, 2.4, aimed)
+  /** A shot. The gun jumps at once and is home before the next one. It wanders the way the rules' recoil does (`recoil` in core/fight.blood), so the hand can learn it. */
+  fired(h: Hold, aimed: number) {
+    const k = h.kick, odd = 0.88 + Math.random() * 0.24, n = this.streak++ - 4, way = n < 0 ? 0.12 : Math.sin(n * 0.32 + 0.12); this.rest = 0
+    this.back.hit(k.back * odd); this.up.hit(k.up * odd); this.side.hit(k.side * way); this.twist.hit(k.twist * Math.sign(way * k.side) * (Math.random() < 0.75 ? odd : -odd))
+    this.shove.v += k.push * 17; this.tip.v -= Math.sign(way * k.side) * k.back * mix(3.6, 2.4, aimed)
   }
   landed(hard: number) { const h = clamp(hard / 10, 0.15, 1.7); this.dip.v -= h * 1.5; this.nod.v -= h * 0.34; this.tip.v += (Math.random() - 0.5) * h * 0.25 }
   /** The body goes with the arm that cuts, to one side or the other. */
