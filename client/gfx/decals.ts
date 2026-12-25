@@ -129,7 +129,7 @@ export async function decals(map: GameMap, mesh: Patches, light: THREE.Texture |
   for (const d of all) if (d.kind !== 'puddle' && !GRIME.includes(d.kind)) put(spot(`${d.kind}|${d.w}|${d.h}|${d.tint}`, d.w, d.h, (g, w, h, seed) => drawDecal(g, d, w, h, seed)), d.at, d.yaw, d.up ?? 0, d.turn ?? 0, d.w, d.h, d.fade ?? 1)
   for (const s of map.signs) put(spot(`${s.text}|${s.w}|${s.h}|${s.color}|${s.style}`, s.w, s.h, (g, w, h, seed) => drawSign(g, s, w, h, seed)), s.at, s.yaw, 0, 0, s.w, s.h, 1)
   const high = 2 ** Math.ceil(Math.log2(Math.max(4, y + row)))
-  for (const j of jobs) j()
+  await breath(); for (const j of jobs) j()
 
   const add = (t: Batch, m: THREE.Material, order: number) => {
     const geo = new THREE.BufferGeometry(), put = (n: string, a: number[], size: number) => geo.setAttribute(n, new THREE.Float32BufferAttribute(a, size))
@@ -147,7 +147,7 @@ export async function decals(map: GameMap, mesh: Patches, light: THREE.Texture |
     // All on the processor: fetching each picture back from the card would make the page wait for it.
     const board = document.createElement('canvas'); board.width = WIDTH; board.height = high; const g2 = board.getContext('2d', { willReadFrequently: true })!; let seed = 5
     for (const s of spots.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; s.draw(one.getContext('2d', { willReadFrequently: true })!, s.w, s.h, seed++); g2.drawImage(one, s.x, s.y) }
-    const pic = painted(board); trash.push(pic)
+    await breath(); const pic = painted(board); trash.push(pic); await breath()
     coats.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: pic, lightMap: i ? null : light, vertexColors: true, transparent: true, roughness: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), !i, { key: 'paint' })), -890) })
   }
   return { group, dispose() { for (const t of trash) t.dispose() } }

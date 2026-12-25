@@ -141,11 +141,11 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
       }
     }
   })
-  const high = 2 ** Math.ceil(Math.log2(y + row)), board = document.createElement('canvas'); board.width = WIDTH; board.height = high
+  await breath(); const high = 2 ** Math.ceil(Math.log2(y + row)), board = document.createElement('canvas'); board.width = WIDTH; board.height = high
   // All on the processor: fetching each picture back from the card would make the page wait for it.
   const g = board.getContext('2d', { willReadFrequently: true })!
   for (const s of paints.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; draw(one.getContext('2d', { willReadFrequently: true })!, s.c, s.w, s.h, s.seed); g.drawImage(one, s.x, s.y) }
-  const map1 = painted(board)
+  await breath(); const map1 = painted(board); await breath()
   const weave = texture('/tex/canvas_nor.webp', false, true, { slope: true }).clone(); weave.channel = 2
   const geo = new THREE.BufferGeometry(), put = (n: string, a: number[], size: number) => geo.setAttribute(n, new THREE.Float32BufferAttribute(a, size))
   put('position', pos, 3); put('normal', nor, 3); put('uv', uv.map((u, i) => u / (i % 2 ? high : WIDTH)), 2); put('uv2', span.map(s => s * 2.2), 2); put('aSpan', span, 2); put('aAcross', across, 3); put('aCloth', move, 4); geo.setIndex(idx)

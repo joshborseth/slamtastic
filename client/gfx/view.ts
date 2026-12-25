@@ -8,7 +8,7 @@ import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
 import { Pace } from './pace.ts'
-import { compile, compiled, HELD, Painter, probeTargets, Stage } from './passes.ts'
+import { compile, compiled, HELD, linked, Painter, probeTargets, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
 import { sheets } from './soldier/sheets.ts'
 import { press } from './squeeze.ts'
@@ -125,6 +125,14 @@ export class View {
   }
   /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
   compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }
+  /** Has the card build the programs of things nobody sees yet, one after the other. Drawn later, they are there. A program can hold the picture for a tenth of a second: `rest` ends when that hurts least. */
+  async learn(of: THREE.Object3D, off: AbortSignal, rest: () => Promise<unknown>) {
+    const things: THREE.Object3D[] = []; of.traverse(o => { if ((o as THREE.Mesh).material) things.push(o) })
+    for (const o of things) {
+      await rest(); off.throwIfAborted()
+      await linked(this.renderer, [...await this.compile({ traverse: (f: (o: THREE.Object3D) => void) => f(o) } as THREE.Object3D, off)])
+    }
+  }
   compiled(made: Iterable<THREE.Material>, off?: AbortSignal) { return compiled(this.renderer, made, off) }
   /** Draws what hangs on `of` once, shown or not, a few things at a time. The first time a shape is drawn it goes to the card, and that must not all fall into one frame. Only while nothing else is drawn. */
   async rehearse(of: THREE.Object3D, off?: AbortSignal) {

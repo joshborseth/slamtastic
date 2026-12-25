@@ -143,12 +143,21 @@ const CLAMPED = 'vec4 texel( ivec2 p ) { return texelFetch( uTile, min( p, textu
 const SEEN = `${CLAMPED}vec4 read( ivec2 p ) { vec4 c = texel( p ); return vec4( mix( c.rgb * 12.92, 1.055 * pow( max( c.rgb, vec3( 0.0031308 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c.rgb ) ), c.a ); }\n`
 /** So many pixels go up in one step. */
 const BITE = 1 << 19
+/** One program that squeezes. The card builds it beside everything else. Asked whether it is done, it would hold the page until it is, so that comes last. */
+export async function build(gl: WebGL2RenderingContext, src: string) {
+  const p = gl.createProgram()!, beside = gl.getExtension('KHR_parallel_shader_compile')
+  for (const [type, text] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, HEAD + src]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s) }
+  gl.linkProgram(p)
+  if (beside) while (!gl.isContextLost() && !gl.getProgramParameter(p, beside.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 10))
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`squeezing pictures: ${gl.getProgramInfoLog(p)} ${gl.getAttachedShaders(p)!.map(s => gl.getShaderInfoLog(s)).join(' ')}`)
+  return p
+}
 const BPTC_SEEN = 0x8e8d, BPTC = 0x8e8c, RGTC2 = 0x8dbd
 const ETC2_SEEN = 0x9279, ETC2 = 0x9278, EAC_RG11 = 0x9272
 
 class Press {
   private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private mode: CompressMode = 'none'; private ways = 1
-  private programs = new Map<string, WebGLProgram>(); private bench: WebGLTexture | null = null; private room = 0; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
+  private programs = {} as Record<Kind, Promise<WebGLProgram>>; private bench: WebGLTexture | null = null; private room = 0; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
   private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>(); private pending = 0
 
@@ -165,7 +174,11 @@ class Press {
     const etc = !bptc && !!gl.getExtension('WEBGL_compressed_texture_etc')
     this.mode = bptc ? 'bptc' : etc ? 'etc' : 'none'
     this.ways = more ? Math.min(8, r.capabilities.getMaxAnisotropy()) : 1
-    this.programs.clear(); this.bench = null; this.room = 0; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!
+    if (this.mode !== 'none') {
+      const plain = `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, [line, pair] = etc ? [ETC_LINE, ETC_PAIR] : [LINE, PAIR]
+      this.programs = { colour: build(gl, SEEN + line), data: build(gl, plain + line), slope: build(gl, plain + pair) }
+    }
+    this.bench = null; this.room = 0; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!
     this.ready()
     if (again) spread.drop(); spread.start(r)
     if (again) for (const p of this.pics.values()) { p.on = null; p.at = this.bring(p) }
@@ -211,23 +224,12 @@ class Press {
   private async bring(p: Pic) {
     this.pending++
     try {
-      const im = await pixels(p.url, p.flip); await this.started
-      try { await spread.run(this.squeeze(p, im)) } finally { im.close() }
+      const im = await pixels(p.url, p.flip); await this.started; const way = await this.programs[p.kind]
+      try { await spread.run(this.squeeze(p, im, way)) } finally { im.close() }
     } catch (e) { console.error(`No picture ${p.url}`, e) } finally { this.pending-- }
   }
-  private program(kind: Kind) {
-    const key = this.mode === 'etc' ? (kind === 'slope' ? ETC_PAIR : ETC_LINE) : kind === 'slope' ? PAIR : LINE
-    const read = kind === 'colour' ? SEEN : `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, gl = this.gl
-    let p = this.programs.get(kind)
-    if (p) return p
-    p = gl.createProgram()!
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, HEAD + read + key]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s) }
-    gl.linkProgram(p); this.programs.set(kind, p)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`squeezing pictures: ${gl.getProgramInfoLog(p)}`)
-    return p
-  }
   /** Between two steps others draw: each step brings along all it needs. */
-  private *squeeze(p: Pic, im: Loose) {
+  private *squeeze(p: Pic, im: Loose, way: WebGLProgram) {
     if (!this.pics.has(p.shown[0])) return
     const { kind, repeat, whole } = p, gl = this.gl, { width: w, height: h } = im, seen = kind === 'colour', levels = Math.floor(Math.log2(Math.max(w, h))) + 1, plain = this.mode === 'none' || whole || w % 4 > 0 || h % 4 > 0
     const from = gl.createTexture()!, take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
@@ -238,7 +240,7 @@ class Press {
     let to = from
     if (!plain) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
-      const way = this.program(kind), format = this.mode === 'etc' ? (kind === 'slope' ? EAC_RG11 : seen ? ETC2_SEEN : ETC2) : kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC
+      const format = this.mode === 'etc' ? (kind === 'slope' ? EAC_RG11 : seen ? ETC2_SEEN : ETC2) : kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC
       const side = Math.max(w, h) / 4, level = gl.getUniformLocation(way, 'uLevel'), tile = gl.getUniformLocation(way, 'uTile')
       if (this.room < side) {
         if (this.bench) gl.deleteTexture(this.bench)

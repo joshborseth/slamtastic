@@ -4,12 +4,15 @@ import * as L from '../shared/layout.ts'
 import { tidyLook } from '../shared/look.ts'
 import type { Input as InputKind, LobbyState, Queue, Result, ToClient, Who } from '../shared/net.ts'
 import { ahead } from './ahead.ts'
+import { early } from './match/early.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
 import { DEFAULT_FIT, describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, stableHz } from './gfx/auto.ts'
 import { GUN_NAMES } from './gfx/guns.ts'
 import { isCompiling } from './gfx/passes.ts'
+import { breath } from './gfx/breath.ts'
+import { device, trolley } from './gfx/hands/kit.ts'
 import { spread } from './gfx/spread.ts'
 import { press } from './gfx/squeeze.ts'
 import { gather } from './gfx/soldier/wardrobe.ts'
@@ -86,7 +89,7 @@ export class App {
     this.input.onMenu = () => { if (this.game && !this.paused) this.pause() }
     this.input.onChange = () => { document.body.dataset.using = this.input.using; this.tellMe(); if (this.screen) this.fresh() }
     document.body.dataset.using = this.input.using; onSettings(() => this.paint()); this.paint()
-    this.input.onPad((b, repeat) => this.pad(b, repeat))
+    this.input.onPad((b, repeat) => { this.activeUntil = performance.now() + 1400; this.pad(b, repeat) })
     this.net.onMessage = m => this.told(m); this.net.onSnapshot = (s, raw) => { if (this.game && this.game.link === this.net) this.game.onSnapshot(s, raw) }; this.net.onState = () => this.status()
     window.addEventListener('keydown', e => this.key(e))
     // The mouse carries the focus with it, so there is only ever one thing that is lit.
@@ -137,6 +140,7 @@ export class App {
       const probing = !!this.probe && !this.menuBusy && !press.busy && !isCompiling()
       const cap = inPlay ? settings.cap : probing ? 0 : menuCap ? (settings.cap ? Math.min(settings.cap, menuCap) : menuCap) : settings.cap
       if (!document.hidden && cap > 0 && (!this.hz || cap < this.hz - 3)) {
+        // Buttons are read all the same: a menu answers with the next frame of the screen.
         if (now < due - 1.5) { if (!inPlay) this.input.poll(0); return }
         due = Math.max(due + 1000 / cap, now)
       } else due = now
@@ -229,7 +233,7 @@ export class App {
     was.who = m.who; g?.setWho(m.who); return true
   }
   /** People, their clothes and the letters of the HUD are the same on every map: they are made while the map still comes. */
-  private pack(who: Who[]) { for (const w of who) gather(w.look).catch(() => {}); drawArms(this.view.renderer).then(() => this.hud.ahead(this.view, who)).catch(() => {}) }
+  private pack(who: Who[]) { for (const w of who) gather(w.look).catch(() => {}); drawArms(this.view.renderer).then(() => this.hud.ahead(this.view, who)).catch(() => {}); void breath().then(trolley).then(breath).then(device) }
   /** Hands the controls to the match. */
   play() {
     this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock()
@@ -455,12 +459,14 @@ export class App {
     document.body.classList.toggle('offline', !!this.game?.link.stuck)
   }
 
-  /** The next map comes while there is nothing else to do: never during a match, and not before the menus are whole. Once its files are here, its walls are worked out too. */
+  /** The next map comes while there is nothing else to do: never during a match, and not before the menus are whole. Once its files are here, its walls are worked out too, and the card learns what it is painted with. */
   private look() {
-    const next = this.ended ? this.ended.then?.map : this.game || this.coming || document.body.classList.contains('still') ? '' : this.net.soon
-    if (!next || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
-    ahead.bring(next, 3); const { have, all } = ahead.far(next); if (have === all) placeAhead(next)
+    const calm = this.ended ? this.screen === 'results' : !this.game && !this.coming && !document.body.classList.contains('still'), next = this.ended ? this.ended.then?.map : calm ? this.net.soon : ''; let here = ''
+    if (next && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) { ahead.bring(next, 3); const { have, all } = ahead.far(next); if (have === all) placeAhead(here = next) }
+    if (calm) void early(this.view, here, this.task.signal, () => this.rest())
   }
+  /** Until the player has not touched anything for a moment, but not for ever. */
+  private async rest() { for (let i = 0; i < 40 && (this.probe || performance.now() < this.activeUntil - 700); i++) await new Promise(r => setTimeout(r, 100)); await new Promise(requestAnimationFrame) }
 
   // ---- Pages ----
   show(name: string, push = true) {

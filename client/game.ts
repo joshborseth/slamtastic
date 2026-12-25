@@ -38,6 +38,7 @@ import { round } from './match/shots.ts'
 import { Tape } from './match/tape.ts'
 import { Things } from './match/things.ts'
 import { Trainer } from './match/trainer.ts'
+import { letGo } from './match/early.ts'
 import { mix } from './match/util.ts'
 import { settings } from './settings.ts'
 
@@ -96,7 +97,7 @@ export class Game {
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
     for (const o of shown) o.visible = false; slug.visible = false; this.fx.clear()
     if (this.last && this.alive && !this.trainer) await wayAhead(this)
-    this.late = []; this.ready = true; spread.gentle = true; this.begin()
+    letGo(); this.late = []; this.ready = true; spread.gentle = true; this.begin()
   }
   /** Whether respawn is held past the mode minimum (watching KillCam, picking a class, or paused while dead). */
   holdingSpawn() { return !this.alive && this.mode !== L.M_FUSE && !this.over && (this.picking || !this.input.playing || this.director.holding) }

@@ -22,7 +22,7 @@ import { loadSky, type Sky } from './sky.ts'
 import { ground, soils } from './terrain.ts'
 import { Halos } from './halos.ts'
 import { outside, wetUniforms } from './roof.ts'
-import { water } from './water.ts'
+import { chart, water } from './water.ts'
 import { QUALITY, type View } from './view.ts'
 import { Falls } from './weather.ts'
 export { model } from './props.ts'
@@ -42,6 +42,16 @@ export type World = {
 let early: { id: string; got: ReturnType<typeof building> } | null = null
 const building = (id: string) => ask('place', id)
 export const placeAhead = (id: string) => { if (early?.id !== id) { early = { id, got: building(id) }; early.got.catch(() => { early = null }) } }
+
+/** One of everything the place asked for ahead is painted with, for `view.learn`. Its pictures come along: they are on the card when somebody goes there. */
+export async function* samples(): AsyncGenerator<THREE.Object3D> {
+  if (!early) return
+  const { map, mesh } = await early.got, lies = liesIn(map), light = new THREE.DataTexture(new Uint8Array(4), 1, 1), dot = new THREE.BufferGeometry(); light.channel = 1
+  for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 3], ['aFace', 4]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n))
+  for (const name of mesh.groups.keys()) { const m = new THREE.Mesh(dot, outside(lies, () => surface(name, light))); m.castShadow = m.receiveShadow = true; yield m }
+  yield* Props.samples(map, mesh, light, lies)
+}
+const liesIn = (map: GameMap) => map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : ''
 
 /** `of` is the name of a place, or a map that has none. `off` ends it at its next stop, and nothing of it stays. `step` hears how much of the work is done, 0 to 1. */
 export async function loadWorld(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void = () => {}): Promise<World> {
@@ -74,7 +84,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   shared.glow.value.setRGB(map.sunColor[0] / 6, map.sunColor[1] / 6, map.sunColor[2] / 6)
 
   step(0.1); newRound()
-  const lies = map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : '', out = <T>(make: () => T) => outside(lies, make); wetUniforms.uPools.value = texture('/tex/clouds.webp')
+  const lies = liesIn(map), out = <T>(make: () => T) => outside(lies, make); wetUniforms.uPools.value = texture('/tex/clouds.webp')
   const still: THREE.Object3D[] = []
   for (const [name, g] of mesh.groups) {
     await live(breath())
@@ -99,7 +109,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   group.add(above.dome)
   const shade = new Sun(map, view.shadowSize, renderer), { sun } = shade
   group.add(sun, sun.target); trash.push(shade)
-  const sea = map.water !== undefined ? out(() => water(map)) : null
+  const depths = map.water !== undefined ? await live(chart(map)) : null, sea = depths && out(() => water(map, depths))
   if (sea) { sea.sky(above.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }
   step(0.2); await live(breath())
   const grass = out(() => plants(map, mesh, light))

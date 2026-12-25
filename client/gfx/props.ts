@@ -98,6 +98,20 @@ export class Props {
 
   /** The shapes of everything that stands in a place. */
   static fetch(map: GameMap) { return Promise.all([...new Set(map.props.map(p => p.name))].map(shape)) }
+  /** One of everything that the props of a place are painted with. */
+  static async *samples(map: GameMap, mesh: Patches, light: THREE.Texture, lies: typeof cover.of) {
+    const known = new Set<string>(), heap = new Heap(), dot = new THREE.BufferGeometry()
+    for (const k of ['position', 'normal']) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9), 3))
+    heap.add(dot); await heap.close()
+    for (const [i, { name, tint }] of map.props.entries()) {
+      const mapped = mesh.props.has(i), key = `${name}${mapped}${tint !== undefined}`; if (known.has(key)) continue
+      known.add(key); const { near, far } = await shape(name), info = PROPS[name]
+      for (const p of [...near, ...far]) {
+        const m = outside(lies, () => skin(p, mapped || 'own', mapped ? light : null, info, true, tint !== undefined)); if (known.has(m.uuid)) continue
+        known.add(m.uuid); const o = new Pack(heap, m); o.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? m.map : null); yield o
+      }
+    }
+  }
   /** In pieces, so that the page goes on meanwhile. */
   async load(off: AbortSignal, lies: typeof cover.of) {
     const kinds = new Map<string, number[]>(), here = new Set(this.map.props.map(p => p.name))

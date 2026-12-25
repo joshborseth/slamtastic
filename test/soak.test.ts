@@ -270,22 +270,23 @@ test('spread.drop resolves queued jobs and clears stale sync fences after contex
   const renderer = { getContext: () => gl, resetState() {} } as unknown as THREE.WebGLRenderer
   spread.start(renderer)
 
-  // Seed two stale syncs and queue a job, then simulate context loss via drop().
-  const priv = spread as unknown as { under: unknown[] }
-  priv.under.push({ stale: 1 }, { stale: 2 })
+  // Seed a stale sync and queue a job, then simulate context loss via drop().
+  const priv = spread as unknown as { mark: unknown }
+  priv.mark = { stale: 1 }
   let steps = 0
   const first = spread.run((function* () { steps++; yield; steps++ })())
   spread.drop()
   await first
-  expect(priv.under.length).toBe(0)
+  expect(priv.mark).toBe(null)
 
-  // After restore, even if stale syncs yield null from getSyncParameter, spread evicts them and finishes work without stalling.
+  // After restore, even if a stale sync yields null from getSyncParameter, spread evicts it and finishes work without stalling.
   lost = false
-  priv.under.push({ stale: 3 }, { stale: 4 })
+  priv.mark = { stale: 2 }
   let doneSteps = 0
   await spread.run((function* () { doneSteps++; yield; doneSteps++ })())
   expect(doneSteps).toBe(2)
-  expect(deleted.length).toBeGreaterThanOrEqual(2)
+  expect(deleted).toContainEqual({ stale: 2 })
+  expect(priv.mark).toBe(null)
   await Bun.sleep(10)
 })
 

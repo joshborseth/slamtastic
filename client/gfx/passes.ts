@@ -1,6 +1,7 @@
 /** What the passes over the finished picture share: a way to draw one, and the stage the world is drawn on. */
 import * as THREE from 'three'
 import { breath } from './breath.ts'
+import { spread } from './spread.ts'
 import { press } from './squeeze.ts'
 
 type Uniforms = Record<string, THREE.IUniform>
@@ -124,12 +125,18 @@ export async function compile(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: T
     of.traverse(o => { if ((o as THREE.Mesh).material) things.push(o as THREE.Mesh) })
     for (let i = 0; i < things.length && !off?.aborted; i += 8) {
       const few = things.slice(i, i + 8), all = [...few, ...few.filter(o => o.castShadow).map(shadow)]
-      aim(); for (const m of r.compile({ traverse: (f: (o: THREE.Object3D) => void) => all.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D, eye, scene)) made.add(m); r.setRenderTarget(null)
+      spread.hold(); aim(); for (const m of r.compile({ traverse: (f: (o: THREE.Object3D) => void) => all.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D, eye, scene)) made.add(m); r.setRenderTarget(null)
       for (const m of plain.values()) { m.map = null; m.alphaMap = null }
       await breath()
     }
     return made
   } finally { compiling-- }
+}
+const programs = (r: THREE.WebGLRenderer, list: THREE.Material[]) => { const kept = (r as unknown as { properties: Kept }).properties; return new Set(list.flatMap(m => [...(kept.get(m).programs?.values() ?? [])])) }
+/** The card has built the programs of these. It says so without making anybody wait. */
+export async function linked(r: THREE.WebGLRenderer, list: THREE.Material[]) {
+  compiling++
+  try { for (const p of programs(r, list)) while (p.program && p.isReady() === false) await new Promise(r => setTimeout(r, 10)) } finally { compiling-- }
 }
 /** Waits until these are compiled and all their pictures are on the card.
  *  Three.js has something like it (`compileAsync`), but its wait never ends once something is thrown away meanwhile, by changing clothes for one. */
@@ -139,10 +146,8 @@ export async function compiled(r: THREE.WebGLRenderer, made: Iterable<THREE.Mate
     const kept = (r as unknown as { properties: Kept }).properties, list = [...new Set(made)], gl = r.getContext()
     // Asking a program for its inputs makes the page wait until the card is through with all it was given. So the pictures come first, and nobody asks before the card is idle.
     await press.settled()
-    const all = new Set(list.flatMap(m => [...(kept.get(m).programs?.values() ?? [])]))
-    for (const p of all) while (p.program && p.isReady() === false) await new Promise(r => setTimeout(r, 10))
-    await press.caught()
-    for (const p of all) if (p.program && !off?.aborted) {
+    await linked(r, list); await press.caught()
+    for (const p of programs(r, list)) if (p.program && !off?.aborted) {
       if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) console.error(`${p.name} does not compile: ${gl.getProgramInfoLog(p.program)} ${gl.getAttachedShaders(p.program)?.map(s => gl.getShaderInfoLog(s)).join(' ')}`)
       p.getUniforms(); p.getAttributes(); await breath()
     }

@@ -19,7 +19,7 @@ export class Things {
   constructor(private g: Game) {
     this.own = new Own(g)
     for (const s of g.map.spots) {
-      if (s.kind === 2) { const z = new Zone(s.at, s.size, g.cast); z.mesh.visible = false; this.zones.push(z); g.group.add(z.mesh) }
+      if (s.kind === 2 && (g.mode === L.M_ZONE || (g.warm && g.mode === L.M_FUSE))) { const z = new Zone(s.at, s.size, g.cast); z.mesh.visible = false; this.zones.push(z); g.group.add(z.mesh) }
       if (s.kind === 4 && g.mode === L.M_DUNK) { const r = new Ring(s.size[0], s.team === g.team ? OURS : THEIRS); r.group.position.set(...s.at); this.rings.push(r); g.group.add(r.group) }
     }
     this.hums = this.rings.map(() => g.sound.hum('ring'))
