@@ -44,7 +44,7 @@ export class View {
   /** The card has thrown everything away: another program took it, it ran full, or the machine slept. Nothing is drawn until it is back, and `onBack` has to build the place anew. */
   lost = false; onLost: (() => void) | null = null; onBack: (() => void) | null = null
   /** How strongly fast turns smear, as the player likes it. */
-  motion = 0.25
+  motion = 0.2
   /** How light the player wants the picture, 1 as it was made. */
   bright = 1
   /** Everyone who can be seen. Movement never smears them. */
@@ -124,9 +124,9 @@ export class View {
     stage.finish()
     shade.draw(p, stage, place, cam, this.near)
     if (this.cut) { moving.forget(); lens.fresh = true; this.cut = false }
-    // Films may smear as they like. Down the sights hardly anything does.
-    const wish = this.motion ? Math.max(this.motion, k.cine * 0.7) : 0
-    moving.watch(cam, dt, wish * q.motion * 0.04 * (1 - k.aim * 0.85), Math.max(k.cine, Math.min(1, Math.max(0, wish * 2 - 1))))
+    // Films smear more, but nobody should have to guess what they show. As the player finds it, a fast turn leaves a hint of it near the edges and no more: what one looks for must stay to be seen. Down the sights nothing does.
+    const wish = this.motion ? Math.max(this.motion, k.cine * 0.45) : 0
+    moving.watch(cam, dt, wish * q.motion * 0.04 * (1 - k.aim), 0.2 * wish * wish, Math.max(k.cine * 0.5, Math.min(1, Math.max(0, wish * 2 - 1))))
     if (moving.on) moving.draw(p, stage, shade)
     this.join(); this.air()
     this.warp = this.warps?.draw(r, cam, stage.w, stage.h) ?? null

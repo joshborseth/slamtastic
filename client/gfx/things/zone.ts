@@ -44,7 +44,7 @@ export class Zone {
       k += uKick * ( smoothstep( 0.09, 0.0, abs( h - ( 1.0 - uKick ) * 4.4 ) ) * mix( 0.15, 1.6, smoothstep( 0.1, 1.0, abs( vP.y - cameraPosition.y ) ) ) + 0.2 * exp( - h * 0.7 ) );
       // Whoever stands at the wall must see through it, and whoever is inside has seen it. Nobody hides behind it either: at the height of bodies it is never more than a veil.
       k *= smoothstep( 4.2, 2.2, h ) * smoothstep( 0.4, 6.5, near + max( 0.0, 0.4 - h ) * 3.0 ) * mix( 0.7, dot( vN, cameraPosition - vP ) > 0.0 ? 0.36 : 0.6, smoothstep( 0.04, 0.3, h ) );
-      k = mix( k, min( k, 0.16 ), smoothstep( 0.2, 0.6, h ) );
+      k = mix( k, min( k, 0.1 ), smoothstep( 0.2, 0.6, h ) );
       c = mix( uLight, vec3( dot( uLight, vec3( 0.4 ) ) ), 0.12 ) * ${PALE} * k * 1.7;`), 7))
     this.mesh.add(airy(make(foot, fuv, fi), energy(uniforms, 'uniform vec3 uLight; uniform float uKick, uFight;', /* glsl */ `
       if ( gap > 0.6 ) discard; float e = abs( vUv.y ), k = pow( 1.0 - e, 2.4 ) * 0.6, dash = smoothstep( 0.3, 0.36, abs( fract( vUv.x * 0.7 - uTime * 0.25 ) - 0.5 ) );

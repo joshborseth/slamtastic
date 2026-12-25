@@ -17,13 +17,16 @@ export function dirt() {
   return sheet(g.getImageData(0, 0, 512, 288).data, 512, 288)
 }
 
-/** Blood on the eye: spatter that lies thick at the rim and thin toward the middle. Red says how soon a spot shows, green how thick it is. */
+/** How far out a spot of the picture lies: 0 in the middle, 1 at its edges, along a frame with round corners. The same as `rimAt` in lens.ts. */
+const out = (u: number, v: number) => (u ** 6 + v ** 6) ** (1 / 6)
+/** Blood on the eye: spatter that lies thick at the rim and never reaches the middle two thirds, where one looks for people. Red says how soon a spot shows, green how thick it is. */
 export function blood() {
   const W = 1024, H = 576, g = paper(W, H); let n = 11
   const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'
   // No splash is an ellipse: big ones have lobes, and drag a thinning tail behind them.
   const drop = (x: number, y: number, r: number, long: number, a: number) => {
+    if (out((x / W - 0.5) * 2, (y / H - 0.5) * 2) < 0.72 + (r / H) * 3) return
     g.beginPath()
     if (r < 1.6) { g.ellipse(x, y, r * long, r, a, 0, 6.283); g.fill(); return }
     const p = rnd() * 6.283, q = rnd() * 6.283, tail = r * (1 + rnd() * 2.2), cos = Math.cos(a), sin = Math.sin(a)
@@ -46,7 +49,7 @@ export function blood() {
   // Softened copies tell how deep inside a drop a spot is.
   const q = paper(W, H); q.filter = 'blur(4px)'; q.drawImage(g.canvas, 0, 0)
   const hard = g.getImageData(0, 0, W, H), soft = q.getImageData(0, 0, W, H).data, d = hard.data
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, u = (x / W - 0.5) * 2, v = (y / H - 0.5) * 2, out = Math.min(1, (u * u + v * v) / 1.5); d[i] = (d[i] / 255) * (70 + 185 * out); d[i + 1] = soft[i]; d[i + 2] = 0; d[i + 3] = 255 }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, far = Math.min(1, Math.max(0, (out((x / W - 0.5) * 2, (y / H - 0.5) * 2) - 0.66) / 0.34)); d[i] = (d[i] / 255) * (70 + 185 * far); d[i + 1] = soft[i]; d[i + 2] = 0; d[i + 3] = 255 }
   return sheet(d, W, H)
 }
 
