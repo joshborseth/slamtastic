@@ -108,6 +108,39 @@ export class Sim {
   }
   /** Keeps the first countdown at its beginning. */
   hold() { if (this.m.u[L.Match.phase] === 0 && this.m.u[L.Match.round] === 0) this.m.f[L.Match.phase_t] = 6 }
+  /** Casts a ray from `seat`'s live eyes to mark a surface or a visible enemy. Null when dead, after match end, or aimed at open sky. */
+  castMark(seat: number, yaw: number, pitch: number, danger: boolean): { x: number; y: number; z: number; danger: boolean } | null {
+    if (seat < 0 || seat > 7 || !this.seats[seat]) return null
+    const o = seat * W, u = this.ps.u, f = this.ps.f
+    if (!u[o + P.active] || !u[o + P.alive] || this.m.u[L.Match.phase] === 3) return null
+    const y0 = Number.isFinite(yaw) && Math.abs(yaw) < 1e5 ? yaw : f[o + P.yaw]
+    const p0 = Number.isFinite(pitch) ? Math.max(-1.55, Math.min(1.55, pitch)) : f[o + P.pitch]
+    const ox = f[o + P.x], oy = f[o + P.y] + f[o + P.height] - 0.14, oz = f[o + P.z]
+    const cp = Math.cos(p0), dx = -Math.sin(y0) * cp, dy = Math.sin(p0), dz = -Math.cos(y0) * cp, MAX = 140
+    const hit = this.core.room(L.HitWords), pose = this.core.room(L.PoseWords)
+    try {
+      this.core.call.slam_cast(this.w.at, this.w.count, ox, oy, oz, dx, dy, dz, MAX, L.THIN | L.CLIP, hit.at, 1)
+      const wallHit = hit.u[L.Hit.hit] === 1, wallT = wallHit ? hit.f[L.Hit.t] : MAX, team = u[o + P.team]
+      let foe: { x: number; y: number; z: number; t: number } | null = null
+      for (let j = 0; j < 8; j++) {
+        if (j === seat) continue
+        const jo = j * W
+        if (!u[jo + P.active] || !u[jo + P.alive] || u[jo + P.team] === team) continue
+        const ex = f[jo + P.x], ey = f[jo + P.y], ez = f[jo + P.z], eh = f[jo + P.height]
+        const along = (ex - ox) * dx + (ey + eh * 0.58 - oy) * dy + (ez - oz) * dz
+        if (along < 0.2 || along > 100 || along >= wallT) continue
+        const px = ox + dx * along, py = oy + dy * along, pz = oz + dz * along, rad = Math.min(1.15, 0.45 + along * 0.022)
+        if (Math.hypot(px - ex, pz - ez) > rad || py < ey - 0.25 || py > ey + eh + 0.35) continue
+        pose.f[0] = ex; pose.f[1] = ey; pose.f[2] = ez; pose.f[3] = eh
+        if (!this.core.call.slam_shows(this.w.at, this.w.count, ox, oy, oz, pose.at, 1)) continue
+        if (!foe || along < foe.t) foe = { x: ex, y: ey + eh * 0.85, z: ez, t: along }
+      }
+      if (foe) return { x: foe.x, y: foe.y, z: foe.z, danger: true }
+      if (!wallHit) return null
+      const nx = hit.f[L.Hit.nx], ny = hit.f[L.Hit.ny], nz = hit.f[L.Hit.nz], lift = ny > 0.7 ? 0.35 : 0.14
+      return { x: ox + dx * wallT + nx * lift, y: oy + dy * wallT + ny * lift, z: oz + dz * wallT + nz * lift, danger }
+    } finally { hit.free(); pose.free() }
+  }
   private later = new Map<number, [gun: number, kit: number]>()
   team(seat: number, team: number) { this.ps.u[seat * W + P.team] = team }
   input(seat: number, list: readonly Command[]) {

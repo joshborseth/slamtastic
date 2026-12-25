@@ -386,10 +386,30 @@ test('floods are cut off, and one place cannot take every line', async () => {
   for (const g of [...many, other]) g.close()
 })
 
+test('team pings over the wire reach teammates only and never the other side', async () => {
+  const host = new Guest('PingA'), mate = new Guest('PingB'), foe = new Guest('PingC')
+  for (const g of [host, mate, foe]) await g.until('welcome')
+  host.say({ t: 'host' }); const code = (await host.until('lobby')).lobby.code
+  mate.say({ t: 'join', code }); foe.say({ t: 'join', code })
+  await host.until('lobby', x => x.lobby.people.length === 3)
+  // Put host and mate on team 0, foe on team 1.
+  mate.say({ t: 'side', team: 0 }); foe.say({ t: 'side', team: 1 })
+  await host.until('lobby', x => x.lobby.people.filter(p => p.team === 0).length === 2 && x.lobby.people.filter(p => p.team === 1).length === 1)
+  host.say({ t: 'setup', setup: { mode: 0, map: 'drydock' } }); host.say({ t: 'start' })
+  for (const g of [host, mate, foe]) await g.until('match')
+  for (const end = Date.now() + 10000; !host.last && Date.now() < end;) await Bun.sleep(30)
+  // Look down at the ground so the ray is guaranteed to hit solid ground.
+  host.say({ t: 'mark', yaw: 0, pitch: -0.6, danger: false })
+  const gotA = await host.until('mark'), gotB = await mate.until('mark')
+  expect(gotA.by).toBe(gotB.by); expect(gotA.danger).toBe(false)
+  await Bun.sleep(150); expect(foe.heard.some(m => m.t === 'mark')).toBe(false)
+  for (const g of [host, mate, foe]) g.close()
+})
+
 test('noise does not bring it down', async () => {
   const g = new Guest('Loud'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
   g.send(new Uint8Array([9, 9, 9]).buffer); g.send(new Uint8Array([1, 200]).buffer); g.send(packCommands([{ seq: 4e9, keys: 65535, mx: 9, my: -9, yaw: 1e4, pitch: 99, view: 1e9 }]))
-  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'gun', gun: 0, kit: 'x' }, { t: 'gun', gun: 0, kit: 1e99 }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
+  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'gun', gun: 0, kit: 'x' }, { t: 'gun', gun: 0, kit: 1e99 }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: 'mark', yaw: 'x', pitch: NaN }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
   await Bun.sleep(300); expect((await fetch(`${HTTP}/api/me`)).status).toBe(200)
   const after = new Guest('After'); await after.until('welcome'); after.say({ t: 'quick', mode: 0 }); await after.until('match'); g.close(); after.close()
 })
