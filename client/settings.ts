@@ -7,14 +7,21 @@ export const ACTIONS: Record<Action, string> = { forward: 'Forward', back: 'Back
 const KEYS: Record<Action, string> = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', sprint: 'ShiftLeft', fire: 'Mouse0', ads: 'Mouse2', reload: 'KeyR', swap: 'KeyQ', melee: 'KeyV', nade: 'KeyG', use: 'KeyE', inspect: 'KeyT', scores: 'Tab' }
 export const LAYOUTS = ['Default', 'Tactical', 'Bumper jumper', 'Bumper jumper tactical'] as const
 export const CURVES = ['Linear', 'Standard', 'Dynamic'] as const
+/** What each side can be painted in: names a player reads, and the colour. Yellow and orange tell enemies from blue friends for eyes that take red for green, pink from green for eyes that take blue for green. */
+export const FRIENDS = [['Blue', '#4db8ff'], ['Cyan', '#3df0ff'], ['Green', '#5ee87a'], ['White', '#f2f5f8']] as const
+export const ENEMIES = [['Red', '#ff4a33'], ['Orange', '#ff9a1f'], ['Yellow', '#ffe11a'], ['Pink', '#ff5ec8']] as const
+/** The most frames a second. 0 is as many as the screen shows. */
+export const CAPS = [0, 30, 60, 90, 120, 144, 165, 240] as const
+/** From which zoom on a sight counts as a short scope, and as a long one. Each has its own speed. */
+export const SCOPES = [1.7, 3] as const
 
 const camos = tidyCamos(null)
 export const defaults = {
   name: '', look: { ...plain(), gunCamo: camos[0], sideCamo: camos[4] }, gun: 0, camos, seenIntro: false,
-  sens: 4, sensAds: 1, invert: false, keys: KEYS, autoSprint: false,
-  padX: 6, padY: 5, padAds: 0.85, dead: 0.08, curve: 2, layout: 0, flip: false, padInvert: false, assist: true, rumble: true, padAutoSprint: false,
-  fov: 100, quality: 'balanced' as Quality, smooth: true, smear: 0.2, bob: 1, shake: 1, ping: true, fps: false, dot: true, full: true,
-  volume: 0.8, effects: 1, music: 0.45, voice: 0.9, headphones: true,
+  sens: 4, sensAds: 1, sensMid: 1, sensFar: 1, invert: false, keys: KEYS, autoSprint: false, aimToggle: false, crouchHold: false, sprintToggle: false,
+  padX: 6, padY: 5, padAds: 0.85, padMid: 0.85, padFar: 0.85, dead: 0.08, deadMove: 0.08, edge: 0.98, trigger: 0.12, curve: 2, layout: 0, flip: false, southpaw: false, padInvert: false, assist: true, rumble: true, padAutoSprint: false, padAimToggle: false, padCrouchHold: false,
+  fov: 100, quality: 'balanced' as Quality, bright: 1, cap: 0, friend: 0, enemy: 0, smooth: true, smear: 0.2, bob: 1, shake: 1, ping: true, fps: false, dot: true, full: true,
+  volume: 0.8, effects: 1, marks: 1, ambient: 1, music: 0.45, voice: 0.9, headphones: true,
 }
 export type Settings = typeof defaults
 const SLOT = 'slamtastic'
@@ -23,12 +30,16 @@ function load(): Settings {
     const x = JSON.parse(localStorage.getItem(SLOT) ?? '{}'), out = { ...defaults, keys: { ...KEYS } } as Record<string, unknown>
     for (const [k, d] of Object.entries(defaults)) if (typeof x[k] === typeof d && !['keys', 'look', 'camos'].includes(k)) out[k] = x[k]
     for (const k of Object.keys(KEYS)) if (typeof x.keys?.[k] === 'string') (out.keys as Record<string, string>)[k] = x.keys[k]
+    // Older pages knew one speed for all sights, one dead zone for both sticks and one volume for all but voices and music.
+    for (const [now, was] of [['sensMid', 'sensAds'], ['sensFar', 'sensAds'], ['padMid', 'padAds'], ['padFar', 'padAds'], ['deadMove', 'dead'], ['marks', 'effects'], ['ambient', 'effects']]) if (x[now] === undefined && typeof x[was] === 'number') out[now] = x[was]
     const camos = tidyCamos(x.camos)
     out.camos = camos; out.look = { ...(x.look ? tidyLook(x.look) : plain()), gunCamo: camos[out.gun as number] ?? 0, sideCamo: camos[4] }
     return out as Settings
   } catch { return { ...defaults, look: { ...defaults.look }, camos: [...camos], keys: { ...KEYS } } }
 }
 export const settings = load()
+/** The colours of our side and of theirs, as the player chose them: `sides()[0]` is ours. `onSettings` says when they may have changed. */
+export const sides = (): readonly [ours: string, theirs: string] => [(FRIENDS[settings.friend] ?? FRIENDS[0])[1], (ENEMIES[settings.enemy] ?? ENEMIES[0])[1]]
 const ears = new Set<() => void>()
 export const onSettings = (f: () => void) => { ears.add(f) }
 export function save() { try { localStorage.setItem(SLOT, JSON.stringify(settings)) } catch { /* A private window may refuse. The game goes on. */ } for (const f of ears) f() }

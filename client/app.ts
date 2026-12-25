@@ -14,7 +14,7 @@ import { loadWorld, type World } from './gfx/world.ts'
 import { Hud } from './hud.ts'
 import { Input, type PadButton } from './input.ts'
 import { Alone, Net } from './link.ts'
-import { lately, save, settings } from './settings.ts'
+import { lately, onSettings, save, settings, sides } from './settings.ts'
 import { api, type Me } from './ui/api.ts'
 import { setPad } from './ui/glyphs.ts'
 import { begin, focusables, h, later, steer, sticks } from './ui/kit.ts'
@@ -60,7 +60,7 @@ export class App {
     this.hud = new Hud(document.body); document.body.append(this.ui, this.typer.root, this.toastBox, this.load.root); line.dropped = () => this.load.waits()
     this.input.onMenu = () => { if (this.game && !this.paused) this.pause() }
     this.input.onChange = () => { document.body.dataset.using = this.input.using; this.tellMe(); if (this.screen) this.fresh() }
-    document.body.dataset.using = this.input.using
+    document.body.dataset.using = this.input.using; onSettings(() => this.paint()); this.paint()
     this.input.onPad((b, repeat) => this.pad(b, repeat))
     this.net.onMessage = m => this.told(m); this.net.onSnapshot = (s, raw) => { if (this.game && this.game.link === this.net) this.game.onSnapshot(s, raw) }; this.net.onState = () => this.status()
     window.addEventListener('keydown', e => this.key(e))
@@ -72,6 +72,8 @@ export class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.input.playing && !this.input.locked) this.pause() })
     document.addEventListener('fullscreenchange', () => { if (this.screen) this.fresh() })
   }
+  /** Both sides in the colours the player chose, for everything the page draws. */
+  private paint() { const [ours, theirs] = sides(), s = document.documentElement.style; s.setProperty('--ours', ours); s.setProperty('--theirs', theirs) }
   get name() { return this.me?.name || settings.name }
   get inMatch() { return !!this.game }
   /** The page that is up. */
@@ -87,7 +89,13 @@ export class App {
     this.show('home')
     if (code) { history.replaceState(null, '', '/'); this.net.say({ t: 'join', code }) }
     let last = performance.now()
-    const loop = (now: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt) }
+    // A cap leaves out whole frames of the screen, on an even beat. A millisecond of grace, or a screen of just that speed would lose every other one.
+    let due = last
+    const loop = (now: number) => {
+      requestAnimationFrame(loop)
+      if (settings.cap) { if (now < due - 1) return; due = Math.max(due + 1000 / settings.cap, now) }
+      const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt)
+    }
     requestAnimationFrame(loop)
     this.sound.music('theme'); this.load.hide()
     await this.home()
@@ -241,7 +249,7 @@ export class App {
 
   // ---- Every frame ----
   private frame(now: number, dt: number) {
-    this.view.motion = settings.smear; this.view.pace.on = settings.smooth; this.view.pace.frame(dt)
+    this.view.motion = settings.smear; this.view.bright = settings.bright; this.view.pace.on = settings.smooth; this.view.pace.goal = Math.min(QUALITY[this.view.quality].frames, settings.cap || 999); this.view.pace.frame(dt)
     this.frames++; if (now - this.fpsAt > 500) { this.fps = Math.round((this.frames * 1000) / (now - this.fpsAt)); this.frames = 0; this.fpsAt = now; this.hud.numbers([settings.fps && `${this.fps} fps`, settings.ping && this.game && this.game.link === this.net && `${Math.round(this.net.ping)} ms`].filter(Boolean).join('   ')) }
     const g = this.game
     if (g) {

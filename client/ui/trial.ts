@@ -1,16 +1,16 @@
 /** A small shooting gallery inside the settings. It turns exactly as the game does, so a slider can be felt the moment it moves. */
-import { grab, mouseTurn, padTurn } from '../input.ts'
+import { grab, hands, mouseTurn, padTurn } from '../input.ts'
 import { settings } from '../settings.ts'
 import { h } from './kit.ts'
 
 type P3 = [number, number, number]
 type Target = { at: P3; born: number; hit: number }
-const W = 960, H = 540, EYE = 1.65, ZOOM = 1.35, NEAR = 0.15, SIZE = 0.42, TARGETS = 3
+const W = 960, H = 540, EYE = 1.65, NEAR = 0.15, SIZE = 0.42, TARGETS = 3
 
 /** `shots` says what the device in hand does here. */
 export function trial(rumble: () => void, play: (name: string) => void) {
   const c = h('canvas', { width: W, height: H } as object), g = c.getContext('2d')!, say = h('p'), score = h('b'), root = h('div', { class: 'trial' }, c, say, score)
-  let yaw = 0, pitch = 0, ads = 0, aiming = false, time = 0, shots = 0, spent = 0, hits = 0, last = 0, flash = 0, held = false, focal = 1
+  let yaw = 0, pitch = 0, ads = 0, aiming = false, pulled = false, zoom = 1.35, time = 0, shots = 0, spent = 0, hits = 0, last = 0, flash = 0, held = false, focal = 1
   const list: Target[] = []
   /** Into the picture, or nothing if it is behind. */
   const look = ([x, y, z]: P3): P3 => { const s = Math.sin(yaw), k = Math.cos(yaw), a = x * k - z * s, b = x * s + z * k, u = y - EYE, sp = Math.sin(pitch), cp = Math.cos(pitch); return [a, u * cp + b * sp, -(b * cp - u * sp)] }
@@ -30,9 +30,11 @@ export function trial(rumble: () => void, play: (name: string) => void) {
     if (!t) return
     t.hit = time; hits++; spent += Math.min(4, time - last); last = time; play('hit')
   }
-  const move = (e: MouseEvent) => { if (Math.abs(e.movementX) > 700) return; const [y, p] = mouseTurn(e.movementX, e.movementY, ads, ZOOM); turn(y, p) }
+  const move = (e: MouseEvent) => { if (Math.abs(e.movementX) > 700) return; const [y, p] = mouseTurn(e.movementX, e.movementY, ads, near()); turn(y, p) }
+  /** How much closer the sights bring things at this moment. */
+  const near = () => 1 + (zoom - 1) * ads
   const turn = (y: number, p: number) => { yaw = Math.max(-1.4, Math.min(1.4, yaw + y)); pitch = Math.max(-0.6, Math.min(0.8, pitch + p)) }
-  const button = (e: MouseEvent) => { if (!held) return; e.preventDefault(); if (e.button === 2) aiming = e.type === 'mousedown'; else if (e.type === 'mousedown') fire() }
+  const button = (e: MouseEvent) => { if (!held) return; e.preventDefault(); if (e.button === 2) { if (!settings.aimToggle) aiming = e.type === 'mousedown'; else if (e.type === 'mousedown') aiming = !aiming } else if (e.type === 'mousedown') fire() }
   const lock = () => { const now = document.pointerLockElement === c; if (now && !held) last = time; held = now; aiming = false; root.classList.toggle('held', held) }
   c.addEventListener('click', () => { if (!held) grab(c) }); c.addEventListener('mousedown', button); c.addEventListener('mouseup', button); c.addEventListener('contextmenu', e => e.preventDefault()); c.addEventListener('mousemove', e => { if (held) move(e) })
   document.addEventListener('pointerlockchange', lock)
@@ -52,14 +54,16 @@ export function trial(rumble: () => void, play: (name: string) => void) {
   }
   return {
     root, fire,
+    /** How close the sights being tried bring things. */
+    set zoom(z: number) { zoom = z },
     /** `pad` is the controller, when that is what is tried out. */
     frame(dt: number, pad: Gamepad | null) {
       time += dt; flash = Math.max(0, flash - dt * 7)
-      if (pad) { aiming = (pad.buttons[6]?.value ?? 0) > 0.12; const [y, p] = padTurn(pad.axes[2] ?? 0, pad.axes[3] ?? 0, ads, ZOOM, dt); if (y || p) turn(y, p); if (time - last > 6) last = time }
+      if (pad) { const pull = (pad.buttons[6]?.value ?? 0) > settings.trigger, [, , sx, sy] = hands(pad.axes), [y, p] = padTurn(sx, sy, ads, near(), dt); aiming = settings.padAimToggle ? (pull && !pulled ? !aiming : aiming) : pull; pulled = pull; if (y || p) turn(y, p); if (time - last > 6) last = time }
       ads += ((aiming ? 1 : 0) - ads) * (1 - Math.exp(-dt * 16))
-      focal = (W / 2 / Math.tan((settings.fov * Math.PI) / 360)) * (1 + (ZOOM - 1) * ads)
+      focal = (W / 2 / Math.tan((settings.fov * Math.PI) / 360)) * near()
       for (let i = 0; i < list.length; i++) if (list[i].hit >= 0 && time - list[i].hit > 0.28) list[i] = place()
-      say.textContent = pad ? 'Right stick turns, triggers aim and fire' : held ? 'Escape lets go' : 'Click to try it here'
+      say.textContent = pad ? `${settings.southpaw ? 'Left' : 'Right'} stick turns, triggers aim and fire` : held ? 'Escape lets go' : 'Click to try it here'
       score.textContent = hits > 1 ? `${Math.round((100 * hits) / shots)}% hit, ${(spent / hits).toFixed(2)} s each` : ''
       draw()
     },
