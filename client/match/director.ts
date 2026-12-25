@@ -84,6 +84,6 @@ export class Director {
     this.done = true; g.cine.close(); g.finished()
   }
   /** Gets the hands and the gun of whoever ends it, before their film starts. */
-  private ready(w: number) { const o = this.g.people.get(this.g.tape.last(w > 1 ? 0 : w)); if (o) this.g.pov.dress(o) }
+  private ready(w: number) { const d = this.g.tape.last(w > 1 ? 0 : w), o = d && this.g.people.get(d.by); if (o) this.g.pov.dress(o, d.how < L.GUNS ? [d.how] : []) }
   dispose() { this.cut(null); LIGHT.value = 1 }
 }

@@ -21,14 +21,14 @@ export class Pov {
     this.noise = new HandSounds(g.sound); this.hands.ball.add(this.core); this.hands.nade.add(grenade(1)); this.ready = this.hands.carry([0], settings.look)
     this.hands.root.visible = false; g.group.add(this.hands.root)
   }
-  /** Puts on their gloves and takes their guns before anyone looks. */
-  dress(o: Other) {
-    const look = o.who?.look ?? settings.look, key = JSON.stringify(look), guns = [...new Set([o.seen?.gun ?? 0, o.who?.gun ?? 0, L.SIDEARM])]
+  /** Puts on their gloves and takes their guns before anyone looks. `used` are guns they had back then and may have changed since. */
+  dress(o: Other, used: readonly number[] = []) {
+    const look = o.who?.look ?? settings.look, key = JSON.stringify(look), guns = [...new Set([...used, o.seen?.gun ?? 0, o.who?.gun ?? 0, L.SIDEARM])]
     this.look = look
     if (key !== this.worn) { this.worn = key; void this.hands.wear(look) }
     void this.hands.carry(guns, look)
   }
-  enter(o: Other) { this.dress(o); this.core.userData.light.value = this.g.side(o.seat) === this.g.team ? OURS : THEIRS; this.seat = o.seat; this.yaw = o.yaw; this.pitch = o.man.doing.pitch; this.stairs = 0; this.lastY = o.at.y; this.feel.still(); this.bolt = -1; this.work = 0; this.tap = 0; this.h = o.man.doing.h; this.noise.rest(); this.g.view.cut = true }
+  enter(o: Other, used?: readonly number[]) { this.dress(o, used); this.core.userData.light.value = this.g.side(o.seat) === this.g.team ? OURS : THEIRS; this.seat = o.seat; this.yaw = o.yaw; this.pitch = o.man.doing.pitch; this.stairs = 0; this.lastY = o.at.y; this.feel.still(); this.bolt = -1; this.work = 0; this.tap = 0; this.h = o.man.doing.h; this.noise.rest(); this.g.view.cut = true }
   leave() { this.seat = -1; this.work = 0; this.tap = 0; this.hands.root.visible = false }
 
   frame(dt: number, o: Other) {
