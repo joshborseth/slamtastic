@@ -130,7 +130,7 @@ export class Rig {
   private dip = new Spring(160, 17); private bow = new Spring(150, 13); private twist = new Spring(140, 13); private tilt = new Spring(150, 13); private kick = new Spring(420, 26); private nod = new Spring(260, 17); private cant = new Spring(260, 17)
   private reload = new Act(); private strike = new Act(); private toss = new Act(); private swap = new Act(); private gunNow = -1; private slip = new V(); private held = new V(); private left = new V(); private slipL = new V()
   private win = { move: -1, t: 0, k: 0 }; private show = track(); private pose = { salute: 0, high: 0, rest: 0 }; private grips = { R: new Float32Array(15), L: new Float32Array(15) }
-  private bent: Partial<Record<Bone, V>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
+  private bent: Partial<Record<Bone, { pole: V; mid: V; end: V }>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
   private going: Going = { home: this.home, yaw: 0, speed: this.vel, low: 0, calm: 0, hips: new V(), heading: 0, way: 1, wall: 0 }
 
   /** Forgets how it got here: for jumps in time and place. */
@@ -148,15 +148,27 @@ export class Rig {
   /** Puts a joint where its parent holds it. */
   private hang(c: number) { const p = PARENT[c]; this.pos[c].subVectors(rest[c], rest[p]).applyQuaternion(this.rot[p]).add(this.pos[p]) }
   private limb(a: Bone, b: Bone, c: Bone, target: V, pole: V, l1: number, l2: number, back: V) {
-    const S = this.pos[I[a]], d = a4.subVectors(target, S), dist = clamp(d.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), dir = vec().copy(d).normalize()
-    const k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)), p = vec().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize(), was = this.bent[a]
+    const S = this.pos[I[a]], d = a4.subVectors(target, S), dist = clamp(d.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), dir = vec().copy(d).normalize(), mid = this.pos[I[b]], end = this.pos[I[c]]
+    const k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)), p = vec().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize(), bent = this.bent[a]
     // An elbow or a knee turns round its limb no faster than it can, so it never flips over when the pole comes near the limb itself.
-    if (!was) this.bent[a] = p.clone()
-    else {
-      was.addScaledVector(dir, -was.dot(dir)).normalize(); const over = a2.crossVectors(dir, was), by = this.fresh ? 9 : 16 * this.dt, turn = clamp(Math.atan2(over.dot(p), was.dot(p)), -by, by)
+    if (bent && !this.fresh) {
+      const was = bent.pole; was.addScaledVector(dir, -was.dot(dir)).normalize(); const over = a2.crossVectors(dir, was), by = 16 * this.dt, turn = clamp(Math.atan2(over.dot(p), was.dot(p)), -by, by)
       p.copy(was.multiplyScalar(Math.cos(turn)).addScaledVector(over, Math.sin(turn)))
     }
-    const mid = this.pos[I[b]].copy(S).addScaledVector(dir, k).addScaledVector(p, h), end = this.pos[I[c]].copy(S).addScaledVector(dir, dist)
+    mid.copy(dir).multiplyScalar(k).addScaledVector(p, h); end.copy(dir).multiplyScalar(dist)
+    if (!bent) this.bent[a] = { pole: p.clone(), mid: mid.clone(), end: end.clone() }
+    else {
+      bent.pole.copy(p)
+      // Nor does the upper part swing faster than that when hand or foot come close by its root. They are late then.
+      const quick = 26 * this.dt, m = mid.distanceTo(bent.mid) / (quick * l1), e = end.distanceTo(bent.end) / (quick * (l1 + l2))
+      if ((m > 1 || e > 1) && !this.fresh) {
+        if (m > 1) mid.lerpVectors(bent.mid, mid, 1 / m).setLength(l1)
+        if (e > 1) end.lerpVectors(bent.end, end, 1 / e)
+        end.sub(mid).setLength(l2).add(mid); p.copy(mid).addScaledVector(end, -mid.dot(end) / end.lengthSq()).normalize()
+      }
+      bent.mid.copy(mid); bent.end.copy(end)
+    }
+    mid.add(S); end.add(S)
     frame(this.rot[I[a]], LIMB[a as 'armR'], back, vec().subVectors(mid, S), p)
     frame(this.rot[I[b]], LIMB[b as 'foreR'], back, vec().subVectors(end, mid), p)
   }

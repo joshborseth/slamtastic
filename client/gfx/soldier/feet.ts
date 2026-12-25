@@ -100,6 +100,8 @@ export class Feet {
     this.pace(speed, g.low, was === 'none' ? 1 : 1 - Math.exp(-dt * 7))
     if (going) this.lay(g, speed)
     if (was === 'none' || dt > 0.12) { this.mode = now; this.seat(g, speed); return }
+    // Out of the air the feet come along with the body to the very ground.
+    if (was === 'free') for (const f of [this.R, this.L]) { f.at.copy(f.ball).applyAxisAngle(Y, g.yaw).add(g.home); if (!wall) f.at.y = Math.max(f.at.y, g.home.y + FLAT) }
     if (now === 'walk') {
       if (was !== 'walk') this.start(g, was === 'free')
       else if (g.way !== this.way) { this.way = g.way; for (const f of [this.R, this.L]) if (!f.down && !f.long) this.join(f, this.beat(f).u) }
@@ -228,8 +230,8 @@ export class Feet {
   private start(g: Going, landed: boolean) {
     this.way = g.way
     const ahead = (f: Foot) => a1.copy(f.at).sub(g.home).dot(this.dir), lead = ahead(this.R) > ahead(this.L) ? this.R : this.L, b = this.beat(lead)
-    this.phase = (((this.way > 0 ? b.on + (landed ? -0.1 : 0.01) : b.on + b.span + (landed ? 0.1 : -0.01)) % 1) + 1) % 1
-    for (const f of [this.R, this.L]) if (!f.down) this.join(f, this.beat(f).u)
+    this.phase = (((this.way > 0 ? b.on + 0.01 : b.on + b.span - 0.01) % 1) + 1) % 1
+    for (const f of [this.R, this.L]) if (!f.down) { if (landed && f === lead) this.lift(f, 0.05); else this.join(f, this.beat(f).u) }
   }
   /** Puts both feet where they would be if it had always gone like this. */
   private seat(g: Going, speed: number) {
