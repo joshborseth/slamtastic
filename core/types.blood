@@ -24,6 +24,14 @@ pub const NADE: u32 = 256
 pub const USE: u32 = 512
 pub const WAIT: u32 = 2048
 
+/// From this speed on crouching is a slide, and this much of the rest between two slides may be left for that.
+pub const RUN: f32 = 5.9
+pub const SLIDE_AGAIN: f32 = 1.2
+/// How long the fuse of a grenade burns from the pull of the pin, how long the throw takes once the key is up, and how much of that is left when the hand opens.
+pub const FUSE: f32 = 2.6
+pub const THROW: f32 = 0.55
+pub const OPEN: f32 = 0.467
+
 /// Brush flags: no wall running; bullets pass; bullets, eyes and what is thrown pass, and nobody climbs it; only bodies pass.
 pub const SMOOTH: u32 = 1
 pub const THIN: u32 = 2
@@ -45,6 +53,7 @@ pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, vi
 /// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
 /// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.
 /// `wall_y` is how high up the wall was that one ran along last. `jam_t` grows while someone is wedged between slopes too steep to stand on.
+/// `jump_t` is what is left of the time in which a press of jump still pulls one up a ledge. `cook` is how long a grenade in the hand has left to burn. `fell` is 1 in the very step in which they went down.
 /// `jolt_p` and `jolt_y` are what is left of the flinch from a wound, on its way into the kick. `rest_t` is how long the gun stays up after a shot before one runs on.
 @repr(C) @derive(Copy)
 pub struct Player {
@@ -59,7 +68,7 @@ pub struct Player {
     kills: u32, deaths: u32, assists: u32, score: u32, damage: u32, run: u32, dummy: u32, mantle_t: f32, jet: u32
     want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32
     zip: u32, zip_near: u32, zip_at: f32, zip_v: f32, zip_lock: f32, jam_t: f32, wall_y: f32
-    jolt_p: f32, jolt_y: f32, rest_t: f32
+    jolt_p: f32, jolt_y: f32, rest_t: f32, jump_t: f32, cook: f32, fell: u32
     obj_a: u32, obj_b: u32
 }
 
@@ -105,6 +114,8 @@ pub const E_DRY: u32 = 29
 pub const E_ZIP: u32 = 30
 /// The other pellets of a shot that has several. The first one is the E_SHOT.
 pub const E_PELLET: u32 = 31
+/// A wound held off: `b` has only just come back.
+pub const E_SAFE: u32 = 32
 /// Added to a seat in `v` of a shot that hit someone.
 pub const ON_BODY: u32 = 60000
 

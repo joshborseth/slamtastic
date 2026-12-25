@@ -9,8 +9,6 @@ const STEP: f32 = 0.5
 const BRUSHED: f32 = 0.03
 const WALL_TIME: f32 = 1.75
 const WALL_SPEED: f32 = 8.6
-/// A second slide may start with this much left of the 2.2 seconds that rest the legs.
-const SLIDE_AGAIN: f32 = 1.2
 /// How far a hand reaches for a wall to run on.
 const TOUCH: f32 = 0.32
 /// Seconds of thrust in a full tank, how much of it lighting the jetpack takes, how fast it can lift and how fast it can push.
@@ -128,15 +126,16 @@ fn shoulder(mut p: Player, w: World, b: Brush, x: f32, z: f32) -> bool {
     true
 }
 
-/// Whether there is something to stand on within `far` metres below the feet.
+/// Whether there is something to jump off within `far` metres below the feet. The bottom of a lake is nothing of the kind.
 fn floor_near(p: Player, w: World, far: f32) -> bool {
+    let low = hi(p.y - far, w.water - WADE)
     let land = w.land_at(p.x, p.z)
-    if land <= p.y + 0.02 && land >= p.y - far { return true }
+    if land <= p.y + 0.02 && land >= low { return true }
     for i in w.near(p.x, p.z) {
         let b = w.solid(i)
         if !over(b, p.x, p.z) { continue }
         let to = top_at(b, p.x, p.z)
-        if to <= p.y + 0.02 && to >= p.y - far { return true }
+        if to <= p.y + 0.02 && to >= low { return true }
     }
     false
 }
@@ -234,6 +233,7 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
         press = press | JUMP
         p.hop_t = 0.0
     }
+    p.jump_t = if press & JUMP != 0 { 0.5 } else { down(p.jump_t) }
     if p.ground == 1 {
         p.coyote = 0.1
         p.wall_y = 1000.0
@@ -241,12 +241,14 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
     if p.ground == 1 { p.boost = lo(p.boost + DT * 1.5, 1.0) }
     else if p.wall != 0 { p.boost = lo(p.boost + DT * 0.7, 1.0) }
 
-    let running = c.keys & SPRINT != 0 && my > 0.4 && !low && (c.keys | p.want) & (ADS | FIRE) == 0 && p.rest_t <= 0.0 && p.slide_t <= 0.0
+    // The trigger of an empty gun stops nobody.
+    let shoots = if p.ammo() > 0 || p.carry == 1 { ADS | FIRE } else { ADS }
+    let running = c.keys & SPRINT != 0 && my > 0.4 && !low && (c.keys | p.want) & shoots == 0 && p.rest_t <= 0.0 && p.slide_t <= 0.0
     p.sprint = if running { lo(p.sprint + DT / 0.12, 1.0) } else { hi(p.sprint - DT / g.out, 0.0) }
 
     // Slide: from a run, or on landing with crouch held.
     // One right after another starts slower, so hopping from slide to slide is no better way to run.
-    if low && p.ground == 1 && p.slide_t <= 0.0 && p.slide_cd <= SLIDE_AGAIN && speed > 5.9 && p.wet < 0.6 {
+    if low && p.ground == 1 && p.slide_t <= 0.0 && p.slide_cd <= SLIDE_AGAIN && speed > RUN && p.wet < 0.6 {
         let to = hi(speed * (if p.slide_cd > 0.0 { 0.9 } else { 1.0 }), if p.slide_cd > 0.0 { 9.2 } else { 11.2 })
         p.slide_t = 0.7
         p.slide_cd = 2.2
@@ -266,7 +268,7 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
 
     let want: f32 = if low || p.slide_t > 0.0 { LOW } else { TALL }
     if want < p.height { p.height = hi(p.height - DT * 7.0, want) }
-    else if want > p.height {
+    else if want > p.height && p.mantle_t <= 0.0 {
         let next = lo(p.height + DT * 6.0, want)
         if fits(w, p.x, p.y, p.z, next) { p.height = next }
     }
@@ -305,15 +307,16 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
     if p.wall != 0 {
         p.wall_t = down(p.wall_t)
         let (there, ox, oz) = wall_still(p, w)
-        if !there || p.wall_t <= 0.0 || my < 0.1 || p.ground == 1 || press & CROUCH != 0 {
+        let tx = 0.0 - oz
+        let tz = ox
+        let way: f32 = if p.vx * tx + p.vz * tz < 0.0 { -1.0 } else { 1.0 }
+        // It lasts for as long as they want on along it, whichever way they look.
+        if !there || p.wall_t <= 0.0 || my < 0.1 && (wx * tx + wz * tz) * way < 0.1 || p.ground == 1 || press & CROUCH != 0 {
             p.wall = 0
             p.wall_lock = 0.3
         } else {
             p.wall_nx = ox
             p.wall_nz = oz
-            let tx = 0.0 - oz
-            let tz = ox
-            let way: f32 = if p.vx * tx + p.vz * tz < 0.0 { -1.0 } else { 1.0 }
             let to = hi(len2(p.vx, p.vz) * 0.997, WALL_SPEED)
             p.vx = tx * way * to - ox * 0.6
             p.vz = tz * way * to - oz * 0.6
@@ -393,8 +396,8 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
         }
     }
 
-    // Pull up onto a ledge.
-    if p.ground == 0 && p.wall == 0 && my > 0.3 && p.vy < 4.5 && p.mantle_t <= 0.0 && m > 0.2 {
+    // Pull up onto a ledge: only for whoever asked for it with a jump, and has the hands free.
+    if p.ground == 0 && p.wall == 0 && (p.jump_t > 0.0 || c.keys & JUMP != 0) && c.keys & ADS == 0 && my > 0.3 && p.vy < 4.5 && p.mantle_t <= 0.0 && m > 0.2 {
         let l = len2(wx, wz)
         let edge = ledge(p, w, wx / l, wz / l)
         if edge > -999.0 {
@@ -410,8 +413,14 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
     let px = p.x
     let py = p.y
     let pz = p.z
-    if walk(mut p, w, p.x + p.vx * DT, p.z) { if p.mantle_t <= 0.0 { p.vx = 0.0 } }
-    if walk(mut p, w, p.x, p.z + p.vz * DT) { if p.mantle_t <= 0.0 { p.vz = 0.0 } }
+    let stopped = walk(mut p, w, p.x + p.vx * DT, p.z)
+    if stopped && p.mantle_t <= 0.0 { p.vx = 0.0 }
+    if walk(mut p, w, p.x, p.z + p.vz * DT) {
+        stopped = true
+        if p.mantle_t <= 0.0 { p.vz = 0.0 }
+    }
+    // Where there is only room to crouch up there, the head goes down on the way.
+    if stopped && p.mantle_t > 0.0 && p.height > LOW && fits(w, p.x + p.vx * DT, p.y, p.z + p.vz * DT, LOW) { p.height = hi(p.height - DT * 7.0, LOW) }
 
     let fall = p.vy
     let ny = p.y + p.vy * DT

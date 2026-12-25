@@ -20,7 +20,8 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     // A press that comes a moment too early still counts, as soon as it can.
     let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE)
     // A shot asked for in a run waits until the gun is up, however long that takes, and a reload until the bolt is home.
-    let waits = p.want & FIRE != 0 && p.sprint > 0.0 || p.want & RELOAD != 0 && p.fire_cd > 0.0
+    let loaded = p.ammo() > 0 || p.carry == 1
+    let waits = p.want & FIRE != 0 && p.sprint > 0.0 && loaded || p.want & RELOAD != 0 && p.fire_cd > 0.0
     if !waits { p.want_t = down(p.want_t) }
     if fresh != 0 {
         p.want = fresh
@@ -29,7 +30,6 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     let ask = p.want
     p.swap_t = down(p.swap_t)
     p.melee_t = down(p.melee_t)
-    p.nade_t = down(p.nade_t)
     if p.fire_cd > 0.0 { p.fire_cd -= DT }
 
     let calm: f32 = if p.fire_cd > 0.0 { 5.0 } else { 11.0 }
@@ -40,8 +40,21 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     p.kick_y += p.jolt_y * 0.4
     p.jolt_p *= 0.6
     p.jolt_y *= 0.6
-    p.rest_t = if c.keys & FIRE != 0 { REST } else { down(p.rest_t) }
+    p.rest_t = if c.keys & FIRE != 0 && loaded { REST } else { down(p.rest_t) }
     if p.fire_cd <= 0.0 && c.keys & FIRE == 0 { p.streak = 0 }
+    // Whoever does something can be hurt.
+    if c.keys & ADS != 0 { p.safe_t = 0.0 }
+
+    // A grenade stays in the hand for as long as its key is held, and burns all the while.
+    p.nade_t = down(p.nade_t)
+    if p.cook > 0.0 {
+        p.cook = down(p.cook)
+        if p.nade_t <= 0.0 && (c.keys & NADE == 0 || p.cook <= 0.0) { p.nade_t = THROW }
+        if p.nade_t > 0.0 && p.nade_t <= OPEN || p.cook <= 0.0 {
+            p.cook = 0.0
+            return 3
+        }
+    }
 
     if p.carry == 1 {
         p.ads = 0.0
@@ -63,7 +76,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         return 0
     }
 
-    let busy = p.swap_t > 0.0 || p.melee_t > 0.0 || p.nade_t > 0.0
+    let busy = p.swap_t > 0.0 || p.melee_t > 0.0 || p.nade_t > 0.0 || p.cook > 0.0
     if p.reload_t > 0.0 {
         p.reload_t = down(p.reload_t)
         if g.each == 0 { if p.reload_t <= g.reload * (1.0 - (if p.ammo() == 0 { BOLTED } else { g.seat })) { p.set_ammo(g.mag) } }
@@ -75,7 +88,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
             }
         }
     }
-    if ask & SWAP != 0 && p.melee_t <= 0.0 {
+    if ask & SWAP != 0 && p.melee_t <= 0.0 && p.cook <= 0.0 {
         p.want = 0
         p.slot = 1 - p.slot
         p.reload_t = 0.0
@@ -85,19 +98,21 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         say(mut ev, mut log, at(E_SWAP, id, p.gun_id(), 0, p.x, p.y, p.z))
         return 0
     }
-    if ask & MELEE != 0 && p.melee_t <= 0.0 && p.nade_t <= 0.0 {
+    if ask & MELEE != 0 && p.melee_t <= 0.0 && p.nade_t <= 0.0 && p.cook <= 0.0 {
         p.want = 0
         p.melee_t = 0.62
         p.reload_t = 0.0
+        p.safe_t = 0.0
         say(mut ev, mut log, at(E_MELEE, id, 0, 0, p.x, p.y, p.z))
         return 2
     }
     if ask & NADE != 0 && !busy && p.nades > 0 {
         p.want = 0
         p.nades -= 1
-        p.nade_t = 0.55
+        p.cook = FUSE
         p.reload_t = 0.0
-        return 3
+        p.safe_t = 0.0
+        return 0
     }
 
     // Once the rounds are in, the rest of the move is for show: shooting or aiming cuts it short, as swapping, a blow and a throw do anyway.
@@ -217,7 +232,11 @@ fn aimed_at(m: Match, ps: [Player], past: [Pose], w: World, i: u64, view: f32, m
 }
 
 pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32, zone: u32, x: f32, y: f32, z: f32, mut ev: [Event], mut log: [u32]) {
-    if ps[j].alive == 0 || ps[j].safe_t > 0.0 || m.phase != 1 { return }
+    if ps[j].alive == 0 || m.phase != 1 { return }
+    if ps[j].safe_t > 0.0 {
+        if by != j { say(mut ev, mut log, at(E_SAFE, by.to_u32(), j.to_u32(), 0, x, y, z)) }
+        return
+    }
     let dmg = if ps[j].carry == 1 && how != 23 { much * 0.65 } else { much }
     let took = lo(ps[j].hp, dmg)
     ps[j].hp -= dmg
@@ -242,6 +261,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
     if !dead { return }
     if ps[j].carry == 1 { let_go(mut m, mut ps, j, 0.0, 2.0, 0.0, mut ev, mut log) }
     ps[j].alive = 0
+    ps[j].fell = 1
     ps[j].zip = 0
     ps[j].hp = 0.0
     ps[j].deaths += 1
@@ -363,7 +383,8 @@ pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, vie
     hurt(mut m, mut ps, i, who, if behind || p.carry == 1 { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
 }
 
-pub fn lob(ps: [Player], mut pr: [Proj], i: u64, mut ev: [Event], mut log: [u32]) {
+/// Throws a grenade that has `t` seconds left to burn.
+pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut log: [u32]) {
     let p = ps[i]
     let c = std.f32.cos(p.pitch + 0.12)
     let dx = 0.0 - std.f32.sin(p.yaw) * c
@@ -372,7 +393,7 @@ pub fn lob(ps: [Player], mut pr: [Proj], i: u64, mut ev: [Event], mut log: [u32]
     for k in 0..pr.len() {
         if pr[k].on == 1 { continue }
         let y = p.y + p.height - 0.2
-        pr[k] = Proj { on: 1, by: i.to_u32(), t: 2.1, x: p.x, y, z: p.z
+        pr[k] = Proj { on: 1, by: i.to_u32(), t, x: p.x, y, z: p.z
             vx: dx * 17.0 + p.vx * 0.4, vy: dy * 17.0 + 1.5, vz: dz * 17.0 + p.vz * 0.4, pad: 0 }
         say(mut ev, mut log, at(E_THROW, i.to_u32(), k.to_u32(), 0, p.x, y, p.z))
         return

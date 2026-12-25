@@ -3,7 +3,7 @@ import * as L from './layout.ts'
 import type { Look } from './look.ts'
 
 /** Goes up when an old page can no longer talk to the server. */
-export const PROTOCOL = 7
+export const PROTOCOL = 8
 export const TICK = 1 / 60
 
 export type Input = 'pad' | 'mouse'
@@ -92,7 +92,7 @@ function packSeen(d: DataView, o: number, f: Float32Array, u: Uint32Array, seat:
   for (let i = 0; i < 3; i++) { d.setInt16(o + 3 + i * 2, q(f[p + P.x + i]), true); d.setInt8(o + 9 + i, Math.max(-127, Math.min(127, Math.round(f[p + P.vx + i] * 4)))) }
   const turn = (((f[p + P.yaw] + f[p + P.kick_y]) / (2 * Math.PI)) % 1 + 1) % 1
   d.setUint16(o + 12, Math.round(turn * 65535), true); d.setInt16(o + 14, Math.round((f[p + P.pitch] + f[p + P.kick_p]) * 10000), true); d.setUint8(o + 16, Math.round(f[p + P.height] * 100))
-  d.setUint8(o + 17, b1(f[p + P.ads])); d.setUint8(o + 18, b1(f[p + P.sprint])); d.setUint8(o + 19, gunTime(f[p + P.reload_t], reloads[gun])); d.setUint8(o + 20, gunTime(f[p + P.melee_t], 0.62)); d.setUint8(o + 21, gunTime(f[p + P.nade_t], 0.55)); d.setUint8(o + 22, gunTime(f[p + P.swap_t], raises[gun]))
+  d.setUint8(o + 17, b1(f[p + P.ads])); d.setUint8(o + 18, b1(f[p + P.sprint])); d.setUint8(o + 19, gunTime(f[p + P.reload_t], reloads[gun])); d.setUint8(o + 20, gunTime(f[p + P.melee_t], 0.62)); d.setUint8(o + 21, gunTime(f[p + P.nade_t], L.THROW)); d.setUint8(o + 22, gunTime(f[p + P.swap_t], raises[gun]))
   d.setUint8(o + 23, gun); d.setUint8(o + 24, Math.ceil(Math.max(0, f[p + P.hp]))); d.setUint8(o + 25, Math.min(255, u[p + P.kills])); d.setUint8(o + 26, Math.min(255, u[p + P.deaths])); d.setUint8(o + 27, Math.min(255, u[p + P.assists]))
   d.setUint16(o + 28, Math.min(65535, u[p + P.score]), true); d.setUint8(o + 30, Math.min(255, Math.round(Math.max(0, f[p + P.spawn_t]) * 20)))
   d.setUint16(o + 31, Math.min(65535, u[p + P.obj_a]), true); d.setUint16(o + 33, Math.min(65535, u[p + P.obj_b]), true)

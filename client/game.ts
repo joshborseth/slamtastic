@@ -133,7 +133,7 @@ export class Game {
     if (!this.ready) return
     this.time += dt; shared.time.value = this.time
     const { self, input, rules, view } = this, f = rules.own.f
-    input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]) }
+    input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]), slides: f[P.slide_cd] < L.SLIDE_AGAIN + 0.1 }
     input.poll(dt)
     if (!this.last) return
     this.clock.frame(now / 1000, dt)

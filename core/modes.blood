@@ -67,6 +67,9 @@ pub fn dress(mut p: Player) {
     p.jolt_p = 0.0
     p.jolt_y = 0.0
     p.rest_t = 0.0
+    p.jump_t = 0.0
+    p.cook = 0.0
+    p.fell = 0
 }
 
 /// How bad it is to come back at `q` with enemy `o` about: how near he is, whether he looks upon it now, and whether he will in a second.
@@ -124,7 +127,7 @@ pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev
     me.yaw = face_goal(m, spots, w, q)
     me.pitch = 0.0
     me.spawn_t = 0.0
-    me.safe_t = if open { 1.2 } else { 0.0 }
+    me.safe_t = if open { 0.6 } else { 0.0 }
     ps[i] = me
     say(mut ev, mut log, at(E_SPAWN, i.to_u32(), 0, 0, q.x, q.y, q.z))
 }

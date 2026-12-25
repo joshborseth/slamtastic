@@ -6,7 +6,7 @@ import { stormbreak } from '../shared/maps/stormbreak.ts'
 
 const P = L.Player, NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
 const b = new Builder().box('concrete', -80, -1, -80, 80, 0, 80).box('concrete', 20, 0, -80, 21, 9, 80).box('concrete', -12, 0, -6, -8, 1.2, -2).box('concrete', -22, 0, -6, -18, 1.5, -2).spawn(0, 0, 0, 0).spot(2, 0, [0, 0, 0], [4, 3, 4])
-const floor = { ...stormbreak, id: 'floor', solids: b.solids, props: [], spots: b.spots, zips: [], ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
+export const floor = { ...stormbreak, id: 'floor', solids: b.solids, props: [], spots: b.spots, zips: [], ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
 
 /** One body on the floor, moved by keys. */
 export class Feet {

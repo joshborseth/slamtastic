@@ -23,12 +23,14 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
     let w = open(world)
     let i = who.to_u64()
     if ps[i].active == 0 { return }
-    if ps[i].alive == 0 {
+    // Two who shoot each other in the same step both go down: whoever fell in this one still does what they were about to do.
+    if ps[i].alive == 0 && ps[i].fell == 0 {
         ps[i].seq = cmd[0].seq
         ps[i].held = cmd[0].keys
         return
     }
     let p = ps[i]
+    let burns = down(p.cook)
     // Whoever plants or defuses stands still.
     let still = m[0].phase == 0 || m[0].phase == 3 || p.work > 0.0 && cmd[0].keys & USE != 0
     let did = act(mut p, cmd[0], w, who, still, mut ev, mut log)
@@ -40,7 +42,7 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
             recoil(mut ps[i])
         }
         2 => swing(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
-        3 => lob(ps, mut pr, i, mut ev, mut log)
+        3 => lob(ps, mut pr, i, burns, mut ev, mut log)
         4 => {
             let c = std.f32.cos(p.pitch + 0.1)
             let vx = 0.0 - std.f32.sin(p.yaw) * c * 17.5 + p.vx * 0.5
@@ -52,6 +54,7 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
         5 => pass_core(mut m[0], mut ps, w, i, mut ev, mut log)
         _ => {}
     }
+    if ps[i].alive == 0 { ps[i].run = 0 }
 }
 
 /// The same command, played ahead by the page for its own player. `them` holds the bodies one could hit, one for each seat, or nothing.
@@ -74,6 +77,7 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
         }
         recoil(mut p)
     }
+    if did == 3 && still == 0 { say(mut ev, mut log, at(E_THROW, who, 0, 0, p.x, p.y, p.z)) }
     if did == 2 && still == 0 {
         let j = knifed(p, who.to_u64(), them, w)
         if j < them.len() {
@@ -93,6 +97,7 @@ pub fn tick(mut m: [Match], mut ps: [Player], mut past: [Pose], mut pr: [Proj], 
     rules(mut m[0], mut ps, mut pr, keys, spots, w, mut ev, mut log)
     let row = (m[0].tick.to_u64() % PAST) * SEATS
     for i in 0..SEATS {
+        ps[i].fell = 0
         let p = ps[i]
         past[row + i] = Pose { x: p.x, y: p.y, z: p.z, h: p.height }
     }

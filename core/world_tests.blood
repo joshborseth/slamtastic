@@ -385,3 +385,37 @@ test "a wound lifts the aim a little, away from where it came from, and the same
     let (none_, _) = flinch(24.0, 1)
     assert none_ == 0.0
 }
+
+test "a low opening up on a ledge is climbed into with the head down" {
+    let solids: Vec<Brush> = [
+        box_of(-20.0, -1.0, -20.0, 20.0, 0.0, 20.0),
+        box_of(-3.0, 0.0, -8.0, 3.0, 1.2, -2.0),
+        box_of(-3.0, 2.5, -8.0, 3.0, 4.0, -2.0),
+    ]
+    let w = packed(solids, [], 0, [], -100.0)
+    let p = nobody()
+    p.z = -1.2
+    let _ = hold(mut p, w, cmd(JUMP, 1.0), 60)
+    assert p.y > 1.19 && p.z < -2.3 && p.height < 1.3
+    // Out at the other end one stands up again by oneself.
+    let _ = hold(mut p, w, cmd(0, 1.0), 260)
+    assert p.y < 0.1 && p.z < -8.0 && p.height > 1.79
+}
+
+test "over water the jets light at the last moment, over a floor the press is a hop" {
+    let heights: Vec<f32> = [-3.0 for i in 0..441]
+    let lake = packed([], heights, 20, [], 0.0)
+    let p = nobody()
+    p.ground = 0
+    p.y = 0.4
+    p.vy = -9.0
+    let _ = hold(mut p, lake, cmd(JUMP, 0.0), 1)
+    assert p.jet == 1 && p.vy > 1.0
+    let q = nobody()
+    q.ground = 0
+    q.y = 0.4
+    q.x = -3.0
+    q.vy = -9.0
+    let _ = hold(mut q, yard(), cmd(JUMP, 0.0), 1)
+    assert q.jet == 0 && q.hop_t > 0.0
+}
