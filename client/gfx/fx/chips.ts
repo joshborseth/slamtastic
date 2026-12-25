@@ -40,7 +40,7 @@ export class Chips {
         void main() {
           vec3 n = normalize( vNormal ), e = normalize( vEye ), h = normalize( e + uSun ); float sun = max( dot( n, uSun ), 0.0 );
           vec3 light = uGlow * vSun, c = vTint * ( light * 1.9 * sun + vMean * ( 1.0 + dot( n, vLean ) ) + vNearTint * max( dot( n, vNear ) * 0.8 + 0.2, 0.0 ) * 1.6 );
-          c += vShine * ( light * 9.0 * pow( max( dot( n, h ), 0.0 ), 50.0 ) + vMean * 0.5 * pow( 1.0 - max( dot( n, e ), 0.0 ), 3.0 ) );
+          c += vShine * ( light * 9.0 * pow( max( dot( n, h ), 0.0 ), 50.0 ) + vMean * 0.5 * pow( 1.0 - clamp( dot( n, e ), 0.0, 1.0 ), 3.0 ) );
           gl_FragColor = vec4( hazed( c, vAtWorld, cameraPosition ), 1.0 );
         }`,
     }))

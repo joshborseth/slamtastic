@@ -17,7 +17,7 @@ const COMMON = /* glsl */ `
   ${HEAD} ${ROOF}
   // Keeps a place inside a box around the eye: what leaves on one side comes back on the other. \`rim\` fades it out before that shows.
   vec3 around( vec3 p, vec3 box, out float rim ) { vec3 q = mod( p - cameraPosition, box ) - box * 0.5, e = abs( q ) / box * 2.0; rim = 1.0 - smoothstep( 0.7, 1.0, max( e.x, max( e.y, e.z ) ) ); return cameraPosition + q; }
-  float inSun( vec3 p ) { vec3 s = ( uToSun * vec4( p, 1.0 ) ).xyz; return s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 ? 1.0 : textureLod( uShadow, vec3( s.xy, min( s.z, 0.9999 ) ), 0.0 ); }
+  float inSun( vec3 p ) { vec3 s = ( uToSun * vec4( p, 1.0 ) ).xyz; return s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 ? 1.0 : texture( uShadow, vec3( s.xy, min( s.z, 0.9999 ) ) ); }
   vec3 random3( float n ) { return fract( sin( vec3( n, n + 1.7, n + 3.1 ) * vec3( 12.9898, 78.233, 37.719 ) ) * 43758.5453 ); }
   vec3 lightAt( vec3 p ) { vec3 mean, lean, tint, way; skyAt( p, mean, lean ); flaresAt( p, tint, way ); return mean * 3.0 * ( 1.0 + uAirFlash ) + tint; }
   const vec4 AWAY = vec4( 0.0, 0.0, 3.0, 1.0 );`
@@ -49,8 +49,8 @@ const SPLASH = /* glsl */ `${COMMON}
     vec2 spot = ( uRain * vec4( p, 1.0 ) ).xy;
     if ( spot.x < 0.0 || spot.y < 0.0 || spot.x > 1.0 || spot.y > 1.0 || textureLod( uRoof, spot, 0.0 ).r > 0.9999 ) { if ( uWater < -50.0 ) { gl_Position = AWAY; return; } p -= uFall * ( p.y - uWater ) / uFall.y; }
     else {
-      p = struck( spot ); vec3 px = struck( spot + vec2( 0.0016, 0.0 ) ) - p, py = struck( spot + vec2( 0.0, 0.0016 ) ) - p;
-      if ( p.y < uWater ) p -= uFall * ( p.y - uWater ) / uFall.y; else if ( normalize( cross( px, py ) ).y > - 0.7 && normalize( cross( px, py ) ).y < 0.7 ) { gl_Position = AWAY; return; }
+      p = struck( spot ); vec3 px = struck( spot + vec2( 0.0016, 0.0 ) ) - p, py = struck( spot + vec2( 0.0, 0.0016 ) ) - p, sn = cross( px, py );
+      if ( p.y < uWater ) p -= uFall * ( p.y - uWater ) / uFall.y; else if ( abs( sn.y ) < 0.7 * max( length( sn ), 1e-6 ) ) { gl_Position = AWAY; return; }
     }
     vec4 at = viewMatrix * vec4( p + vec3( 0.0, 0.012, 0.0 ), 1.0 ); float near = - at.z;
     if ( near > 24.0 || near < 0.3 || ( aFlat > 0.5 && p.y > uWater + 0.02 ) ) { gl_Position = AWAY; return; }

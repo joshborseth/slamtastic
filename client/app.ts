@@ -16,7 +16,7 @@ import { QUALITY, View } from './gfx/view.ts'
 import { loadWorld, placeAhead, type World } from './gfx/world.ts'
 import { Hud } from './hud.ts'
 import { drawArms } from './hud/arms.ts'
-import { Input, type PadButton } from './input.ts'
+import { dropLock, Input, lockedElement, type PadButton } from './input.ts'
 import { Alone, Net } from './link.ts'
 import { hold, lately, onSettings, save, settings, sides } from './settings.ts'
 import { api, type Me } from './ui/api.ts'
@@ -397,7 +397,7 @@ export class App {
   // ---- Keys and buttons in menus ----
   private key(e: KeyboardEvent) {
     if (this.input.playing || !this.screen) return
-    if (e.code === 'Escape') { e.preventDefault(); if (document.pointerLockElement) document.exitPointerLock?.(); else this.back(); return }
+    if (e.code === 'Escape') { e.preventDefault(); if (lockedElement()) dropLock(); else this.back(); return }
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
     const d = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, PadButton>)[e.code]
     if (d && !(typing && (d === 'left' || d === 'right'))) { e.preventDefault(); this.steered = true; steer(this.ui, d); return }

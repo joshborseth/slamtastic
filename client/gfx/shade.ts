@@ -9,7 +9,7 @@ import type { World } from './world.ts'
 /** Where a pixel of the small picture is, as the eye sees it: x right, y up, z toward the eye. What is held is measured with its own lens, and has its distance below zero. */
 const PLACE = /* glsl */ `
   uniform highp sampler2D uNear2; uniform vec4 uLens; uniform vec2 uSize2;
-  float away( ivec2 p ) { return texelFetch( uNear2, p, 0 ).r; }
+  float away( ivec2 p ) { return texelFetch( uNear2, clamp( p, ivec2( 0 ), ivec2( uSize2 ) - 1 ), 0 ).r; }
   vec3 place( vec2 p, float z ) { vec2 s = ( p / uSize2 * 2.0 - 1.0 ) * ( z < 0.0 ? uLens.zw : uLens.xy ); return vec3( s, -1.0 ) * abs( z ); }`
 
 /** Distances in metres at half the size, for all that follows. */
@@ -30,7 +30,7 @@ const shade = (turns: number, steps: number, along: number) => pass(/* glsl */ `
     vec2 c = gl_FragCoord.xy;
     vec3 dx = abs( zl - z ) < abs( zr - z ) ? p - place( c - vec2( 1.0, 0.0 ), zl ) : place( c + vec2( 1.0, 0.0 ), zr ) - p;
     vec3 dy = abs( zd - z ) < abs( zu - z ) ? p - place( c - vec2( 0.0, 1.0 ), zd ) : place( c + vec2( 0.0, 1.0 ), zu ) - p;
-    vec3 n = normalize( cross( dx, dy ) );
+    vec3 cr = cross( dx, dy ), n = dot( cr, cr ) > 1e-12 ? normalize( cr ) : vec3( 0.0, 0.0, 1.0 );
     float reach = z < 0.0 ? 0.05 : 0.75, size = clamp( reach / abs( z ) * uSize2.y * 0.5 / ( z < 0.0 ? uLens.w : uLens.y ), 3.0, uSize2.y * 0.14 );
     float turn = float( ( ( px.x + px.y ) & 3 ) * 4 + ( px.x & 3 ) ) / 16.0, slip = float( ( px.y - px.x ) & 3 ) / 4.0, sum = 0.0;
     for ( int i = 0; i < ${turns}; i ++ ) {
@@ -60,14 +60,14 @@ const shade = (turns: number, steps: number, along: number) => pass(/* glsl */ `
     vec3 lit = vec3( 0.0 );
     #if ${along} > 0
     if ( z > 0.0 ) {
-      vec3 ray = uRight * p.x + uUp * p.y - uAhead * p.z; float whole = length( ray ), far = min( whole, 55.0 ); ray /= whole;
+      vec3 ray = uRight * p.x + uUp * p.y - uAhead * p.z; float whole = max( length( ray ), 1e-5 ), far = min( whole, 55.0 ); ray /= whole;
       ivec2 lo = px & 1, hi = ( px >> 1 ) & 1; float slip = ( float( ( ( lo.x ^ lo.y ) * 2 + lo.y ) * 4 + ( hi.x ^ hi.y ) * 2 + hi.y ) + 0.5 ) / 16.0;
       float sun = 0.0, sum = 0.0, before = 0.0; vec3 glow = vec3( 0.0 );
       for ( int i = 0; i < ${along}; i ++ ) {
         float e = ( float( i ) + 1.0 ) / float( ${along} ), t0 = far * e * e, len = t0 - before, t = before + len * slip; before = t0;
         vec3 at = uEye + ray * t; float thick = ( 1.0 + uAir.y * 14.0 * exp( - max( at.y - uAir.w, 0.0 ) * uAir.z ) ) * len;
         vec4 s = uToSun * vec4( at, 1.0 );
-        sun += thick * ( s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 ? textureLod( uShadow, vec3( s.xy, min( s.z, 0.9999 ) ), 0.0 ) : 1.0 ); sum += thick;
+        sun += thick * ( s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 ? texture( uShadow, vec3( s.xy, min( s.z, 0.9999 ) ) ) : 1.0 ); sum += thick;
         vec3 g = ( ( at - uFrom ) / uStep + 0.5 ) / uCount;
         if ( uShaft.y > 0.0 && all( greaterThan( g, vec3( 0.0 ) ) ) && all( lessThan( g, vec3( 1.0 ) ) ) ) glow += max( textureLod( uMean, g, 0.0 ).rgb - uShaft.z, 0.0 ) * thick;
       }

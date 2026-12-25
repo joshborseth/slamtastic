@@ -10,6 +10,7 @@ function depthOnly(size: number, renderer: THREE.WebGLRenderer) {
   const gl = renderer.getContext() as WebGL2RenderingContext, own = renderer.properties, state = renderer.state as unknown as { bindFramebuffer(target: number, f: WebGLFramebuffer | null): void }
   state.bindFramebuffer(gl.FRAMEBUFFER, (own.get(t) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer)
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0)
+  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE)
   gl.deleteTexture((own.get(t.texture) as { __webglTexture: WebGLTexture }).__webglTexture)
   state.bindFramebuffer(gl.FRAMEBUFFER, null)
   return t

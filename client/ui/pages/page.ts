@@ -28,9 +28,17 @@ export function top(app: App, title: string, sub = '', ...end: (Node | null | fa
 /** The last line: what the buttons do, for the device in hand, and how the line to the server is. */
 export function bar(app: App, hints: Hint[] = [], back = true, ...more: HTMLElement[]) {
   const pad = app.input.using === 'pad', list: Hint[] = pad ? [['Select', 'a'], ...(back ? [['Back', 'b'] as Hint] : []), ...hints] : [...(back ? [['Back', 'b', 'Escape'] as Hint] : []), ...hints.filter(x => x[2])]
+  const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?(): void }, el = document.documentElement as HTMLElement & { webkitRequestFullscreen?(): void }
+  const isFull = !!(doc.fullscreenElement || doc.webkitFullscreenElement)
+  const toggleFull = () => {
+    try {
+      const r = isFull ? (doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.()) : (el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen?.())
+      if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {})
+    } catch {}
+  }
   return h('footer', { class: 'bar' },
     ...list.map(([text, b, key, mouse]) => h('span', { class: 'hint' }, pad ? (b === 'L' || b === 'R' ? stickGlyph(b) : padGlyph(b)) : keyGlyph(key!), pad ? text : mouse ?? text)),
-    h('span', { class: 'net' }), ...more, h('button', { type: 'button', class: 'plain', key: 'full', onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.() } }, document.fullscreenElement ? 'Leave full screen' : 'Full screen'))
+    h('span', { class: 'net' }), ...more, h('button', { type: 'button', class: 'plain', key: 'full', onclick: toggleFull }, isFull ? 'Leave full screen' : 'Full screen'))
 }
 /** Gives the children of a list their place in the line, so they come in one after the other. */
 export function inTurn<T extends HTMLElement>(box: T): T { box.classList.add('in'); [...box.children].forEach((c, i) => (c as HTMLElement).style.setProperty('--i', `${i}`)); return box }

@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { FILM } from '../gfx/film.ts'
 import { shared } from '../gfx/materials.ts'
-import { FULL, Painter, pass } from '../gfx/passes.ts'
+import { FULL, Painter, pass, probeTargets } from '../gfx/passes.ts'
 import type { View } from '../gfx/view.ts'
 import type { World } from '../gfx/world.ts'
 
@@ -57,7 +57,8 @@ export class Studio {
     }
   }
   private shoot(s: Subject, w: number, h: number) {
-    const r = this.view.renderer, { cam, light } = this, paper = (this.paper ??= new THREE.WebGLRenderTarget(MOST, MOST, { ...FULL, samples: 4 }))
+    const r = this.view.renderer, { cam, light } = this
+    const caps = probeTargets(r), paper = (this.paper ??= new THREE.WebGLRenderTarget(MOST, MOST, { ...(caps.half ? FULL : {}), samples: Math.min(4, caps.half ? Math.max(0, caps.msaaHalf) : caps.msaaByte) }))
     cam.position.copy(s.eye); cam.lookAt(s.at); cam.fov = s.fov; cam.aspect = w / h; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
     // Its own lamps, the same for every picture: a warm one over the shoulder, a cold one behind.
     const at = shared.flareAt.value, tint = shared.flareTint.value, was = [at.slice(), tint.slice(), shared.flares.value] as const, far = s.eye.distanceTo(s.at)

@@ -171,7 +171,7 @@ export function water(map: GameMap) {
         #endif
         #include <lights_fragment_end>`],
       ['#include <opaque_fragment>', /* glsl */ `
-        float facing = max( dot( ( cameraPosition - vWorld ) / sFar, sNormal ), 0.0 );
+        float facing = clamp( dot( ( cameraPosition - vWorld ) / sFar, sNormal ), 0.0, 1.0 );
         if ( gl_FrontFacing ) {
           float mirror = ( 0.021 + 0.979 * pow( 1.0 - facing, 5.0 ) ) * mix( 1.0, 0.5, smoothstep( 15.0, 220.0, sFar ) );
           // Low sun through the back of a wave makes it glow.

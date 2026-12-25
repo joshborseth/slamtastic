@@ -9,6 +9,7 @@ import { MAINS, setupFor, stakeOf } from '../shared/modes.ts'
 import { IDLE, packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Down } from '../client/match/down.ts'
+import { between, clutter, within } from '../client/match/filled.ts'
 import { Hits } from '../client/match/hits.ts'
 import { KillCam } from '../client/match/killcam.ts'
 import { Rules } from '../client/match/rules.ts'
@@ -198,6 +199,106 @@ test('death camera stays above the floor in the first 0.75 s and Fuse spectating
   view = true; down.pick(); down.frame(1 / 60); down.show(1 / 60); expect(down.eyes).toBe(-1); expect(povSeat).toBe(-1); expect(down.third).toBe(true)
   view = true; down.pick(); expect(down.eyes).toBe(3); expect(povSeat).toBe(3)
 })
+
+for (const id of FIELDS) test(`death camera frames body and killer without near surfaces or roof traps across ${id}`, () => {
+  const map = wholeMap(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!))
+  const r = new Rules(Core.now(rules), map), boxes = clutter(map, false).filter(([a, b]) => Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.35 && b[1] - a[1] > 0.35)
+  const none = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), dir = new THREE.Vector3(), tmp = new THREE.Vector3()
+  type Death = { at: THREE.Vector3; yaw: number; pitch: number; v: THREE.Vector3; killer: THREE.Vector3; head?: THREE.Vector3 }
+  const combat: Death[] = []
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 200, 300, 101)
+  for (let n = 0; n < 60 * 90 && combat.length < 30; n++) {
+    sim.tick()
+    for (const e of sim.events) if (e.kind === L.E_KILL && e.a !== e.b && e.a < 8 && e.b < 8)
+      combat.push({ at: new THREE.Vector3(sim.player(e.b, 'x'), sim.player(e.b, 'y'), sim.player(e.b, 'z')), yaw: sim.player(e.b, 'yaw'), pitch: sim.player(e.b, 'pitch'), v: new THREE.Vector3(sim.player(e.b, 'vx'), sim.player(e.b, 'vy'), sim.player(e.b, 'vz')), killer: new THREE.Vector3(sim.player(e.a, 'x'), sim.player(e.a, 'y'), sim.player(e.a, 'z')) })
+    for (const [i, d] of sim.news()) sim.input(i, wire(brains[i].think(readSnapshot(d.buffer as ArrayBuffer), { mode: L.M_ZONE, map: id, seat: i, warm: false })))
+  }
+  // Also place deaths right next to containers and walls (facing the surface, killer across cover, ragdoll pushed into cover).
+  const cover: Death[] = [], [x0, z0, x1, z1] = map.bounds
+  for (const s of solidsOf(map)) {
+    if (cover.length >= 24) break
+    if (s.kind !== 0 || (s.flags & (L.THIN | L.CLIP)) || s.b[1] - s.a[1] < 1.2 || s.b[1] - s.a[1] > 5 || Math.max(s.b[0] - s.a[0], s.b[2] - s.a[2]) < 1.2) continue
+    if (s.a[0] <= x0 + 2 || s.b[0] >= x1 - 2 || s.a[2] <= z0 + 2 || s.b[2] >= z1 - 2) continue
+    const cx = (s.a[0] + s.b[0]) / 2, cz = (s.a[2] + s.b[2]) / 2
+    for (const [nx, nz, px, pz] of [[1, 0, s.b[0] + 0.5, cz], [-1, 0, s.a[0] - 0.5, cz], [0, 1, cx, s.b[2] + 0.5], [0, -1, cx, s.a[2] - 0.5]]) {
+      const flD = r.cast(new THREE.Vector3(px, s.a[1] + 2, pz), new THREE.Vector3(0, -1, 0), 4, none)
+      if (flD >= 4) continue
+      const y = s.a[1] + 2 - flD
+      if (y < (map.water ?? -99) + 0.3 || y > s.b[1] - 1) continue
+      const eye = new THREE.Vector3(px, y + 1.66, pz)
+      if (r.cast(new THREE.Vector3(px, y + 0.3, pz), new THREE.Vector3(0, 1, 0), 1.8, none) < 1.7 || r.cast(eye, new THREE.Vector3(nx, 0, nz), 1, none) < 0.7) continue
+      const kx = px - nx * (Math.abs(nx) ? s.b[0] - s.a[0] + 5 : 0) + nz * 3, kz = pz - nz * (Math.abs(nz) ? s.b[2] - s.a[2] + 5 : 0) - nx * 3
+      const kFl = r.cast(new THREE.Vector3(kx, y + 3, kz), new THREE.Vector3(0, -1, 0), 6, none)
+      cover.push({ at: new THREE.Vector3(px, y, pz), yaw: Math.atan2(nx, nz), pitch: 0, v: new THREE.Vector3(-nx * 3, 0, -nz * 3), killer: new THREE.Vector3(kx, kFl < 6 ? y + 3 - kFl : y, kz), head: new THREE.Vector3(px - nx * 0.7, y + 0.3, pz - nz * 0.7) })
+      break
+    }
+  }
+  expect(combat.length).toBeGreaterThanOrEqual(25)
+  expect(cover.length).toBeGreaterThanOrEqual(20)
+  const check = (list: Death[], isCover: boolean) => {
+    let nearCenter = 0, nearCone = 0, seesBody = 0, bodyFov = 0, seesKiller = 0, killerFov = 0, roofTrap = 0
+    for (const k of list) {
+      const cam = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 200), eye = new THREE.Vector3(k.at.x, k.at.y + 1.66, k.at.z)
+      cam.position.copy(eye); cam.rotation.set(k.pitch, k.yaw, 0, 'YXZ')
+      const push = k.at.clone().sub(k.killer).setY(0).normalize().multiplyScalar(3); push.y = 1
+      const head = k.head ?? new THREE.Vector3(k.at.x, k.at.y + 0.3, k.at.z)
+      const us = { seat: 0, at: k.at.clone(), yaw: k.yaw, man: { dead: true, root: { position: k.at.clone(), visible: true }, doing: { h: 1.8, pitch: 0 }, headTop: (v: THREE.Vector3) => v.copy(head) } }
+      const foe = { seat: 1, at: k.killer.clone(), yaw: 0, seen: { alive: true, hp: 80, team: 1, work: false, vy: 0 }, man: { dead: false, root: { position: k.killer.clone(), visible: true }, doing: { h: 1.8, pitch: 0 }, headTop: (v: THREE.Vector3) => v.set(k.killer.x, k.killer.y + 1.7, k.killer.z) } }
+      const g = {
+        map, me: 0, team: 0, mode: L.M_ZONE, over: false, cast: r.cast,
+        view: { camera: cam, look: { gone: 0, hurt: 0, dying: 0 }, cut: false, setFov(f: number) { cam.fov = f; cam.updateProjectionMatrix() } },
+        input: { yaw: k.yaw, using: 'mouse', watch: () => ({ step: 0, view: false }) },
+        people: { get: (s: number) => (s === 0 ? us : s === 1 ? foe : undefined), mates: () => [] },
+        pov: { seat: -1, enter() {}, leave() {}, frame() {} },
+        hud: { watching() {} },
+        last: { match: new Uint32Array(L.MatchWords) },
+      }
+      const down = new Down(g as never, eye.clone(), 1, k.v, push), near = boxes.filter(b => within(b, k.at, 7) && !within(b, eye, 0.15))
+      const viewDist = (o: THREE.Vector3, d: THREE.Vector3, max: number) => {
+        let dist = Math.min(max, r.cast(o, d, max, none))
+        const end = tmp.copy(o).addScaledVector(d, dist)
+        for (const b of near) { if (within(b, o, 0.02)) continue; const u = between(b, o, end); if (u < 1) dist = Math.min(dist, dist * u) }
+        return dist
+      }
+      let minCenter = 99, badCone = false
+      for (let step = 0; step < 45; step++) {
+        down.frame(1 / 60)
+        if (step >= 27) { // Settled frames (0.45..0.75 s): never fill the picture with a near surface.
+          fwd.set(0, 0, -1).applyQuaternion(cam.quaternion); right.set(1, 0, 0).applyQuaternion(cam.quaternion); up.set(0, 1, 0).applyQuaternion(cam.quaternion)
+          const c = viewDist(cam.position, fwd, 6)
+          if (c < minCenter) minCenter = c
+          let blocked = c < 1.5 ? 1 : 0
+          for (const [rx, ry] of [[0.28, 0], [-0.28, 0], [0, 0.18], [0, -0.18]]) {
+            dir.copy(fwd).addScaledVector(right, rx).addScaledVector(up, ry).normalize()
+            if (viewDist(cam.position, dir, 6) < 1.5) blocked++
+          }
+          if (blocked >= 3) badCone = true
+        }
+      }
+      if (minCenter < 1.5) nearCenter++
+      if (badCone) nearCone++
+      expect(Math.abs(new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ').z)).toBeLessThan(0.05)
+      cam.updateMatrixWorld()
+      const bodyPt = new THREE.Vector3(k.at.x, k.at.y + 0.55, k.at.z), killerPt = new THREE.Vector3(k.killer.x, k.killer.y + 1.2, k.killer.z)
+      const toB = bodyPt.clone().sub(cam.position), dB = toB.length(), canB = dB < 0.25 || r.cast(cam.position, toB.multiplyScalar(1 / dB), dB, none) > dB - 0.35
+      const toK = killerPt.clone().sub(cam.position), dK = toK.length(), canK = dK < 0.25 || r.cast(cam.position, toK.multiplyScalar(1 / dK), dK, none) > dK - 0.5
+      if (canB) seesBody++; if (canK) seesKiller++
+      if (!canB && cam.position.y > k.at.y + 2.2) roofTrap++
+      const pb = bodyPt.clone().project(cam), pk = killerPt.clone().project(cam)
+      if (pb.z < 1 && Math.abs(pb.x) < 0.96 && Math.abs(pb.y) < 0.96) bodyFov++
+      if (pk.z < 1 && Math.abs(pk.x) < 0.92 && Math.abs(pk.y) < 0.92) killerFov++
+    }
+    expect(nearCenter).toBe(0)
+    expect(nearCone).toBe(0)
+    expect(roofTrap).toBe(0)
+    expect(seesBody).toBe(list.length)
+    expect(killerFov).toBe(list.length)
+    expect(bodyFov).toBeGreaterThanOrEqual(Math.floor(list.length * 0.9))
+    expect(seesKiller).toBeGreaterThanOrEqual(Math.floor(list.length * (isCover ? 0.45 : 0.85)))
+  }
+  check(combat, false)
+  check(cover, true)
+}, 30000)
 
 test('killcam plays at 1.0x speed, shows kill-tick HP, and skipping never drops back to a dead body', () => {
   let openedHp = -1

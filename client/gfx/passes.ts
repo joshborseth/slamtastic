@@ -12,7 +12,78 @@ export const pass = (fragmentShader: string, uniforms: Uniforms, more: Partial<T
 /** Slim colours have no alpha and half the size of full ones: enough for light, and twice as quick to fill. */
 export const SLIM = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, internalFormat: 'R11F_G11F_B10F' } as const
 export const FULL = { format: THREE.RGBAFormat, type: THREE.HalfFloatType } as const
-export const sheet = (w: number, h: number, kind: THREE.RenderTargetOptions = SLIM) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { depthBuffer: false, ...kind })
+const BYTE = { format: THREE.RGBAFormat, type: THREE.UnsignedByteType } as const
+
+export type TargetCaps = { r32f: boolean; r16f: boolean; slim: boolean; half: boolean; rgHalf: boolean; msaaSlim: number; msaaHalf: number; msaaByte: number }
+const FULL_CAPS: TargetCaps = { r32f: true, r16f: true, slim: true, half: true, rgHalf: true, msaaSlim: 4, msaaHalf: 4, msaaByte: 4 }
+const capsByGl = new WeakMap<WebGL2RenderingContext, TargetCaps>()
+let activeCaps: TargetCaps = FULL_CAPS
+
+/** Probes float render-target and MSAA completeness once per context so Safari/mobile cards without float MSAA fall back cleanly instead of drawing black. */
+export function probeTargets(r: THREE.WebGLRenderer): TargetCaps {
+  const gl = r.getContext() as WebGL2RenderingContext, cached = capsByGl.get(gl)
+  if (cached) return (activeCaps = cached)
+  const hasFloat = !!gl.getExtension('EXT_color_buffer_float'), hasHalf = hasFloat || !!gl.getExtension('EXT_color_buffer_half_float')
+  const maxS = Math.min(4, r.capabilities.maxSamples || 0), fb = gl.createFramebuffer()
+  const clearErr = () => { while (gl.getError() !== gl.NO_ERROR) {} }
+  const canTex = (internal: number, format: number, type: number) => {
+    if (!fb) return false
+    const tex = gl.createTexture()
+    clearErr()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, 4, 4, 0, format, type, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    const ok = gl.getError() === gl.NO_ERROR && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0)
+    gl.deleteTexture(tex); clearErr()
+    return ok
+  }
+  const maxMsaa = (internal: number) => {
+    if (!fb) return 0
+    for (const s of maxS >= 4 ? [4, 2, 0] : maxS >= 2 ? [2, 0] : [0]) {
+      const c = gl.createRenderbuffer(), d = gl.createRenderbuffer()
+      clearErr()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      gl.bindRenderbuffer(gl.RENDERBUFFER, c)
+      if (s > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, s, internal, 4, 4); else gl.renderbufferStorage(gl.RENDERBUFFER, internal, 4, 4)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c)
+      gl.bindRenderbuffer(gl.RENDERBUFFER, d)
+      if (s > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, s, gl.DEPTH_COMPONENT24, 4, 4); else gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 4, 4)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d)
+      const ok = gl.getError() === gl.NO_ERROR && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, null)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null)
+      gl.deleteRenderbuffer(c); gl.deleteRenderbuffer(d); clearErr()
+      if (ok) return s
+    }
+    return -1
+  }
+  const slim = hasFloat && canTex(gl.R11F_G11F_B10F, gl.RGB, gl.UNSIGNED_INT_10F_11F_11F_REV)
+  const half = hasHalf && canTex(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT)
+  const rgHalf = hasHalf && canTex(gl.RG16F, gl.RG, gl.HALF_FLOAT)
+  const r32f = hasFloat && canTex(gl.R32F, gl.RED, gl.FLOAT)
+  const r16f = hasHalf && canTex(gl.R16F, gl.RED, gl.HALF_FLOAT)
+  const msaaSlim = slim ? maxMsaa(gl.R11F_G11F_B10F) : -1
+  const msaaHalf = half ? maxMsaa(gl.RGBA16F) : -1
+  const msaaByte = Math.max(0, maxMsaa(gl.RGBA8))
+  gl.bindTexture(gl.TEXTURE_2D, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  if (fb) gl.deleteFramebuffer(fb)
+  r.state.bindFramebuffer(gl.FRAMEBUFFER, null)
+  const caps: TargetCaps = { r32f, r16f, slim, half, rgHalf, msaaSlim, msaaHalf, msaaByte }
+  capsByGl.set(gl, caps)
+  return (activeCaps = caps)
+}
+
+function safeKind(kind: THREE.RenderTargetOptions): THREE.RenderTargetOptions {
+  const c = activeCaps
+  if (kind.internalFormat === 'R11F_G11F_B10F') return c.slim ? kind : { ...kind, ...(c.half ? FULL : BYTE), internalFormat: undefined }
+  if (kind.format === THREE.RedFormat && kind.type === THREE.FloatType) return c.r32f ? kind : { ...kind, type: c.r16f ? THREE.HalfFloatType : THREE.UnsignedByteType }
+  if (kind.format === THREE.RGFormat && kind.type === THREE.HalfFloatType) return c.rgHalf ? kind : { ...kind, type: THREE.UnsignedByteType }
+  if (kind.type === THREE.HalfFloatType) return c.half ? kind : { ...kind, type: THREE.UnsignedByteType }
+  return kind
+}
+export const sheet = (w: number, h: number, kind: THREE.RenderTargetOptions = SLIM) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { depthBuffer: false, ...safeKind(kind) })
 
 export class Painter {
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -82,19 +153,27 @@ export class Stage {
   private gl: WebGL2RenderingContext
   w: number; h: number
   constructor(private r: THREE.WebGLRenderer, readonly width: number, readonly height: number, samples: number, slim: boolean) {
-    const gl = (this.gl = r.getContext() as WebGL2RenderingContext), state = r.state
+    const gl = (this.gl = r.getContext() as WebGL2RenderingContext), state = r.state, caps = probeTargets(r)
     this.w = width; this.h = height
-    this.pic = new THREE.WebGLRenderTarget(width, height, { ...(slim ? SLIM : FULL), depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType) })
+    // Fallback chain: R11F MSAA -> RGBA16F MSAA -> non-MSAA float -> RGBA8.
+    let opts: THREE.RenderTargetOptions = BYTE, colorFmt: number = gl.RGBA8, n = Math.min(samples, caps.msaaByte)
+    if (slim && caps.slim && caps.msaaSlim >= 0 && (samples === 0 || caps.msaaSlim > 0 || caps.msaaHalf <= 0)) {
+      opts = SLIM; colorFmt = gl.R11F_G11F_B10F; n = Math.min(samples, caps.msaaSlim)
+    } else if (caps.half && caps.msaaHalf >= 0) {
+      opts = FULL; colorFmt = gl.RGBA16F; n = Math.min(samples, caps.msaaHalf)
+    }
+    this.pic = new THREE.WebGLRenderTarget(width, height, { ...opts, depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType) })
     r.initRenderTarget(this.pic)
     this.one = (r.properties.get(this.pic) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer
     this.many = gl.createFramebuffer(); this.color = gl.createRenderbuffer(); this.depth = gl.createRenderbuffer()
-    const n = Math.min(samples, r.capabilities.maxSamples)
     state.bindFramebuffer(gl.FRAMEBUFFER, this.many)
-    for (const [b, kind, spot] of [[this.color, slim ? gl.R11F_G11F_B10F : gl.RGBA16F, gl.COLOR_ATTACHMENT0], [this.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]] as const) {
-      gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, kind, width, height); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, spot, gl.RENDERBUFFER, b)
+    for (const [b, kind, spot] of [[this.color, colorFmt, gl.COLOR_ATTACHMENT0], [this.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]] as const) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, b)
+      if (n > 0) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, kind, width, height); else gl.renderbufferStorage(gl.RENDERBUFFER, kind, width, height)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, spot, gl.RENDERBUFFER, b)
     }
     gl.bindRenderbuffer(gl.RENDERBUFFER, null); state.bindFramebuffer(gl.FRAMEBUFFER, null)
-    this.aim = new THREE.WebGLRenderTarget(width, height, slim ? SLIM : FULL); (r as unknown as { setRenderTargetFramebuffer(t: THREE.WebGLRenderTarget, f: WebGLFramebuffer): void }).setRenderTargetFramebuffer(this.aim, this.many)
+    this.aim = new THREE.WebGLRenderTarget(width, height, opts); (r as unknown as { setRenderTargetFramebuffer(t: THREE.WebGLRenderTarget, f: WebGLFramebuffer): void }).setRenderTargetFramebuffer(this.aim, this.many)
   }
   /** Draws only so many pixels of it until told otherwise. */
   part(k: number) { this.w = Math.max(2, Math.round(this.width * k)); this.h = Math.max(2, Math.round(this.height * k)); this.aim.viewport.set(0, 0, this.w, this.h) }

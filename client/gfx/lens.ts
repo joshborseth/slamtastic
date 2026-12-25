@@ -122,7 +122,7 @@ const print = () => new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uTex, uGlow, uSoft, uDirt, uWarp, uBlood, uRain, uAround; uniform highp sampler2D uNear2; uniform vec2 uPartA; uniform vec4 uEven; uniform vec2 uPart, uTexel, uPartG, uTexelG, uPart2, uTexel2, uSize2; uniform vec3 uSunAt, uSunC, uFocus;
     uniform float uAspect, uTime, uHurt, uNearDeath, uFlash, uDark, uWater, uGone, uSlow, uCine, uBlur, uDrops, uWarps;
     ${FILM} ${WHOLE}
-    float rimAt( vec2 p ) { p *= p; p *= p * p; return pow( p.x + p.y, 0.16667 ); }
+    float rimAt( vec2 p ) { p *= p; p *= p * p; return pow( max( p.x + p.y, 1e-8 ), 0.16667 ); }
     vec3 pic( vec2 p ) { return textureLod( uTex, clamp( p * uPart, uTexel * 0.5, uPart - uTexel * 0.5 ), 0.0 ).rgb; }
     vec3 glow( vec2 p ) { return textureLod( uGlow, clamp( p * uPartG, uTexelG * 0.5, uPartG - uTexelG * 0.5 ), 0.0 ).rgb; }
     vec3 softly( vec2 p ) { return textureLod( uSoft, clamp( p * uPart2, uTexel2, uPart2 - uTexel2 ), 0.0 ).rgb; }
@@ -143,7 +143,7 @@ const print = () => new THREE.ShaderMaterial({
       // Colours part at the rim only while something is wrong.
       float split = ( ( uHurt * 0.0035 + uNearDeath * 0.003 ) * smoothstep( 0.35, 0.8, edge ) + uSlow * 0.0022 + uFlash * 0.004 + uWater * 0.002 ) * edge * 3.0;
       if ( split > 0.0002 ) { c.r = pic( uv + o * split ).r; c.b = pic( uv - o * split ).b; }
-      if ( uFocus.y + uFocus.z > 0.0 ) c = mix( c, softly( uv ), smoothstep( 0.03, 0.3, off( texelFetch( uNear2, ivec2( vUv * uSize2 ), 0 ).r ) ) );
+      if ( uFocus.y + uFocus.z > 0.0 ) c = mix( c, softly( uv ), smoothstep( 0.03, 0.3, off( texelFetch( uNear2, clamp( ivec2( vUv * uSize2 ), ivec2( 0 ), ivec2( uSize2 ) - 1 ), 0 ).r ) ) );
       float haze = clamp( uBlur + wet * 0.45 + uWater * 0.5 + uGone * smoothstep( 0.1, 0.6, edge ) * 0.6, 0.0, 1.0 );
       vec3 g = glow( uv );
       if ( haze > 0.0 ) c = mix( c, whole( g ), haze * 0.88 );
@@ -165,7 +165,7 @@ const print = () => new THREE.ShaderMaterial({
       c *= vBright * ( 1.0 - edge * ( 0.3 + uSlow * 0.35 + uGone * 0.3 + uCine * 0.2 ) );
       if ( uWater > 0.0 ) {
         // Red goes first, then everything, into the green dark.
-        float far = abs( texelFetch( uNear2, ivec2( vUv * uSize2 ), 0 ).r ); vec3 deep = mix( vec3( 0.03, 0.34, 0.36 ), vec3( 0.0, 0.07, 0.11 ), smoothstep( 0.75, 0.1, vUv.y ) );
+        float far = abs( texelFetch( uNear2, clamp( ivec2( vUv * uSize2 ), ivec2( 0 ), ivec2( uSize2 ) - 1 ), 0 ).r ); vec3 deep = mix( vec3( 0.03, 0.34, 0.36 ), vec3( 0.0, 0.07, 0.11 ), smoothstep( 0.75, 0.1, vUv.y ) );
         c = mix( c, mix( deep, c * vec3( 0.5, 0.95, 0.95 ), vec3( exp( - far * 0.3 ), exp( - far * 0.1 ), exp( - far * 0.09 ) ) ), uWater );
       }
       c = c * ( 1.0 + uFlash * 7.0 ) + uFlash * uFlash * vec3( 3.2, 3.0, 2.7 );

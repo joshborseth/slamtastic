@@ -1,5 +1,5 @@
 /** A small shooting gallery inside the settings. It turns exactly as the game does, so a slider can be felt the moment it moves. */
-import { grab, hands, mouseTurn, padTurn } from '../input.ts'
+import { dropLock, grab, hands, lockedElement, mouseTurn, padTurn } from '../input.ts'
 import { settings } from '../settings.ts'
 import { h } from './kit.ts'
 
@@ -35,9 +35,9 @@ export function trial(rumble: () => void, play: (name: string) => void) {
   const near = () => 1 + (zoom - 1) * ads
   const turn = (y: number, p: number) => { yaw = Math.max(-1.4, Math.min(1.4, yaw + y)); pitch = Math.max(-0.6, Math.min(0.8, pitch + p)) }
   const button = (e: MouseEvent) => { if (!held) return; e.preventDefault(); if (e.button === 2) { if (!settings.aimToggle) aiming = e.type === 'mousedown'; else if (e.type === 'mousedown') aiming = !aiming } else if (e.type === 'mousedown') fire() }
-  const lock = () => { const now = document.pointerLockElement === c; if (now && !held) last = time; held = now; aiming = false; root.classList.toggle('held', held) }
+  const lock = () => { const now = lockedElement() === c; if (now && !held) last = time; held = now; aiming = false; root.classList.toggle('held', held) }
   c.addEventListener('click', () => { if (!held) grab(c) }); c.addEventListener('mousedown', button); c.addEventListener('mouseup', button); c.addEventListener('contextmenu', e => e.preventDefault()); c.addEventListener('mousemove', e => { if (held) move(e) })
-  document.addEventListener('pointerlockchange', lock)
+  document.addEventListener('pointerlockchange', lock); document.addEventListener('webkitpointerlockchange', lock)
   const draw = () => {
     const sky = g.createLinearGradient(0, 0, 0, H), rim = H / 2 + Math.tan(pitch) * focal
     g.globalAlpha = 1; g.fillStyle = '#0c1117'; g.fillRect(0, 0, W, H)
@@ -67,6 +67,6 @@ export function trial(rumble: () => void, play: (name: string) => void) {
       score.textContent = hits > 1 ? `${Math.round((100 * hits) / shots)}% hit, ${(spent / hits).toFixed(2)} s each` : ''
       draw()
     },
-    gone() { document.removeEventListener('pointerlockchange', lock); if (held) document.exitPointerLock() },
+    gone() { document.removeEventListener('pointerlockchange', lock); document.removeEventListener('webkitpointerlockchange', lock); if (held) dropLock() },
   }
 }

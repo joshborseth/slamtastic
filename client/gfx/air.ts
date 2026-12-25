@@ -36,7 +36,7 @@ export const AIR = /* glsl */ `
     return c + uAirGlow * ( pow( toward, 6.0 ) * 0.12 + pow( toward, 48.0 ) * 0.4 );
   }
   float hazeAt( vec3 at, vec3 eye ) {
-    vec3 ray = at - eye; float far = length( ray ), thick = pow( far * uAir.x, 1.8 ) * 1.6;
+    vec3 ray = at - eye; float far = length( ray ), thick = pow( max( far * uAir.x, 1e-6 ), 1.8 ) * 1.6;
     if ( uAir.y > 0.0 ) {
       // Mist thins with height. This sums it up along the way there.
       float rise = ray.y * uAir.z;
