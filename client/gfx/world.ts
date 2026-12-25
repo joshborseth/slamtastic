@@ -29,7 +29,7 @@ import { Falls } from './weather.ts'
 export { model } from './props.ts'
 
 export type World = {
-  map: GameMap; film: THREE.Data3DTexture; group: THREE.Group; sun: THREE.DirectionalLight; sky: Sky; falls: Falls; halos: Halos
+  map: GameMap; film: THREE.Data3DTexture; group: THREE.Group; sun: THREE.DirectionalLight; shade: Sun; sky: Sky; falls: Falls; halos: Halos
   /** Walls, ground, props and plants: only the first drawing of a frame has to look through them. */
   fixed: THREE.Group
   /** Something broke the surface of the water: 1 is somebody falling in, 0.2 a bullet. */
@@ -152,7 +152,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   const colours = await live(film)
   step(1)
   return {
-    map, film: colours, fixed, sun, sky: above, falls, halos,
+    map, film: colours, fixed, sun, shade, sky: above, falls, halos,
     splash(at: { x: number; z: number }, power: number) { sea?.splash(at.x, at.z, power, shared.time.value) },
     update(_dt: number, time: number, camera: THREE.Camera) { look(camera); above.update(time); props.update(time); grass?.update(); sea?.update(camera as THREE.PerspectiveCamera, time) },
   }

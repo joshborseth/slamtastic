@@ -90,24 +90,27 @@ export class View {
   configure(q: Quality, fit: { maxDpr: number; maxPixels: number; sharedMemory: boolean }) {
     const same = q === this.quality && this.fit.maxDpr === fit.maxDpr && this.fit.maxPixels === fit.maxPixels && this.fit.sharedMemory === fit.sharedMemory
     if (same) return
-    this.quality = q; this.fit = { ...fit }; this.pace.reset(); this.resize()
+    this.fit = { ...fit }; this.setQuality(q)
   }
   get sharedMemory() { return this.fit.sharedMemory }
   /** Shadow map resolution: shared-memory laptops stay at 2048 to save 50 MB of memory and 48 MB/frame of copies; discrete cards keep the quality's full size. */
   get shadowSize() { const s = QUALITY[this.quality].shadow; return this.fit.sharedMemory ? Math.min(s, 2048) : s }
-  setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.resize() }
+  setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.place?.shade.fit(this.shadowSize); this.resize() }
   resize() {
     const q = QUALITY[this.quality], maxSide = this.renderer.capabilities.maxTextureSize || 4096
     const { screenW, screenH, renderW: w, renderH: h } = renderDimensions(innerWidth, innerHeight, devicePixelRatio || 1, q.scale, this.fit.maxDpr, this.fit.maxPixels, maxSide)
     this.renderSize.width = w; this.renderSize.height = h
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(screenW, screenH, false)
-    this.stage?.dispose(); this.shade?.dispose(); this.moving?.dispose(); this.lens?.dispose()
+    const old = [this.shade, this.moving, this.lens]; this.stage?.dispose()
     this.stage = new Stage(this.renderer, w, h, q.samples, q.slim); this.shade = new Shade(w, h, q); this.moving = new Motion(w, h, q.motion > 0); this.lens = new Lens(w, h, q.glow)
     deep.uDeep.value = this.stage.pic.depthTexture; deep.uShot.value = this.stage.pic.texture
     this.camera.aspect = this.near.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix(); this.near.updateProjectionMatrix()
     this.settle()
+    // The new passes take over the programs of the old ones, so those go last. What is new for this quality is built now and not with the next picture.
+    if (this.place) this.films()
+    for (const x of old) x?.dispose()
   }
   /** A field of view across the screen, as players set it, for a 16:9 screen. */
   setFov(across: number, zoom = 1) {
