@@ -174,7 +174,7 @@ def holo():
         o.append(box((x - 3, x + 3), (-48.2, -45), (9.6, 15.4), RUBBER, .7, 1.4))
     o.append(tilt(box((-21.4, -17.6), (-28, 10), (1.2, 5.6), STEEL, .8, 1.6), z=-2, about=(-19, 8, 0)))
     o += [box((-3.6, 3.6), (-24, -16), (19.4, 21.4), PLASTIC, .7), turned([(-15.9, 1.4), (-15.7, 1.1), (-15.9, 0)], LENS, 10, 'y', (0, 0, 20.6))]
-    return o, dict(lens=glass(33.4, 25.9, 4.6, hc, 14.5), pane=Soup(*[getattr(glass(39, 30.2, 5, hc, 37), a) for a in ('p', 'n', 'u', 'slot', 'piece')])), dict(eye=(0, -20, hc))
+    return o, dict(lens=glass(33.4, 25.9, 4.6, hc, 14.5)), dict(eye=(0, -20, hc))
 
 
 def scope():
