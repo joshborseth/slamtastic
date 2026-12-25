@@ -57,6 +57,8 @@ export class Game {
   onOver: (() => void) | null = null
   /** Told when the server has decided the match. */
   winner = -1
+  /** Set by a class picker while open on death so respawn waits for the player to finish choosing. */
+  picking = false
   last: Snapshot | null = null
   /** Seconds since we came in, and the step of the match the picture shows. */
   time = 0; get tick() { return this.clock.tick }
@@ -93,6 +95,8 @@ export class Game {
     for (const o of shown) o.visible = false; slug.visible = false; this.fx.clear()
     this.late = []; this.ready = true
   }
+  /** Whether respawn is held past the mode minimum (watching KillCam, picking a class, or paused while dead). */
+  holdingSpawn() { return !this.alive && this.mode !== L.M_FUSE && !this.over && (this.picking || !this.input.playing || this.director.holding) }
   /** Nobody moves before the start and after the end. */
   held(seq: number) { return this.winner >= 0 || this.clock.held(seq) }
   get over() { return this.last?.match[M.phase] === 3 || this.winner >= 0 }
@@ -111,7 +115,8 @@ export class Game {
     this.tape.add(raw, s.tick)
     this.hits.settle(s); let blast = false
     for (const e of s.events) {
-      this.tape.note(e, s.tick, this.side(e.a)); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
+      const killerHp = e.kind === L.E_KILL ? s.seen.find(x => x.seat === e.a)?.hp : undefined
+      this.tape.note(e, s.tick, this.side(e.a), killerHp); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
       if ((blast || this.near(e)) && this.ready && !this.director.on && !document.hidden) this.news.shown(e, this.me); else this.late.push({ tick: s.tick, e })
     }
   }
@@ -121,7 +126,7 @@ export class Game {
     return (e.kind === L.E_HIT || e.kind === L.E_KILL) && (e.a === this.me || e.b === this.me) && !this.trainer
   }
   /** Alive again. */
-  private back() { this.self.back(); this.eyes.back(); this.sound.play('spawn') }
+  private back() { this.eyes.dead?.leave(); this.self.back(); this.eyes.back(); this.sound.play('spawn') }
 
   // ---- Every frame ----
   frame(now: number, dt: number) {
@@ -134,11 +139,14 @@ export class Game {
     this.clock.frame(now / 1000, dt)
     self.frame(dt)
     this.trainer?.frame(dt)
-    if (this.director.frame(dt)) { if (this.replay.on) this.miss(); this.eyes.rest(dt) }
+    if (this.director.frame(dt)) { if (this.replay.on) this.miss(); this.eyes.dead?.leave(); this.eyes.rest(dt) }
     else {
+      this.eyes.dead?.pick()
+      const watch = this.eyes.dead?.eyes ?? -1
       // Our own body stays hidden until the picture shows us going down.
-      this.live(dt, (self.alive || !this.eyes.dead) && !(this.over && this.director.away) ? this.me : -1)
+      this.live(dt, (self.alive || !this.eyes.dead) && !(this.over && this.director.away) ? this.me : watch)
       this.eyes.frame(dt)
+      this.eyes.dead?.show(dt)
     }
     tread(view.camera.position, this.people.all.values())
     this.fx.update(this.replay.on ? dt * this.replay.speed : dt)
@@ -148,7 +156,8 @@ export class Game {
   /** Shows the match as it is now, seen by nobody or out of somebody's eyes. */
   live(dt: number, eyes: number) {
     // After a while in another tab the news is old: nobody wants a minute of shots in one bang.
-    while (this.late.length && this.late[0].tick <= this.tick + 0.5) { const { e, tick } = this.late.shift()!; if (this.tick - tick < 60) this.news.shown(e, this.me) }
+    const look = eyes >= 0 ? eyes : this.me
+    while (this.late.length && this.late[0].tick <= this.tick + 0.5) { const { e, tick } = this.late.shift()!; if (this.tick - tick < 60) this.news.shown(e, look) }
     this.people.show(this.snaps, this.tick, dt, eyes, true)
     this.things.show(this.last!, dt, eyes)
   }
@@ -168,9 +177,11 @@ export class Game {
     const s = this.last?.seen ?? []
     return this.who.map(w => { const x = s.find(p => p.seat === w.seat); return { seat: w.seat, name: w.name, team: w.team, ours: w.team === this.team, me: w.seat === this.me, away: w.away, pad: w.pad, kills: x?.kills ?? 0, deaths: x?.deaths ?? 0, assists: x?.assists ?? 0, score: x?.score ?? 0, objA: x?.objA ?? 0, objB: x?.objB ?? 0, alive: x?.alive ?? false } }).sort((a, b) => b.score - a.score || b.kills - a.kills)
   }
-  /** The next team mate to watch. */
-  next() { this.eyes.next() }
+  /** The next (`dir >= 0`) or previous (`dir < 0`) team mate to watch. */
+  next(dir = 1) { this.eyes.dead?.next(dir) }
+  prev() { this.eyes.dead?.next(-1) }
+  toggleView() { this.eyes.dead?.toggle() }
   redress() { this.eyes.redress() }
-  dispose() { void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
+  dispose() { this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
 }
 const NO_HELP = [1, 0, 0] as const

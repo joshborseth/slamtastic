@@ -12,13 +12,19 @@ const M = L.Match, P = L.Player
 export interface Scene { frame(dt: number): boolean; end(): void; skip?(): void }
 
 export class Director {
-  private scene: Scene | null = null; private round = -1; private waited = 0; private played = false; private after = 0; private step = 0; private seen = false
+  private scene: Scene | null = null; private round = -1; private waited = 0; private played = false; private after = 0; private step = 0; private seen = false; private wasAlive = true; private skipEarly = false
   /** Every filmed moment of the end has been shown, or skipped. */
   done = false
   constructor(private g: Game) {}
   get on() { return !!this.scene }
   /** The end is being told: nobody looks through their own eyes any more. */
   get away() { return this.step > 0 }
+  /** Whether the film wants the server to hold respawn past the mode minimum. */
+  get holding() {
+    if (this.scene instanceof KillCam) return !this.scene.want
+    const d = this.g.eyes.dead
+    return !this.scene && !this.g.alive && this.g.mode !== L.M_FUSE && !!d && !this.seen && !!d.deed && !this.skipEarly
+  }
 
   /** True while a scene has the picture. */
   frame(dt: number): boolean {
@@ -30,7 +36,10 @@ export class Director {
   }
   skip() { if (this.scene?.skip) this.scene.skip() }
   /** A film that still runs has to be over before the next one is made: both use the same replay. */
-  private cut(to: Scene | null) { this.scene?.end(); this.scene = to; this.g.input.took() }
+  private cut(to: Scene | null) {
+    if (this.scene instanceof KillCam && !to && this.g.mode === L.M_FUSE && this.g.eyes.dead) this.g.eyes.dead.readyWatch = true
+    this.scene?.end(); this.scene = to; this.g.input.took()
+  }
 
   private choose(dt: number) {
     const g = this.g, m = g.last!.match, phase = m[M.phase], left = floats(m)[M.phase_t]
@@ -48,12 +57,18 @@ export class Director {
       return
     }
     // Down: a look back first, then through the eyes of whoever did it.
-    if (g.alive) { if (this.scene) this.cut(null); this.seen = false; return }
+    if (g.alive) { if (this.scene) this.cut(null); this.seen = false; this.skipEarly = false; this.wasAlive = true; return }
+    if (this.wasAlive) { this.wasAlive = false; g.input.took() }
     const d = g.eyes.dead
-    if (d && !this.seen && d.deed && d.time > (g.mode === L.M_FUSE ? 1.2 : 0.75)) {
+    if (d && !this.seen && !this.scene && d.time > 0.25 && g.input.took()) this.skipEarly = true
+    if (d && !this.seen && d.deed && d.time > (g.mode === L.M_FUSE ? 1.0 : 0.75)) {
       this.seen = true
-      const room = g.mode === L.M_FUSE ? 5.5 : g.rules.own.f[P.spawn_t]
-      if (room > 1.3) { if (this.scene) this.cut(null); const s = new KillCam(g, g.tape.clip(d.deed), room); if (s.ready) this.cut(s) }
+      const left = g.mode === L.M_FUSE ? 9 : Math.max(0, g.rules.own.f[P.spawn_t])
+      if (g.mode === L.M_FUSE || !this.skipEarly || left > 0.45) {
+        if (this.scene) this.cut(null)
+        const s = new KillCam(g, g.tape.clip(d.deed), this.skipEarly && g.mode !== L.M_FUSE)
+        if (s.ready) this.cut(s)
+      }
     }
   }
   /** After the last point: the word, the final kill, the winners, the numbers. */

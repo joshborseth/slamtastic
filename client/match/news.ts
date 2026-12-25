@@ -39,7 +39,7 @@ export class News {
         if (e.nx !== 2) g.people.cry(e.b, 'die', eyes)
         const loud = e.v === 21 || e.v === 22, from = loud ? this.burst : mine ? g.view.camera.position : o?.man.root.position, push = at.clone().sub(from ?? at).setY(0).normalize().multiplyScalar(loud ? 6 : e.v === 2 ? 5 : 3); push.y = loud ? 4 : 1
         if (e.b !== eyes) fx.kill(at.clone().setY(at.y + 1.15), push.clone().normalize(), this.colour(e.b), mine)
-        if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : { kind: 'kill', tick: g.tick, by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z] })
+        if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : { kind: 'kill', tick: g.last?.tick ?? Math.round(g.tick), by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z], hp: g.last?.seen.find(x => x.seat === e.a)?.hp })
         else { const v = g.people.get(e.b); if (v) g.people.fall(e.b, push, new V(v.seen?.vx, v.seen?.vy, v.seen?.vz), 0) }
         const v = g.people.get(e.b); if (v && !g.replay.on) v.fell = g.last!.tick
         break

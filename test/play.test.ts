@@ -5,10 +5,14 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { MAPS, wholeMap } from '../shared/maps/index.ts'
 import { MAINS, setupFor, stakeOf } from '../shared/modes.ts'
-import { packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
+import { IDLE, packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
+import { Down } from '../client/match/down.ts'
 import { Hits } from '../client/match/hits.ts'
+import { KillCam } from '../client/match/killcam.ts'
 import { Rules } from '../client/match/rules.ts'
+import { Tape } from '../client/match/tape.ts'
+import * as THREE from 'three'
 import { Brain, Ground } from '../tools/brain.ts'
 import { solidsOf, type GameMap } from '../shared/map.ts'
 import { proof } from './proof.ts'
@@ -117,6 +121,104 @@ test('objective numbers travel over the wire for Lockdown, Fuse and Dunk, and ma
   const dSnap = readSnapshot([...dSim.news()][0][1].buffer as ArrayBuffer)
   expect(dSnap.seen[0].objA).toBe(1)
   expect(dSnap.seen[0].objB).toBe(1)
+})
+
+test('respawn wait bit travels over the wire, holds spawn past the minimum, and returns on release without turning the spawn yaw', () => {
+  const map = wholeMap('foundry'), sim = new Sim(Core.now(rules), map)
+  sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 300, 7)
+  for (let n = 0; n < 370; n++) sim.tick()
+  const inner = sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }
+  inner.ps.u[P.alive] = 0; inner.ps.f[P.hp] = 0; inner.ps.f[P.spawn_t] = 1.5
+  let seq = 0
+  // Hold respawn for 3 seconds (past the 1.5 s Lockdown minimum) using IDLE | WAIT over the wire.
+  for (let n = 0; n < 180; n++) {
+    sim.input(0, wire({ seq: ++seq, keys: IDLE | L.WAIT, mx: 0, my: 0, yaw: 2.5, pitch: 0.5, view: 0 }))
+    sim.tick()
+  }
+  expect(sim.player(0, 'alive')).toBe(0)
+  // Release WAIT: player spawns immediately, and IDLE must not clobber their spawn pitch/yaw.
+  sim.input(0, wire({ seq: ++seq, keys: IDLE, mx: 0, my: 0, yaw: 2.5, pitch: 0.5, view: 0 }))
+  sim.tick()
+  expect(sim.player(0, 'alive')).toBe(1)
+  expect(sim.player(0, 'pitch')).toBeCloseTo(0, 3)
+})
+
+test('killcam tape records exact killer health at the kill tick even if killer later heals or dies', () => {
+  const map = wholeMap('foundry'), sim = new Sim(Core.now(rules), map), tape = new Tape()
+  sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 300, 7)
+  for (let n = 0; n < 370; n++) sim.tick()
+  const inner = sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }, W = L.PlayerWords
+  // Killer (seat 1) is hurt to 34 HP when they kill seat 0.
+  inner.ps.f[W + P.hp] = 34; inner.ps.f[W + P.regen_t] = 4.5
+  sim.tick()
+  const killRaw = [...sim.news()][0][1].slice().buffer as ArrayBuffer, killSnap = readSnapshot(killRaw)
+  tape.add(killRaw, killSnap.tick)
+  tape.note({ kind: L.E_KILL, a: 1, b: 0, v: 0, x: 0, y: 0, z: 0, nx: 1, ny: 1, nz: 10 }, killSnap.tick, 1, killSnap.seen.find(x => x.seat === 1)?.hp)
+  // Half a second later killer dies (0 HP) — tape must still remember 34 HP at the kill tick!
+  inner.ps.u[W + P.alive] = 0; inner.ps.f[W + P.hp] = 0
+  for (let n = 0; n < 40; n++) { sim.tick(); const r = [...sim.news()][0][1].slice().buffer as ArrayBuffer; tape.add(r, readSnapshot(r).tick) }
+  const clip = tape.final(1)!
+  expect(clip.deed.hp).toBe(34)
+  const snapAtKill = clip.raw.map(readSnapshot).find(s => s.tick === clip.deed.tick)!
+  expect(snapAtKill.seen.find(x => x.seat === 1)?.hp).toBe(34)
+})
+
+test('death camera stays above the floor in the first 0.75 s and Fuse spectating cycles mates in 1st or 3rd person with plant/defuse status', () => {
+  const map = wholeMap('stormbreak'), r = new Rules(Core.now(rules), map)
+  const spawn = map.spots.find(s => s.kind === 1)!, cam = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 200)
+  cam.position.set(spawn.at[0], spawn.at[1] + 1.6, spawn.at[2])
+  let povSeat = -1, watched: [string, number, string, string] = ['', 0, '', ''], step = 0, view = false
+  const mate = (seat: number, name: string, work = false) => ({ seat, at: new THREE.Vector3(spawn.at[0] + seat * 2, spawn.at[1], spawn.at[2]), yaw: 0, who: { name }, seen: { seat, alive: true, hp: 82, team: 0, work, vy: 0 }, man: { dead: false, root: { position: new THREE.Vector3(), visible: true }, doing: { h: 1.8, pitch: 0 }, headTop: (v: THREE.Vector3) => v.set(spawn.at[0], spawn.at[1] + 1.7, spawn.at[2]) } })
+  const mates = [mate(1, 'Vasquez', true), mate(2, 'Teller', false), mate(3, 'Okafor', false)]
+  const all = new Map(mates.map(m => [m.seat, m]))
+  const g = {
+    map, me: 0, team: 0, mode: L.M_FUSE, over: false, cast: r.cast,
+    view: { camera: cam, look: { gone: 1, hurt: 0.35, dying: 0.5 }, cut: false, setFov() {} },
+    input: { yaw: 0, using: 'mouse', watch: () => { const out = { step, view }; step = 0; view = false; return out } },
+    people: { get: (s: number) => all.get(s), mates: () => mates },
+    pov: { get seat() { return povSeat }, enter(o: { seat: number }) { povSeat = o.seat }, leave() { povSeat = -1 }, frame() {} },
+    hud: { watching(name: string, hp: number, doing = '', hint = '') { watched = [name, hp, doing, hint] } },
+    last: { match: new Uint32Array(L.MatchWords) },
+  }
+  const down = new Down(g as never, cam.position.clone(), 5, new THREE.Vector3(0, -9, 0), new THREE.Vector3(2, -4, 1))
+  for (let i = 0; i < 45; i++) {
+    down.frame(1 / 60)
+    expect(cam.position.y).toBeGreaterThanOrEqual(spawn.at[1] + 0.45)
+  }
+  // Enter Fuse spectating immediately after KillCam: defaults to 1st person through Vasquez's eyes and shows Planting.
+  down.readyWatch = true
+  down.pick(); down.frame(1 / 60); down.show(1 / 60)
+  expect(down.eyes).toBe(1); expect(povSeat).toBe(1); expect(watched[0]).toBe('Vasquez'); expect(watched[2]).toBe('Planting'); expect(g.view.look.gone).toBe(0)
+  // Next -> Teller, Previous -> back to Vasquez, Previous again -> wraps to Okafor.
+  step = 1; down.pick(); down.frame(1 / 60); down.show(1 / 60); expect(down.eyes).toBe(2); expect(watched[0]).toBe('Teller')
+  step = -1; down.pick(); expect(down.eyes).toBe(1)
+  step = -1; down.pick(); expect(down.eyes).toBe(3)
+  // Toggle to over-the-shoulder (2nd choice) and back to 1st person.
+  view = true; down.pick(); down.frame(1 / 60); down.show(1 / 60); expect(down.eyes).toBe(-1); expect(povSeat).toBe(-1); expect(down.third).toBe(true)
+  view = true; down.pick(); expect(down.eyes).toBe(3); expect(povSeat).toBe(3)
+})
+
+test('killcam plays at 1.0x speed, shows kill-tick HP, and skipping never drops back to a dead body', () => {
+  let openedHp = -1
+  const replay = { eyes: 1, speed: 99, since: -180, start: () => true, hpAt: () => 41, frame() { this.since += 1 }, stop() {} }
+  const ownF = new Float32Array(L.PlayerWords); ownF[L.Player.spawn_t] = 1.2
+  const g = {
+    mode: L.M_ZONE, replay, rules: { own: { f: ownF } },
+    people: { get: () => ({ seen: { alive: true }, man: { dead: false } }) },
+    pov: { enter() {}, frame() {} },
+    sound: { play() {} },
+    cine: { open(_: string, d: { hp?: number }) { openedHp = d.hp ?? -1 }, count() {}, close() {} },
+  }
+  const clip = { deed: { kind: 'kill' as const, tick: 300, by: 1, to: 0, how: 0, head: false, far: 12, at: [0, 0, 0] as [number, number, number] }, raw: [] }
+  const kc = new KillCam(g as never, clip)
+  expect(kc.ready).toBe(true); expect(openedHp).toBe(41)
+  expect(kc.frame(1 / 60)).toBe(true); expect(replay.speed).toBe(1)
+  // Skipping in Lockdown releases WAIT (`want = true`) while keeping KillCam up until respawn cuts it.
+  kc.skip(); expect(kc.want).toBe(true); expect(kc.frame(1 / 60)).toBe(true); expect(replay.speed).toBe(1)
+  // Skipping in Fuse closes KillCam immediately into teammate spectating.
+  g.mode = L.M_FUSE
+  const kf = new KillCam(g as never, clip)
+  kf.skip(); expect(kf.frame(1 / 60)).toBe(false)
 })
 
 for (const id of FIELDS) for (const saved of [false, true]) test(`the core on ${id} is planted and ${saved ? 'defused' : 'goes off'}`, () => {

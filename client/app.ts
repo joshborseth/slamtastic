@@ -279,7 +279,7 @@ export class App {
     if (!typing && (e.code === 'KeyQ' || e.code === 'KeyE')) this.turnTab(e.code === 'KeyE' ? 1 : -1)
   }
   private pad(b: PadButton, repeat: boolean) {
-    if (this.input.playing) { if (b === 'start') this.pause(); else if (b === 'a' && this.game && !this.game.alive) this.game.next(); return }
+    if (this.input.playing) { if (b === 'start') this.pause(); return }
     if (this.typer.up) return this.typer.pad(b)
     if (!this.screen || (repeat && (b === 'x' || b === 'lb' || b === 'rb')) || this.page.pad?.(b)) return
     this.steered = true

@@ -246,7 +246,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
     ps[j].hp = 0.0
     ps[j].deaths += 1
     ps[j].run = 0
-    ps[j].spawn_t = if ps[j].dummy == 1 { 1.2 } else if m.mode == M_FUSE { 9999.0 } else { 3.0 }
+    ps[j].spawn_t = spawn_wait(m.mode, ps[j].dummy)
     if by != j {
         ps[by].kills += 1
         ps[by].score += 100
