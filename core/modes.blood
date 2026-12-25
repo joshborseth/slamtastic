@@ -82,7 +82,7 @@ fn threat(o: Player, q: Spot, w: World) -> f32 {
     let near = cap(1.35 - d / 55.0, 0.45, 1.0)
     let front = ((o.x - q.x) * std.f32.sin(o.yaw) + (o.z - q.z) * std.f32.cos(o.yaw)) / hi(d, 0.1)
     let eye = o.y + o.height - 0.14
-    if sees(w, o.x, eye, o.z, q.x, q.y + 1.65, q.z) || sees(w, o.x, eye, o.z, q.x, q.y + 1.0, q.z) { return much + near * (if front > 0.5 { 46.0 } else { 34.0 }) }
+    if sees(w, o.x, eye, o.z, q.x, q.y + 1.65, q.z) || sees(w, o.x, eye, o.z, q.x, q.y + 1.0, q.z) { return much + near * (if front > 0.5 { 66.0 } else { 54.0 }) }
     let x = o.x + o.vx * 1.1
     let z = o.z + o.vz * 1.1
     if sees(w, x, eye, z, q.x, q.y + 1.4, q.z) { much + near * (if front > 0.5 { 26.0 } else { 14.0 }) } else { much }
@@ -99,7 +99,7 @@ pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev
         let q = spots[s]
         if q.kind != (if m.mode == M_FUSE { 6 } else { 1 }) { continue }
         let v = dice(m.tick * 31 + s.to_u32() * 7 + m.seed) * 4.0
-        if q.team == half { v += if !open { 1000.0 } else if m.mode == M_DUNK { 28.0 } else { 20.0 } }
+        if q.team == half { v += if !open { 1000.0 } else if m.mode == M_DUNK { 40.0 } else { 28.0 } }
         // Not where they just fell.
         if open && len2(me.x - q.x, me.z - q.z) < 13.0 { v -= 12.0 }
         for j in 0..SEATS {

@@ -419,3 +419,35 @@ test "over water the jets light at the last moment, over a floor the press is a 
     let _ = hold(mut q, yard(), cmd(JUMP, 0.0), 1)
     assert q.jet == 0 && q.hop_t > 0.0
 }
+
+/// Where someone of team 0 comes back when an enemy stands at (0, 0) and looks that way. The place on the right, of team `right`, lies open to him, the one on the left behind a wall.
+fn comes_back(right: u32, left: u32) -> f32 {
+    let solids: Vec<Brush> = [
+        box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0),
+        box_of(-30.0, 0.0, 9.0, 4.0, 5.0, 10.0),
+    ]
+    let w = packed(solids, [], 0, [], -100.0)
+    let spots: Vec<Spot> = [
+        spot_of(1, right, 12.0, 0.0, 22.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(1, left, -12.0, 0.0, 22.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(2, 0, 0.0, 0.0, -20.0, 0.0, 4.0, 3.0, 4.0),
+    ]
+    let ps: Vec<Player> = [nobody() for i in 0..8]
+    for i in 0..2 {
+        ps[i].active = 1
+        ps[i].team = i.to_u32()
+    }
+    ps[0].alive = 0
+    ps[0].z = -40.0
+    ps[1].yaw = 3.14159
+    let ev: Vec<Event> = [none() for i in 0..8]
+    let log: Vec<u32> = [0]
+    place(stage(), mut ps, spots, open(w), 0, mut ev, mut log)
+    ps[0].x
+}
+
+test "one comes back where nobody looks, even if that is the other side" {
+    assert comes_back(0, 0) < 0.0
+    assert comes_back(0, 1) < 0.0
+    assert comes_back(1, 0) < 0.0
+}

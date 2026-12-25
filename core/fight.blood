@@ -246,7 +246,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
     let dmg = if ps[j].carry == 1 && how != 23 { much * 0.65 } else { much }
     let took = lo(ps[j].hp, dmg)
     ps[j].hp -= dmg
-    ps[j].regen_t = 4.5
+    ps[j].regen_t = 4.0
     if by != j {
         ps[by].damage += took.to_u32()
         ps[j].hurt_by = ps[j].hurt_by | (1u32 << by.to_u32())
