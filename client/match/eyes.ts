@@ -100,7 +100,7 @@ export class Eyes {
     m.update(dt, cam.position)
     if (m.rig.steps !== this.steps) { this.steps = m.rig.steps; if (alive && (ground || wall) && !slide && !over && h > 1.5) g.people.step(m.root.position, speed) }
     if (this.jet && !jet) g.sound.play('jetoff')
-    this.jet = jet && alive; this.flame.set(this.jet ? 0.6 : 0); this.rail.set(alive && zip ? 1 : 0, undefined, 0.8 + Math.abs(f[P.zip_v]) / 45); this.air.set(alive ? clamp((Math.hypot(speed, f[P.vy]) - 9) / 12) : 0)
+    this.jet = jet && alive; this.flame.set(this.jet ? 1 : 0); this.rail.set(alive && zip ? 1 : 0, undefined, 0.8 + Math.abs(f[P.zip_v]) / 45); this.air.set(alive ? clamp((Math.hypot(speed, f[P.vy]) - 9) / 12) : 0)
     if (jet && alive) for (const i of [-1, 1]) g.fx.thrust(t1.set(x + sin * 0.35 + cos * 0.13 * i, y + 0.75, z + cos * 0.35 - sin * 0.13 * i), t2.set(sin * 0.3, -1, cos * 0.3).normalize(), OURS, dt, true)
     if (alive && !over) {
       g.people.stir({ vx: f[P.vx], vy: f[P.vy], vz: f[P.vz], slide, wall, zip: u[P.zip], h }, m.root.position, sin, cos, dt)

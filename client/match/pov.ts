@@ -66,8 +66,8 @@ export class Pov {
         break
       }
       case L.E_PELLET: { const from = this.hands.muzzle(new V(), g.view.camera, g.view.near); g.fx.tracer(from, at, BREAKER, false, true); g.news.landed(e.v, at, new V(e.nx, e.ny, e.nz), at.clone().sub(from).normalize(), BREAKER, false); break }
-      case L.E_JUMP: s.play('jump', { gain: 0.7 }); this.hands.hop(); this.feel.hop(); break
-      case L.E_BOOST: s.play('jeton', { gain: 0.8 }); break
+      case L.E_JUMP: s.play('jump'); this.hands.hop(); this.feel.hop(); break
+      case L.E_BOOST: s.play('jeton'); break
       case L.E_LAND: s.land(g.people.floor(at), { hard: e.v / 110 }); this.hands.landed(e.v / 10); this.feel.landed(e.v / 10); break
       case L.E_SLIDE: s.slide(g.people.floor(at)); break
     }

@@ -74,7 +74,7 @@ export class Calls {
     this.medals.hit(e)
     if (e.a === me && e.b !== me) {
       g.story.hits++; if (head) g.story.heads++
-      if (dead) { hud.hit(head, true); sound.play(head ? 'headkill' : 'kill') } else if (!e.told) this.struck(e)
+      if (dead) { hud.hit(head, true); this.tick(head, true, !e.told) } else if (!e.told) this.struck(e)
     }
     if (e.b === me) {
       const from = g.people.get(e.a)?.at, f = g.rules.own.f
@@ -83,10 +83,12 @@ export class Calls {
       g.eyes.hit(e.v, yaw === undefined ? 0 : yaw - g.input.yaw); sound.play('hurt', { gain: clamp(0.6 + e.v / 90, 0.6, 1.4) }); g.input.shake(0.5, 0.6, 90)
     }
   }
+  /** What a hit sounds like. The knock of a kill comes after the tick of the shot that did it, which was heard already unless it is `fresh`. */
+  tick(head: boolean, dead: boolean, fresh = true) { const { sound } = this.g; if (fresh) sound.play(head ? 'head' : 'hit'); if (dead) sound.play(head ? 'headkill' : 'kill') }
   /** We hit somebody: a tick in the sights and in the ears. As a rule the page knows it as the shot leaves the gun, long before the server says so. */
   struck(e: Happening) {
     const g = this.g, head = e.nx === 2, o = g.people.get(e.b)
-    g.hud.hit(head, false); g.sound.play(head ? 'head' : 'hit'); if (g.rules.own.f[P.melee_t] > 0) g.sound.play('knifehit')
+    g.hud.hit(head, false); this.tick(head, false); if (g.rules.own.f[P.melee_t] > 0) g.sound.play('knifehit')
     if (o) o.hitAt = g.time
   }
   private scored(e: Happening) {

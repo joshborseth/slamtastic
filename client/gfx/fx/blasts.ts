@@ -72,10 +72,12 @@ export function boom(k: Kit, at: V, mat = 'concrete') {
   for (let i = 0; i < 64; i++) { const a = rnd(0, 6.283), s = rnd(0.5, 6); k.glow.add(p.set(at.x + any(1.5), at.y + rnd(0.5, 2.5), at.z + any(1.5)), Math.cos(a) * s, rnd(3, 13), Math.sin(a) * s, { life: rnd(2.2, 5), a: rnd(0.06, 0.13), b: 0.03, pic: EMBER, r: 11, g: 4.2, bl: 0.8, heat: 0.7, drag: 0.9, wobble: 1.2, windy: 1.6, rise: 0.05, fade: 0.5, wait: rnd(0.2, 3) }) }
 }
 
+/** Whether the light of a grenade is on. It blinks faster as its time runs out. */
+export const lit = (age: number) => Math.sin(age * age * 9 + age * 6) > 0.4
 /** A grenade in the air: a thin line of smoke behind it, and a light that gets faster. Called every frame. */
 export function trail(k: Kit, from: V, to: V, age: number) {
   const l = from.distanceTo(to); if (l > 0.02 && l < 3) for (let s = Math.random() * 0.1; s < l; s += 0.1) k.smoke.add(p.copy(from).lerp(to, s / l), any(0.06), 0.1, any(0.06), { life: rnd(0.5, 0.8), a: 0.07, b: rnd(0.2, 0.3), pic: PUFF[pick(0, 2)] + 13, many: 19, r: 0.72, g: 0.71, bl: 0.69, k: 0.32, windy: 0.6, spin: any(1), rise: 0.1 })
-  const on = Math.sin(age * age * 9 + age * 6) > 0.4
+  const on = lit(age)
   k.glow.add(to, 0, 0, 0, { life: 0.001, a: on ? 0.34 : 0.14, b: 0.3, pic: SOFT, r: 9, g: 1.6, bl: 0.4, k: on ? 0.9 : 0.4, fade: 0, how: FACE, soft: 0.05 })
   if (on) k.flares.add(to, 3.4, 0.6, 0.15, 2.5)
 }

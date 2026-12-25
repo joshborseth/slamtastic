@@ -4,8 +4,9 @@ import type { GameMap, Prop } from '../../shared/map.ts'
 import { PROPS } from '../../shared/props.ts'
 import { turn } from '../gfx/hot.ts'
 import { shared } from '../gfx/materials.ts'
+import { Player } from './long.ts'
 import { level, times } from './mix.ts'
-import type { Bank } from './pack.ts'
+import type { Bank, Long } from './pack.ts'
 import type { At, Space } from './space.ts'
 
 /** Happens every so many seconds, so many metres away, or somewhere on the things in `on`. */
@@ -47,7 +48,7 @@ function block(p: Prop, up: number): Block {
 }
 
 export class Places {
-  private beds: { want: number; inside: boolean; gain: GainNode; src: AudioBufferSourceNode; loud: number }[] = []; private strays: Stray[] = []; private hums: { at: At; hum: Hum; far: number; /** How loud just now, for what comes and goes. */ now?: () => number }[] = []
+  private beds: { want: number; inside: boolean; what: Long; to: AudioNode; player: Player | null }[] = []; private strays: Stray[] = []; private hums: { at: At; hum: Hum; far: number; /** How loud just now, for what comes and goes. */ now?: () => number }[] = []
   private map: GameMap | null = null; private scene: Scene | null = null; private dull: BiquadFilterNode | null = null; private at = 0
   constructor(private bank: Bank, private space: Space, private host: Host) {}
 
@@ -63,16 +64,14 @@ export class Places {
     if (this.map === map) this.scene = scene
   }
   private leave() {
-    for (const b of this.beds) { const t = b.gain.context.currentTime; b.gain.gain.setTargetAtTime(0, t, 0.4); b.src.stop(t + 2.5) }
+    for (const b of this.beds) b.player?.stop(1.2)
     for (const h of this.hums) h.hum.stop()
     this.beds = []; this.hums = []; this.strays = []; this.scene = null
   }
   private begin(map: GameMap, scene: Scene, ctx: AudioContext, bus: GainNode) {
     if (!this.dull) { this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.Q.value = 0.3; this.dull.connect(bus) }
     for (const inside of [false, true]) for (const [name, dB] of (inside ? scene.in : scene.out) ?? []) {
-      const take = this.bank.next(name); if (!take) continue
-      const src = ctx.createBufferSource(), gain = ctx.createGain(); src.buffer = take.buffer; src.loop = true; src.loopStart = take.lead; src.loopEnd = take.lead + take.secs; gain.gain.value = 0
-      src.connect(gain); gain.connect(inside ? bus : this.dull); src.start(0, take.lead + Math.random() * take.secs); this.beds.push({ want: level(name).loud + dB, inside, gain, src, loud: take.loud })
+      const what = this.bank.piecewise(name); if (what) this.beds.push({ want: level(name).loud + dB, inside, what, to: inside ? bus : this.dull, player: null })
     }
     this.strays = [...scene.strays]; const named = new Map<string, At[]>()
     // Two of a kind next to each other are one sound.
@@ -110,7 +109,11 @@ export class Places {
     if (!this.strays.length) this.begin(this.map, this.scene, ctx, bus)
     this.at = now; const { roof } = this.space
     this.dull?.frequency.setTargetAtTime(20000 * Math.pow(0.05, roof), now, 0.3)
-    for (const b of this.beds) b.gain.gain.setTargetAtTime(times(b.want - b.loud + Math.sin(now * 0.23 + b.loud) * 1.2) * (b.inside ? roof : 1 - 0.7 * roof), now, 0.4)
+    for (const b of this.beds) {
+      const k = b.inside ? roof : 1 - 0.7 * roof
+      if (k < 0.01) { b.player?.stop(0.6); b.player = null } else if (k > 0.04) b.player ??= new Player(ctx, b.what, b.to, true, now - Math.random() * b.what.secs)
+      b.player?.gain.gain.setTargetAtTime(times(b.want - b.what.loud + Math.sin(now * 0.23 + b.what.loud) * 1.2) * k, now, 0.4)
+    }
     // Only the nearest few hum at once.
     const near = this.hums.map(h => ({ h, d: Math.hypot(h.at.x - ear.x, h.at.y - ear.y, h.at.z - ear.z) })).sort((a, b) => a.d - b.d)
     near.forEach(({ h, d }, i) => { if (i < 7 && d < h.far) h.hum.set(h.now?.() ?? 1, h.at); else h.hum.set(0) })

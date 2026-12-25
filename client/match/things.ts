@@ -4,11 +4,12 @@ import * as L from '../../shared/layout.ts'
 import type { Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { free } from '../gfx/free.ts'
+import { lit } from '../gfx/fx/blasts.ts'
 import { Bomb, core as coreModel, FOUGHT, grenade, NOBODY, OURS, Ring, THEIRS, Zone } from '../gfx/things.ts'
 import { clamp, floats, part, V } from './util.ts'
 
 const M = L.Match, at = new V(), was = new V(), any = (n: number) => (Math.random() - 0.5) * 2 * n, GOLD = new THREE.Color(1, 0.5, 0.08)
-type Nade = { o: THREE.Group; age: number }
+type Nade = { o: THREE.Group; age: number; lit: boolean }
 export class Things {
   readonly zones: Zone[] = []; readonly rings: Ring[] = []; readonly ball = coreModel(); readonly bomb = new Bomb()
   private nades = new Map<number, Nade>(); private spare: Nade['o'][] = []; private nextBeep = 0; private gap = 1; private hums
@@ -59,8 +60,10 @@ export class Things {
     }
     for (const n of s.nades) {
       let q = this.nades.get(n.k); at.set(n.x, n.y, n.z)
-      if (!q) { q = { o: this.spare.pop() ?? grenade(), age: 0 }; q.o.visible = true; q.o.position.copy(at); q.o.scale.setScalar(1.35); this.nades.set(n.k, q); g.group.add(q.o) }
+      if (!q) { q = { o: this.spare.pop() ?? grenade(), age: 0, lit: false }; q.o.visible = true; q.o.position.copy(at); q.o.scale.setScalar(1.35); this.nades.set(n.k, q); g.group.add(q.o) }
       const o = q.o; was.copy(o.position); o.position.lerp(at, part(dt, 28)); q.age += dt; o.rotation.x += dt * Math.hypot(n.vx, n.vz) * 1.4; o.rotation.z += dt * 4; fx.trail(was, o.position, q.age)
+      // One hears it blink, so there is time to get away from it.
+      const on = lit(q.age); if (on && !q.lit) g.sound.play('fuse', { at: o.position, foe: g.news.thrown[n.k] }); q.lit = on
     }
     for (const [k, q] of this.nades) if (!s.nades.some(n => n.k === k)) { g.group.remove(q.o); this.spare.push(q.o); this.nades.delete(k) }
   }

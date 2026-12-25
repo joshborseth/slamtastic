@@ -6,13 +6,16 @@ import { MEDALS, type Icon, type Medal } from '../hud/icons.ts'
 import { V } from './util.ts'
 
 const P = L.Player, M = L.Match, FAR = 38, none = new V(), down = new V(0, -1, 0), at = new V()
+/** The knock of a kill is heard alone. What it was worth comes after it, one medal at a time. */
+const BEAT = 0.21
 export class Medals {
+  private due: { m: Medal; at: number }[] = []
   private times: number[] = []; private nemesis = -1; private first = true; private runs = new Map<number, number>(); private hits = new Map<number, number>(); private worst = 0; private assists = -1; private thrown: V | null = null
   constructor(private g: Game) {}
   round() { this.times = []; this.runs.clear(); this.hits.clear() }
   won(m: Medal) {
-    const g = this.g, [name, , tier] = MEDALS[m]
-    g.story.medals.set(name, (g.story.medals.get(name) ?? 0) + 1); g.hud.medal(m); g.sound.play(m.startsWith('streak') ? 'streak' : `medal${tier}`)
+    const g = this.g, name = MEDALS[m][0], last = this.due[this.due.length - 1]?.at ?? 0
+    g.story.medals.set(name, (g.story.medals.get(name) ?? 0) + 1); this.due.push({ m, at: Math.max(g.time + BEAT, last + BEAT) })
   }
   /** Somebody was hit: who hurts whom, and how much in one go. */
   hit(e: Happening) { const g = this.g; if (e.a === g.me && e.b !== e.a) this.worst = e.v; if (e.b !== e.a && g.side(e.b) === g.team && e.b !== g.me) this.hits.set(e.a, g.time) }
@@ -47,8 +50,11 @@ export class Medals {
     g.hud.points(100, e.v === 20 ? 'Blade' : e.v === 21 ? 'Grenade' : e.nx === 2 ? 'Headshot' : 'Taken down')
   }
   private inZone(p: V) { const z = this.g.map.spots.filter(s => s.kind === 2)[this.g.last!.match[M.zone]]; return !!z && Math.abs(p.x - z.at[0]) < z.size[0] && Math.abs(p.z - z.at[2]) < z.size[2] }
-  /** The rules count our help. */
-  frame() { const n = this.g.self.u[P.assists]; if (this.assists >= 0 && n > this.assists) this.g.hud.points(25, 'Assist'); this.assists = n }
+  /** Brings the medals that are due. The rules count our help. */
+  frame() {
+    const g = this.g; for (; this.due.length && this.due[0].at <= g.time; this.due.shift()) { const { m } = this.due[0]; g.hud.medal(m); g.sound.play(m.startsWith('streak') ? 'streak' : `medal${MEDALS[m][2]}`) }
+    const n = this.g.self.u[P.assists]; if (this.assists >= 0 && n > this.assists) this.g.hud.points(25, 'Assist'); this.assists = n
+  }
   /** The core left a hand here. */
   toss(by: number, p: V) { this.thrown = by === this.g.me ? p : null }
   scored(e: Happening) {

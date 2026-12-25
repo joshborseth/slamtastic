@@ -81,7 +81,7 @@ export class People {
       if (!man.dead) {
         const sin = Math.sin(yaw), cos = Math.cos(yaw), d = man.doing
         if (d.reload >= 0 && d.reload < SHED && s.reload >= SHED && s.seat !== hide && man.gun?.id === s.gun) shed(g.fx, man.gun, s)
-        if (s.wall && !d.wall) g.sound.play('wallrun', { at: on }); if (s.work && Math.random() < dt * 4) g.sound.play('key', { at: on })
+        if (s.wall && !d.wall) g.sound.play('wallrun', { at: on, foe: s.team !== g.team }); if (s.work && (!d.work || Math.random() < dt * 4)) g.sound.play('key', { at: on, foe: s.team !== g.team })
         d.forward = -s.vx * sin - s.vz * cos; d.side = s.vx * cos - s.vz * sin; d.up = s.vy; d.h = mix(q.h, s.h, k); d.pitch = mix(q.pitch, s.pitch, k); d.ground = s.ground; d.wall = s.wall; d.slide = s.slide; d.zip = s.zip ? 1 : 0
         d.ads = mix(q.ads, s.ads, k); d.sprint = mix(q.sprint, s.sprint, k); d.reload = part(q.reload, s.reload, k); d.melee = part(q.melee, s.melee, k); d.nade = part(q.nade, s.nade, k); d.swap = part(q.swap, s.swap, k); d.jet = s.jet; d.carry = s.carry; d.work = s.work; d.gun = s.gun; d.shot = o.shot
         d.gap = s.wall ? this.reach(on, s.wall === 1 ? -cos : cos, s.wall === 1 ? sin : -sin) : 0.42; d.ledge = this.ledge(o, s, on, dt)
@@ -90,7 +90,7 @@ export class People {
         g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
         if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
         const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; const v = Math.hypot(s.vx, s.vz); if ((s.ground || s.wall) && s.h > 1.5 && v > 0.7) this.step(man.root.position, v, s.team !== g.team) }
-        o.flame.set(s.jet ? 0.8 : 0, { x: on.x, y: on.y + 1, z: on.z })
+        o.flame.set(s.jet ? 1 : 0, { x: on.x, y: on.y + 1, z: on.z }, 1, s.team !== g.team); o.rope.set(s.zip ? 1 : 0, { x: on.x, y: on.y + s.h, z: on.z }, 0.8 + Math.hypot(s.vx, s.vz) / 45, s.team !== g.team)
         if (s.jet) for (const i of [0, 1]) g.fx.thrust(man.nozzle(i, foot), way.set(sin * 0.25, -1, cos * 0.25).normalize(), s.team === g.team ? OURS : THEIRS, dt)
         this.stir(s, on, sin, cos, dt)
       } else { o.flame.set(0); o.down += dt; if (o.down < 1.8) { man.nozzle(0, foot); g.fx.failing(foot, way.copy(foot).sub(man.headTop(on)).normalize(), o.down, dt) } }

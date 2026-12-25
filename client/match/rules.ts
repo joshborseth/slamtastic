@@ -31,7 +31,7 @@ export class Rules {
   /** What the last ray met is made of. */
   get met() { return this.matOf(this.hit.u[H.brush], this.end) }
   /** What a shot that hit `v` at a place hit: a material, or nothing for bodies and the sky. */
-  matOf(v: number, at: V) { const m = v === L.ON_GROUND ? groundMat(this.map, at) : this.mats[v]; return m === 'none' ? '' : (m ?? '') }
+  matOf(v: number, at: V) { const m = v === L.ON_GROUND && this.map.ground ? groundMat(this.map, at) : this.mats[v]; return m === 'none' ? '' : (m ?? '') }
   tintOf(v: number) { return this.tints[v] ?? 0xffffff }
   /** What somebody at a place stands on, or nothing. */
   under(at: V) { return this.cast(this.feet.copy(at).setY(at.y + 0.4), this.down, 1, this.none) < 1 ? this.met : '' }

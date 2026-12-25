@@ -11,6 +11,8 @@ const UP = new V(0, 1, 0)
 export class News {
   /** Where something last blew up. */
   private burst = new V()
+  /** Which of the grenades in the air are theirs. */
+  readonly thrown: boolean[] = []
   constructor(private g: Game) {}
   private colour(seat: number) { return this.g.people.get(seat)?.seen?.team === this.g.team ? OURS : THEIRS }
 
@@ -44,17 +46,17 @@ export class News {
         const v = g.people.get(e.b); if (v && !g.replay.on) v.fell = g.last!.tick
         break
       }
-      case L.E_JUMP: if (!mine) s.play('jump', { at }); break
-      case L.E_BOOST: if (!mine) { s.play('jeton', { at }); fx.boost(at, this.colour(e.a)) } break
+      case L.E_JUMP: if (!mine) s.play('jump', { at, foe }); break
+      case L.E_BOOST: if (!mine) { s.play('jeton', { at, foe }); fx.boost(at, this.colour(e.a)) } break
       case L.E_LAND: if (!mine) { s.land(g.people.floor(at), { at, foe, hard: e.v / 100 }); fx.land(at, g.rules.under(at), clamp(e.v / 110)) } break
-      case L.E_SLIDE: if (!mine) { s.slide(g.people.floor(at), at); fx.land(at, g.rules.under(at), 0.5) } break
-      case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at }); else reloading(s, e.b, at, g.rules.guns[e.b][L.Gun.reload]) } break
-      case L.E_MELEE: if (!mine) s.play('knifeswing', { at }); g.people.cry(e.a, 'effort', eyes); break
-      case L.E_THROW: if (!mine) { s.play('pin', { at }); s.play('throw', { at }) } break
-      case L.E_BOUNCE: s.bounce(g.people.floor(at), at, clamp(e.v / 9, 0.15, 1), e.a === 90); break
+      case L.E_SLIDE: if (!mine) { s.slide(g.people.floor(at), { at, foe }); fx.land(at, g.rules.under(at), 0.5) } break
+      case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at, foe }); else reloading(s, e.b, at, foe, g.rules.guns[e.b][L.Gun.reload]) } break
+      case L.E_MELEE: if (!mine) s.play('knifeswing', { at, foe }); g.people.cry(e.a, 'effort', eyes); break
+      case L.E_THROW: this.thrown[e.b] = foe; if (!mine) { s.play('pin', { at, foe }); s.play('throw', { at, foe }) } break
+      case L.E_BOUNCE: s.bounce(g.people.floor(at), at, clamp(e.v / 9, 0.15, 1), this.thrown[e.a], e.a === 90); break
       case L.E_BLAST: { this.burst.copy(at); fx.explosion(at, 1, g.rules.under(at) || undefined); s.blast(at); const d = at.distanceTo(g.view.camera.position); if (d < 9) s.daze((9 - d) / 9); if (d < 14) g.input.shake(1 - d / 14, 0.6, 260); break }
       case L.E_BOOM: this.burst.copy(at); fx.boom(at, g.rules.under(at) || undefined); s.blast(at, true); s.daze(0.7); g.input.shake(1, 1, 600); break
-      case L.E_ZIP: if (!mine) s.play(e.v ? 'zipon' : 'zipoff', { at }); break
+      case L.E_ZIP: if (!mine) s.play(e.v ? 'zipon' : 'zipoff', { at, foe }); break
       case L.E_TOSS: s.play('toss', { at }); break
       case L.E_SPAWN: { const v = g.people.get(e.a); if (v) { v.man.rise(); v.gone = false; v.last.copy(at) } break }
     }
@@ -64,7 +66,7 @@ export class News {
     const g = this.g, s = g.sound, fx = g.fx, mine = e.a === eyes, dead = e.ny === 1, head = e.nx === 2, at = new V(e.x, e.y, e.z)
     if (g.trainer?.targets.hit(e, g.self.gun) || (e.told && !dead)) return
     const m = g.people.get(e.b), from = mine ? g.view.camera.position : (g.people.get(e.a)?.man.root.position ?? at), dir = at.clone().sub(from).normalize()
-    if (mine && eyes !== g.me && e.b !== eyes) { g.hud.hit(head, dead); s.play(dead ? 'kill' : 'hit') }
+    if (mine && eyes !== g.me && e.b !== eyes) { g.hud.hit(head, dead); g.calls.tick(head, dead) }
     if (e.b !== eyes) { fx.blood(at, dir, e.v, head, dead); if (!head) fx.armour(at, dir, this.colour(e.b), e.v, dead); s.play(dead && head ? 'gore' : 'flesh', { at }) } else if (dead) fx.blood(at, dir, e.v, head, true)
     if (!dead) g.people.cry(e.b, 'hurt', eyes, clamp(0.55 + e.v / 80, 0.6, 1.2))
     if (m) { m.man.hit(at, dir, clamp(e.v / 40, 0.4, 1.6)); m.man.paint.own.uWet.value = clamp(m.man.paint.own.uWet.value + e.v / 400) }

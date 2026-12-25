@@ -77,8 +77,8 @@ export class Self {
       }
       case L.E_PELLET: { const from = hands.muzzle(new V(), this.g.view.camera, this.g.view.near); fx.tracer(from, at, BREAKER, false, true); this.g.news.landed(v, at, new V(f[o + 7], f[o + 8], f[o + 9]), at.clone().sub(from).normalize(), BREAKER, false); break }
       case L.E_HIT: this.g.hits.guess(this.seq, u[o + 2], v, at.x, at.y, at.z, f[o + 7]); break
-      case L.E_JUMP: s.play('jump', { gain: 0.7 }); eyes.hop(); if (v) hints.did('wall'); break
-      case L.E_BOOST: s.play('jeton', { gain: 0.8 }); input.shake(0.35, 0.4, 120); fx.boost(at, OURS); hints.did('fly'); break
+      case L.E_JUMP: s.play('jump'); eyes.hop(); if (v) hints.did('wall'); break
+      case L.E_BOOST: s.play('jeton'); input.shake(0.35, 0.4, 120); fx.boost(at, OURS); hints.did('fly'); break
       case L.E_LAND: s.land(this.g.people.floor(at), { hard: v / 110 }); eyes.landed(v / 10); fx.land(at, rules.under(at), clamp(v / 110)); input.shake(clamp(v / 200), clamp(v / 300), 70); break
       case L.E_SLIDE: s.slide(this.g.people.floor(at)); fx.land(at, rules.under(at), 0.5); input.shake(0.1, 0.35, 160); hints.did('slide'); break
       case L.E_SWAP: s.play('swap'); break

@@ -84,3 +84,5 @@ def field():
     out['bird'] = [norm(mono(fade(b[max(0, int((t - 0.03) * R)):][:int(1.8 * R)], 0.02, 0.6))) for t in on]
     return out
 LOOPS = {'sizzle', 'hiss', 'fan', 'lap', 'seawind', 'surf', 'palms', 'rain', 'roof', 'genset', 'lamp', 'harbour', 'works', 'furnace', 'meadow'}
+# These lie under a place from one end of a match to the other.
+BEDS = {'surf', 'seawind', 'harbour', 'works', 'meadow', 'rain', 'roof'}
