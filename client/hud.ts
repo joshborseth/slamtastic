@@ -30,12 +30,12 @@ export class Hud {
   filmed: '' | 'soon' | 'at once' = ''
   private ink = new Ink(); private body = new Body(); private top = new Top(); private trainer = new TrainerHud(); private marks = new Marks(); private radar = new Radar(); private ticker = new Ticker(); private caps = new Caps(); private view: View | null = null
   private board = el('div', 'board'); private rows = ''; private frames = 0; private mode = 0; private who: Who[] = []; private pad = false
-  private free = 1; private live = 1; private counted = 0; private countAge = 9; private stats = ''; private mate = ''; private mateHp = 0; private mateDoing = ''; private mateWays: readonly Way[] = []
+  private free = 1; private live = 1; private up = 1; private counted = 0; private countAge = 9; private stats = ''; private mate = ''; private mateHp = 0; private mateDoing = ''; private mateWays: readonly Way[] = []
   private wide = innerWidth; private high = innerHeight; private making = 0; private cap = (a: Action) => (this.ink.sheet ? this.caps.now(this.ink.sheet, this.view!.renderer, a, this.pad) : '')
   constructor(parent: HTMLElement) { this.root.append(this.board); this.root.hidden = true; parent.append(this.root); addEventListener('resize', () => { this.wide = innerWidth; this.high = innerHeight }); dye(...sides()); onSettings(() => dye(...sides())) }
 
   start(map: GameMap, mode: string, _kind: string, id: number) {
-    this.root.hidden = false; this.mode = id; this.radar.draw(map); this.marks.clear(); this.ticker.clear(); this.body.start(); this.top.start(mode); this.trainer.clear(); this.kill.clear(); this.filmed = ''; this.free = this.live = 1; this.counted = 0; this.mate = ''; this.board.className = 'board'
+    this.root.hidden = false; this.mode = id; this.radar.draw(map); this.marks.clear(); this.ticker.clear(); this.body.start(); this.top.start(mode); this.trainer.clear(); this.kill.clear(); this.filmed = ''; this.free = this.live = this.up = 1; this.counted = 0; this.mate = ''; this.board.className = 'board'
   }
   stop() { this.root.hidden = true; this.hints.stop(); this.ink.begin(1, 1, 1) }
 
@@ -83,14 +83,15 @@ export class Hud {
     this.frames++; this.pad = f.pad; this.table(f, looks, team); if (!f.on) return
     const range = this.mode === 3, board = !!f.board && !f.over
     this.free = this.filmed === 'at once' ? 0 : part(this.free, this.filmed ? 0 : 1, dt, this.filmed ? 20 : 14); this.live = part(this.live, f.over ? 0 : 1, dt, 9)
-    const all = this.free, play = all * this.live, open = board ? 0 : 1
+    // While the picture shows who took us down, nothing hangs over them.
+    const up = (this.up = part(this.up, f.alive || f.over || this.mate ? 1 : 0, dt, 14)), all = this.free, play = all * this.live, open = board ? 0 : 1
     if (play > 0.01) {
-      d.fade = play * open; this.marks.frame(d, f, dt); this.body.frame(d, f, dt, settings.dot, this.cap)
+      d.fade = play * open * up; this.marks.frame(d, f, dt); d.fade = play * open; this.body.frame(d, f, dt, settings.dot, this.cap)
       d.fade = play; this.radar.frame(d, f, dt); if (range) this.trainer.frame(d, training, dt, f.camera); else this.top.frame(d, f, dt)
       d.fade = play * open; this.hints.frame(d, dt, f.calm && !board, this.cap); this.waiting(d, f)
       d.fade = play; if (this.stats) d.text('tiny', this.stats, inset(d), d.H * 0.985, SOFT, 0.75)
     }
-    d.fade = all * open; this.count(d, f, dt); this.ticker.frame(d, dt, f.scope ? 1 : f.ads); d.fade = 1; this.kill.frame(d, dt, this.cap)
+    d.fade = all * open; this.count(d, f, dt); this.ticker.frame(d, dt, f.scope ? 1 : f.ads, up); d.fade = 1; this.kill.frame(d, dt, this.cap)
   }
   /** Three, two, one. */
   private count(d: Ink, f: Frame, dt: number) {
