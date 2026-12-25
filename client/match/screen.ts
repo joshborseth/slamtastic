@@ -21,7 +21,7 @@ export class Screen {
   /** For each seat, how much life it had and when it last lost some. */
   private lives = new Map<number, { hp: number; hurt: number }>()
   private count = 0; private shotAge = 9; private hurtAge = 9; private aliveAge = 0; private hp = 100; private targetAt = new V()
-  constructor(private g: Game) { const of = (kind: number) => g.map.spots.filter(s => s.kind === kind).map(s => ({ ...s, over: new V(s.at[0], s.at[1] + 1.8, s.at[2]), mid: new V(...s.at) })); this.zones = of(2); this.sites = of(3); this.rings = of(4) }
+  constructor(private g: Game) { const of = (kind: number) => g.map.spots.filter(s => s.kind === kind).map(s => ({ ...s, over: new V(s.at[0], s.at[1] + 2.2, s.at[2]), mid: new V(...s.at) })); this.zones = of(2); this.sites = of(3); this.rings = of(4) }
   /** Who is up on one side, ourselves first, then by seat. */
   private crew(i: 0 | 1, team: number, carrier: number): Mate[] {
     const g = this.g, pool = this.crews[i]; pool.clear(); if (g.mode === L.M_RANGE) return pool.list

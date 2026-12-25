@@ -16,20 +16,22 @@ export class Marks {
   }
   private mark(d: Ink, m: Marker, f: Frame, dt: number) {
     const { E, W, H } = d; v.copy(m.at).project(f.camera)
-    let x = v.x, y = v.y, edge = false, crowded = false
+    // It stands on its place with all that is written under it, so it covers nobody there.
+    const size = 2.6 * E * (m.far > 45 ? 0.86 : 1), ring = m.part !== undefined, words = size * 0.5 + (ring ? 0.98 : 0.78) * E, foot = m.borne ? 0 : words + 1.66 * E
+    let x = v.x, y = v.y + (foot * 2) / H, edge = false, crowded = false
     if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
     const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H; if (m.borne && !edge) { d.sign(m.icon, px, py - 2.9 * E, 1.7 * E, FIGHT, f.scope ? 0.3 : 1, 1); return }
     for (let i = 0; i < this.taken.length; i += 2) if (Math.abs(this.taken[i] - px) < H * 0.06 && Math.abs(this.taken[i + 1] - py) < H * 0.075) { if (edge) py = this.taken[i + 1] + (this.taken[i + 1] > H * 0.6 ? -1 : 1) * H * 0.08; else crowded = true }
     if (!m.here) this.taken.push(px, py)
     // Under the sights a sign must never hide who stands there, and whoever stands in the place needs no sign to it.
-    const mid = Math.hypot((x * W) / H, y), wish = m.here || (m.far < 3 && !edge) ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
-    const c = toneOf(m.tone), size = 2.6 * E * (m.far > 45 ? 0.86 : 1), ring = m.part !== undefined
+    const mid = Math.hypot((x * W) / H, Math.max(y - (foot * 2) / H, Math.min(0, y))), wish = m.here || (m.far < 3 && !edge) ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
+    const c = toneOf(m.tone)
     if (ring) { const r = size * 0.63; d.arc(px, py, r - 0.1 * E, r + 0.1 * E, 0, 4, NIGHT, 0.5 * a, 1.2); const half = Math.PI * Math.min(1, m.part!); if (half > 0.01) d.arc(px, py, r - 0.1 * E, r + 0.1 * E, half - Math.PI / 2, half, c, a, 1.2) }
     const s = size * (ring ? 0.88 : 1), ink = m.tone === 'open' ? INK : m.tone === 'ours' ? 0x04121d : m.tone === 'theirs' ? 0x1d0503 : 0x1a0f00
     if (m.tone === 'open') { d.sign('disc', px, py, s, NIGHT, 0.75 * a, 0); if (!ring) d.arc(px, py, s * 0.44, s * 0.47, 0, 4, INK, a, 1.2) } else d.sign(m.tone === 'ours' ? 'shield' : m.tone === 'theirs' ? 'diamond' : 'disc', px, py, m.tone === 'theirs' ? s * 1.16 : s, c, a, 0.7)
     const up = m.tone === 'ours' ? -0.03 * s : 0; if (m.letter) d.text('lead', m.letter, px, py + up, ink, a, 0.5, 1.02, m.tone === 'open' ? 0.85 : 0); else d.sign(m.icon, px, py + up, s * (m.tone === 'theirs' ? 0.52 : 0.6), ink, a, m.tone === 'open' ? 0.85 : 0)
     if (crowded) return
-    let ty = py + size * 0.5 + (ring ? 0.98 : 0.78) * E; if (!edge) { d.text('bold', m.label, px, ty, WHITE, a, 0.5, 0.94); ty += 1.16 * E } d.text('tiny', this.far(m.far), px, ty, SOFT, a, 0.5)
+    let ty = py + words; if (!edge) { d.text('bold', m.label, px, ty, WHITE, a, 0.5, 0.94); ty += 1.16 * E } d.text('tiny', this.far(m.far), px, ty, SOFT, a, 0.5)
   }
   private far(n: number) { let s = this.meters.get(n); if (!s) this.meters.set(n, (s = `${n} m`)); return s }
 
