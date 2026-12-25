@@ -42,14 +42,21 @@ export type Locks = { quality?: boolean; cap?: boolean }
 export const DEFAULT_FIT = { maxDpr: 1.5, maxPixels: 2_350_000, sharedMemory: false } as const
 const REFRESH = [60, 75, 90, 100, 120, 144, 165, 240] as const
 
-/** Snaps a measured frame interval (ms) to a standard display refresh rate, or 0 when the GPU was too slow to hit vblank. */
+/** Snaps a measured frame interval (ms) to a standard display refresh rate, or 0 when uncapped or too slow to hit vblank. */
 export function snapHz(fastMs: number) {
-  if (!(fastMs > 2 && fastMs < 20)) return 0
+  if (!(fastMs > 3.6 && fastMs < 19.5)) return 0
   const raw = 1000 / fastMs
   if (raw < 52) return 0
-  let best = Math.round(raw), near = Infinity
-  for (const r of REFRESH) { const d = Math.abs(raw - r) / r; if (d < 0.08 && d < near) { near = d; best = r } }
-  return Math.max(60, Math.min(240, best))
+  let best = 0, near = Infinity
+  for (const r of REFRESH) { const d = Math.abs(raw - r) / r; if (d < 0.06 && d < near) { near = d; best = r } }
+  return best
+}
+
+/** Measures the display's refresh rate from a window of intervals so single-frame jitter or uncapped benchmarks never fake 240 Hz. */
+export function stableHz(dts: readonly number[]) {
+  if (dts.length < 16) return 0
+  const a = snapHz(quantile(dts, 0.15)), b = snapHz(quantile(dts, 0.4))
+  return a > 0 && a === b ? a : 0
 }
 
 /** An even half-rate frame cap for a high-refresh screen, chosen from CAPS so frames never judder at 70-90 fps on 120 Hz. */
@@ -262,7 +269,8 @@ export function probeMachine(gl: WebGL2RenderingContext, compressed: boolean): M
   }
 }
 
-/** Optional GPU frame timer using EXT_disjoint_timer_query_webgl2 where present (Chrome/Edge); silent no-op in Safari and Firefox. */
+/** Optional GPU frame timer using EXT_disjoint_timer_query_webgl2 where present (Chrome/Edge); silent no-op in Safari and Firefox.
+ *  Never polls inside the render loop: queries are read back once at the end of a quiet menu probe to avoid GPU-process IPC stalls. */
 export class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
   private pending: WebGLQuery[] = []; private active: WebGLQuery | null = null; private samples: number[] = []
@@ -271,14 +279,13 @@ export class GpuTimer {
   }
   get available() { return !!this.ext }
   begin() {
-    if (!this.ext || this.active || this.pending.length > 6) return
+    if (!this.ext || this.active || this.pending.length >= 16) return
     const q = this.gl.createQuery(); if (!q) return
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.active = q
   }
   end() {
     if (!this.ext || !this.active) return
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.pending.push(this.active); this.active = null
-    this.poll()
   }
   poll() {
     if (!this.ext || !this.pending.length) return
@@ -289,13 +296,13 @@ export class GpuTimer {
       this.pending.shift()
       if (!disjoint) {
         const ms = Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6
-        if (ms > 0.1 && ms < 200) { this.samples.push(ms); if (this.samples.length > 240) this.samples.shift() }
+        if (ms > 0.1 && ms < 200) { this.samples.push(ms); if (this.samples.length > 64) this.samples.shift() }
       }
       gl.deleteQuery(q)
     }
   }
   medianMs() {
-    this.poll(); if (this.samples.length < 6) return null
+    this.poll(); if (this.samples.length < 4) return null
     const s = [...this.samples].sort((a, b) => a - b); return s[s.length >> 1]
   }
   reset() {

@@ -7,7 +7,7 @@ import { ahead } from './ahead.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
-import { DEFAULT_FIT, describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, snapHz } from './gfx/auto.ts'
+import { DEFAULT_FIT, describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, stableHz } from './gfx/auto.ts'
 import { GUN_NAMES } from './gfx/guns.ts'
 import { isCompiling } from './gfx/passes.ts'
 import { spread } from './gfx/spread.ts'
@@ -59,7 +59,7 @@ export class App {
   /** What is on its way behind the loading screen: the range, which is the page's own, or a match of the server's. */
   private coming: 'range' | 'match' | null = null
   private loading: Promise<void> = Promise.resolve(); private task = new AbortController(); private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
-  private timer: GpuTimer; private hz = 0; private activeUntil = 0; private menuBusy = false; private pinned = false
+  private timer: GpuTimer; private hz = 0; private rawDts: number[] = []; private activeUntil = 0; private menuBusy = false; private pinned = false
   private probe: { dts: number[]; quietMs: number; collecting: boolean; since: number } | null = null
   private matchRun: { dts: number[]; partSum: number; partN: number; seconds: number; frames: number; warmup: number } | null = null
 
@@ -126,17 +126,18 @@ export class App {
       if (document.hidden) {
         if (!this.game) { last = due = now; return }
       }
-      // Track the screen's native refresh rate passively from the fastest uncapped intervals.
-      if (!document.hidden && rawDt > 3 && rawDt < 19) {
-        const seen = snapHz(rawDt)
-        if (seen > this.hz) this.hz = seen
+      // Track the screen's native refresh rate passively from a consistent window of uncapped frames (ignores jitter and uncapped benchmarks).
+      if (!document.hidden && rawDt > 3.6 && rawDt < 19.5) {
+        this.rawDts.push(rawDt); if (this.rawDts.length > 30) this.rawDts.shift()
+        if (this.rawDts.length >= 20) { const seen = stableHz(this.rawDts); if (seen > 0) this.hz = seen }
       }
       const inPlay = !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
-      const menuCap = this.stage.busy || (this.screen === 'settings' && (this.tab.settings ?? 1) < 2 && now < this.activeUntil) ? 60 : 30
+      // Battery/heat throttling in menus applies to shared-memory laptops; discrete cards draw at full display rate.
+      const menuCap = this.view.sharedMemory ? (this.stage.busy || now < this.activeUntil ? 60 : 30) : 0
       const probing = !!this.probe && !this.menuBusy && !press.busy && !isCompiling()
-      const cap = inPlay ? settings.cap : probing ? 0 : settings.cap ? Math.min(settings.cap, menuCap) : menuCap
+      const cap = inPlay ? settings.cap : probing ? 0 : menuCap ? (settings.cap ? Math.min(settings.cap, menuCap) : menuCap) : settings.cap
       if (!document.hidden && cap > 0 && (!this.hz || cap < this.hz - 3)) {
-        if (now < due - 1.5) return
+        if (now < due - 1.5) { if (!inPlay) this.input.poll(0); return }
         due = Math.max(due + 1000 / cap, now)
       } else due = now
       const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt, inPlay)
@@ -304,7 +305,7 @@ export class App {
     if (p.dts.length < 28 && now - p.since < 2000) return
     this.probe = null
     const a = settings.auto; if (!a || a.probed) { this.timer.reset(); return }
-    const hz = snapHz(quantile(p.dts, 0.1)) || this.hz
+    const hz = stableHz(p.dts) || this.hz
     if (hz > 0) this.hz = hz
     const next = refineFromProbe(a, { medianMs: quantile(p.dts, 0.5), gpuMs: this.timer.medianMs(), hz, frames: p.dts.length }, { quality: settings.pickedQuality, cap: settings.pickedCap })
     this.timer.reset()
@@ -314,13 +315,12 @@ export class App {
     save(); this.applyQuality()
     if (this.screen === 'settings') this.fresh()
   }
-  /** Quiet one-time adjustment after the first real match if actual combat load showed our guess was wrong. */
+  /** Quiet one-time adjustment after the first real match using frame times and Pace alone (zero GPU queries during play). */
   private finishMatchCheck() {
     const run = this.matchRun, a = settings.auto; this.matchRun = null
-    if (!run || this.pinned || !a || a.corrected) { this.timer.reset(); return }
-    if (run.seconds < 15 || run.frames < 240) { this.timer.reset(); return }
-    const next = refineAfterMatch(a, { medianMs: quantile(run.dts, 0.5), p95Ms: quantile(run.dts, 0.95), gpuMs: this.timer.medianMs(), avgPart: run.partN ? run.partSum / run.partN : 1, paceOn: settings.smooth, hz: this.hz, seconds: run.seconds, frames: run.frames }, { quality: settings.pickedQuality, cap: settings.pickedCap })
-    this.timer.reset()
+    if (!run || this.pinned || !a || a.corrected) return
+    if (run.seconds < 15 || run.frames < 240) return
+    const next = refineAfterMatch(a, { medianMs: quantile(run.dts, 0.5), p95Ms: quantile(run.dts, 0.95), gpuMs: null, avgPart: run.partN ? run.partSum / run.partN : 1, paceOn: settings.smooth, hz: this.hz, seconds: run.seconds, frames: run.frames }, { quality: settings.pickedQuality, cap: settings.pickedCap })
     settings.auto = { ...next, renderer: a.renderer, probed: true, corrected: true }
     if (!settings.pickedQuality) settings.quality = next.quality
     if (!settings.pickedCap) settings.cap = next.cap
@@ -398,7 +398,8 @@ export class App {
     }
     if (this.screen) { if (setPad(this.input.padName) && this.input.using === 'pad') this.fresh(); this.page.frame?.(dt); this.scroll(dt) }
     if (this.drawing && !document.hidden) {
-      const timed = !!this.probe?.collecting || (inPlay && !!this.matchRun && this.matchRun.warmup <= 0 && (this.matchRun.frames & 3) === 0)
+      // Only sample GPU timer during the quiet menu probe (never during a live match: sync query polling stalls frame rate).
+      const timed = !!this.probe?.collecting && this.probe.dts.length % 3 === 0
       if (timed) this.timer.begin()
       this.view.draw(now / 1000)
       if (timed) this.timer.end()
@@ -419,6 +420,7 @@ export class App {
   // ---- Keys and buttons in menus ----
   private key(e: KeyboardEvent) {
     if (this.input.playing || !this.screen) return
+    this.activeUntil = performance.now() + 1400
     if (e.code === 'Escape') { e.preventDefault(); if (lockedElement()) dropLock(); else this.back(); return }
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
     const d = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, PadButton>)[e.code]
@@ -427,6 +429,7 @@ export class App {
   }
   private pad(b: PadButton, repeat: boolean) {
     if (this.input.playing) { if (b === 'start') this.pause(); return }
+    this.activeUntil = performance.now() + 1400
     if (this.typer.up) return this.typer.pad(b)
     if (!this.screen || (repeat && (b === 'x' || b === 'lb' || b === 'rb')) || this.page.pad?.(b)) return
     this.steered = true

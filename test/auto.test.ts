@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { classify, describeChoice, evenCap, initialChoice, manualFit, refineAfterMatch, refineFromProbe, renderDimensions, snapHz, type Machine } from '../client/gfx/auto.ts'
+import { classify, describeChoice, evenCap, initialChoice, manualFit, refineAfterMatch, refineFromProbe, renderDimensions, snapHz, stableHz, type Machine } from '../client/gfx/auto.ts'
 
 const machine = (o: Partial<Machine> = {}): Machine => ({
   renderer: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 3GB Direct3D11 vs_5_0 ps_5_0)',
@@ -92,11 +92,20 @@ describe('machine classification and first-start choice', () => {
 })
 
 describe('refresh rate snapping and even frame pacing', () => {
-  test('snaps common screen rates and rejects slow GPU intervals', () => {
+  test('snaps common screen rates and rejects slow, erratic, or uncapped GPU intervals', () => {
     expect(snapHz(16.67)).toBe(60)
     expect(snapHz(8.33)).toBe(120)
     expect(snapHz(6.94)).toBe(144)
     expect(snapHz(24)).toBe(0)
+    // Uncapped benchmark rates (e.g. 185 fps = 5.4 ms, 290 fps = 3.4 ms) must NOT snap to 240 Hz!
+    expect(snapHz(5.4)).toBe(0)
+    expect(snapHz(3.4)).toBe(0)
+    // Single-frame 4.1 ms glitch inside a 60 Hz stream must stay 60 Hz, never 240 Hz.
+    expect(stableHz([4.1, ...Array(25).fill(16.67)])).toBe(60)
+    // Erratic uncapped intervals (4..7 ms) must return 0.
+    expect(stableHz(Array.from({ length: 24 }, (_, i) => 4.0 + (i % 7) * 0.6))).toBe(0)
+    // Steady 120 Hz stream resolves cleanly to 120.
+    expect(stableHz(Array(24).fill(8.33))).toBe(120)
   })
 
   test('picks exact half-rate caps for 120 Hz, 144 Hz and 240 Hz', () => {
