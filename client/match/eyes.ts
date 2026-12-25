@@ -57,14 +57,14 @@ export class Eyes {
   frame(dt: number) {
     const g = this.g, self = g.self, o = g.rules.own, f = o.f, u = o.u, cam = g.view.camera, inp = g.input, gun = self.stats, alive = self.alive, over = g.over && g.director.away
     self.soft.multiplyScalar(Math.exp(-dt * 13))
-    const x = self.at(P.x) + self.soft.x, y = self.at(P.y) + self.soft.y, z = self.at(P.z) + self.soft.z, h = self.at(P.height), ads = self.at(P.ads), sprint = self.at(P.sprint), speed = Math.hypot(f[P.vx], f[P.vz]), ground = !!u[P.ground], wall = u[P.wall], slide = f[P.slide_t] > 0, jet = !!u[P.jet], zip = u[P.zip] > 0, sin = Math.sin(inp.yaw), cos = Math.cos(inp.yaw), side = f[P.vx] * cos - f[P.vz] * sin
+    const x = self.at(P.x) + self.soft.x, y = self.at(P.y) + self.soft.y, z = self.at(P.z) + self.soft.z, h = self.at(P.height), ads = self.at(P.ads), sprint = self.at(P.sprint), speed = Math.hypot(f[P.vx], f[P.vz]), ground = !!u[P.ground], wall = u[P.wall], slide = f[P.slide_t] > 0, jet = !!u[P.jet], zip = u[P.zip] > 0, sin = Math.sin(inp.yaw), cos = Math.cos(inp.yaw), side = f[P.vx] * cos - f[P.vz] * sin, ahead = -f[P.vx] * sin - f[P.vz] * cos, beat = this.ghost.rig.beat
     // Steps and curbs are climbed at once by the rules, and smoothly by the eye.
     const rise = y - this.lastY; if (ground && Math.abs(rise) > 0.05 && Math.abs(rise) < 0.6 && Math.abs(rise) > Math.abs(f[P.vy]) * dt * 2) this.stairs -= rise
     if (alive) g.news.wade(x, this.lastY, y, z, -f[P.vy])
     this.stairs *= Math.exp(-dt * 14); this.lastY = y
     if (alive && !over) {
       const feel = this.feel, head = this.hands.sway.head, near = 1 - ads * 0.7
-      feel.step(dt, { speed, side, up: f[P.vy], ground, wall, slide, jet, zip, ads, sprint }, g.fx.shake)
+      feel.step(dt, { beat, speed, side, up: f[P.vy], ground, wall, slide, jet, zip, ads, sprint }, g.fx.shake)
       cam.position.set(x, y + h - EYE + this.stairs + feel.y + head.y * settings.bob, z)
       cam.rotation.set(inp.pitch + self.at(P.kick_p) + feel.pitch + head.pitch * settings.bob * near, inp.yaw + self.at(P.kick_y) + feel.yaw, feel.roll + head.roll * settings.bob * near, 'YXZ')
       g.view.setFov(settings.fov + feel.fov, mix(1, gun[G.zoom], ease(ads)))
@@ -79,7 +79,7 @@ export class Eyes {
     // Hands.
     const reload = f[P.reload_t] > 0 ? 1 - self.at(P.reload_t) / gun[G.reload] : -1, sniper = self.gun === 2
     const prog = (i: number, whole: number) => (f[i] > 0 ? clamp(1 - self.at(i) / whole) : -1)
-    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: self.ammo === 0, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, 0.55), swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
+    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: self.ammo === 0, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, 0.55), swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch
     const shown = this.readout; shown.ammo = self.ammo; shown.mag = gun[G.mag]; shown.hp = f[P.hp]; shown.yaw = inp.yaw; shown.clock = g.last && g.mode !== L.M_RANGE ? Math.max(0, floats(g.last.match)[L.Match.clock]) : g.time
     const a = this.armed, l = settings.look; if (a[0] !== u[P.main] || a[1] !== settings.gun || a[2] !== l.gunCamo || a[3] !== l.gun || a[4] !== l.sideCamo) void this.arm()
@@ -91,7 +91,7 @@ export class Eyes {
     // Our own shadow.
     const m = this.ghost, d = m.doing; m.root.visible = alive && !over
     m.root.position.set(x, y, z); m.root.rotation.y = inp.yaw
-    d.forward = -f[P.vx] * sin - f[P.vz] * cos; d.side = side; d.up = f[P.vy]; d.h = h; d.pitch = inp.pitch; d.ground = ground; d.wall = wall; d.slide = slide; d.ads = ads; d.sprint = sprint
+    d.forward = ahead; d.side = side; d.up = f[P.vy]; d.h = h; d.pitch = inp.pitch; d.ground = ground; d.wall = wall; d.slide = slide; d.ads = ads; d.sprint = sprint
     d.reload = reload; d.melee = s.melee; d.nade = s.nade; d.swap = s.swap; d.jet = jet; d.carry = s.carry; d.work = f[P.work] > 0; d.gun = self.gun; d.shot = self.shot; d.zip = zip ? 1 : 0
     if (m.gun?.id !== self.gun) void m.arm(self.gun)
     m.update(dt, cam.position)

@@ -99,6 +99,8 @@ export class Rig {
   readonly home = new V(); yaw = 0
   /** Goes up by one each time a foot comes down. */
   steps = 0
+  /** Where the legs are in their stride, in radians: a foot comes down at every whole half turn. */
+  get beat() { return (this.phase * 2 + 0.3) * Math.PI }
   /** 0 to 1: the gun hangs on its strap. */
   slung = 0
   /** How far behind the hand the gun ends: that end goes to the shoulder. */

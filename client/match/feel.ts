@@ -3,15 +3,15 @@ import { Spring } from '../gfx/hands/sway.ts'
 import { settings } from '../settings.ts'
 import { clamp, mix, part } from './util.ts'
 
-/** `up` and `side` are metres a second as the body feels them, the rest is 0 to 1 or yes and no. `wall` is 1 left, 2 right. */
-export type Body = { speed: number; side: number; up: number; ground: boolean; wall: number; slide: boolean; jet: boolean; zip: boolean; ads: number; sprint: number }
+/** `beat` is where the legs are in their stride: a foot comes down at every whole half turn. `up` and `side` are metres a second as the body feels them, the rest is 0 to 1 or yes and no. `wall` is 1 left, 2 right. */
+export type Body = { beat: number; speed: number; side: number; up: number; ground: boolean; wall: number; slide: boolean; jet: boolean; zip: boolean; ads: number; sprint: number }
 /** Smooth noise that does not repeat soon, about -1 to 1. */
 const noise = (t: number, k: number) => Math.sin(t * 61 + k) * 0.5 + Math.sin(t * 97 + k * 2.3) * 0.3 + Math.sin(t * 151 + k * 4.1) * 0.2
 
 export class Feel {
   /** To add to the eye: metres, radians, and degrees of view. */
   y = 0; pitch = 0; yaw = 0; roll = 0; fov = 0
-  private foot = 0; private time = 0; private wide = 0; private lean = 0; private leave = 0
+  private time = 0; private wide = 0; private lean = 0; private leave = 0
   private knee = new Spring(135, 14); private nod = new Spring(105, 13); private tilt = new Spring(95, 12); private lens = new Spring(170, 17)
 
   still() { for (const s of [this.knee, this.nod, this.tilt, this.lens]) s.x = s.v = 0; this.wide = this.lean = this.leave = 0 }
@@ -26,7 +26,7 @@ export class Feel {
   /** `shake` is how hard the ground trembles, 0 to 1. */
   step(dt: number, b: Body, shake: number) {
     const feet = b.ground || b.wall > 0, much = settings.bob, calm = 1 - b.ads * 0.88
-    this.time += dt; this.foot += dt * (feet && !b.slide ? b.speed : 0) * 0.72
+    this.time += dt
     for (const s of [this.knee, this.nod, this.tilt, this.lens]) s.step(dt)
 
     // The faster we go, the more we see. It opens quickly and closes slowly.
@@ -39,7 +39,7 @@ export class Feel {
     // Rising in the jets lifts the chin a little, dropping lowers it.
     this.leave += ((feet ? 0 : clamp(b.up / 12, -1, 1)) - this.leave) * part(dt, 6)
 
-    const walk = much * calm * (feet && !b.slide ? clamp(b.speed / 7) : 0), beat = this.foot * Math.PI, step = Math.abs(Math.sin(beat)), k = settings.shake * (b.jet ? Math.max(shake, 0.09) : b.slide ? Math.max(shake, 0.12) : b.zip ? Math.max(shake, 0.14) : shake), quake = k * k * 0.05 * (1 - b.ads * 0.6) + k * 0.0016, t = this.time
+    const walk = much * calm * (feet && !b.slide ? clamp(b.speed / 7) : 0), beat = b.beat, step = Math.abs(Math.sin(beat)), k = settings.shake * (b.jet ? Math.max(shake, 0.09) : b.slide ? Math.max(shake, 0.12) : b.zip ? Math.max(shake, 0.14) : shake), quake = k * k * 0.05 * (1 - b.ads * 0.6) + k * 0.0016, t = this.time
     this.y = (step * 0.027 - 0.014) * walk + this.knee.x * much + noise(t, 1) * quake * 0.25
     this.pitch = (this.nod.x * calm + Math.cos(beat * 2) * 0.0016 * walk + this.leave * 0.012 * calm) * much + noise(t, 3) * quake
     this.yaw = Math.sin(beat) * 0.0014 * walk + noise(t, 5) * quake * 0.8
