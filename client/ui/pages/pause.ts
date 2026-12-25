@@ -3,8 +3,8 @@ import type { App } from '../../app.ts'
 import { MODES, TEAMS } from '../../../shared/modes.ts'
 import type { Look } from '../../../shared/look.ts'
 import { patch } from '../card.ts'
+import { classPick, mark } from '../classcard.ts'
 import { h } from '../kit.ts'
-import { gunPick } from './locker.ts'
 import { bar, inTurn, top, type Page } from './page.ts'
 
 type Line = { name: string; team: number; ours: boolean; me: boolean; away: boolean; kills: number; deaths: number; assists: number; score: number; look?: Look; best?: boolean }
@@ -20,14 +20,16 @@ export function pause(app: App): Page {
   const range = g.kind === 'range', line = h('p', { class: 'line' }), box = h('div')
   const nav = (name: string, about: string, go: () => void, cls = '') => h('button', { type: 'button', class: `nav ${cls}`, key: name, onclick: go, onfocus: () => { line.textContent = about } }, h('b', {}, name))
   const table = () => { if (!range) box.replaceChildren(scores(g.table().map(r => ({ ...r, look: g.who.find(w => w.name === r.name)?.look })), g.team, app.tally())) }
+  const pick = classPick(app, i => { app.takeClass(i); mark(pick, i) })
   table(); let wait = 0
   return {
     body: [
       top(app, g.map.name, `${MODES[g.mode].name}. ${MODES[g.mode].how}`),
       h('div', { class: 'pause-page' }, h('main', { class: 'home', style: 'padding:0' }, inTurn(h('nav', {}, nav('Resume', 'Back into it.', () => { app.full(); app.play() }, 'first'), nav('Settings', 'Controller, mouse, picture and sound.', () => app.show('settings')), nav('Leave', g.kind === 'ranked' ? 'Leaving a ranked match counts as a loss.' : 'Back to the menu.', () => app.quit()))), line),
-        h('section', { class: 'panel up' }, box, h('h3', {}, range ? 'Your gun' : 'Your gun, from the next life'), gunPick(app))),
+        h('section', { class: 'panel up' }, box, h('h3', {}, 'Your class', h('span', {}, app.atOnce ? 'Counts at once' : 'Counts from your next life'), h('button', { type: 'button', class: 'plain', key: 'build', onclick: () => app.show('locker') }, 'Change classes')), pick)),
       bar(app, [['Resume', 'start']]),
     ],
+    key: code => { const b = pick.children[+(/^Digit([1-5])$/.exec(code)?.[1] ?? 0) - 1] as HTMLElement | undefined; b?.click(); b?.focus(); return !!b },
     frame: dt => { if ((wait += dt) > 0.5) { wait = 0; table() } },
   }
 }

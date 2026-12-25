@@ -1,10 +1,11 @@
 /** Asks the server for what it keeps about people. */
+import type { Classes } from '../../shared/classes.ts'
 import type { Look } from '../../shared/look.ts'
 import type { Input, Queue } from '../../shared/net.ts'
 
 export type Rating = { queue: Queue; input: Input; rating: number; best: number; played: number; won: number }
 /** `safe` is whether there is a recovery code. */
-export type Me = { name: string; look: Look | null; gun: number; camos: number[] | null; safe: boolean; ratings: Rating[] } | null
+export type Me = { name: string; look: Look | null; camos: number[] | null; classes: Classes | null; safe: boolean; ratings: Rating[] } | null
 export type Played = { at: number; map: string; mode: number; kind: string; won: number; mine: number; theirs: number; kills: number; deaths: number; assists: number; change: number | null }
 export type Record_ = { matches: number; won: number; kills: number; deaths: number; assists: number; damage: number; heads: number; score: number; seconds: number }
 export type Career = { record: Record_ | null; ratings: Rating[]; played: Played[] }

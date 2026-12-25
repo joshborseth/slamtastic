@@ -2,16 +2,21 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { tidyClasses } from '../shared/classes.ts'
+import { tidyCamos, tidyLook } from '../shared/look.ts'
 import type { Input, Queue } from '../shared/net.ts'
 import { bareCode, fold, newCode } from './guard.ts'
 
 /** `safe` is 1 when there is a recovery code. Accounts from before there were codes have none until they ask for one. */
-export type Account = { id: number; name: string; look: string | null; gun: number; camos: string | null; safe: number }
+export type Account = { id: number; name: string; look: string | null; gun: number; camos: string | null; classes: string | null; safe: number }
 export type Tally = { kills: number; deaths: number; assists: number; damage: number; heads: number; score: number; won: number; seconds: number }
 export const START = 1000
 const WEEKS_8 = 56 * 86400e3
 const SLOW = { algorithm: 'argon2id', memoryCost: 19456, timeCost: 2 } as const
-const MINE = 'id, name, look, gun, camos, code IS NOT NULL AS safe'
+const MINE = 'id, name, look, gun, camos, classes, code IS NOT NULL AS safe'
+
+/** Accounts from before there were classes have only a gun, and new ones have nothing yet. */
+export const classesOf = (a: Account) => (a.classes ? tidyClasses(JSON.parse(a.classes)) : a.look ? tidyClasses(null, a.gun) : null)
 
 export class Store {
   private db: Database
@@ -31,7 +36,7 @@ export class Store {
     this.db.run(`CREATE TABLE IF NOT EXISTS played (id INTEGER PRIMARY KEY, account INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE, at INTEGER NOT NULL, map TEXT NOT NULL, mode INTEGER NOT NULL, kind TEXT NOT NULL, won INTEGER NOT NULL, mine INTEGER NOT NULL, theirs INTEGER NOT NULL, kills INTEGER NOT NULL, deaths INTEGER NOT NULL, assists INTEGER NOT NULL, change REAL)`)
     this.db.run(`CREATE INDEX IF NOT EXISTS played_order ON played (account, at DESC)`)
     const has = this.db.query<{ name: string }, []>('PRAGMA table_info(account)').all().map(c => c.name)
-    for (const c of ['camos', 'code', 'fold']) if (!has.includes(c)) this.db.run(`ALTER TABLE account ADD COLUMN ${c} TEXT`)
+    for (const c of ['camos', 'classes', 'code', 'fold']) if (!has.includes(c)) this.db.run(`ALTER TABLE account ADD COLUMN ${c} TEXT`)
     // SQLite only knows that A is a. Where two old accounts differ in nothing but an Ä, the second goes by its exact name.
     this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS account_fold ON account (fold)')
     for (const a of this.db.query<{ id: number; name: string }, []>('SELECT id, name FROM account WHERE fold IS NULL ORDER BY id').all()) this.db.query('UPDATE OR IGNORE account SET fold = ? WHERE id = ?').run(fold(a.name), a.id)
@@ -85,7 +90,12 @@ export class Store {
   who(token: string | undefined): Account | null {
     return token ? this.db.query<Account, [string, number]>('SELECT ' + MINE + ' FROM session s JOIN account a ON a.id = s.account WHERE s.token = ? AND s.until > ?').get(this.hash(token), Date.now()) : null
   }
-  keep(account: number, look: string, gun: number, camos: string) { this.db.query('UPDATE account SET look = ?, gun = ?, camos = ? WHERE id = ?').run(look, gun, camos, account) }
+  /** Keeps the soldier and the classes a page sends. One from before there were classes leaves them as they are. */
+  keep(a: Account, b: Record<string, unknown>) {
+    const c = (b.classes === undefined && classesOf(a)) || tidyClasses(b.classes, b.gun)
+    Object.assign(a, { look: JSON.stringify(tidyLook(b.look)), gun: c.list[c.at].gun, camos: JSON.stringify(tidyCamos(b.camos)), classes: JSON.stringify(c) })
+    this.db.query('UPDATE account SET look = ?, gun = ?, camos = ?, classes = ? WHERE id = ?').run(a.look, a.gun, a.camos, a.classes, a.id)
+  }
   /** Everything `f` writes, or nothing. */
   once<T>(f: () => T) { return this.db.transaction(f)() }
   rating(account: number, queue: Queue, input: Input) { return this.db.query<{ rating: number; best: number; played: number; won: number }, [number, string, string]>('SELECT rating, best, played, won FROM rating WHERE account = ? AND queue = ? AND input = ?').get(account, queue, input) ?? { rating: START, best: START, played: 0, won: 0 } }

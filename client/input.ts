@@ -67,6 +67,8 @@ export class Input {
   help: Help | null = null
   /** Something here wants the use button, so the reload button does that instead. */
   near = false
+  /** The cross picks a class right now, and does nothing else. */
+  picking = false
   private held = new Set<string>(); private tapped = new Set<string>(); private pad: { b: boolean[]; axes: number[]; id: string } | null = null; private was: boolean[] = []
   private low = false; private slideTap = 0; private sprinting = false; private aimed = false; private wheel = 0
   private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
@@ -143,7 +145,7 @@ export class Input {
     if (!this.pad) return
     const p = this.pad, live = p.b.some((x, i) => x && !this.was[i]) || p.axes.slice(0, 4).some(x => Math.abs(x) > 0.35)
     if (live) this.use('pad')
-    if (this.playing && this.only !== 'mouse') { const l = padBinds(); ORDER.forEach((b, i) => { if (l[b] && p.b[i] && !this.was[i]) { this.tapped.add(`pad:${l[b]}`); if (b === 'a' || SKIP.includes(l[b]!)) this.skip = true } }) }
+    if (this.playing && this.only !== 'mouse') { const l = padBinds(); ORDER.forEach((b, i) => { if (l[b] && p.b[i] && !this.was[i] && !(this.picking && i > 11)) { this.tapped.add(`pad:${l[b]}`); if (b === 'a' || SKIP.includes(l[b]!)) this.skip = true } }) }
     // Menus: buttons, and the left stick as arrows, repeating while held.
     const now = performance.now(), dirs: [string, boolean][] = [['left', p.b[14] || (!this.playing && p.axes[0] < -0.55)], ['right', p.b[15] || (!this.playing && p.axes[0] > 0.55)], ['up', p.b[12] || (!this.playing && p.axes[1] < -0.55)], ['down', p.b[13] || (!this.playing && p.axes[1] > 0.55)]]
     ORDER.forEach((b, i) => { if (i < 12 && p.b[i] && !this.was[i]) for (const f of this.wake) f(b, false) })
