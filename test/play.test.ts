@@ -149,17 +149,17 @@ test('killcam tape records exact killer health at the kill tick even if killer l
   sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 300, 7)
   for (let n = 0; n < 370; n++) sim.tick()
   const inner = sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }, W = L.PlayerWords
-  // Killer (seat 1) is hurt to 34 HP when they kill seat 0.
-  inner.ps.f[W + P.hp] = 34; inner.ps.f[W + P.regen_t] = 4.5
+  // Killer (seat 1) is hurt to 34 HP when they kill seat 0, with parts on the gun.
+  inner.ps.f[W + P.hp] = 34; inner.ps.f[W + P.regen_t] = 4.5; inner.ps.u[W + P.kit] = 0x1113
   sim.tick()
   const killRaw = [...sim.news()][0][1].slice().buffer as ArrayBuffer, killSnap = readSnapshot(killRaw)
   tape.add(killRaw, killSnap.tick)
-  tape.note({ kind: L.E_KILL, a: 1, b: 0, v: 0, x: 0, y: 0, z: 0, nx: 1, ny: 1, nz: 10 }, killSnap.tick, 1, killSnap.seen.find(x => x.seat === 1)?.hp)
+  tape.note({ kind: L.E_KILL, a: 1, b: 0, v: 0, x: 0, y: 0, z: 0, nx: 1, ny: 1, nz: 10 }, killSnap.tick, 1, killSnap.seen.find(x => x.seat === 1))
   // Half a second later killer dies (0 HP) — tape must still remember 34 HP at the kill tick!
   inner.ps.u[W + P.alive] = 0; inner.ps.f[W + P.hp] = 0
   for (let n = 0; n < 40; n++) { sim.tick(); const r = [...sim.news()][0][1].slice().buffer as ArrayBuffer; tape.add(r, readSnapshot(r).tick) }
   const clip = tape.final(1)!
-  expect(clip.deed.hp).toBe(34)
+  expect(clip.deed.hp).toBe(34); expect(clip.deed.kit).toBe(0x1113)
   const snapAtKill = clip.raw.map(readSnapshot).find(s => s.tick === clip.deed.tick)!
   expect(snapAtKill.seen.find(x => x.seat === 1)?.hp).toBe(34)
 })

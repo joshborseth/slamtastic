@@ -119,7 +119,7 @@ export class Game {
     this.hits.settle(s); this.things.own.heard(s); let blast = false
     for (const e of s.events) {
       const by = e.kind === L.E_KILL ? s.seen.find(x => x.seat === e.a) : undefined
-      this.tape.note(e, s.tick, this.side(e.a), by?.hp, by?.gun === e.v ? by.kit : 0); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
+      this.tape.note(e, s.tick, this.side(e.a), by); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
       if ((blast || this.near(e)) && this.ready && !this.director.on && !document.hidden) this.news.shown(e, this.me); else this.late.push({ tick: s.tick, e })
     }
   }
