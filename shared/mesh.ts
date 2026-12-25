@@ -87,31 +87,58 @@ const spun = (s: Solid) => {
 
 const holds = (s: Solid, p: V3) => s.kind === 0 && p[0] > s.a[0] && p[0] < s.b[0] && p[1] > s.a[1] && p[1] < s.b[1] && p[2] > s.a[2] && p[2] < s.b[2]
 
+type Finder = (lo: V3, hi: V3, not: Solid) => Solid[]
+/** Finds the blocks that touch a box. They are kept by squares of four metres, so that nobody has to ask all of them. */
+function finder(solids: Solid[]): Finder {
+  const CELL = 4, cells = new Map<number, number[]>(), asked = new Int32Array(solids.length), at = (x: number, z: number) => x * 4096 + z; let round = 0
+  solids.forEach((s, i) => { if (s.kind === 0) for (let x = Math.floor(s.a[0] / CELL); x <= Math.floor(s.b[0] / CELL); x++) for (let z = Math.floor(s.a[2] / CELL); z <= Math.floor(s.b[2] / CELL); z++) { const k = at(x, z), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]) } })
+  return (lo, hi, not) => {
+    const out: Solid[] = []; round++
+    for (let x = Math.floor(lo[0] / CELL); x <= Math.floor(hi[0] / CELL); x++) for (let z = Math.floor(lo[2] / CELL); z <= Math.floor(hi[2] / CELL); z++) for (const i of cells.get(at(x, z)) ?? []) {
+      const s = solids[i]; if (asked[i] === round) continue
+      asked[i] = round; if (s !== not && s.a[0] < hi[0] && s.b[0] > lo[0] && s.a[1] < hi[1] && s.b[1] > lo[1] && s.a[2] < hi[2] && s.b[2] > lo[2]) out.push(s)
+    }
+    return out
+  }
+}
+
 /** Whether something else covers the whole face. */
-function covered(f: Face, solids: Solid[], ground?: Ground) {
+function covered(f: Face, find: Finder, ground?: Ground) {
   if (f.n[1] === -1) {
     if (!ground) { if (f.o[1] <= 0) return true }
     else if ([[0.03, 0.03], [0.97, 0.03], [0.5, 0.5], [0.03, 0.97], [0.97, 0.97]].every(([a, b]) => (groundAt(ground, f.o[0] + f.w * a, f.o[2] + f.h * b)?.y ?? -99) > f.o[1] - 0.01)) return true
   }
   if (f.s.kind > 4) return false
   const far = add(add(f.o, f.u, f.w), f.v, f.h)
-  const near = solids.filter(s => s !== f.s && s.kind === 0 && !s.hidden && [0, 1, 2].every(i => s.a[i] < Math.max(f.o[i], far[i]) + 0.02 && s.b[i] > Math.min(f.o[i], far[i]) - 0.02))
+  const lo: V3 = [0, 0, 0], hi: V3 = [0, 0, 0], end = add(add(f.o, f.u, f.w), f.v, f.h)
+  for (let i = 0; i < 3; i++) { lo[i] = Math.min(f.o[i], end[i]) - 0.02; hi[i] = Math.max(f.o[i], end[i]) + 0.02 }
+  const near = find(lo, hi, f.s)
   if (!near.length) return false
   // Close enough together that no gap between two pieces of trim slips through.
   const steps = (l: number) => Math.max(5, Math.min(90, Math.ceil(l / 0.11))), na = steps(f.w), nc = steps(f.h)
-  for (let i = 0; i < na; i++) for (let k = 0; k < nc; k++) {
-    const p = add(add(add(f.o, f.u, f.w * (0.02 + (0.96 * i) / (na - 1))), f.v, f.h * (0.02 + (0.96 * k) / (nc - 1))), f.n, 0.012)
-    if (!near.some(s => holds(s, p))) return false
+  const along = (i: number) => f.w * (0.02 + (0.96 * i) / (na - 1)), up = (k: number) => f.h * (0.02 + (0.96 * k) / (nc - 1))
+  const iu = f.u.findIndex(v => v), iv = f.v.findIndex(v => v)
+  if (f.u.filter(v => v).length > 1 || f.v.filter(v => v).length > 1) {
+    for (let i = 0; i < na; i++) for (let k = 0; k < nc; k++) { const p = add(add(add(f.o, f.u, along(i)), f.v, up(k)), f.n, 0.012); if (!near.some(s => holds(s, p))) return false }
+    return true
   }
-  return true
+  // A face that is square to the world: what each neighbour hides of it is a rectangle, so whole rows are ticked off at once.
+  const flat = 3 - iu - iv, deep = f.o[flat] + f.n[flat] * 0.012, seen = new Uint8Array(na * nc); let left = na * nc
+  const span = (n: number, at: (i: number) => number, a: number, b: number) => { let from = 0; while (from < n && !(at(from) > a && at(from) < b)) from++; let to = from; while (to < n && at(to) > a && at(to) < b) to++; return [from, to] }
+  for (const s of near) {
+    if (!(deep > s.a[flat] && deep < s.b[flat])) continue
+    const [i0, i1] = span(na, i => f.o[iu] + f.u[iu] * along(i), s.a[iu], s.b[iu]), [k0, k1] = span(nc, k => f.o[iv] + f.v[iv] * up(k), s.a[iv], s.b[iv])
+    for (let i = i0; i < i1; i++) for (let k = k0; k < k1; k++) if (!seen[i * nc + k]) { seen[i * nc + k] = 1; if (!--left) return true }
+  }
+  return false
 }
 
 const sizeOf = (p: Prop) => p.size * (p.stretch ? Math.cbrt(p.stretch[0] * p.stretch[1] * p.stretch[2]) : 1)
 
 export function buildMap(map: GameMap): MapMesh {
   const shown = map.solids.map((s, i) => [s, i] as const).filter(([s]) => !s.hidden && !(s.flags & CLIP))
-  const list = shown.map(([s]) => s)
-  const faces = shown.flatMap(([s, i]) => facesOf(s, i)).filter(f => f.w > 0.001 && f.h > 0.001 && !covered(f, list, map.ground))
+  const find = finder(shown.map(([s]) => s))
+  const faces = shown.flatMap(([s, i]) => facesOf(s, i)).filter(f => f.w > 0.001 && f.h > 0.001 && !covered(f, find, map.ground))
 
   const [bx0, bz0, bx1, bz1] = map.bounds
   const away = (x0: number, z0: number, x1: number, z1: number) => x1 < bx0 - 3 || x0 > bx1 + 3 || z1 < bz0 - 8 || z0 > bz1 + 3
