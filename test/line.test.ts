@@ -182,8 +182,8 @@ test('after a stall of the whole line one is put right once, not to and fro', ()
   const forth = { think: (s: Snapshot): Command => ({ seq: s.ack + 1, keys: L.SPRINT, mx: 0, my: 1, yaw: turn, pitch: 0, view: 0 }) }, still = { think: (s: Snapshot): Command => ({ seq: s.ack + 1, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }) }
   let turn = 0
   const t = table(rules, new Ground(Core.now(rules), 'foundry'), L.M_ZONE, [{ trip: 100, jitter: 5, loss: 0 }], 3, [forth, still]), me = t.pages[0], f = me.rules.own.f; t.run(5000)
-  // The way that is free the longest.
-  let far = 0; for (let y = 0; y < 6.2; y += 0.1) { const d = me.rules.cast(new V(f[P.x], f[P.y] + 0.5, f[P.z]), new V(-Math.sin(y), 0, -Math.cos(y)), 60, new V()); if (d > far && d < 1e8) { far = d; turn = y } }
+  // The way that is free the longest, as wide as a body.
+  let far = 0; for (let y = 0; y < 6.2; y += 0.1) { const d = Math.min(...[-0.4, 0, 0.4].map(a => me.rules.cast(new V(f[P.x] + Math.cos(y) * a, f[P.y] + 0.5, f[P.z] - Math.sin(y) * a), new V(-Math.sin(y), 0, -Math.cos(y)), 60, new V()))); if (d > far && d < 1e8) { far = d; turn = y } }
   t.run(1500)
   // Half a second into the run, for a second and a half.
   const jumps: number[] = []; let x = f[P.x], z = f[P.z]

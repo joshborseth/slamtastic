@@ -14,6 +14,8 @@ function pier(b: Kit) {
   const P = PIER, deck = (x0: number, z0: number, x1: number, z1: number, along: 'x' | 'z') => { b.block('timber', x0, P - 0.25, z0, x1, P, z1, SMOOTH); b.made('pier', { x0, z0, x1, z1, y: P, along }) }
   b.slope('timber', 4, -23.4, 0.7, -11, -21.2, P, -8.8); b.made('gangway', { x0: -23.4, x1: -21.2, z0: -11, z1: -8.8, y0: 0.7, y1: P })
   deck(-23.6, -17.8, -21, -11, 'z'); deck(-23.6, -20.4, -6.8, -17.8, 'x'); deck(-16.8, -22.4, -11.2, -20.4, 'x'); deck(-16.8, -17.8, -11.2, -16.6, 'x')
+  // Boards hold the shore back where the deck comes too low to walk under.
+  b.block('planks', -23.5, -1.1, -18.5, -12.4, P - 0.25, -18.36, SMOOTH)
   // The net hut.
   const w = (along: 'x' | 'z', p0: number, a0: number, a1: number, holes: { a0: number; a1: number; y0: number; y1: number }[]) => b.wall('peeling', along, p0, p0 + 0.18, a0, a1, P, 4.4, holes, { style: 'hut' })
   w('z', -16.5, -22.2, -16.8, [{ a0: -20.4, a1: -18.9, y0: P, y1: 3.9 }]); w('z', -11.68, -22.2, -16.8, [{ a0: -19.4, a1: -17.9, y0: P, y1: 3.9 }])
@@ -24,8 +26,8 @@ function pier(b: Kit) {
 
 function wreck(b: Kit) {
   const D = 3.5, low = 0.2, hull = (z0: number, holes: { a0: number; a1: number; y0: number; y1: number }[]) => b.wall('timber', 'x', z0, z0 + 0.3, 0, 12.6, low - 1, D - 0.2, holes, { style: 'hull' })
-  hull(-14.4, [{ a0: 1.8, a1: 4.4, y0: low - 1, y1: 2.5 }]); hull(-20.7, [{ a0: 5, a1: 6.4, y0: 1.1, y1: 2.3 }])
-  b.wall('timber', 'z', 12.6, 12.9, -20.7, -14.1, low - 1, D - 0.2, [{ a0: -18.9, a1: -16.5, y0: low - 1, y1: 2.6 }], { style: 'hull' })
+  hull(-14.15, [{ a0: 1.8, a1: 4.4, y0: low - 1, y1: 2.5 }]); hull(-20.95, [{ a0: 5, a1: 6.4, y0: 1.1, y1: 2.3 }])
+  b.wall('timber', 'z', 12.6, 12.9, -20.95, -13.85, low - 1, D - 0.2, [{ a0: -18.9, a1: -16.5, y0: low - 1, y1: 2.6 }], { style: 'hull' })
   // The deck, with an open hatch and a ramp up from the hold.
   const plank = (x0: number, z0: number, x1: number, z1: number) => b.floor('timber', x0, D - 0.2, z0, x1, D, z1, 'deck')
   plank(1.4, -19.1, 5.2, -14.1); plank(1.4, -20.7, 7.8, -19.1); plank(5.2, -16.4, 12.9, -14.1); plank(5.2, -19.1, 7.6, -18.5); plank(7.6, -19.1, 12.9, -16.4)
@@ -38,7 +40,7 @@ function wreck(b: Kit) {
   b.floor('timber', 9.2, 5.75, -20.7, 12.9, 5.95, -14.1, 'deck')
   b.round('timber', MAST[0], -0.5, MAST[1], 0.36, 14.5); b.round('timber', MAST[0], NEST - 0.2, MAST[1], 1.25, 0.2)
   // Ribs where the planking is gone.
-  for (const x of [-3.4, -2.2, -1]) for (const z of [-20.55, -14.4]) b.block('timber', x - 0.14, low - 1, z, x + 0.14, x < -3 ? 2.1 : x < -2 ? 2.9 : 3.5, z + 0.3, SMOOTH)
+  for (const x of [-3.4, -2.2, -1]) for (const z of [-20.9, -14.5]) b.block('timber', x - 0.14, low - 1, z, x + 0.14, x < -3 ? 2.1 : x < -2 ? 2.9 : 3.5, z + 0.6, SMOOTH)
   b.made('wreck', { mast: MAST, nest: NEST })
 }
 

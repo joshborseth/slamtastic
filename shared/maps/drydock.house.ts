@@ -34,10 +34,10 @@ export function house(b: Builder) {
   // Stores.
   block(b, 'crate34', -0.2, 0, 16, 0, [3.4, 1.2, 1.2], 'planks'); block(b, 'crate12', 2.8, 0, 13.2, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 2.85, 1.2, 13.2, 0, [0.9, 0.9, 0.8], 'planks'); block(b, 'crate12', -10.4, 0, 12.2, Math.PI / 2, [1.2, 1.2, 1.2], 'planks')
   b.prop('case', -3.4, 0, 14.6, 0.2, 1.5); b.prop('case', -3.4, 0.5, 14.6, 0.5, 1.4)
-  b.thing('propeller', -12.9, 0, 21.4, 0.5); b.box('painted', -14.2, 0, 20.6, -11.6, 2.4, 22.2, { hidden: true, flags: SMOOTH })
+  b.thing('propeller', -12.9, 0, 21.4, 0.5, { solid: true })
   b.prop('generator', 5.4, 0, 21.8, 0, 1.6); b.thing('toolchest', 14.1, 0, 11.4, -Math.PI / 2, { size: 1.3, solid: true }); b.thing('compressor', 13.4, 0, 21.9, Math.PI / 2, { solid: true })
   for (const [x, z, r] of [[-7.4, 22.5, 0], [-5.8, 22.5, 0]] as const) b.thing('shelves', x, 0, z, r)
-  b.thing('palletjack', -8.4, 0, 21.3, 1.8); b.thing('storecart', -13.7, 0, 11.4, Math.PI / 2, { solid: true }); b.prop('carton', -6.6, 0, 21.4, 0.3, 1.5); b.prop('carton', 9.6, 3.4, 22.4, -0.2, 1.6)
+  b.thing('palletjack', -8.4, 0, 21.3, 1.8, { solid: true }); b.thing('storecart', -13.7, 0, 11.4, Math.PI / 2, { solid: true }); b.prop('carton', -6.6, 0, 21.4, 0.3, 1.5); b.prop('carton', 9.6, 3.4, 22.4, -0.2, 1.6)
   b.thing('cabledrum', -3.2, 3.4, 22.1, 0.1, { size: 0.7, tint: P.orange, solid: true }); b.thing('munitions', 2.6, 3.4, 22.5, 0); b.thing('crate12', -12.6, 3.4, 22.2, 0.1, { solid: true }); b.thing('crate09', -11.2, 3.4, 22.4, -0.2, { solid: true }); b.thing('gasrack', 6.2, 3.4, 22.5, 0, { solid: true }); b.thing('ropecoil', -7.4, 3.4, 22, 1, { tint: P.blue }); b.thing('sacks', 11.4, 3.4, 22.5, 0.4); b.thing('sacks', 11.9, 3.4, 22.3, 1.2); b.thing('welder', 11.2, 0, 10.6, 2.4, { solid: true })
 
   // The face toward the yard: painted below, brick above, iron over every hole.

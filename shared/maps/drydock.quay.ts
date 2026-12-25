@@ -23,7 +23,7 @@ export function quay(b: Builder) {
   for (const [z, s] of [[-19.7, -1], [-17.6, -1], [-19.2, 1], [-12.9, 1]] as const) b.thing('fender', s * 9 - s * 0, 0.02, z, s < 0 ? Math.PI / 2 : -Math.PI / 2)
   for (const x of [-6.6, -2.2, 2.2, 6.6]) b.thing('fender', x, 0.02, -13, Math.PI)
   b.thing('rungs', -9, 0.04, -21, Math.PI / 2); b.thing('rungs', 9, 0.04, -20.8, -Math.PI / 2); b.thing('rungs', 4.4, 0.04, -13, Math.PI)
-  for (const x of [12, 18, 24, 30]) for (const s of [-1, 1]) b.thing('bollard', s * x, 0, -21.3, x % 4 ? 0 : Math.PI)
+  for (const x of [12, 18, 24, 30]) for (const s of [-1, 1]) b.thing('bollard', s * x, 0, -21.3, x % 4 ? 0 : Math.PI, { solid: true })
   // Rails of the cranes, sunk into the apron.
   for (const z of [-20.4, -13.9]) for (const s of [-1, 1]) {
     b.box('plate', s < 0 ? -36 : 9.4, 0, z - 0.04, s < 0 ? -9.4 : 36, 0.012, z + 0.04, { tint: 0xd8d0c4, flags: GHOST })
@@ -41,6 +41,8 @@ export function quay(b: Builder) {
   for (const [x, z, w, yaw] of [[24.83, -25.51, 5.3, 0.146], [-29.78, -26.08, 12.2, -0.149]] as const) { b.askew('painted', x, -4, z, w, 5.2, 3, yaw, { hidden: true }); b.askew('painted', x, 5.2, z, w, 6.1, 3, yaw, { hidden: true, flags: SMOOTH }) }
   for (const part of ['shipside', 'shipbow', 'shipstern', 'shiphouse', 'shipdeck']) b.thing(part, 0, 0, 0, 0, { baked: true })
   b.thing('moorings', 0, 0, 0)
+  // Past her bow floats close the water: nobody swims further.
+  for (let x = 27.2; x < 34.4; x += 1.2) b.box('painted', x, -1.84, -24.5, x + 1.05, -1.58, -24.36, { flags: GHOST, tint: 0xc86a34, soft: 0.05 })
   b.thing('scanner', 11.4, 21.55, -27.6, 0, { move: { kind: 'spin', far: 0, every: 3.4 } })
   b.thing('lifeboat', 3.4, 6.1, -24.9, 0); b.thing('stage', 13.3, 2.62, -23.6)
 
@@ -55,11 +57,13 @@ export function quay(b: Builder) {
     }
     b.box('painted', x - 4.9, 7.6, z - 4.1, x + 4.9, 8.76, z + 4.1, { hidden: true, flags: SMOOTH })
   }
-  b.thing('jersey', -26, 0, -19.4, 0.02); b.box('concrete', -27.4, 0, -19.8, -24.6, 1.2, -19, { hidden: true })
 
   // Cover along the water: timber, steel, sandbags.
-  for (const s of [-1, 1]) block(b, 'timber', s * 13.4, 0, -17.1, Math.PI / 2, [3, 1.2, 0.8], 'planks')
+  // A container across the quay: nobody looks along the whole water from one end to the other.
+  for (const s of [-1, 1] as const) { container(b, s < 0 ? 2 : 1, s * 15, 0, -18.2, 'z', s < 0 ? PAINT.sky : PAINT.gold, s); block(b, 'timber', s * 20.2, 0, -12.6, 0, [3, 1.2, 0.8], 'planks') }
+  // On the bridge: something to lie behind from the yard, and from both ends.
+  block(b, 'pipes', 0, 0, -14.66, 0, [2.2, 1.15, 0.8], 'painted', { stretch: [1, 1.1, 1] }); for (const s of [-1, 1]) block(b, 'tote', s * 4.3, 0, -14.75, 0, [1.2, 1.16, 1], 'plastic')
   block(b, 'coils', -21.6, 0, -15.8, 0, [3.2, 1.2, 0.8], 'painted'); block(b, 'coils', 21.6, 0, -15.8, Math.PI, [3.2, 1.2, 0.8], 'painted')
-  block(b, 'jersey', 26, 0, -19.4, Math.PI, [2.8, 1.2, 0.8], 'concrete')
+  for (const s of [-1, 1]) block(b, 'jersey', s * 26, 0, -19.4, s < 0 ? 0 : Math.PI, [2.8, 1.32, 0.8], 'concrete')
   container(b, 0, -9.7, 6.3, -27.2, 'x', PAINT.sky); container(b, 1, -3.4, 6.3, -27.2, 'x', PAINT.red, -1); container(b, 2, -9.7, 8.9, -27.2, 'x', PAINT.gold, -1); container(b, 3, -16.2, 6.3, -27.2, 'x', PAINT.white)
 }

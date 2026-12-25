@@ -1,6 +1,7 @@
 /** Maps are lists of solids, props, lights and places. The rules see only boxes and ramps. The page draws more. */
 import { SMOOTH, THIN, CLIP, SHOT } from './layout.ts'
 import { PROPS } from './props.ts'
+import { SHAPES } from './shapes.ts'
 
 export type V3 = [number, number, number]
 export type Solid = {
@@ -83,11 +84,8 @@ export function groundAt(g: Ground, x: number, z: number) {
   return { y: near ? h00 + dx * a + dz * b : h11 - dx * (1 - a) - dz * (1 - b), n: [-dx / l, g.step / l, -dz / l] as V3 }
 }
 
-/** Footprint of each prop at size 1: width, height, depth. */
-export const PROP_SIZE: Record<string, V3> = {
-  barrel: [0.56, 0.88, 0.56], drum: [0.63, 0.93, 0.63], barrier: [1.55, 0.83, 0.64], crate: [0.53, 0.52, 1.17],
-  case: [0.8, 0.34, 0.5], generator: [0.7, 0.55, 0.5], gas: [0.38, 1.1, 0.38], carton: [0.5, 0.4, 0.4],
-}
+/** Small goods that stand in the way, and those of them that are round. */
+const GOODS = /^(barrel|drum|gas|barrier|crate|case|generator|carton)$/, ROUND = /^(barrel|drum|gas)$/
 
 /** Barriers with sloping sides: up to which share of its height each layer goes, and which share of the depth it has. */
 const SLOPING: Record<string, number[][]> = { jersey: [[0.1, 1], [0.2, 0.8], [0.31, 0.6], [1, 0.4]], barrier: [[0.13, 0.98], [0.25, 0.78], [0.4, 0.5], [1, 0.36]] }
@@ -229,19 +227,19 @@ export class Builder {
   }
   prop(name: string, x: number, y: number, z: number, yaw = 0, size = 1, solid = true) {
     this.props.push({ name, at: [x, y, z], yaw, size })
-    const s = PROP_SIZE[name]
-    if (solid && s) {
-      const c = Math.abs(Math.cos(yaw)), n = Math.abs(Math.sin(yaw))
-      const w = ((s[0] * c + s[2] * n) * size) / 2, d = ((s[0] * n + s[2] * c) * size) / 2
-      this.box('none', x - w, y, z - d, x + w, y + s[1] * size, z + d, { hidden: true, flags: SMOOTH }).sloping(name, x, y, z, yaw, s.map(v => v * size) as V3)
-    }
-    return this
+    if (!solid || !GOODS.test(name)) return this
+    // Round things are round, and what stands askew is a box turned with it: a body slides along both.
+    const { min: lo, max: hi } = PROPS[name], [w, h, d] = [0, 1, 2].map(i => (hi[i] - lo[i]) * size), mx = ((lo[0] + hi[0]) / 2) * size, mz = ((lo[2] + hi[2]) / 2) * size, c = Math.cos(yaw), n = Math.sin(yaw), px = x + mx * c + mz * n, pz = z + mz * c - mx * n, look = { hidden: true, flags: SMOOTH }
+    if (ROUND.test(name)) return this.post('none', px, y, pz, w / 2, y + h, look)
+    return this.askew('none', px, y, pz, w, y + h, d, yaw, look).sloping(name, px, y, pz, yaw, [w, h, d])
   }
-  /** If this prop is a barrier with sloping sides, leaves the solid just made to bodies and gives bullets one that narrows with it. */
+  /** If this prop is a barrier with sloping sides, leaves the solid just made to bodies, as deep as it is at the hip, and gives bullets one that narrows with it. */
   sloping(name: string, x: number, y: number, z: number, yaw: number, [w, h, d]: readonly [number, number, number]) {
     const layers = SLOPING[name]
-    if (layers) this.solids[this.solids.length - 1].flags |= THIN
-    layers?.forEach(([top, deep], i) => this.askew(this.solids[this.solids.length - 1].mat, x, y + (layers[i - 1]?.[0] ?? 0) * h, z, w, y + top * h, d * deep, yaw, { hidden: true, flags: SHOT | SMOOTH }))
+    if (!layers) return this
+    const { mat } = this.solids.pop()!
+    this.askew(mat, x, y, z, w, y + h, d * 0.55, yaw, { hidden: true, flags: SMOOTH | THIN })
+    layers.forEach(([top, deep], i) => this.askew(mat, x, y + (layers[i - 1]?.[0] ?? 0) * h, z, w, y + top * h, d * deep, yaw, { hidden: true, flags: SHOT | SMOOTH }))
     return this
   }
   /** Any prop of the tables, tilted, stretched or painted. `solid` fills it with the boxes from its table, turned with it. */
@@ -251,9 +249,12 @@ export class Builder {
     if (!solid) return this
     if (!info) throw new Error(`No table knows the prop ${name}`)
     const s = [0, 1, 2].map(i => p.size * (p.stretch?.[i] ?? 1)), c = Math.cos(yaw), n = Math.sin(yaw), quarter = Math.abs(Math.sin(yaw * 2)) < 0.01, side = quarter && Math.abs(n) > 0.5
-    for (const b of info.boxes) {
-      const w = (b[3] - b[0]) * s[0], d = (b[5] - b[2]) * s[2], mx = ((b[0] + b[3]) / 2) * s[0], mz = ((b[2] + b[5]) / 2) * s[2]
-      this.askew('none', x + mx * c + mz * n, y + b[1] * s[1], z + mz * c - mx * n, side ? d : w, y + b[4] * s[1], side ? w : d, yaw, { hidden: true, flags, ...(quarter ? { kind: 0 } : {}) })
+    for (const b of SHAPES[name] ?? info.boxes) {
+      const round = b.length === 5, mx = (round ? b[0] : (b[0] + b[3]) / 2) * s[0], mz = (round ? b[2] : (b[2] + b[5]) / 2) * s[2], px = x + mx * c + mz * n, pz = z + mz * c - mx * n, y0 = y + b[1] * s[1], y1 = y + b[4] * s[1]
+      if (round) { this.post('none', px, y0, pz, b[3] * s[0], y1, { hidden: true, flags }); continue }
+      const w = (b[3] - b[0]) * s[0], d = (b[5] - b[2]) * s[2]
+      if (b[6]) this.askew('none', px, y0, pz, w, y1, d, yaw + b[6], { hidden: true, flags })
+      else this.askew('none', px, y0, pz, side ? d : w, y1, side ? w : d, yaw, { hidden: true, flags, ...(quarter ? { kind: 0 } : {}) })
     }
     return this
   }
