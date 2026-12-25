@@ -62,15 +62,17 @@ pub fn fit(id: u32, kit: u32) -> Gun {
     if kit == 0 || id == SIDEARM { return g }
     let long = id == 2
     match kit & 15 {
-        // Reflex: up at once, and hardly any closer than the bare eye.
+        // Reflex: up at once, and hardly any closer than the bare eye. The Verdict loses its long shot with it.
         1 => {
-            g.ads *= if long { 0.64 } else { 0.86 }
+            g.ads *= if long { 0.88 } else { 0.82 }
             g.zoom = if long { 1.25 } else { 1.0 + (g.zoom - 1.0) * 0.6 }
+            if long { g.aimed = 0.013 }
         }
         // Holo: a little closer and a little slower. On the Verdict the short scope: half the view, and up sooner.
         2 => {
-            g.ads *= if long { 0.82 } else { 1.06 }
+            g.ads *= if long { 0.95 } else { 1.06 }
             g.zoom = if long { 2.6 } else { 1.0 + (g.zoom - 1.0) * 1.5 }
+            if long { g.aimed = 0.009 }
         }
         // Marksman scope.
         3 => {
@@ -88,27 +90,27 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         }
         // Compensator: climbs less, wanders more.
         2 => {
-            g.kick_p *= 0.7
-            g.kick_y *= 1.25
+            g.kick_p *= 0.6
+            g.kick_y *= 1.3
         }
         // Long barrel: carries farther, comes up slower.
         3 => {
-            g.range_a *= 1.2
-            g.range_b *= 1.2
-            g.far += (g.near - g.far) * 0.25
-            g.ads *= 1.15
+            g.range_a *= if id == 1 { 1.12 } else { 1.2 }
+            g.range_b *= if id == 1 { 1.12 } else { 1.2 }
+            if id != 1 { g.far += (g.near - g.far) * 0.25 }
+            g.ads *= if id == 1 { 1.25 } else { 1.15 }
         }
         _ => {}
     }
     match kit >> 8 & 15 {
         // Foregrip: wanders less, comes up slower.
         1 => {
-            g.kick_y *= 0.6
+            g.kick_y *= 0.5
             g.ads *= 1.1
         }
         // Quickdraw: comes up faster, kicks more.
         2 => {
-            g.ads *= 0.82
+            g.ads *= if long { 0.9 } else { 0.84 }
             g.kick_p *= 1.18
             g.kick_y *= 1.18
         }

@@ -89,14 +89,14 @@ export class Versus {
     // What one sees is three steps old, and the rules know that. The eyes are a tenth of a second behind it, and guess where a steady target will be.
     const { was } = foe, at = (n: number) => was[Math.max(0, t - n)], now = at(3), back = at(9), speed = (back - at(15)) * 10, way = i ? -1 : 1, x = (back + speed * 0.1 - f[o + P.x]) * way, still = (1 - ads * 0.35) / (1 + ads * (zoom ** 0.6 - 1))
     // A strong scope steadies the hands, but while it comes up the target is lost for a moment, and the nearer it is the longer.
-    if (h.up < 0.5 && ads >= 0.5) { const lost = (zoom - 1) * Math.max(1, 14 / far) ** 0.5; h.sway[0] += this.bell() * 0.03 * lost; h.sway[1] += this.bell() * 0.015 * lost }
+    if (h.up < 0.5 && ads >= 0.5) { const lost = Math.log(zoom) * 2.2 * Math.max(1, 14 / far) ** 0.5; h.sway[0] += this.bell() * 0.03 * lost; h.sway[1] += this.bell() * 0.015 * lost }
     h.up = ads; h.open = ads >= 1 ? h.open + 1 : 0
     // The climb is learned. The way it wanders sideways only in part.
     for (const k of [0, 1]) { h.tremble[k] += -h.tremble[k] * 0.07 + this.bell() * (k ? 0.0042 : 0.006) * still; if (t > h.late) h.sway[k] *= aimed && zoom > 3 ? 0.92 : 0.9 }
     const yaw = Math.atan2(-x, far) + h.tremble[0] + h.sway[0] - f[o + P.kick_y] * 0.5, pitch = Math.atan2(1.26 - 1.66, far) + h.tremble[1] + h.sway[1] - f[o + P.kick_p] * 0.8
     const off = Math.abs(yaw + f[o + P.kick_y] - Math.atan2(-(now - f[o + P.x]) * way, far)), high = Math.abs(pitch + f[o + P.kick_p] - Math.atan2(-0.4, far)), size = 0.3 / far + 0.004, one = id === 2 || id === 5
     // Whoever has one shot waits until the sight is on the body, and needs a moment to see where it is through a strong scope.
-    const on = one ? off < 0.26 / far && high < 0.45 / far : off < size * 2.5, ready = !aimed || (one ? h.open > (zoom - 1) * 2.8 : ads > 0.7)
+    const on = one ? off < 0.26 / far && high < 0.45 / far : off < size * 2.5, ready = !aimed || (one ? h.open > Math.log(zoom) * 6 : ads > 0.7)
     let keys = aimed && t > h.late * 0.6 ? L.ADS : 0
     // One shot is a decision, and the finger needs a moment for it. By then the sight has moved on.
     if (one && h.pull && t >= h.pull) { h.pull = 0; h.pulled = t; return this.move(h, way, yaw, pitch, i, keys | L.FIRE) }
@@ -117,27 +117,34 @@ export const share = (v: Versus, gun: number, kit: number, far: number, kills: n
 export const kitName = (gun: number, kit: number) => SLOTS.flatMap((_, s) => { const p = partOf(kit, s); return p ? [partInfo(gun, s, p).name] : [] }).join(' + ') || 'As issued'
 
 type Ask = { gun: number; kits: number[]; kills: number; ways: Way[]; seed: number }
+type Row = { gun: number; kit: number; won: number[] }
 declare const self: { onmessage: ((e: MessageEvent<Ask>) => void) | null; postMessage(x: unknown): void }
-const load = async () => Core.load(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 if (!Bun.isMainThread) {
-  const core = await load()
-  self.onmessage = e => { const { gun, kits, kills, ways, seed } = e.data, v = new Versus(core, seed); self.postMessage(kits.map(kit => ({ gun, kit, won: FARS.map((far, k) => share(v, gun, kit, far, kills, ways[k])) }))) }
+  const core = await Core.load(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
+  // Without kits the question is how the gun as issued fights best at each distance.
+  self.onmessage = e => { const { gun, kits, kills, ways, seed } = e.data, v = new Versus(core, seed); self.postMessage(kits.length ? kits.map(kit => ({ gun, kit, won: FARS.map((far, k) => share(v, gun, kit, far, kills, ways[k])) })) : FARS.map(far => best(v, gun, 0, far, 800, best(v, gun, 0, far, 400, 1)))) }
   self.postMessage('ready')
 } else if (import.meta.main) {
-  const kills = +(process.argv[2] ?? 1000), only = +(process.argv[3] ?? -1), all = process.argv[4] === 'all', guns = only < 0 ? [...MAINS] : [only], core = await load(), asks: Ask[] = []
-  for (const gun of guns) {
-    const v = new Versus(core), ways = FARS.map(far => best(v, gun, 0, far, 800, best(v, gun, 0, far, 400, 1))), kits = all ? kitsFor(gun).slice(1) : [0, ...SLOTS.flatMap((_, s) => partsFor(gun, s).slice(1).map(p => withPart(0, s, p)))]
-    console.log(`${NAMES[gun]} as issued: ${FARS.map((far, k) => `${far} m ${WAYS[ways[k]]}`).join(', ')}`)
-    for (let i = 0; i < kits.length; i += all ? 6 : 1) asks.push({ gun, kits: kits.slice(i, i + (all ? 6 : 1)), kills, ways, seed: 1000 + asks.length * 77 })
+  const kills = +(process.argv[2] ?? 1000), only = +(process.argv[3] ?? -1), all = process.argv[4] === 'all', guns = only < 0 ? [...MAINS] : [only]
+  /** Hands the questions out to as many as there is room for. */
+  const work = async <T,>(asks: Ask[]) => {
+    const out: T[] = Array(asks.length); let next = 0
+    await Promise.all(Array.from({ length: Math.min(asks.length, Math.ceil(availableParallelism() * 0.5)) }, () => new Promise<void>(done => {
+      const w = new Worker(import.meta.url); let at = -1
+      w.onmessage = e => { if (at >= 0) out[at] = e.data as T; if (next < asks.length) w.postMessage(asks[(at = next++)]); else { w.terminate(); done() } }
+    })))
+    return out
   }
-  const rows: { gun: number; kit: number; won: number[] }[] = []
-  await Promise.all(Array.from({ length: Math.min(asks.length, Math.ceil(availableParallelism() * 0.5)) }, () => new Promise<void>(done => {
-    const w = new Worker(import.meta.url); w.onmessage = e => { if (e.data !== 'ready') rows.push(...e.data); const next = asks.shift(); if (next) w.postMessage(next); else { w.terminate(); done() } }
-  })))
-  const mean = (r: { won: number[] }) => r.won.reduce((a, x) => a + x, 0) / r.won.length, p = (x: number) => (x * 100).toFixed(0).padStart(4)
+  const ways = await work<Way[]>(guns.map(gun => ({ gun, kits: [], kills, ways: [], seed: 99 + gun }))), asks: Ask[] = []
+  guns.forEach((gun, i) => {
+    console.log(`${NAMES[gun]} as issued: ${FARS.map((far, k) => `${far} m ${WAYS[ways[i][k]]}`).join(', ')}`)
+    const kits = all ? kitsFor(gun).slice(1) : [0, ...SLOTS.flatMap((_, s) => partsFor(gun, s).slice(1).map(p => withPart(0, s, p)))], many = all ? 6 : 1
+    for (let k = 0; k < kits.length; k += many) asks.push({ gun, kits: kits.slice(k, k + many), kills, ways: ways[i], seed: 1000 + asks.length * 77 })
+  })
+  const rows = (await work<Row[]>(asks)).flat(), mean = (r: Row) => r.won.reduce((a, x) => a + x, 0) / r.won.length, wide = all ? 62 : 16
   for (const gun of guns) {
-    const mine = rows.filter(r => r.gun === gun).sort((a, b) => (all ? mean(b) - mean(a) : a.kit - b.kit)), shown = all && mine.length > 16 ? [...mine.slice(0, 8), ...mine.slice(-8)] : mine
-    console.log(`\n${NAMES[gun].padEnd(all ? 62 : 16)}${FARS.map(x => `${x} m`.padStart(6)).join('')}   mean${all ? `   (${mine.length} kits, ${mine.filter(r => mean(r) > 0.57).length} over 57, ${mine.filter(r => mean(r) < 0.43).length} under 43)` : ''}`)
-    for (const r of shown) console.log(kitName(gun, r.kit).padEnd(all ? 62 : 16) + r.won.map(x => p(x).padStart(6)).join('') + `  ${(mean(r) * 100).toFixed(1).padStart(5)}`)
+    const mine = rows.filter(r => r.gun === gun); if (all) mine.sort((a, b) => mean(b) - mean(a))
+    console.log(`\n${NAMES[gun].padEnd(wide)}${FARS.map(x => `${x} m`.padStart(6)).join('')}   mean${all ? `   (${mine.length} kits, ${mine.filter(r => mean(r) > 0.57).length} over 57, ${mine.filter(r => mean(r) < 0.43).length} under 43)` : ''}`)
+    for (const r of all && mine.length > 16 ? [...mine.slice(0, 8), ...mine.slice(-8)] : mine) console.log(kitName(gun, r.kit).padEnd(wide) + r.won.map(x => (x * 100).toFixed(0).padStart(6)).join('') + `  ${(mean(r) * 100).toFixed(1).padStart(5)}`)
   }
 }
