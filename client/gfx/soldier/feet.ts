@@ -10,7 +10,7 @@ const at = (b: Bone) => new V(...REST[NAMES.indexOf(b)]), SOLE = 0.012
 /** From the ankle to the ball of the foot, which is the part that stays on the ground. */
 const BALL = { R: at('toeR').sub(at('footR')), L: at('toeL').sub(at('footL')) }
 /** How high the ball is when the sole is flat on the ground. */
-const FLAT = at('toeR').y + SOLE, AHEAD = -BALL.R.z
+const FLAT = at('toeR').y + SOLE, AHEAD = -BALL.R.z, TIP = 0.085, HEEL = new V(0, -FLAT, AHEAD + 0.055)
 /** The longest way a foot may stay down for while the body passes over it, and how far a leg goes. */
 const MOST = 0.8, LEG = 0.792
 const TABLE = 16
@@ -100,6 +100,8 @@ export class Feet {
     this.pace(speed, g.low, was === 'none' ? 1 : 1 - Math.exp(-dt * 7))
     if (going) this.lay(g, speed)
     if (was === 'none' || dt > 0.12) { this.mode = now; this.seat(g, speed); return }
+    // Out of the air the feet come along with the body to the very ground.
+    if (was === 'free') for (const f of [this.R, this.L]) { f.at.copy(f.ball).applyAxisAngle(Y, g.yaw).add(g.home); if (!wall) f.at.y = Math.max(f.at.y, g.home.y + FLAT) }
     if (now === 'walk') {
       if (was !== 'walk') this.start(g, was === 'free')
       else if (g.way !== this.way) { this.way = g.way; for (const f of [this.R, this.L]) if (!f.down && !f.long) this.join(f, this.beat(f).u) }
@@ -228,8 +230,8 @@ export class Feet {
   private start(g: Going, landed: boolean) {
     this.way = g.way
     const ahead = (f: Foot) => a1.copy(f.at).sub(g.home).dot(this.dir), lead = ahead(this.R) > ahead(this.L) ? this.R : this.L, b = this.beat(lead)
-    this.phase = (((this.way > 0 ? b.on + (landed ? -0.1 : 0.01) : b.on + b.span + (landed ? 0.1 : -0.01)) % 1) + 1) % 1
-    for (const f of [this.R, this.L]) if (!f.down) this.join(f, this.beat(f).u)
+    this.phase = (((this.way > 0 ? b.on + 0.01 : b.on + b.span - 0.01) % 1) + 1) % 1
+    for (const f of [this.R, this.L]) if (!f.down) { if (landed && f === lead) this.lift(f, 0.05); else this.join(f, this.beat(f).u) }
   }
   /** Puts both feet where they would be if it had always gone like this. */
   private seat(g: Going, speed: number) {
@@ -255,6 +257,11 @@ export class Feet {
     rot.setFromAxisAngle(X, -1.15 * heel); if (f.pace > 0.01) rot.slerp(turned(this.now, f.d, q2), f.pace)
     rot.premultiply(f.turn).premultiply(back)
     toes.setFromAxisAngle(X, 1.05 * heel); if (f.pace > 0.01) toes.slerp(own(this.now, J[f.d][2] + 1, q1), f.pace)
+    if (g.wall) return
+    // Toes that point down bend up before they are in the ground, and a foot that comes down with the heel first stands on the heel.
+    const high = Math.max(0, f.at.y - (f.asked ? f.to.y : g.home.y + FLAT)), least = -high / TIP, tip = a1.set(0, 0, -1).applyQuaternion(toes).applyQuaternion(rot).y
+    if (least > -1 && tip < least) toes.multiply(q1.setFromAxisAngle(X, Math.min(1.2, Math.asin(least) - Math.asin(Math.max(-1, tip)))))
+    ball.y += Math.max(0, -FLAT - high - a1.copy(HEEL).applyQuaternion(rot).y)
   }
   /** Where the ankle is above the ball, given the joint of the hip: a leg that would have to be longer than it is raises the heel, and then lets go. */
   ankle(f: Foot, hip: V, out: V) {

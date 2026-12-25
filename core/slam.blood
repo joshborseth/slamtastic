@@ -23,12 +23,14 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
     let w = open(world)
     let i = who.to_u64()
     if ps[i].active == 0 { return }
-    if ps[i].alive == 0 {
+    // Two who shoot each other in the same step both go down: whoever fell in this one still does what they were about to do.
+    if ps[i].alive == 0 && ps[i].fell == 0 {
         ps[i].seq = cmd[0].seq
         ps[i].held = cmd[0].keys
         return
     }
     let p = ps[i]
+    let burns = down(p.cook)
     // Whoever plants or defuses stands still.
     let still = m[0].phase == 0 || m[0].phase == 3 || p.work > 0.0 && cmd[0].keys & USE != 0
     let did = act(mut p, cmd[0], w, who, still, mut ev, mut log)
@@ -40,7 +42,7 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
             recoil(mut ps[i])
         }
         2 => swing(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
-        3 => lob(ps, mut pr, i, mut ev, mut log)
+        3 => lob(ps, mut pr, i, burns, mut ev, mut log)
         4 => {
             let c = std.f32.cos(p.pitch + 0.1)
             let vx = 0.0 - std.f32.sin(p.yaw) * c * 17.5 + p.vx * 0.5
@@ -52,6 +54,7 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
         5 => pass_core(mut m[0], mut ps, w, i, mut ev, mut log)
         _ => {}
     }
+    if ps[i].alive == 0 { ps[i].run = 0 }
 }
 
 /// The same command, played ahead by the page for its own player. `them` holds the bodies one could hit, one for each seat, or nothing.
@@ -74,9 +77,11 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
         }
         recoil(mut p)
     }
+    if did == 3 && still == 0 { say(mut ev, mut log, at(E_THROW, who, 0, 0, p.x, p.y, p.z)) }
     if did == 2 && still == 0 {
         let j = knifed(p, who.to_u64(), them, w)
         if j < them.len() {
+            p.cut = 1
             let dmg: f32 = if p.carry == 1 { 150.0 } else { CUT }
             let e = at(E_HIT, who, j.to_u32(), dmg.to_u32(), them[j].x, them[j].y + 1.2, them[j].z)
             e.nx = 1.0
@@ -93,6 +98,7 @@ pub fn tick(mut m: [Match], mut ps: [Player], mut past: [Pose], mut pr: [Proj], 
     rules(mut m[0], mut ps, mut pr, keys, spots, w, mut ev, mut log)
     let row = (m[0].tick.to_u64() % PAST) * SEATS
     for i in 0..SEATS {
+        ps[i].fell = 0
         let p = ps[i]
         past[row + i] = Pose { x: p.x, y: p.y, z: p.z, h: p.height }
     }
@@ -150,38 +156,40 @@ pub fn fits_out(world: [u32], x: f32, y: f32, z: f32, h: f32) -> u32 { if fits(o
 @export("slam_gun")
 pub fn gun_out(id: u32, kit: u32, mut out: [Gun]) { out[0] = fit(id, kit) }
 
-/// Help for a stick: how much to slow the turn, and how far to turn along with a target.
-/// `them` holds x, y, z, height and how far each moved sideways and up since the last frame, in metres.
+/// Help for a stick: how much to slow the turn while the sight is on somebody, and how far to turn along with how they pass by.
+/// It is strongest where most fights are, from 8 to 26 metres, and weak at arm's length. It fades as a strong scope comes up, only knows whom the
+/// eyes at (x, y, z) can see, and never turns toward anybody: a sight that rests on someone who stands still is left alone.
+/// `them` holds x, y, z and height of each, then how far they moved since the last frame, seen from us, in metres; the last word is 1 for whoever smoke hides.
 @export("slam_assist")
-pub fn assist(world: [u32], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, ads: f32, busy: f32, dt: f32, them: [f32], mut out: [f32]) {
+pub fn assist(world: [u32], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, ads: f32, zoom: f32, busy: f32, dt: f32, them: [f32], mut out: [f32]) {
     let w = open(world)
     out[0] = 1.0
     out[1] = 0.0
     out[2] = 0.0
-    let best: f32 = 1000.0
+    let bare = 1.0 - cap((zoom - 1.8) / 2.0, 0.0, 1.0)
+    let best: f32 = 1.0
     for k in 0..them.len() / 8 {
         let b = k * 8
+        if them[b + 7] > 0.0 { continue }
         let dx = them[b] - x
-        let dy = them[b + 1] + them[b + 3] * 0.68 - y
         let dz = them[b + 2] - z
-        let flat = len2(dx, dz)
-        let d = std.f32.sqrt(flat * flat + dy * dy)
-        if d < 1.0 || d > 48.0 { continue }
-        let ty = std.f32.atan2(0.0 - dx, 0.0 - dz)
-        let off_y = turn(ty - yaw)
-        let off_p = std.f32.atan2(dy, flat) - pitch
-        let size = std.f32.atan2(0.62, d) + 0.014 + ads * 0.006
-        let miss = std.f32.sqrt(off_y * off_y + off_p * off_p * 0.4) / size
-        if miss > 1.6 || miss > best || !sees(w, x, y, z, them[b], them[b + 1] + them[b + 3] * 0.7, them[b + 2]) { continue }
+        let flat = hi(len2(dx, dz), 0.1)
+        if flat < 1.0 || flat > 46.0 { continue }
+        // The part of the body that is nearest to the sight, from the hips to the head.
+        let up = cap(flat * std.f32.tan(cap(pitch, -1.2, 1.2)), them[b + 1] + them[b + 3] * 0.45 - y, them[b + 1] + them[b + 3] * 0.92 - y)
+        let off_y = turn(std.f32.atan2(0.0 - dx, 0.0 - dz) - yaw)
+        let off_p = std.f32.atan2(up, flat) - pitch
+        let size = std.f32.atan2(0.5, flat) + 0.012 / zoom
+        let miss = cap((std.f32.sqrt(off_y * off_y + off_p * off_p) / size - 0.6) / 0.9, 0.0, 1.0)
+        if miss >= best || !shows(w, x, y, z, Pose { x: them[b], y: them[b + 1], z: them[b + 2], h: them[b + 3] }) { continue }
         best = miss
-        let in_it = 1.0 - cap((miss - 0.6) / 1.0, 0.0, 1.0)
-        out[0] = 1.0 - in_it * (0.42 + ads * 0.12)
-        // Turning along works only while the player is doing something, and never does all of it.
-        let pull = in_it * busy * (if d < 26.0 { 0.62 } else { 0.62 * (48.0 - d) / 22.0 })
-        let side = (them[b + 4] * (0.0 - dz) + them[b + 6] * dx) / hi(flat * flat, 0.5)
-        let rise = them[b + 5] / d
+        let on = (1.0 - miss * miss * (3.0 - 2.0 * miss)) * cap(0.3 + (flat - 2.0) * 0.117, 0.3, 1.0) * cap((46.0 - flat) / 20.0, 0.0, 1.0)
+        out[0] = 1.0 - on * (0.42 + ads * 0.1) * (0.35 + 0.65 * bare)
+        // Turning along works only while the player does something, and never does all of it.
+        let pull = on * busy * 0.6 * bare
+        let side = (them[b + 4] * dz - them[b + 6] * dx) / (flat * flat)
         out[1] = cap(side * pull, 0.0 - 2.4 * dt, 2.4 * dt)
-        out[2] = cap(rise * pull * 0.7, 0.0 - 1.2 * dt, 1.2 * dt)
+        out[2] = cap(them[b + 5] / flat * pull * 0.7, 0.0 - 1.2 * dt, 1.2 * dt)
     }
 }
 

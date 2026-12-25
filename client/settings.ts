@@ -43,12 +43,12 @@ function load(): Settings {
   } catch { return { ...defaults, ...held(tidyClasses(null)), look: { ...defaults.look }, camos: [...camos], keys: { ...KEYS } } }
 }
 export const settings = load()
-/** The colours of our side and of theirs, as the player chose them: `sides()[0]` is ours. `onSettings` says when they may have changed. */
+/** The colours of our side and of theirs, as the player chose them: `sides()[0]` is ours. `onSettings` says when they may have changed, until what it answers is called. */
 export const sides = (): readonly [ours: string, theirs: string] => [(FRIENDS[settings.friend] ?? FRIENDS[0])[1], (ENEMIES[settings.enemy] ?? ENEMIES[0])[1]]
 /** Takes these classes, and the gun of the one in hand with its camouflage. */
 export function hold(c: Classes) { Object.assign(settings, held(c)); settings.look.gunCamo = settings.camos[settings.gun]; settings.look.sideCamo = settings.camos[4] }
 const ears = new Set<() => void>()
-export const onSettings = (f: () => void) => { ears.add(f) }
+export const onSettings = (f: () => void) => { ears.add(f); return () => { ears.delete(f) } }
 export function save() { try { localStorage.setItem(SLOT, JSON.stringify(settings)) } catch { /* A private window may refuse. The game goes on. */ } for (const f of ears) f() }
 /** How many milliseconds ago something was written down, also across a reload. */
 export const ago = (what: string) => { try { return Date.now() - Number(sessionStorage.getItem(what) ?? 0) } catch { return NaN } }

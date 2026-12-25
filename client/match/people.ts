@@ -7,7 +7,7 @@ import type { Game } from '../game.ts'
 import { glare, Glints } from '../gfx/glint.ts'
 import { Soldier } from '../gfx/soldier.ts'
 import { OURS, THEIRS } from '../gfx/things.ts'
-import { settings } from '../settings.ts'
+import { onSettings, settings } from '../settings.ts'
 import type { Cry } from '../sound/moves.ts'
 import { SHED, shed } from './magazines.ts'
 import { clamp, DOWN, mix, turnTo, UP, V } from './util.ts'
@@ -29,7 +29,6 @@ export type Other = {
 }
 /** The Verdict, the only gun with a long scope. */
 const SCOPED = 2
-const BLUE = new THREE.Color(0.35, 1.6, 4), RED = new THREE.Color(5, 0.55, 0.16)
 const on = new V(), way = new V(), go = new V(), side = new V(), foot = new V(), none = new V()
 /** How far something is between two messages, or -1 when it is not done. */
 const part = (a: number, b: number, k: number) => (a < 0 || b < a ? b : mix(a, b, k))
@@ -42,6 +41,8 @@ export class People {
   /** Everyone but us. */
   rest: Other[] = []
   private glints = new Glints()
+  /** New colours for the sides are worn at once. */
+  private quit = onSettings(() => { for (const o of this.all.values()) this.tint(o, o.who?.team ?? o.seen?.team ?? 1) })
   constructor(private g: Game) { g.group.add(this.glints.mesh) }
 
   setWho(who: Who[]) {
@@ -54,7 +55,7 @@ export class People {
     this.sort()
   }
   private sort() { this.rest = [...this.all.values()].filter(o => o.seat !== this.g.me); this.g.view.people = this.rest.map(o => o.man.root) }
-  tint(o: Other, team: number) { const foe = team !== this.g.team; o.man.join(foe ? 1 : 0, foe ? RED : BLUE) }
+  tint(o: Other, team: number) { o.man.join(team === this.g.team ? 0 : 1) }
   get(seat: number) { return this.all.get(seat) }
   /** Somebody new gets a body. */
   add(seat: number, x: number, y: number, z: number, team: number) {
@@ -81,16 +82,16 @@ export class People {
       if (!man.dead) {
         const sin = Math.sin(yaw), cos = Math.cos(yaw), d = man.doing
         if (d.reload >= 0 && d.reload < SHED && s.reload >= SHED && s.seat !== hide && man.gun?.id === s.gun) shed(g.fx, man.gun, s)
-        if (s.wall && !d.wall) g.sound.play('wallrun', { at: on }); if (s.work && Math.random() < dt * 4) g.sound.play('key', { at: on })
+        if (s.wall && !d.wall) g.sound.play('wallrun', { at: on, foe: s.team !== g.team }); if (s.work && (!d.work || Math.random() < dt * 4)) g.sound.play('key', { at: on, foe: s.team !== g.team })
         d.forward = -s.vx * sin - s.vz * cos; d.side = s.vx * cos - s.vz * sin; d.up = s.vy; d.h = mix(q.h, s.h, k); d.pitch = mix(q.pitch, s.pitch, k); d.ground = s.ground; d.wall = s.wall; d.slide = s.slide; d.zip = s.zip ? 1 : 0
         d.ads = mix(q.ads, s.ads, k); d.sprint = mix(q.sprint, s.sprint, k); d.reload = part(q.reload, s.reload, k); d.melee = part(q.melee, s.melee, k); d.nade = part(q.nade, s.nade, k); d.swap = part(q.swap, s.swap, k); d.jet = s.jet; d.carry = s.carry; d.work = s.work; d.gun = s.gun; d.shot = o.shot
         d.gap = s.wall ? this.reach(on, s.wall === 1 ? -cos : cos, s.wall === 1 ? sin : -sin) : 0.42; d.ledge = this.ledge(o, s, on, dt)
-        if (s.seat === hide) { man.root.visible = false; man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
+        if (s.seat === hide) { man.root.visible = false; man.rig.reset(); man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
         o.last.copy(man.root.position); if (o.last.distanceToSquared(on) > 9) o.last.copy(on)
         g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
         if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
         const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; const v = Math.hypot(s.vx, s.vz); if ((s.ground || s.wall) && s.h > 1.5 && v > 0.7) this.step(man.root.position, v, s.team !== g.team) }
-        o.flame.set(s.jet ? 0.8 : 0, { x: on.x, y: on.y + 1, z: on.z })
+        o.flame.set(s.jet ? 1 : 0, { x: on.x, y: on.y + 1, z: on.z }, 1, s.team !== g.team); o.rope.set(s.zip ? 1 : 0, { x: on.x, y: on.y + s.h, z: on.z }, 0.8 + Math.hypot(s.vx, s.vz) / 45, s.team !== g.team)
         if (s.jet) for (const i of [0, 1]) g.fx.thrust(man.nozzle(i, foot), way.set(sin * 0.25, -1, cos * 0.25).normalize(), s.team === g.team ? OURS : THEIRS, dt)
         this.stir(s, on, sin, cos, dt)
       } else { o.flame.set(0); o.down += dt; if (o.down < 1.8) { man.nozzle(0, foot); g.fx.failing(foot, way.copy(foot).sub(man.headTop(on)).normalize(), o.down, dt) } }
@@ -151,5 +152,5 @@ export class People {
   cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.fell = 0; o.walk.still(); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
   private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
   mates() { return this.rest.filter(o => o.seen?.alive && o.seen.team === this.g.team) }
-  dispose() { for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }
+  dispose() { this.quit(); for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }
 }

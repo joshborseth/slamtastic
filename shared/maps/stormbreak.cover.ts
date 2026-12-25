@@ -9,7 +9,8 @@ const Y = YARD, D = DECK
 
 /** What stands for each kind of cover, and its own size. */
 const SIZE = { sb_box_a: [1.2, 1.2, 1.2], sb_box_b: [1.1, 0.8, 0.8], sb_pallet: [2.2, 1.18, 1.2], sb_bags_a: [2.2, 1.02, 0.7], sb_bags_b: [1.6, 1.02, 0.7], sb_stall: [2.6, 1.05, 0.9], sb_cart: [2.3, 1.1, 1.3], sb_boat: [4.3, 0.95, 1.5], cannon: [0.94, 0.78, 2.3] } as const
-const RED = 0xc23a24, BLUE = 0x2f62b0, TEAL = 0x2c8f8a
+/** The boards of both ends are faded: fresh red and blue belong to the players in front of them. */
+const RED = 0x8f5a48, BLUE = 0x4f6f94, TEAL = 0x2c8f8a
 
 export function cover(b: Kit) {
   /** A thing to hide behind: `w` by `d` on the ground, `h` high. Its solid is a box, its shape a prop pulled to that size. */

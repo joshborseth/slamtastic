@@ -23,6 +23,7 @@ def channels(ogg): return ogg[ogg.index(b'OpusHead') + 9]
 def other(ogg, secs):
     """Opus sounds as good as AAC does with about half more."""
     ch = channels(ogg); raw = run(['-f', 'ogg', '-i', '-', '-f', 'f32le', '-ar', str(R), '-'], ogg)[AHEAD * 4 * ch:]
+    if secs is None: secs = len(raw) / 4 / ch / R
     if abs(len(raw) / 4 / ch - secs * R) > 2: raise SystemExit(f'{len(raw) / 4 / ch} samples, not {secs * R}')
     return aac(raw, ch, max(48 * ch, min(96 * ch, round(len(ogg) * 8 / secs / 1000 * 1.4))))
 def tick():
@@ -30,10 +31,11 @@ def tick():
     return aac(struct.pack(f'<{len(x)}f', *x), 1, 96)
 def again(path):
     with open(path, 'rb') as f: b = f.read()
-    head = 4 + int.from_bytes(b[:4], 'little'); index = json.loads(b[4:head]); rows = [(name, row) for name, takes in index.items() for row in takes]
-    with cf.ThreadPoolExecutor(8) as ex: data = list(ex.map(lambda x: other(b[head + x[1][0]:head + x[1][0] + x[1][1]], x[1][3] + 2 * (x[1][4] if len(x[1]) > 4 else 0)), rows))
+    head = 4 + int.from_bytes(b[:4], 'little'); index = json.loads(b[4:head]); rows = [(name, row) for name, takes in index.items() for row in (takes if isinstance(takes, list) else takes['pieces'])]
+    with cf.ThreadPoolExecutor(8) as ex: data = list(ex.map(lambda x: other(b[head + x[1][0]:head + x[1][0] + x[1][1]], None if len(x[1]) < 3 else x[1][3] + 2 * (x[1][4] if len(x[1]) > 4 else 0)), rows))
     first = tick(); out, at = {'': [[0, len(first), TICK]]}, len(first)
-    for (name, row), d in zip(rows, data): out.setdefault(name, []).append([at, len(d), *row[2:]]); at += len(d)
+    for (name, row), d in zip(rows, data):
+        (out.setdefault(name, []) if isinstance(index[name], list) else out.setdefault(name, {**index[name], 'pieces': []})['pieces']).append([at, len(d), *row[2:]]); at += len(d)
     j = json.dumps(out, separators=(',', ':')).encode(); to = os.path.join(os.path.dirname(path), 'aac', os.path.basename(path)); os.makedirs(os.path.dirname(to), exist_ok=True)
     with open(to, 'wb') as f: f.write(len(j).to_bytes(4, 'little')); f.write(j); f.write(first); [f.write(d) for d in data]
     print(f'aac/{os.path.basename(path)}: {os.path.getsize(to) / 1024:.0f} KB for {len(b) / 1024:.0f} KB')

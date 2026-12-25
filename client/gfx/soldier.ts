@@ -4,6 +4,7 @@ import { camoOf, type Look } from '../../shared/look.ts'
 import { free } from './free.ts'
 import { gun3D, knife3D, type Gun3D } from './guns.ts'
 import { trolley } from './hands/kit.ts'
+import { FOE, FRIEND } from './sides.ts'
 import { Badge } from './soldier/badge.ts'
 import { Fall, type Blow, type Cast } from './soldier/fall.ts'
 import { camo, HITS, paint } from './soldier/paint.ts'
@@ -110,9 +111,10 @@ export class Soldier {
     this.hold.clear(); this.hold.add(g.root); this.gun?.dispose()
     this.gun = g; this.rig.butt = new THREE.Box3().setFromObject(g.parts.body).max.z
   }
-  set team(c: THREE.Color) { this.paint.own.uTeam.value = c; const ours = c.b > c.r; if (ours !== this.ours) { this.ours = ours; this.badge.draw(this.look, ours) } }
-  /** Puts them in the colours of a side for a match: 0 ours, 1 theirs. */
-  join(side: number, light: THREE.Color) { this.team = light; if (side !== this.side) { this.side = side; this.paint.wear(this.look, side) } }
+  set team(c: THREE.Color) { this.light(c, c.b > c.r) }
+  private light(c: THREE.Color, ours: boolean) { this.paint.own.uTeam.value = c; this.ours = ours; this.badge.draw(this.look, ours) }
+  /** Puts them in the colours of a side for a match, as the player has them now: 0 ours, 1 theirs. */
+  join(side: number) { this.light(side ? FOE : FRIEND, !side); this.side = side; this.paint.wear(this.look, side) }
   get dead() { return !!this.fall }
   /** A shot or a blade got them: `at` in the world, `way` where it was going. The body flinches and the cloth takes the blood. */
   hit(at: THREE.Vector3, way: THREE.Vector3, force = 1) {

@@ -6,7 +6,7 @@ import { stormbreak } from '../shared/maps/stormbreak.ts'
 
 const P = L.Player, NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
 const b = new Builder().box('concrete', -80, -1, -80, 80, 0, 80).box('concrete', 20, 0, -80, 21, 9, 80).box('concrete', -12, 0, -6, -8, 1.2, -2).box('concrete', -22, 0, -6, -18, 1.5, -2).spawn(0, 0, 0, 0).spot(2, 0, [0, 0, 0], [4, 3, 4])
-const floor = { ...stormbreak, id: 'floor', solids: b.solids, props: [], spots: b.spots, zips: [], ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
+export const floor = { ...stormbreak, id: 'floor', solids: b.solids, props: [], spots: b.spots, zips: [], ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
 
 /** One body on the floor, moved by keys. */
 export class Feet {
@@ -14,8 +14,10 @@ export class Feet {
   constructor(readonly core: Core, map: GameMap = floor) { this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.fresh() }
   get f() { return this.own.f } get u() { return this.own.u }
   get speed() { return Math.hypot(this.f[P.vx], this.f[P.vz]) }
-  gun(id: number) { const r = this.core.room(L.GunWords); this.core.call.slam_gun(id, 0, r.at, 1); return { f: r.f, u: r.u } }
+  private guns = new Map<number, { f: Float32Array; u: Uint32Array }>()
+  gun(id: number) { let g = this.guns.get(id); if (!g) { const r = this.core.room(L.GunWords); this.core.call.slam_gun(id, 0, r.at, 1); this.guns.set(id, (g = { f: r.f.slice(), u: r.u.slice() })); r.free() } return g }
   fresh(id = 0, x = 0, z = 0) {
+    this.gun(id); this.gun(0); this.gun(L.SIDEARM)
     const { u, f } = this.own; u.fill(0); this.yaw = this.pitch = 0; this.heard = []
     u[P.alive] = u[P.active] = u[P.ground] = 1; f[P.x] = x; f[P.z] = z; f[P.height] = 1.8; f[P.boost] = 1; f[P.hp] = 100; f[P.wall_y] = 1000; u[P.nades] = 1; u[P.main] = id === L.SIDEARM ? 0 : id; u[P.slot] = id === L.SIDEARM ? 1 : 0; u[P.ammo_a] = this.gun(u[P.main]).u[L.Gun.mag]; u[P.ammo_b] = this.gun(L.SIDEARM).u[L.Gun.mag]
     return this

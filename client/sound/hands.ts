@@ -54,4 +54,4 @@ export class HandSounds {
   rest() { this.was = null }
 }
 /** Somebody else loads: the same clicks, from where they stand. */
-export function reloading(s: Sound, gun: number, at: { x: number; y: number; z: number }, secs: number) { for (const [t, name, rate] of MOVES[gun]?.reload ?? []) s.play(name, { at: { x: at.x, y: at.y + 1.2, z: at.z }, rate, delay: t * secs }) }
+export function reloading(s: Sound, gun: number, at: { x: number; y: number; z: number }, foe: boolean, secs: number) { for (const [t, name, rate] of MOVES[gun]?.reload ?? []) s.play(name, { at: { x: at.x, y: at.y + 1.2, z: at.z }, foe, rate, delay: t * secs }) }

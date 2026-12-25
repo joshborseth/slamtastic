@@ -1,6 +1,7 @@
 /** Wind, for everything that bends in it: crowns, bushes, grass. One gust field, so neighbours move together. */
 import * as THREE from 'three'
 import { shared } from './materials.ts'
+import { packed } from './pack.ts'
 import type { PropInfo } from '../../shared/props.ts'
 
 /** Which way it blows and how hard (1 is a fresh breeze). */
@@ -78,7 +79,7 @@ const LEAF: [string, string][] = [
 
 /** What a material needs so its shape bends. */
 export function sway(kind: PropInfo['wind'], leaf: boolean, more: [string, string][] = []) {
-  const patch: [string, string][] = more.length ? [['#include <common>', '#include <common>\nattribute vec4 aPatch;'], ['#include <uv_vertex>', `#include <uv_vertex>\n${more[0][1]}`]] : []
+  const patch: [string, string][] = more.length ? [['#include <uv_vertex>', `#include <uv_vertex>\n${more[0][1]}`]] : []
   return {
     uniforms: kind ? uniforms : undefined,
     // Leaves do not shade themselves, so light can come through them from behind.
@@ -88,7 +89,7 @@ export function sway(kind: PropInfo['wind'], leaf: boolean, more: [string, strin
 }
 
 const depths = new Map<string, THREE.MeshDepthMaterial>()
-/** Shadows of the same shapes. Shared with single things, this material would be rebuilt every frame. */
+/** Shadows of the same shapes, for packs. */
 export function swayDepth(kind: PropInfo['wind'], leaf: THREE.Texture | null) {
   const key = `${kind}${leaf?.uuid}`
   let m = depths.get(key)
@@ -101,6 +102,7 @@ export function swayDepth(kind: PropInfo['wind'], leaf: THREE.Texture | null) {
       }
       m.customProgramCacheKey = () => `sway${kind}${leaf ? 'leaf' : ''}`
     }
+    packed(m)
   }
   return m
 }

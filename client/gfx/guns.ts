@@ -5,6 +5,7 @@ import { camoOf, type Look, type Paint } from '../../shared/look.ts'
 import { gunskin, holdCamos, picture, type Sheets } from './gunskin.ts'
 import { press } from './squeeze.ts'
 import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
+import { SIGHTS, widened, type Sight } from './widen.ts'
 import { again } from '../file.ts'
 
 export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler'] as const
@@ -31,12 +32,12 @@ function kit(file: string, far: boolean) {
   if (p) { kits.delete(key); kits.set(key, p); return p }
   kits.set(key, (p = Promise.all([again(() => loader.loadAsync(`/guns/${key}.glb`)), picture(`/guns/${key}_base.webp`, 'colour'), picture(`/guns/${key}_nor.webp`, 'slope'), picture(`/guns/${key}_arm.webp`, 'data')]).then(([g, base, nor, arm]) => {
     const { at, moves, ride, loose = {} } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Kit, 'moves' | 'ride' | 'loose'>
-    return { parts: shapes(g), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
+    return { parts: shapes(g, far ? undefined : SIGHTS[file]), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
   }).catch(e => { kits.delete(key); throw e })))
   void tidy()
   return p
 }
-const shapes = (g: { scene: THREE.Group }): Shapes => new Map(g.scene.children.map(o => [(o.userData.name as string) ?? o.name, unpack(o as THREE.Mesh)]))
+const shapes = (g: { scene: THREE.Group }, sight?: Sight): Shapes => new Map(g.scene.children.map(o => [(o.userData.name as string) ?? o.name, unpack(o as THREE.Mesh, sight)]))
 /** For parts that go on guns (kit3d.ts): loads them, and says from when to when somebody holds them. */
 export const bring = kit
 export const stay = (file: string, far: boolean) => { const key = far ? `${file}_far` : file; users.set(key, (users.get(key) ?? 0) + 1) }
@@ -45,13 +46,13 @@ export const leave = (file: string, far: boolean) => { const key = far ? `${file
 const others = new Map<number, Promise<Shapes>>()
 export function magazines(id: number) {
   let p = others.get(id)
-  if (!p) others.set(id, (p = again(() => loader.loadAsync(`/guns/${GUN_FILES[id]}_mags.glb`)).then(shapes).catch(e => { others.delete(id); throw e })))
+  if (!p) others.set(id, (p = again(() => loader.loadAsync(`/guns/${GUN_FILES[id]}_mags.glb`)).then(g => shapes(g)).catch(e => { others.delete(id); throw e })))
   return p
 }
 /** Places come as short numbers to load quickly. Everyone else expects metres. */
-function unpack(m: THREE.Mesh) {
+function unpack(m: THREE.Mesh, sight?: Sight) {
   const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), v = new THREE.Vector3()
-  for (let i = 0; i < from.count; i++) v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x).toArray(to, i * 3)
+  for (let i = 0; i < from.count; i++) { v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x); (sight ? widened(sight, v) : v).toArray(to, i * 3) }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3)); g.computeBoundingSphere(); g.computeBoundingBox()
   if (/(^|[.])(glass|back)$/.test((m.userData.name as string) ?? m.name)) round(g)
   return g
@@ -135,10 +136,13 @@ export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ?
   }
 }
 
-/** Behind the loading screen: the light version of every gun and every camouflage of these people, so nobody who changes guns stops the picture. Call the answer when the match is over. */
-export async function stock(looks: Paint[]) {
+/** Behind the loading screen: the light version of every gun and every camouflage of these people, so nobody who changes guns stops the picture. The full guns come along quietly while the match runs, those in `hands` first: whoever takes us down is seen through their own eyes a moment later. Call the answer when the match is over. */
+export async function stock(looks: Paint[], hands: number[]) {
+  let over = false; const kept: string[] = []
   const [letGo] = await Promise.all([holdCamos(looks.flatMap(l => [l.gunCamo, l.sideCamo ?? 0])), ...GUN_FILES.map(f => kit(f, true))])
-  return letGo
+  const rest = async () => { for (const file of new Set([...hands, ...GUN_FILES.keys()].map(i => GUN_FILES[i]))) { if (over) return; kept.push(file); users.set(file, (users.get(file) ?? 0) + 1); await kit(file, false).catch(() => {}) } }
+  void rest()
+  return () => { over = true; for (const f of kept) users.set(f, users.get(f)! - 1); void tidy(); letGo() }
 }
 
 /** One mesh, one skin: for what comes in one piece. */

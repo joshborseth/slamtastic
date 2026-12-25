@@ -1,6 +1,7 @@
 /** Pictures the graphics card squeezes itself, sixteen pixels into sixteen bytes: a quarter of the room, nothing extra to download, no copy kept in the page. */
 import * as THREE from 'three'
 import { read } from '../file.ts'
+import { spread } from './spread.ts'
 
 export const VERT = '#version 300 es\nvoid main() { gl_Position = vec4( vec2( gl_VertexID % 2, gl_VertexID / 2 ) * 4.0 - 1.0, 0.0, 1.0 ); }'
 export const HEAD = '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\nuniform sampler2D uTile; uniform int uLevel;\n'
@@ -56,12 +57,14 @@ type Pic = { url: string; kind: Kind; flip: boolean; repeat: boolean; whole: boo
 const CLAMPED = 'vec4 texel( ivec2 p ) { return texelFetch( uTile, min( p, textureSize( uTile, uLevel ) - 1 ), uLevel ); }\n'
 /** Colour is averaged as light for the smaller sizes, then written down as the eye steps. */
 const SEEN = `${CLAMPED}vec4 read( ivec2 p ) { vec4 c = texel( p ); return vec4( mix( c.rgb * 12.92, 1.055 * pow( c.rgb, vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c.rgb ) ), c.a ); }\n`
+/** So many pixels go up in one step. */
+const BITE = 1 << 19
 const BPTC_SEEN = 0x8e8d, BPTC = 0x8e8c, RGTC2 = 0x8dbd
 
 class Press {
   private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private able = false; private ways = 1
   private programs = new Map<string, WebGLProgram>(); private bench: WebGLTexture | null = null; private room = 0; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
-  private jobs: (() => void)[] = []; private running = false; private ready!: () => void
+  private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>()
 
   /** Once, before anything is drawn. Once more after the card lost everything: all pictures come back. */
@@ -70,6 +73,7 @@ class Press {
     this.able = !!gl.getExtension('EXT_texture_compression_bptc') && !!gl.getExtension('EXT_texture_compression_rgtc'); this.ways = more ? Math.min(8, r.capabilities.getMaxAnisotropy()) : 1
     this.programs.clear(); this.bench = null; this.room = 0; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!
     this.ready()
+    if (again) spread.drop(); spread.start(r)
     if (again) for (const p of this.pics.values()) { p.on = null; p.at = this.bring(p) }
   }
   /** The texture is there at once and black until its picture is on the card. `whole` leaves it as it is: for pictures whose channels have nothing to do with each other. */
@@ -99,15 +103,8 @@ class Press {
   private async bring(p: Pic) {
     try {
       const im = await picture(p.url, p.flip); await this.started
-      await new Promise<void>((done, bad) => { this.jobs.push(() => { try { if (this.pics.has(p.shown[0])) this.squeeze(p, im); done() } catch (e) { bad(e) } finally { im.close() } }); this.work() })
+      try { await spread.run(this.squeeze(p, im)) } finally { im.close() }
     } catch (e) { console.error(`No picture ${p.url}`, e) }
-  }
-  /** A few at a time, so that nothing asked for during a match costs a frame. */
-  private work() {
-    if (this.running) return
-    this.running = true
-    const some = () => { const end = performance.now() + 5; do this.jobs.shift()!(); while (this.jobs.length && performance.now() < end); this.r!.resetState(); if (this.jobs.length) setTimeout(some, 3); else this.running = false }
-    setTimeout(some, 0)
   }
   private program(kind: Kind) {
     const key = kind === 'slope' ? PAIR : LINE, read = kind === 'colour' ? SEEN : `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, gl = this.gl
@@ -119,17 +116,24 @@ class Press {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`squeezing pictures: ${gl.getProgramInfoLog(p)}`)
     return p
   }
-  private squeeze(p: Pic, im: ImageBitmap) {
+  /** Between two steps others draw: each step brings along all it needs. */
+  private *squeeze(p: Pic, im: ImageBitmap) {
+    if (!this.pics.has(p.shown[0])) return
     const { kind, repeat, whole } = p, gl = this.gl, { width: w, height: h } = im, seen = kind === 'colour', levels = Math.floor(Math.log2(Math.max(w, h))) + 1, plain = !this.able || whole || w % 4 > 0 || h % 4 > 0
-    const from = gl.createTexture()!
-    gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from)
-    for (const k of [gl.UNPACK_FLIP_Y_WEBGL, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL]) gl.pixelStorei(k, false)
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(k, 0)
-    gl.texStorage2D(gl.TEXTURE_2D, levels, seen ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D)
+    const from = gl.createTexture()!, take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
+    take(); gl.texStorage2D(gl.TEXTURE_2D, levels, seen ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h)
+    const rows = Math.max(16, Math.floor(BITE / w))
+    for (let y = 0; y < h; y += rows) {
+      if (y) { yield; take() }
+      for (const k of [gl.UNPACK_FLIP_Y_WEBGL, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL]) gl.pixelStorei(k, false)
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS]) gl.pixelStorei(k, 0)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, Math.min(rows, h - y), gl.RGBA, gl.UNSIGNED_BYTE, im); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+    }
+    gl.generateMipmap(gl.TEXTURE_2D)
     let to = from
     if (!plain) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
-      const way = this.program(kind), format = kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC, side = Math.max(w, h) / 4
+      const way = this.program(kind), format = kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC, side = Math.max(w, h) / 4, level = gl.getUniformLocation(way, 'uLevel'), tile = gl.getUniformLocation(way, 'uTile')
       if (this.room < side) {
         if (this.bench) gl.deleteTexture(this.bench)
         this.bench = gl.createTexture()!; this.room = side; gl.bindTexture(gl.TEXTURE_2D, this.bench); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, side, side)
@@ -137,22 +141,27 @@ class Press {
       }
       to = gl.createTexture()!
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, to); gl.texStorage2D(gl.TEXTURE_2D, levels, format, w, h)
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from); gl.useProgram(way); gl.uniform1i(gl.getUniformLocation(way, 'uTile'), 0); const at = gl.getUniformLocation(way, 'uLevel')
-      for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c)
-      gl.colorMask(true, true, true, true); gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.bench, 0); gl.readBuffer(gl.COLOR_ATTACHMENT0)
-      gl.activeTexture(gl.TEXTURE1)
       for (let l = 0; l < levels; l++) {
         const lw = Math.max(1, w >> l), lh = Math.max(1, h >> l), bw = Math.ceil(lw / 4), bh = Math.ceil(lh / 4)
-        gl.viewport(0, 0, bw, bh); gl.uniform1i(at, l); gl.drawArrays(gl.TRIANGLES, 0, 3)
+        // The two large sizes take a step each, all the small ones together one more.
+        if (l < 3) yield
+        take(); gl.useProgram(way); gl.uniform1i(tile, 0); gl.uniform1i(level, l)
+        for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c)
+        gl.colorMask(true, true, true, true); gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.bench, 0); gl.readBuffer(gl.COLOR_ATTACHMENT0)
+        gl.viewport(0, 0, bw, bh); gl.drawArrays(gl.TRIANGLES, 0, 3)
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pipe); gl.readPixels(0, 0, bw, bh, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, to)
         gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, this.pipe); gl.compressedTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, lw, lh, format, bw * bh * 16, 0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteTexture(from)
+      gl.deleteTexture(from)
     }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)
     if (this.ways > 1) gl.texParameterf(gl.TEXTURE_2D, 0x84fe, this.ways)
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null)
+    // Nobody wants it any more.
+    if (!this.pics.has(p.shown[0])) { gl.deleteTexture(to); return }
     if (p.on) gl.deleteTexture(p.on)
     p.on = to; for (const t of p.shown) t.sourceTexture = to
   }

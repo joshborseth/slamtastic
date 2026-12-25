@@ -106,7 +106,7 @@ export async function loadWorld(of: string | GameMap, renderer: THREE.WebGLRende
   await press.settled()
   step(0.88, 'Compiling shaders')
   scene.updateMatrixWorld(true)
-  props.whole(true); shade.settle(scene, still)
+  props.whole(); shade.settle(scene, still)
   const falls = new Falls(map, sun, still, scene, renderer, texture('/tex/clouds.webp'))
   const halos = new Halos(map)
   group.add(falls.group, halos.mesh); trash.push(falls, halos)

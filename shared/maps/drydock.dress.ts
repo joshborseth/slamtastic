@@ -2,7 +2,7 @@
 import type { Builder } from '../map.ts'
 import { floorPaint, ivy, PAINT, pick, puddles, weeds } from './yards.ts'
 
-const P = PAINT, CREAM = 0xf0e6cc, HEMP = 0xc9a26a, VAN = 0x14508f, RED = 0xa8301c, UP = -Math.PI / 2
+const P = PAINT, CREAM = 0xf0e6cc, HEMP = 0xc9a26a, VAN = 0x14508f, RED = 0x85392a, UP = -Math.PI / 2
 export function dress(b: Builder) {
   // The ship wears her flags from stem to stern, and the yard has strung some too.
   b.cloth('flags', 11.4, 21, -27.4, 0, 0.62, 0.8, P.gold, { second: P.teal, to: [-6.8, 19, -27.4] }); b.cloth('flags', -6.8, 19, -27.4, 0, 0.62, 0.8, P.gold, { second: P.teal, to: [-26, 10.4, -26] }); b.cloth('flags', 11.4, 21, -27.4, 0, 0.62, 0.8, CREAM, { second: P.orange, to: [24.6, 8.8, -26.4] })
@@ -44,7 +44,7 @@ export function dress(b: Builder) {
   b.decal('oil', 7.9, 0, 11.8, 0.4, 2.6, 2.4, { up: 1 }); b.decal('oil', -6, 0, 17.4, 2, 2.2, 2.2, { up: 1 }); b.decal('dirt', -12.2, 0, 15, 0, 4.4, 4, { up: 1 }); b.decal('dirt', 12, 0, 12, 0, 4, 4, { up: 1 }); floorPaint(b, 'box', 0, 16, 0, 5.4, 3.4, P.gold, 0.6); floorPaint(b, 'line', 0, 18.9, 0, 19, 0.12, P.gold, 0.7)
 
   // The warehouse: drinks, lockers, a table, light bulbs over the gallery.
-  b.thing('vending', -1.6, 0, 23, Math.PI, { tint: P.teal, solid: true }); b.thing('lockers', 0.2, 0, 23, Math.PI, { tint: P.sky, solid: true }); b.thing('gasrack', -9.6, 0, 22.5, 0, { solid: true }); b.thing('hosereel', -10.32, 0.95, 9.8, 0); b.thing('hosereel', 14.1, 0.95, 9.4, Math.PI)
+  b.thing('vending', -1.6, 0, 23, Math.PI, { tint: P.teal, solid: true }); b.thing('lockers', 0.2, 0, 23, Math.PI, { tint: P.sky, solid: true }); b.thing('gasrack', -9.6, 0, 22.5, 0, { solid: true }); b.thing('hosereel', -10.32, 0.95, 9.8, 0, { tint: 0xa0a0a0 }); b.thing('hosereel', 14.1, 0.95, 9.4, Math.PI, { tint: 0xa0a0a0 })
   b.thing('net', -0.2, 0, 16.6, 0, { tint: HEMP }); b.thing('ropecoil', -5.2, 0, 12.6, 1, { tint: P.orange, size: 0.9 }); b.thing('hose', 9.2, 0, 21, 0.4, { tint: P.gold }); b.thing('paint', -13.2, 0, 17.6, 1.2)
   for (const x of [-4, 4]) b.thing('bulbs', x, 5.92, 20.8, 0)
   b.thing('tyre', 30.9, 0.09, 4.4, 0, { tilt: [Math.PI / 2, 0], size: 1.2 }); b.thing('tyre', 30.95, 0.29, 4.45, 1, { tilt: [Math.PI / 2, 0], size: 1.2 }); b.thing('tyre', -31, 0.09, 4.2, 2, { tilt: [Math.PI / 2, 0], size: 1.2 })

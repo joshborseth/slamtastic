@@ -36,7 +36,7 @@ export class Hits {
   private dealt(seat: number) { let n = 0; for (const o of this.open) if (o.seat === seat) n += o.much; return n }
   /** A shot of ours, or the blade, met somebody. */
   guess(seq: number, seat: number, much: number, x: number, y: number, z: number, zone: number) {
-    const g = this.g; if (g.last!.seen.find(s => s.seat === seat)?.safe) return
+    const g = this.g; if (g.last!.seen.find(s => s.seat === seat)?.safe) { g.calls.blocked(); return }
     this.open.push({ seq, seat, much })
     const e = { kind: L.E_HIT, a: g.me, b: seat, v: much, x, y, z, nx: zone, ny: 0, nz: 0 }; g.calls.struck(e); g.news.struck(e, g.me)
   }

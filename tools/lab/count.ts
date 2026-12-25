@@ -55,12 +55,14 @@ export function counting(view: View, map: GameMap) {
   type Sum = { calls: number; tris: number }
   /** Draw calls and triangles of one frame, by what draws them. */
   const sums = () => {
-    const by: Record<string, Sum> = {}
+    const by: Record<string, Sum> = {}; let last: Sum | null = null, before = 0
+    // What a pack draws comes after its call, so each call counts up to the next.
+    const close = () => { if (last) last.tris += r.info.render.triangles - before; before = r.info.render.triangles }
     r.renderBufferDirect = ((c: THREE.Camera, s: unknown, g: unknown, m: THREE.Material, o: THREE.Object3D, p: unknown) => {
-      const shadow = m.type === 'MeshDepthMaterial', k = s === null || shadow ? 'shadow' : c === view.camera ? kindOf(o, m) : 'passes', e = (by[k] ??= { calls: 0, tris: 0 }), n = r.info.render.triangles
-      draw(c, s, g, m, o, p); e.calls++; e.tris += r.info.render.triangles - n
+      const shadow = m.type === 'MeshDepthMaterial', k = s === null || shadow ? 'shadow' : c === view.camera ? kindOf(o, m) : 'passes'
+      close(); last = by[k] ??= { calls: 0, tris: 0 }; last.calls++; draw(c, s, g, m, o, p)
     }) as never
-    view.draw(performance.now() / 1000)
+    view.draw(performance.now() / 1000); close()
     r.renderBufferDirect = draw as never
     return { calls: r.info.render.calls, tris: r.info.render.triangles, by }
   }

@@ -3,6 +3,7 @@ import * as L from '../../shared/layout.ts'
 import { IDLE, roundStick, TICK, type Command, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { OURS } from '../gfx/things.ts'
+import { Settle } from './settle.ts'
 import { BREAKER, clamp, mix, V } from './util.ts'
 
 const P = L.Player, G = L.Gun, FLOATS = new Set(L.PlayerFloats)
@@ -10,7 +11,7 @@ const P = L.Player, G = L.Gun, FLOATS = new Set(L.PlayerFloats)
 const KICK = [[0.28, 0.38, 50], [0.16, 0.32, 38], [0.95, 0.45, 180], [0.55, 0.42, 90], [0.32, 0.48, 55], [1, 0.65, 200], [0.48, 0.55, 65]] as const
 export class Self {
   private before = new Uint32Array(L.PlayerWords); private f0 = new Float32Array(this.before.buffer)
-  private pending: Command[] = []; private seq = 0; private acc = 0; private outbox: Command[] = []; private own
+  private settle = new Settle(); private pending: Command[] = []; private seq = 0; private acc = 0; private outbox: Command[] = []; private own
   /** What the server moved us by, shown a little later than it happened. */
   readonly soft = new V()
   /** Seconds since our last shot, and how far the bolt is through its way, or -1. */
@@ -62,9 +63,13 @@ export class Self {
     // And whoever plays on while nothing gets through would only be put back to where the line broke.
     const deaf = this.g.link.stuck, hold = !this.alive && this.g.holdingSpawn?.() ? L.WAIT : 0
     const keys = deaf ? 0 : inp.keys(this.alive) | (this.alive ? 0 : IDLE | hold), c: Command = { seq: ++this.seq, keys, mx: deaf ? 0 : roundStick(inp.mx), my: deaf ? 0 : roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
+    const f = this.own.f, kick = [f[P.kick_p], f[P.kick_y]] as const
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift()
     this.outbox.push(c)
     for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim(c.seq)); i < n; i++) this.did(i * L.EventWords)
+    // What is given back to the hand is taken off the kick in the picture at the same time, so nothing is seen to jump.
+    const back = this.settle; back.step(c.yaw, c.pitch, kick, [f[P.kick_p], f[P.kick_y]], !this.stats[G.auto] || !(keys & L.FIRE) || !this.ammo)
+    if (back.up || back.side) { inp.turn(back.side, back.up); this.f0[P.kick_p] -= back.up; this.f0[P.kick_y] -= back.side }
   }
   private did(o: number) {
     const { rules, sound: s, eyes, fx, input } = this.g, u = rules.ev.u, f = rules.ev.f, at = new V(f[o + 4], f[o + 5], f[o + 6]), v = u[o + 3], hands = eyes.hands, hints = this.g.hud.hints
@@ -79,8 +84,8 @@ export class Self {
       }
       case L.E_PELLET: { const from = hands.muzzle(new V(), this.g.view.camera, this.g.view.near); fx.tracer(from, at, BREAKER, false, true); this.g.news.landed(v, at, new V(f[o + 7], f[o + 8], f[o + 9]), at.clone().sub(from).normalize(), BREAKER, false); break }
       case L.E_HIT: this.g.hits.guess(this.seq, u[o + 2], v, at.x, at.y, at.z, f[o + 7]); break
-      case L.E_JUMP: s.play('jump', { gain: 0.7 }); eyes.hop(); if (v) hints.did('wall'); break
-      case L.E_BOOST: s.play('jeton', { gain: 0.8 }); input.shake(0.35, 0.4, 120); fx.boost(at, OURS); hints.did('fly'); break
+      case L.E_JUMP: s.play('jump'); eyes.hop(); if (v) hints.did('wall'); break
+      case L.E_BOOST: s.play('jeton'); input.shake(0.35, 0.4, 120); fx.boost(at, OURS); hints.did('fly'); break
       case L.E_LAND: s.land(this.g.people.floor(at), { hard: v / 110 }); eyes.landed(v / 10); fx.land(at, rules.under(at), clamp(v / 110)); input.shake(clamp(v / 200), clamp(v / 300), 70); break
       case L.E_SLIDE: s.slide(this.g.people.floor(at)); fx.land(at, rules.under(at), 0.5); input.shake(0.1, 0.35, 160); hints.did('slide'); break
       case L.E_SWAP: s.play('swap'); break

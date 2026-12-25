@@ -15,8 +15,8 @@ const key = (type: 'keydown' | 'keyup', code: string) => heard[type].forEach(f =
 const mouse = (type: 'mousedown' | 'mouseup', button = 2) => heard[type].forEach(f => f({ button, preventDefault() {} }))
 /** A controller with these buttons down and its sticks here. */
 const pad = (on: number[] = [], axes = [0, 0, 0, 0]) => { pads = [{ connected: true, timestamp: 1, id: 'pad', axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: +on.includes(i) })) }]; input.poll(1 / 60); return input.keys(true) }
-const A_LT = 6, A_B = 1, A_L3 = 10, FORWARD = [0, -1, 0, 0]
-beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0 }; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ']) up(c); mouse('mouseup'); input.using = 'mouse' })
+const A_LT = 6, A_RT = 7, A_B = 1, A_L3 = 10, FORWARD = [0, -1, 0, 0]
+beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true }; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ']) up(c); mouse('mouseup'); input.using = 'mouse' })
 
 test('aiming is held, or switched on and off, by mouse and by trigger', () => {
   mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy(); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
@@ -44,6 +44,19 @@ test('sprint is held, switched, or always on, and never keeps anybody from crouc
   up('KeyW'); expect(pad([A_L3], FORWARD) & K.SPRINT).toBeTruthy(); expect(pad([], FORWARD) & K.SPRINT).toBeTruthy(); expect(pad() & K.SPRINT).toBe(0)
   settings.padAutoSprint = true; expect(pad([], FORWARD) & K.SPRINT).toBeTruthy(); pad()
   expect(pad([A_B]) & K.CROUCH).toBeTruthy(); expect(pad() & K.CROUCH).toBeTruthy(); expect(pad([], FORWARD) & K.SPRINT).toBe(0)
+})
+test('a run on a controller ends with aiming, a shot or standing still, and sprint gets one up', () => {
+  pad([A_L3], FORWARD); expect(pad([], FORWARD) & K.SPRINT).toBeTruthy(); pad([A_LT], FORWARD); expect(pad([], FORWARD) & K.SPRINT).toBe(0)
+  pad([A_L3], FORWARD); expect(pad([], FORWARD) & K.SPRINT).toBeTruthy(); pad([A_RT], FORWARD); expect(pad([], FORWARD) & K.SPRINT).toBe(0); pad()
+  expect(tap('KeyC') & K.CROUCH).toBeTruthy(); down('KeyW'); down('ShiftLeft'); const k = input.keys(true); expect(k & K.CROUCH).toBe(0); expect(k & K.SPRINT).toBeTruthy(); up('KeyW'); up('ShiftLeft')
+})
+test('a tap of crouch in a run slides, a second one ends the slide, and below a run it crouches', () => {
+  Object.assign(input.body, { speed: 7.6 }); expect(tap('KeyC') & K.CROUCH).toBeTruthy(); expect(input.keys(true) & K.CROUCH).toBeTruthy()
+  Object.assign(input.body, { sliding: true, speed: 10 }); for (let n = 0; n < 30; n++) expect(input.keys(true) & K.CROUCH).toBeTruthy()
+  expect(tap('KeyC') & K.CROUCH).toBe(0); expect(input.keys(true) & K.CROUCH).toBe(0)
+  Object.assign(input.body, { sliding: false }); expect(input.keys(true) & K.CROUCH).toBe(0)
+  // As fast as the quickest gun walks, and in a run on legs that have just slid: down, and staying there.
+  for (const body of [{ speed: 5.75, slides: true }, { speed: 7.6, slides: false }]) { Object.assign(input.body, body); tap('KeyC'); for (let n = 0; n < 30; n++) expect(input.keys(true) & K.CROUCH).toBeTruthy(); expect(tap('KeyC') & K.CROUCH).toBe(0) }
 })
 test('each kind of sight has its own speed', () => {
   Object.assign(settings, { sensAds: 1, sensMid: 0.5, sensFar: 0.25, padAds: 1, padMid: 0.5, padFar: 0.25 })

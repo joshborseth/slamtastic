@@ -81,6 +81,8 @@ const GRIPS = {
 type Grip = keyof typeof GRIPS
 const LIMB = { armR: dirOf('armR', 'foreR'), foreR: dirOf('foreR', 'handR'), armL: dirOf('armL', 'foreL'), foreL: dirOf('foreL', 'handL'), legR: dirOf('legR', 'shinR'), shinR: dirOf('shinR', 'footR'), legL: dirOf('legL', 'shinL'), shinL: dirOf('shinL', 'footL') }
 const LEN = { arm: far('armR', 'foreR'), fore: far('foreR', 'handR'), leg: far('legR', 'shinR'), shin: far('shinR', 'footR') }
+/** The lowest the middle of a knee gets above the ground they stand on. */
+const KNEE = 0.075
 /** Which way elbows and knees point while the arms are held out. */
 const BACK = { arm: new V(0, 0, 1), leg: new V(0, 0, -1) }
 
@@ -130,7 +132,7 @@ export class Rig {
   private dip = new Spring(160, 17); private bow = new Spring(150, 13); private twist = new Spring(140, 13); private tilt = new Spring(150, 13); private kick = new Spring(420, 26); private nod = new Spring(260, 17); private cant = new Spring(260, 17)
   private reload = new Act(); private strike = new Act(); private toss = new Act(); private swap = new Act(); private gunNow = -1; private slip = new V(); private held = new V(); private left = new V(); private slipL = new V()
   private win = { move: -1, t: 0, k: 0 }; private show = track(); private pose = { salute: 0, high: 0, rest: 0 }; private grips = { R: new Float32Array(15), L: new Float32Array(15) }
-  private bent: Partial<Record<Bone, V>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
+  private bent: Partial<Record<Bone, { pole: V; mid: V; end: V }>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
   private going: Going = { home: this.home, yaw: 0, speed: this.vel, low: 0, calm: 0, hips: new V(), heading: 0, way: 1, wall: 0 }
 
   /** Forgets how it got here: for jumps in time and place. */
@@ -147,16 +149,34 @@ export class Rig {
 
   /** Puts a joint where its parent holds it. */
   private hang(c: number) { const p = PARENT[c]; this.pos[c].subVectors(rest[c], rest[p]).applyQuaternion(this.rot[p]).add(this.pos[p]) }
-  private limb(a: Bone, b: Bone, c: Bone, target: V, pole: V, l1: number, l2: number, back: V) {
-    const S = this.pos[I[a]], d = a4.subVectors(target, S), dist = clamp(d.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), dir = vec().copy(d).normalize()
-    const k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)), p = vec().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize(), was = this.bent[a]
+  private limb(a: Bone, b: Bone, c: Bone, target: V, pole: V, l1: number, l2: number, back: V, least = -9) {
+    const S = this.pos[I[a]], d = a4.subVectors(target, S), dist = clamp(d.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), dir = vec().copy(d).normalize(), mid = this.pos[I[b]], end = this.pos[I[c]]
+    const k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)), p = vec().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize(), bent = this.bent[a]
     // An elbow or a knee turns round its limb no faster than it can, so it never flips over when the pole comes near the limb itself.
-    if (!was) this.bent[a] = p.clone()
-    else {
-      was.addScaledVector(dir, -was.dot(dir)).normalize(); const over = a2.crossVectors(dir, was), by = this.fresh ? 9 : 16 * this.dt, turn = clamp(Math.atan2(over.dot(p), was.dot(p)), -by, by)
+    if (bent && !this.fresh) {
+      const was = bent.pole; was.addScaledVector(dir, -was.dot(dir)).normalize(); const over = a2.crossVectors(dir, was), by = 16 * this.dt, turn = clamp(Math.atan2(over.dot(p), was.dot(p)), -by, by)
       p.copy(was.multiplyScalar(Math.cos(turn)).addScaledVector(over, Math.sin(turn)))
     }
-    const mid = this.pos[I[b]].copy(S).addScaledVector(dir, k).addScaledVector(p, h), end = this.pos[I[c]].copy(S).addScaledVector(dir, dist)
+    // A knee that would be in the ground turns out until it lies on it.
+    const drop = (least - S.y - dir.y * k) / Math.max(h, 0.001)
+    if (p.y < drop) {
+      const o = a2.crossVectors(dir, p), top = Math.atan2(o.y, p.y), most = Math.acos(clamp(drop / Math.max(Math.hypot(o.y, p.y), 0.001), -1, 1)), turn = top - Math.sign(top) * most
+      p.multiplyScalar(Math.cos(turn)).addScaledVector(o, Math.sin(turn))
+    }
+    mid.copy(dir).multiplyScalar(k).addScaledVector(p, h); end.copy(dir).multiplyScalar(dist)
+    if (!bent) this.bent[a] = { pole: p.clone(), mid: mid.clone(), end: end.clone() }
+    else {
+      bent.pole.copy(p)
+      // Nor does the upper part swing faster than that when hand or foot come close by its root. They are late then.
+      const quick = 26 * this.dt, m = mid.distanceTo(bent.mid) / (quick * l1), e = end.distanceTo(bent.end) / (quick * (l1 + l2))
+      if ((m > 1 || e > 1) && !this.fresh) {
+        if (m > 1) mid.lerpVectors(bent.mid, mid, 1 / m).setLength(l1)
+        if (e > 1) end.lerpVectors(bent.end, end, 1 / e)
+        end.sub(mid).setLength(l2).add(mid); p.copy(mid).addScaledVector(end, -mid.dot(end) / end.lengthSq()).normalize()
+      }
+      bent.mid.copy(mid); bent.end.copy(end)
+    }
+    mid.add(S); end.add(S)
     frame(this.rot[I[a]], LIMB[a as 'armR'], back, vec().subVectors(mid, S), p)
     frame(this.rot[I[b]], LIMB[b as 'foreR'], back, vec().subVectors(end, mid), p)
   }
@@ -208,7 +228,7 @@ export class Rig {
     this.lean(run, -0.08 - 0.06 * fast * ahead, -0.13 - 0.13 * fast * Math.max(-0.3, ahead), mix(-0.3, -0.24, aim), 0, -0.055); this.lean(this.sprint * run, -0.22, -0.44, -0.26, 0, -0.085)
     this.lean(air, -0.04, -0.14, -0.3, 0, -0.05); this.lean(this.jet * air, -0.2, -0.3, -0.24, 0, -0.07); this.lean(zip, 0, -0.04, -0.16, 0, -0.03); this.lean(wall, -0.06, -0.2, -0.2, 0, -0.06)
     this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, -0.3, -0.72, -0.08, 0, -0.08)
-    this.lean(c, mix(-0.24, -0.56, run), mix(-0.84, -0.96, run), -0.24, 0, -0.085); this.lean(down, 0.42, 0.16, -0.1, 0, 0.055)
+    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.2, -0.3, -0.1, 0, 0.0)
     this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(this.toss.hold(0.16, 0.45, 0.95), -0.12, -0.3, -0.85, 0, -0.075)
     const side = -push.x * 0.14 - go.x * 0.008 * run + this.roll, start = -push.y * 0.16 * (1 - c), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.
@@ -224,7 +244,7 @@ export class Rig {
     euler(s.pitch * 0.82 - 0.03 - tuck * 0.1 + down * 0.06 + l.pitch - this.reload.bump * 0.3, l.yaw - tuck * 0.05, -tuck * 0.2 + side * 0.35, rot[I.head]); rot[I.neck].copy(chest).slerp(rot[I.head], 0.55)
     // The head is where the rules look for it. Whatever the back does, the hips make up for it.
     const up = a1.set(0, 0, 0); for (let i = 0; i < 6; i++) up.add(a2.copy(BACKBONE[i]).applyQuaternion(rot[i]))
-    const free = 1 - this.calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872, t.hips[1] - 0.012, run) + air * 0.03, height = Math.max(0.2, mix(own, s.h - CROWN + HIGH - up.y + bob * 0.5, low))
+    const free = 1 - this.calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872, t.hips[1] - 0.012, run), height = Math.max(0.2, mix(own, s.h - CROWN + HIGH - up.y + bob * 0.5, low))
     pos[0].set(mix(0.012, p.x - up.x, free), Math.min(height, 0.9) + breath * 0.0022 * still + this.dip.at * (1 - 0.4 * c) - this.sink + this.rise + SOLE, mix(0.015, p.z - up.z, free))
     this.going.hips.copy(pos[0])
     // What strikes the body and what the gun gives back come on top.
@@ -268,10 +288,10 @@ export class Rig {
         if (this.climb > 0.01) { a.lerp(right ? a2.set(0.12, 0.07, 0.1) : a2.set(-0.13, clamp(this.edge - 0.42, 0.12, 0.62), -0.28), this.climb); q.slerp(euler(right ? -0.7 : -0.15, 0, 0, q1), this.climb) }
         a.x += hips.x; a.z += hips.z * 0.8
         // Sliding: one leg ahead, the other folded under.
-        if (down > 0.01) { a.lerp(right ? a2.set(0.2, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.13, hips.z - 0.7), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
+        if (down > 0.01) { a.lerp(right ? a2.set(0.2, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.13, hips.z - 0.72), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
         feet.hang(f, dt, g, a, q, s.slide ? 26 : 11)
       }
-      this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg)
+      this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg, s.ground ? KNEE : -9)
       rot[F].copy(f.rot); this.hang(T); rot[T].copy(rot[F]).multiply(f.toes); if (f.down) short = Math.max(short, f.short)
     }
     // Where one foot stands lower than the other, the hips come down to it.

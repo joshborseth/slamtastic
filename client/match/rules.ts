@@ -30,7 +30,7 @@ export class Rules {
   /** What the last ray met is made of. */
   get met() { return this.matOf(this.hit.u[H.brush], this.end) }
   /** What a shot that hit `v` at a place hit: a material, or nothing for bodies and the sky. */
-  matOf(v: number, at: V) { const m = v === L.ON_GROUND ? groundMat(this.map, at) : this.mats[v]; return m === 'none' ? '' : (m ?? '') }
+  matOf(v: number, at: V) { const m = v === L.ON_GROUND && this.map.ground ? groundMat(this.map, at) : this.mats[v]; return m === 'none' ? '' : (m ?? '') }
   tintOf(v: number) { return this.tints[v] ?? 0xffffff }
   /** What somebody at a place stands on, or nothing. */
   under(at: V) { return this.cast(this.feet.copy(at).setY(at.y + 0.4), this.down, 1, this.none) < 1 ? this.met : '' }
@@ -46,10 +46,10 @@ export class Rules {
     for (let o = L.Pose.h; o < t.length; o += L.PoseWords) if (t[o] && !this.core.call.slam_shows(this.w.at, this.w.count, p[P.x], p[P.y] + p[P.height] - 0.14, p[P.z], this.later.at + (o - L.Pose.h) * 4, 1)) t[o] = 0
   }
   /** Tells the rules about one enemy the stick may lean toward. */
-  foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number) { const t = this.foes.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = 0 }
+  foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number, hidden = false) { const t = this.foes.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = +hidden }
   /** How much slower the stick turns, and how far it is pulled along. */
-  aim(n: number, eye: V, yaw: number, pitch: number, ads: number, busy: number, dt: number): readonly [number, number, number] {
-    this.core.call.slam_assist(this.w.at, this.w.count, eye.x, eye.y, eye.z, yaw, pitch, ads, busy, dt, this.foes.at, n * 8, this.aid.at, 3)
+  aim(n: number, eye: V, yaw: number, pitch: number, ads: number, zoom: number, busy: number, dt: number): readonly [number, number, number] {
+    this.core.call.slam_assist(this.w.at, this.w.count, eye.x, eye.y, eye.z, yaw, pitch, ads, zoom, busy, dt, this.foes.at, n * 8, this.aid.at, 3)
     const a = this.aid.f, o = this.out; o[0] = a[0]; o[1] = a[1]; o[2] = a[2]
     return o
   }

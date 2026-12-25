@@ -121,7 +121,11 @@ def hands():
     out['pin'] = [limit(norm(mix((metal(cut(['TT33', 'Clearing'], 0.22, 0.16, 0.0005), weight=-20), 0), (norm(hp(mono(pin), 1200)), -5, 0.03), (tone(4100, 0.35, 0.4, shape=((1, 1), (1.51, 0.6), (2.32, 0.3))), -20, 0.02))), 0.95)]
     out['throw'] = [limit(norm(mix((norm(mono(cloth[1])), 0), (norm(mono(rate(swing[1], 0.85))), -5, 0.05), (norm(dry(grab[1])), -10))), 0.95)]; out['spoon'] = [limit(norm(metal(cut(['cartridge_case_handling'], 0.4, 0.28, 0.0005), weight=-20)), 0.95)]
     drop = every(['Bullet SFX', 'Land_Concrete'], 0.5, 1, 0.5, 0.3)
-    out['clink'] = [limit(norm(mix((metal(cut(['stone_impact_steel_bar'], 0, 0.2, 0.0005), (320, 180), -6), 0), (tone(f, 0.25, 0.22, 0.0005, ((1, 1), (1.47, 0.7), (2.09, 0.5), (2.9, 0.3))), -8))), 0.95) for f in (1750, 1840, 1660)]
+    # A grenade is a fist of steel: it rings, knocks and grinds at once, and touches down again right after.
+    def nade(k):
+        x = mix((norm(mono(cut(['stone_impact_steel_bar'], 0, 0.3, 0.0005))), 0), (tone(2350 * k, 0.4, 0.4, 0.0004, ((1, 1), (1.52, 0.6), (2.27, 0.3))), -6), (norm(hp(mono(rate(cut(['stone_impact_015'], 0, 0.4, 0.0003), 1.2 + 2 * (k - 0.95))), 200)), -3), (thump(0.09, 240, 140, 0.015, 0.09), -1))
+        return limit(norm(mix((x, 0), (rate(x, 1.05), -7, 0.085), (rate(x, 0.97), -14, 0.14))), 0.95)
+    out['clink'] = [nade(k) for k in (0.95, 0.92, 0.985)]
     # Spent brass on what it lands on.
     c1 = every(['7 62 x 39', 'Tile Floor'], 0.5, 6, 0.4, 0.15, rise=2.0); c2 = every(['9 mm x 21', 'Concrete'], 0.5, 5, 0.4, 0.15, rise=2.0); c3 = every(['Wooden Floor - Outdoor'], 0.45, 5, 0.3, 0.12); c4 = every(['drop on Carpeted'], 0.3, 4, 0.4, 0.15)
     out['brass_hard'] = [norm(hp(mono(x), 500)) for x in vary(c1[:4] + c2[:4], 8, 0.08)]; out['brass_wood'] = [norm(hp(mono(x), 250)) for x in vary(c3, 5, 0.08)]; out['brass_soft'] = [norm(hp(mono(x), 200)) for x in vary(c4, 4, 0.1)]
@@ -135,15 +139,14 @@ def hands():
 
 def hits():
     out = {}; r = np.random.default_rng(2)
-    # What we hit. A dry tick for a hit, a bright crack for the head, and a double knock with weight when they go down.
+    # What we hit. A dry tick for a hit and a bright one for the head, in the very moment of the shot. When they go down a deep knock closes it, a moment after that tick, so it has none of its own.
     tk, tk2 = cut(['UI_Mechanical_Move_40'], 0.006, 0.12, 0.0003), cut(['vintage_radio_button'], 0.065, 0.1, 0.0003); plate = cut(['Plate_Impact_Hard'], 0.048, 0.3, 0.0004)
     out['hit'] = [limit(norm(mix((norm(hp(mono(tk), 900)), 0), (click(3400 + i * 260, 0.014, i), -3), (norm(hp(mono(tk2), 700)), -6, 0.002), (tone(1150 + i * 40, 0.05, 0.05, 0.0004), -13))), 0.95) for i in range(4)]
-    out['armour'] = [limit(norm(mix((norm(hp(mono(rate(plate, 1.5 + i * 0.1)), 500)), 0), (click(4200, 0.012, i), -4))), 0.95) for i in range(3)]
-    ice = cut(['glass_impact_break_small'], 0, 0.35, 0.0003)
-    out['head'] = [limit(norm(mix((norm(hp(mono(tk), 1200)), 0), (tone(2350 + i * 90, 0.3, 0.34, 0.0005, ((1, 1), (2.01, 0.45), (2.76, 0.4), (4.1, 0.2))), -5), (click(5200, 0.012, i), -3), (norm(hp(mono(ice), 2500)), -13), (tone(620, 0.06, 0.06, 0.0005), -10))), 0.95) for i in range(3)]
+    # It rings like a helmet. Anything of glass in it is heard as glass.
+    out['head'] = [limit(norm(mix((norm(hp(mono(tk), 1200)), 0), (tone(2350 + i * 90, 0.3, 0.34, 0.0005, ((1, 1), (2.01, 0.45), (2.76, 0.4), (4.1, 0.2))), -5), (click(5200, 0.012, i), -3), (tone(620, 0.06, 0.06, 0.0005), -10))), 0.95) for i in range(3)]
     perc = cut(['impact_percussion'], 0, 0.6, 0.0003); low = cut(['PUNCH_PERCUSSIVE'], 0, 0.3, 0.0003)
     def down(extra=0):
-        return limit(press(norm(mix((norm(wide(hp(tk, 700))), -2), (norm(wide(low)), -2, 0.004), (thump(0.28, 155, 58, 0.03, 0.26), 0, 0.004), (norm(wide(hp(tk2, 500))), -1, 0.075), (click(2600, 0.02, 3), -5, 0.075), (norm(widen(bp(mono(perc), 200, 5000))), -8, 0.075), (tone(1480, 0.32, 0.34, 0.001, ((1, 1), (1.5, 0.5), (3, 0.25))), -14, 0.075), *([(tone(2350, 0.45, 0.5, 0.0006, ((1, 1), (2.01, 0.5), (2.76, 0.4))), -8, 0.075), (norm(hp(mono(ice), 2500)), -12, 0.075)] if extra else []))), -14, 2.4, 0.004), 0.95)
+        return limit(press(norm(mix((norm(wide(low)), -1), (thump(0.3, 150, 52, 0.035, 0.3), 0), (norm(wide(hp(tk2, 400))), -3), (click(2100, 0.016, 3), -6), (norm(widen(bp(mono(perc), 200, 4000))), -7), (norm(wide(bp(tk, 250, 2600))), -7, 0.07), (thump(0.16, 118, 60, 0.02, 0.15), -6, 0.07), (tone(988, 0.3, 0.3, 0.001, ((1, 1), (1.5, 0.5))), -16, 0.07), *([(tone(2350, 0.45, 0.5, 0.0006, ((1, 1), (2.01, 0.5), (2.76, 0.4))), -8)] if extra else []))), -14, 2.4, 0.004), 0.95)
     out['kill'] = [down()]; out['headkill'] = [down(1)]
     # What hits us.
     thud = [cut(['bullet_impact_body_thump'], 0.035, 0.4, 0.0004), cut(['Hit_Body_Flesh'], 0.225, 0.4, 0.0004), cut(['PUNCH_SIMPLE_CLEAN'], 0.225, 0.4, 0.0006)]; wet = [cut(['Splatter_Splat'], 0.03, 0.3), cut(['Bloody_Squish'], 0.17, 0.25), cut(['GORE Impact stab'], 0.0, 0.25)]
@@ -155,6 +158,8 @@ def hits():
     for k, w in fall.items(): x = norm(mono(starts(take(w, 0, 1.1)))); out[f'bodyfall_{k}'] = [shaped(limit(norm(mix((rate(x, 0.95 + 0.1 * i), 0), (thump(0.22, 95, 45, 0.04, 0.22), -5), (norm(mono(cut(['ARMY GEAR'], 0.75 + i * 1.55, 0.4, 0.01))), -9, 0.04))), 0.95), 0, 0.4, 1.4) for i in range(2)]
     out['heart'] = [limit(norm(drive(mix((thump(0.26, 78, 46, 0.03, 0.2), 0), (norm(lp(mono(cut(['IMPACT_LOW_THUD'], 0, 0.19)), 240)), -7), (thump(0.24, 66, 40, 0.03, 0.18), -5, 0.21), (norm(lp(mono(cut(['IMPACT_LOW_THUD'], 0, 0.19)), 180)), -13, 0.21)), 1.4)), 0.95)]
     out['breath'] = [norm(hp(mono(fade(take(['voice_male_breathing_mask_loop'], t, 1.1), 0.06, 0.3)), 180)) for t in (0.2, 1.6)]
+    # The fuse of a grenade, each time its light comes on.
+    out['fuse'] = [norm(mix((tone(3100, 0.05, 0.05, 0.0006, ((1, 1), (2, 0.3))), 0), (click(4600, 0.01), -8)))]
     out['ears'] = [fade(widen(tone(3150, 2.6, 5, 0.05) + tone(4210, 2.6, 4, 0.05) * 0.4), 0.02, 1.8)]
     # Bullets on things.
     con, met = cut(['bullet_impact_concrete_brick'], 0.075, 0.27, 0.0003), cut(['bullet_impact_metal_heavy'], 0.065, 0.6, 0.0003); rk = [cut(['Bullet rock Impact'], 0, 0.5, 0.0003), cut(['stone_impact_015'], 0, 0.6, 0.0003), cut(['stone_impact_041'], 0.0, 0.6, 0.0003), cut(['stone_impact_hammer'], 0, 0.3, 0.0003)]

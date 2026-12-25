@@ -1,6 +1,7 @@
 /** What the weather hits first. The place is looked at once from where the rain comes from, and the depth of that picture says for any spot whether something is over it. */
 import * as THREE from 'three'
 import type { GameMap } from '../../shared/map.ts'
+import { Pack, packed } from './pack.ts'
 
 /** `uRain` takes a place to that picture, `uRainBack` takes a spot in it back to the place. */
 export const roofs = { uRoof: { value: null as THREE.Texture | null }, uRain: { value: new THREE.Matrix4() }, uRainBack: { value: new THREE.Matrix4() } }
@@ -77,12 +78,14 @@ export class Roof {
     const n = this.size, pic = (this.pic = new THREE.WebGLRenderTarget(n, n, { depthTexture: new THREE.DepthTexture(n, n, THREE.UnsignedIntType) }))
     pic.depthTexture!.minFilter = pic.depthTexture!.magFilter = THREE.NearestFilter
     const flat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), was = renderer.getRenderTarget(), over = scene.overrideMaterial, ground = scene.background, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha()
-    for (const o of still) o.traverse(c => c.layers.enable(ONCE))
+    // Copies need a plain material that knows where each of them stands.
+    const many = packed(flat.clone()), own = new Map<Pack, THREE.Material>()
+    for (const o of still) o.traverse(c => { c.layers.enable(ONCE); if (c instanceof Pack) { own.set(c, c.material); c.material = many } })
     scene.overrideMaterial = flat; scene.background = null
     renderer.setRenderTarget(pic); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, cam)
     // The same picture for the processor, which asks about the player's own head. A quarter is plenty.
     this.seen = new Uint8Array(n * n * 4); renderer.readRenderTargetPixels(pic, 0, 0, n, n, this.seen)
-    renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha); scene.overrideMaterial = over; scene.background = ground; flat.dispose()
+    renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha); scene.overrideMaterial = over; scene.background = ground; flat.dispose(); many.dispose(); for (const [c, m] of own) c.material = m
     for (const o of still) o.traverse(c => c.layers.disable(ONCE))
     const half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
     roofs.uRain.value.copy(half).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); roofs.uRainBack.value.copy(roofs.uRain.value).invert(); roofs.uRoof.value = pic.depthTexture

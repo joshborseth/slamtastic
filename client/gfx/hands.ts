@@ -42,7 +42,7 @@ const BACK = new V(0, 0, -1), BEHIND = new V(0, -0.05, 0.09), SPOTS = ['grip', '
 const p1 = new V(), p2 = new V(), p3 = new V(), q1 = new Q(), q2 = new Q(), q3 = new Q()
 
 /** The hands' own lens, from the hip and on the sights. */
-export const LENS = [54, 44] as const
+export const LENS = [54, 36] as const
 const HALF = Math.PI / 360
 export class Hands {
   readonly root = new THREE.Group()
@@ -55,7 +55,7 @@ export class Hands {
   private held: Held | null = null; private guns = new Map<string, Held>(); private wanted = new Set<string>(); private from: Held | null = null
   private play = new Play(); private poses: Poses | null = null; private blade: Blade | null = null; private watch = new Watch(); private ride = new Ride(); private box = device(); private reach = { R: new Reach('R'), L: new Reach('L') }; private l = { zip: 0, carry: 0, work: 0, cook: 0 }; private tap = { n: -1, from: new V(), to: new V() }; cuts = 0; private lastMelee = -1; private side = -1
   readonly over = new Inspect(); private idle = false
-  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rise = 0; private rack = 9; private playing: SetName = 'carbine'
+  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rise = 0; private glide = 0.18; private rack = 9; private playing: SetName = 'carbine'
 
   constructor(private look: Look) {
     this.ball.scale.setScalar(0.74); this.root.add(this.hold, this.ball, this.nade, this.ride.root, this.box.root); this.ball.visible = this.nade.visible = false
@@ -85,7 +85,7 @@ export class Hands {
     this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); free(this.ball, this.nade, this.ride.root, this.box.root)
   }
 
-  fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed, this.held.gun.id) }
+  fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed) }
   landed(hard: number) { this.sway.landed(hard) }
   hop() { this.sway.hop() }
   /** We were hit from one side, -1 left to 1 right. */
@@ -109,6 +109,8 @@ export class Hands {
 
     // What the hands play.
     if (s.reload >= 0 && s.reload < this.lastReload - 0.3 || this.lastReload < 0) this.shells++
+    // A reload cut short by a shot or by aiming: the hand is back on the gun at once.
+    if (s.reload < 0 && this.lastReload >= 0) this.glide = this.lastReload < 0.95 ? 0.1 : 0.18
     this.lastReload = s.reload; this.fresh += dt; this.rise = Math.max(0, this.rise - dt / 0.2)
     const idle = set.moves.idle, act = (cuts: readonly Cut[], t: number, key: string, over?: number) => { const [m, f] = due(cuts, t), name = setOf(m, hold); this.playing = name; play.show(dt, h.laid[name], key + m, m.slice(m.indexOf('/') + 1), f, over) }, still = s.ads < 0.05 && s.sprint < 0.1 && s.melee < 0 && s.nade < 0 && !cooks && s.shot > 0.3 && s.reload < 0
     // A shotgun that was shot dry is pumped once its shells are in.
@@ -122,7 +124,7 @@ export class Hands {
     else if (working) act(cycle!, turn, 'cycle', 0.1)
     else if (pull >= 0) act(hold.acts.check, pull, 'check', 0.16)
     else if (this.fresh < 9) act(hold.acts.raise, this.fresh / 1.25, 'raise')
-    else { const n = (idle.n - 1) * 2, f = (this.time * 14) % n; act([[0, 'idle', 0], [1, 'idle', idle.n - 1]], (f < idle.n - 1 ? f : n - f) / (idle.n - 1), 'idle', 0.18) }
+    else { const n = (idle.n - 1) * 2, f = (this.time * 14) % n; act([[0, 'idle', 0], [1, 'idle', idle.n - 1]], (f < idle.n - 1 ? f : n - f) / (idle.n - 1), 'idle', this.glide) }
     const r = play.now, calm = 1 - sway.aim * (doing ? 0.85 : 1)
 
     // Places away from the gun.

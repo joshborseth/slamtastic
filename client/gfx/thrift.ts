@@ -32,18 +32,15 @@ export function once(m: THREE.MeshStandardMaterial): [string, string][] {
 }
 
 /** Draws only how far away a thing is, a hair further than it is, so its own surface passes and whatever stands behind it does not. */
-const veil = new THREE.ShaderMaterial({
+export const veil = new THREE.ShaderMaterial({
   vertexShader: 'void main() {\n#include <begin_vertex>\n#include <project_vertex>\n}', fragmentShader: 'void main() { gl_FragColor = vec4( 1.0 ); }',
   colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8,
 })
-const first = <T extends THREE.Mesh>(m: T) => { m.renderOrder = -1000; m.castShadow = m.receiveShadow = false; m.name = 'ahead'; return m }
 /** All walls of a map in one go, before everything else. */
 export function wallsAhead(groups: { pos: Float32Array; idx: Uint16Array | Uint32Array }[]) {
   const size = (k: 'pos' | 'idx') => groups.reduce((n, g) => n + g[k].length, 0), pos = new Float32Array(size('pos')), idx = new Uint32Array(size('idx')); let p = 0, q = 0
   for (const g of groups) { pos.set(g.pos, p); for (const i of g.idx) idx[q++] = p / 3 + i; p += g.pos.length }
-  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setIndex(new THREE.BufferAttribute(idx, 1)), m = first(new THREE.Mesh(geo, veil))
-  m.matrixAutoUpdate = false
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setIndex(new THREE.BufferAttribute(idx, 1)), m = new THREE.Mesh(geo, veil)
+  m.renderOrder = -1000; m.castShadow = m.receiveShadow = m.matrixAutoUpdate = false; m.name = 'ahead'
   return m
 }
-/** The same for copies of a prop. They share their places with the real ones. */
-export const propsAhead = (geo: THREE.BufferGeometry) => first(new THREE.InstancedMesh(geo, veil, 0))

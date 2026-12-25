@@ -5,14 +5,16 @@ import { ALARM, FIGHT, HOT, INK, LEAN, NIGHT, SOFT, THEIR_NAME, WHITE, type Ink 
 import { ease, part, say } from './say.ts'
 import type { Frame } from './types.ts'
 
-const RED = 0xff3a24, RAD = Math.PI / 180
+const RED = 0xff3a24, DULL = 0x8b9499, RAD = Math.PI / 180
 export class Body {
   private hurts: { yaw: number; age: number; power: number }[] = []
-  private hitAge = 9; private head = false; private dead = false
+  private hitAge = 9; private head = false; private dead = false; private vain = false
   private calm = 0; private lastHp = 100; private struck = 9; private shown = 1
   private gap = 20; private cross = 0; private fuel = 0; private gun = -1; private held = 9; private ammo = 0; private filled = 9; private few = 0
   start() { this.hurts = []; this.gun = -1; this.held = 0; this.hitAge = 9; this.lastHp = 100; this.shown = 1 }
-  hit(head: boolean, dead: boolean) { if (this.hitAge < 0.2 && this.dead && !dead) return; this.hitAge = 0; this.head = head; this.dead = dead }
+  hit(head: boolean, dead: boolean) { if (this.hitAge < 0.2 && this.dead && !dead) return; this.hitAge = 0; this.head = head; this.dead = dead; this.vain = false }
+  /** A round that met somebody who cannot be hurt yet. */
+  blocked() { if (this.hitAge < 0.16 && !this.vain) return; this.hitAge = 0; this.head = this.dead = false; this.vain = true }
   /** From where it hurt, and how much. Shots from one side stay one mark. */
   hurt(yaw: number, power: number) {
     const near = this.hurts.find(h => Math.abs(turn(h.yaw - yaw)) < 0.3); if (near) { near.yaw = yaw; near.power = Math.min(1, near.power * Math.max(0, 1 - near.age) + power); near.age = 0; return }
@@ -42,7 +44,7 @@ export class Body {
     }
     // A hit is four ticks: white, yellow for the head, red and larger when they went down. Full size in the very frame of the shot, and gone before it is in the way.
     const age = this.hitAge, full = this.dead ? 0.12 : 0.07, long = this.dead ? 0.35 : 0.16; this.hitAge += dt; if (age > long) return
-    const a = age < full ? 1 : 1 - (age - full) / (long - full), s = E * (1 + 0.35 * Math.max(0, 1 - age / 0.05)) * (this.dead ? 1.12 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : WHITE
+    const a = age < full ? 1 : 1 - (age - full) / (long - full), s = E * (1 + 0.35 * Math.max(0, 1 - age / 0.05)) * (this.dead ? 1.12 : this.vain ? 0.72 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : this.vain ? DULL : WHITE
     for (const [w, col, m] of [[2 * px, 0, 0.55 * a], [0, c, a]] as const) for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) { const p = 0.44 * s - w * 0.35, q = 0.98 * s + w * 0.35; d.line(x + i * p, y + j * p, x + i * q, y + j * q, thick + w, col, m) }
     if (this.dead && this.head) { const k = age / long; d.arc(x, y, (0.7 + 1.1 * ease(k)) * E, (0.82 + 1.1 * ease(k)) * E, 0, 4, RED, 1 - k) }
   }

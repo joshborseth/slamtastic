@@ -28,7 +28,7 @@ export class Brain {
   /** Where the other side was heard last, and when: a shot shows on the radar. */
   private noise: { at: P3; tick: number } | null = null
   /** A place out of sight to wait in with the shotgun, until when, and when it may be thought about again. */
-  private nook: P3 | null = null; private lurk = 0; private restless = 0
+  private nook: P3 | null = null; private cook = 0; private lurk = 0; private restless = 0
   private readonly nerve = Math.random(); private readonly phase = Math.random() * 100
   constructor(readonly name: string, readonly g: Nav) {}
 
@@ -111,7 +111,9 @@ export class Brain {
     } else if (!carry && !use) {
       if (slot && quiet > 80 && f[P.swap_t] <= 0 && now % 30 === 0) keys |= L.SWAP
       if (!slot && quiet > 45 && ammo < g.mag(id, u[P.kit]) * 0.5 && f[P.reload_t] <= 0 && now % 20 === 0) keys |= L.RELOAD
-      if (quiet > 8 && quiet < 60 && off < 0.2 && Math.random() < 0.012 && this.free(eye, this.yaw) > 9) keys |= L.NADE
+      // A grenade is held for a while when the way is short, so that nobody has the time to walk away from it.
+      if (this.cook > 0) { this.cook--; keys |= L.NADE }
+      else if (quiet > 8 && quiet < 60 && off < 0.2 && u[P.nades] && Math.random() < 0.012 && this.free(eye, this.yaw) > 9) { keys |= L.NADE; this.cook = clamp(Math.round((L.FUSE - 0.4 - Math.hypot(this.last!.at[0] - me[0], this.last!.at[2] - me[2]) / 13 - Math.random()) * 60), 0, 40) }
     }
 
     // What the feet do.

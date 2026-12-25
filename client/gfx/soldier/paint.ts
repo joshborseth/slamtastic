@@ -1,7 +1,9 @@
 /** How soldiers look: skin, cloth in any colour and camouflage, their badges, their side's colour and where they have been hit. One shader for all of it, so one soldier is one thing to draw. */
 import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
+import { CALM, eyes } from '../air.ts'
 import { lit } from '../materials.ts'
+import { DYES, lum, OURS, THEIRS } from '../sides.ts'
 import { sheets } from './sheets.ts'
 import { asset } from '../../file.ts'
 import { ask } from '../../helper.ts'
@@ -42,21 +44,26 @@ function tints(cloth: THREE.Color, pattern: number) {
   })
 }
 
-/** In a match armour and jetpack are in the side's colour, as light or dark as the player chose them, and cloth never wears the other side's. That is what one sees first from far away. */
-const HUES = [0.59, 0.01]
+const deep = new THREE.Color()
+/** How much of the other side's colour is in a colour, 0 to 1. */
+function strange(c: THREE.Color, side: number) { const l = Math.max(lum(c), 1e-4), o = DYES[1 - side], [r, g, b] = [o.r - 1, o.g - 1, o.b - 1]; return THREE.MathUtils.smoothstep(((c.r / l - 1) * r + (c.g / l - 1) * g + (c.b / l - 1) * b) / (r * r + g * g + b * b), 0.35, 1.1) }
+/** Leans a colour toward the side's, by `k`, and nearly all the way if it is the other side's. It stays as light as it is. */
+const lean = (c: THREE.Color, side: number, k: number) => c.lerp(deep.copy(DYES[side]).multiplyScalar(lum(c)), Math.max(k, strange(c, side) * 0.8))
+/** In a match the armour is in the side's colour, as light or dark as the player chose it. Cloth and gear keep their own, unless that is the other side's; cloth is never nearly black or white either. That is what one sees first from far away. */
 function sided(look: Look, side: number) {
-  const cloth = new THREE.Color(look.cloth), vest = new THREE.Color(look.vest)
-  if (side < 0) return { cloth, vest }
-  vest.getHSL(hsl); vest.setHSL(HUES[side], side ? 0.72 : 0.64, 0.17 + 0.12 * Math.min(1, hsl.l * 1.5))
-  cloth.getHSL(hsl); const off = Math.abs(((hsl.h - HUES[1 - side] + 1.5) % 1) - 0.5); if (off < (side ? 0.16 : 0.07)) cloth.setHSL(hsl.h, hsl.s * 0.25, hsl.l)
-  return { cloth, vest }
+  const cloth = new THREE.Color(look.cloth), vest = new THREE.Color(look.vest), gear = new THREE.Color(look.gear)
+  if (side < 0) return { cloth, vest, gear }
+  const at = side ? THEIRS : OURS, light = vest.getHSL(hsl).l; at.getHSL(hsl)
+  vest.setHSL(hsl.h, 0.75 * (Math.max(at.r, at.g, at.b) - Math.min(at.r, at.g, at.b)), 0.08 + 0.08 * Math.min(1, light * 1.5))
+  const l = lum(cloth); lean(cloth, side, 0.15).multiplyScalar(Math.min(0.08, Math.max(0.02, l)) / Math.max(l, 1e-4)); lean(gear, side, 0)
+  return { cloth, vest, gear }
 }
 
 const VERTEX = /* glsl */ `#include <common>
   attribute vec2 cuv; attribute vec4 kind;
-  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind;`
+  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm; ${CALM}`
 const FRAGMENT = /* glsl */ `#include <common>
-  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind;
+  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm; uniform float uSided; uniform vec3 uDye;
   uniform highp sampler2DArray uColour, uSlope, uWhat, uCamos; uniform sampler2D uBadge;
   uniform vec3 uCloth, uVest, uGear, uSkin, uTone, uTeam, uTints[ 3 ]; uniform vec4 uHits[ ${HITS} ]; uniform int uCamo; uniform float uWet, uFlash, uRim, uBare, uLive;
   /** The pattern's outlines are kept as distances, so its edges stay sharp however close one looks. */
@@ -96,6 +103,9 @@ const COLOUR = /* glsl */ `
   // Dust from the ground up.
   float speck = grain( vCut * 3.1 ), low = 1.0 - smoothstep( 0.02, 0.42, vBody.y );
   if ( ! badge ) raw = mix( raw, vec3( 0.2, 0.165, 0.12 ) * ( 0.75 + speck * 0.5 ), low * ( 0.18 + 0.4 * speck ) * 0.75 );
+  // From afar cloth and gear take on more of the side's colour, light and dark as they are.
+  float far = smoothstep( 4.0, 34.0, length( vViewPosition ) );
+  if ( uSided > 0.5 ) raw = mix( raw, uDye * dot( raw, vec3( 0.25, 0.65, 0.1 ) ), mix( ( type & ${SKIN} ) != 0 ? 0.0 : 0.05, 0.4, far ) );
   // Where they were hit, and all over once there is a lot of it.
   float blood = uWet * smoothstep( 0.62 - uWet * 0.3, 0.72, grain( vBody.xy * 1.7 + vBody.zz ) ) * 0.7;
   for ( int i = 0; i < ${HITS}; i ++ ) {
@@ -117,8 +127,10 @@ const NORMAL = /* glsl */ `
     if ( l > 0.0 ) normal = normalize( ( T * s.x - B * s.y ) * inversesqrt( l ) * faceDirection + normal * sqrt( max( 0.04, 1.0 - dot( s, s ) ) ) ); }`
 const GLOW = /* glsl */ `
   { float edge = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
-    // Friend or foe has to be seen at once, in the shade as well: a thin edge of light in the team's colour.
-    totalEmissiveRadiance += uTeam * uRim * uLive * mix( 0.1, 1.0, smoothstep( 5.0, 32.0, length( vViewPosition ) ) ) * edge * edge * edge * ( 0.35 + 0.65 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 ) );
+    // Friend or foe has to be seen at once, in the shade as well: as if a lamp of the side's colour stood behind them, up on the right. More of it from afar, and a little more light on all of them than the place gives.
+    vec3 round = normalize( vNormal ); float side = 1.0 - saturate( dot( round, normalize( vViewPosition ) ) ), from = 0.25 + 0.75 * saturate( dot( round, vec3( 0.45, 0.8, -0.4 ) ) * 1.2 + 0.25 ), up = 0.4 + 0.6 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 );
+    if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 3.5, 2.0, far ) ) * from * mix( 0.35, 1.5, far ) + 0.015 * far ) + diffuseColor.rgb * 0.3 * up );
+    else totalEmissiveRadiance += uTeam * uRim * 0.1 * edge * edge * edge * up;
     totalEmissiveRadiance += uTeam * uLive * ( line * 0.55 + ( ( type & ${LAMP} ) != 0 ? 1.6 : 0.0 ) ) 
       // A hit runs over the edges. All in white would be a statue.
       + uFlash * vec3( 1.0, 0.72, 0.5 ) * ( 0.06 + edge * edge * 1.3 ); }`
@@ -126,7 +138,7 @@ const GLOW = /* glsl */ `
 /** What one soldier's shader is told. */
 const fresh = () => ({
   uCloth: { value: new THREE.Color() }, uVest: { value: new THREE.Color() }, uGear: { value: new THREE.Color() }, uSkin: { value: new THREE.Color(1, 1, 1) }, uTone: { value: new THREE.Color(0.3, 0.2, 0.15) }, uTints: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] }, uCamo: { value: 0 },
-  uTeam: { value: new THREE.Color(0.35, 1.6, 4) }, uRim: { value: 0.35 }, uHits: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWet: { value: 0 }, uFlash: { value: 0 }, uBare: { value: 1 }, uLive: { value: 1 }, uBadge: { value: null as THREE.Texture | null },
+  uTeam: { value: new THREE.Color(0.35, 1.6, 4) }, uRim: { value: 0.35 }, uHits: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWet: { value: 0 }, uFlash: { value: 0 }, uBare: { value: 1 }, uLive: { value: 1 }, uSided: { value: 0 }, uDye: { value: new THREE.Color() }, uBadge: { value: null as THREE.Texture | null },
 })
 export type Paint = THREE.MeshStandardMaterial & { own: ReturnType<typeof fresh>; 
   /** `side` is 0 for ours, 1 for theirs, -1 for a soldier who is only looked at and wears just what was chosen. */
@@ -135,14 +147,16 @@ export type Paint = THREE.MeshStandardMaterial & { own: ReturnType<typeof fresh>
 export function paint(): Paint {
   const own = fresh(), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }) as Paint
   m.own = own
-  m.wear = (look, side) => { const { cloth, vest } = sided(look, side); own.uCloth.value.copy(cloth); own.uVest.value.copy(vest); own.uGear.value.set(look.gear); own.uCamo.value = look.camo; own.uTints.value = tints(cloth, look.camo) }
+  m.wear = (look, side) => { const { cloth, vest, gear } = sided(look, side); own.uCloth.value.copy(cloth); own.uVest.value.copy(vest); own.uGear.value.copy(gear); own.uCamo.value = look.camo; own.uTints.value = tints(cloth, look.camo); own.uSided.value = side < 0 ? 0 : 1; own.uDye.value.copy(DYES[Math.max(0, side)]) }
   return lit(m, false, {
-    key: 'soldier', uniforms: { ...own, uColour: { value: sheets.colour }, uSlope: { value: sheets.slope }, uWhat: { value: sheets.what }, uCamos: camos },
-    vertex: [['#include <common>', VERTEX], ['#include <uv_vertex>', `#include <uv_vertex>\nvSheet = uv; vCut = cuv * ${(32767 / 8000).toFixed(5)}; vBody = position; vKind = ivec2( kind.xy + 0.5 ); vMarks = kind.zw / 255.0;`]],
+    key: 'soldier', uniforms: { ...own, ...eyes, uColour: { value: sheets.colour }, uSlope: { value: sheets.slope }, uWhat: { value: sheets.what }, uCamos: camos },
+    vertex: [['#include <common>', VERTEX], ['#include <uv_vertex>', `#include <uv_vertex>\nvSheet = uv; vCut = cuv * ${(32767 / 8000).toFixed(5)}; vBody = position; vKind = ivec2( kind.xy + 0.5 ); vMarks = kind.zw / 255.0; vCalm = calm() / uEyesAt;`]],
     fragment: [['#include <common>', FRAGMENT], ['#include <map_fragment>', COLOUR],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = ( type & ${EYE} ) != 0 ? 0.12 : mix( what.a, 0.3, blood * 0.8 );`],
       ['#include <metalnessmap_fragment>', `float metalnessFactor = ( type & ${METAL} ) != 0 ? 0.75 : 0.0;`],
       ['#include <normal_fragment_maps>', NORMAL], ['#include <emissivemap_fragment>', GLOW],
+      // Of the haze in front of them only a third is drawn: the place may be hidden by it, people may not.
+      ['gl_FragColor.rgb = hazed( gl_FragColor.rgb, vWorld, cameraPosition );', 'gl_FragColor.rgb = mix( hazed( gl_FragColor.rgb, vWorld, cameraPosition ), gl_FragColor.rgb, 0.7 * uSided );'],
       ['#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMarks.y; reflectedLight.indirectSpecular *= vMarks.y;']],
   }) as Paint
 }

@@ -121,6 +121,7 @@ const print = () => new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uTex, uGlow, uSoft, uDirt, uWarp, uBlood, uRain, uAround; uniform highp sampler2D uNear2; uniform vec2 uPartA; uniform vec4 uEven; uniform vec2 uPart, uTexel, uPartG, uTexelG, uPart2, uTexel2, uSize2; uniform vec3 uSunAt, uSunC, uFocus;
     uniform float uAspect, uTime, uHurt, uNearDeath, uFlash, uDark, uWater, uGone, uSlow, uCine, uBlur, uDrops, uWarps;
     ${FILM} ${WHOLE}
+    float rimAt( vec2 p ) { p *= p; p *= p * p; return pow( p.x + p.y, 0.16667 ); }
     vec3 pic( vec2 p ) { return textureLod( uTex, clamp( p * uPart, uTexel * 0.5, uPart - uTexel * 0.5 ), 0.0 ).rgb; }
     vec3 glow( vec2 p ) { return textureLod( uGlow, clamp( p * uPartG, uTexelG * 0.5, uPartG - uTexelG * 0.5 ), 0.0 ).rgb; }
     vec3 softly( vec2 p ) { return textureLod( uSoft, clamp( p * uPart2, uTexel2, uPart2 - uTexel2 ), 0.0 ).rgb; }
@@ -130,16 +131,16 @@ const print = () => new THREE.ShaderMaterial({
       if ( uWarps > 0.5 ) uv += textureLod( uWarp, vUv, 0.0 ).rg;
       if ( uWater > 0.0 ) uv += vec2( sin( vUv.y * 11.0 + uTime * 2.1 ), cos( vUv.x * 9.0 + uTime * 1.7 ) ) * 0.0045 * uWater * ( 1.0 - smoothstep( 0.4, 0.5, max( abs( o.x ), abs( o.y ) ) ) );
       if ( uDrops > 0.0 ) {
-        // Rain on the lens: each drop comes, shows the world upside down, and dries.
+        // Rain on the lens: each drop comes, shows the world upside down, and dries. In play none falls where one looks for people.
         vec4 d = textureLod( uRain, vUv, 0.0 );
         if ( d.a > 0.0 ) {
-          float life = fract( d.b * 23.0 + uTime * 0.09 ); lean = d.rg * 2.0 - 1.0; wet = d.a * step( d.b, uDrops * 0.75 ) * smoothstep( 0.0, 0.015, life ) * smoothstep( 1.0, 0.7, life );
+          float life = fract( d.b * 23.0 + uTime * 0.09 ); lean = d.rg * 2.0 - 1.0; wet = d.a * step( d.b, uDrops * 0.75 ) * smoothstep( 0.0, 0.015, life ) * smoothstep( 1.0, 0.7, life ) * mix( smoothstep( 0.5, 0.85, rimAt( o * 2.0 ) ), 1.0, uCine );
           uv -= lean * vec2( 1.0 / uAspect, 1.0 ) * 0.13 * wet;
         }
       }
       vec3 c = pic( uv );
       // Colours part at the rim only while something is wrong.
-      float split = ( uHurt * 0.0035 + uNearDeath * 0.003 + uSlow * 0.0022 + uFlash * 0.004 + uWater * 0.002 ) * edge * 3.0;
+      float split = ( ( uHurt * 0.0035 + uNearDeath * 0.003 ) * smoothstep( 0.35, 0.8, edge ) + uSlow * 0.0022 + uFlash * 0.004 + uWater * 0.002 ) * edge * 3.0;
       if ( split > 0.0002 ) { c.r = pic( uv + o * split ).r; c.b = pic( uv - o * split ).b; }
       if ( uFocus.y + uFocus.z > 0.0 ) c = mix( c, softly( uv ), smoothstep( 0.03, 0.3, off( texelFetch( uNear2, ivec2( vUv * uSize2 ), 0 ).r ) ) );
       float haze = clamp( uBlur + wet * 0.45 + uWater * 0.5 + uGone * smoothstep( 0.1, 0.6, edge ) * 0.6, 0.0, 1.0 );
@@ -169,14 +170,14 @@ const print = () => new THREE.ShaderMaterial({
       c = c * ( 1.0 + uFlash * 7.0 ) + uFlash * uFlash * vec3( 3.2, 3.0, 2.7 );
       c = film( c );
       float l = dot( c, vec3( 0.299, 0.587, 0.114 ) );
-      // Hurt: the rim darkens and loses its colour, and blood creeps in from it. Near death it closes in with the pulse. The middle stays clear to fight in.
+      // Hurt: the rim darkens and loses its colour, and blood creeps in from it. Near death it beats with the pulse. The middle two thirds stay as they are, to fight in.
       float bad = max( uHurt, uNearDeath );
       if ( bad > 0.01 ) {
-        float beat = pow( 0.5 + 0.5 * sin( uTime * 7.0 ), 3.0 ), rim = smoothstep( 0.05, 0.62, edge );
-        c = mix( c, vec3( l ), clamp( rim * bad * 0.75 + uNearDeath * 0.3, 0.0, 0.8 ) );
-        c *= mix( vec3( 1.0 ), vec3( 0.7, 0.42, 0.4 ), rim * bad ) * ( 1.0 - uNearDeath * rim * ( 0.35 + 0.2 * beat ) );
+        float beat = pow( 0.5 + 0.5 * sin( uTime * 7.0 ), 3.0 ), rim = smoothstep( 0.64 - 0.04 * beat * uNearDeath, 1.04, rimAt( abs( o * 2.0 ) ) );
+        c = mix( c, vec3( l ), rim * bad * 0.8 );
+        c *= mix( vec3( 1.0 ), vec3( 0.7, 0.36, 0.34 ), rim * bad ) * ( 1.0 - uNearDeath * rim * ( 0.45 + 0.3 * beat ) );
         vec2 b = textureLod( uBlood, vUv, 0.0 ).rg; float there = smoothstep( 1.0 - bad * 0.95, 1.12 - bad * 0.95, b.r );
-// Thin blood colours what is behind it, thick blood hides it, and its wet upper edge catches the light.
+        // Thin blood colours what is behind it, thick blood hides it, and its wet upper edge catches the light.
         vec2 slope = b.g - vec2( textureLod( uBlood, vUv + vec2( 0.0014, 0.0 ), 0.0 ).g, textureLod( uBlood, vUv + vec2( 0.0, 0.0025 ), 0.0 ).g ); float thick = smoothstep( 0.35, 1.0, b.g );
         vec3 red = mix( c * vec3( 0.62, 0.05, 0.05 ) + vec3( 0.16, 0.004, 0.004 ), vec3( 0.1, 0.0, 0.003 ) + c * vec3( 0.12, 0.0, 0.0 ), thick * 0.85 ) + vec3( 0.75, 0.5, 0.48 ) * smoothstep( 0.03, 0.12, dot( slope, vec2( - 0.45, 0.9 ) ) ) * ( 0.12 + 0.5 * l );
         c = mix( c, red, there * ( 0.86 + 0.1 * uNearDeath * beat ) );

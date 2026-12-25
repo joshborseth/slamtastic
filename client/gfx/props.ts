@@ -5,7 +5,8 @@ import type { GameMap, Move, Prop } from '../../shared/map.ts'
 import { LIGHT_WIDTH, linear, MATERIALS, type Patches } from '../../shared/mesh.ts'
 import { PROPS, type PropInfo } from '../../shared/props.ts'
 import { grained, lit, surface, texture, type From } from './materials.ts'
-import { propsAhead } from './thrift.ts'
+import { Copies, Heap, Pack, packed, type Run } from './pack.ts'
+import { veil } from './thrift.ts'
 import { sway, swayDepth } from './wind.ts'
 import { again } from '../file.ts'
 
@@ -39,11 +40,11 @@ function shape(name: string) {
 }
 
 const skins = new Map<string, THREE.MeshStandardMaterial>()
-/** Props of one set share their pictures, and with them their material: one that stays spares the card's driver a hundred new numbers for every draw. But one for tinted things and one for others, or Three.js looks for its program again each time. */
-function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }: Partial<PropInfo> = {}, keep = false, tinted = false) {
-  const own = /^(?:@|tex:)(\w+)$/.exec(p.name)?.[1], painted = !!p.geo.attributes.color
-  const shape = `${from}${light?.uuid}${tinted}${p.geo.attributes.color?.itemSize}${Object.keys(p.geo.attributes).sort()}`
-  if (own && MATERIALS[own]) { const key = `${own}|${shape}`, m = skins.get(key) ?? surface(own, light, from, true); skins.set(key, m); return m }
+/** Props of one set share their pictures, and with them their material: everything of one material is set up once. `many` is for the copies that stand in a map, else it is for one thing to hold. A tint without paint under it has to be told to the shader. */
+function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }: Partial<PropInfo> = {}, many = false, tinted = false) {
+  const own = /^(?:@|tex:)(\w+)$/.exec(p.name)?.[1], painted = !!p.geo.attributes.color, dyed = tinted && !painted, keep = !many
+  const shape = `${from}${light?.uuid}${many}${dyed}${painted}`
+  if (own && MATERIALS[own]) { const key = `${own}|${shape}`; let m = skins.get(key); if (!m) { m = surface(own, light, from, true); skins.set(key, many ? packed(m, dyed) : m) } return m }
   const key = `${JSON.stringify(p.look)}${wind}${grain}|${shape}`, k = p.look
   let m = skins.get(key)
   if (m) return m
@@ -57,6 +58,7 @@ function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }:
   // Some plants have every leaf cut out as a shape. Theirs are leaves all the same.
   const leaf = !!k.alpha || (!!wind && /leaf|leaves/i.test(p.name)), [stone, size] = grain?.split(':') ?? [], coat = stone ? grained(stone, size === 'far') : undefined, bend = sway(wind, leaf, light ? [['vLightMapUv = ( lightMapTransform * vec3( LIGHTMAP_UV, 1 ) ).xy;', 'vLightMapUv = aPatch.xy + LIGHTMAP_UV * aPatch.zw;']] : [])
   lit(m, from, { key: `prop${wind ?? ''}${leaf ? 'leaf' : ''}${light ? 'mapped' : ''}${coat?.key ?? ''}`, vertex: bend.vertex, fragment: [...bend.fragment, ...(coat?.fragment ?? [])], uniforms: { ...bend.uniforms, ...coat?.uniforms } })
+  if (many) packed(m, dyed)
   skins.set(key, m)
   return m
 }
@@ -64,23 +66,26 @@ function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }:
 /** One of a prop, to hold or to move about. */
 export async function model(name: string) {
   const s = await shape(name), g = new THREE.Group()
-  for (const p of s.near) { const m = new THREE.Mesh(p.geo, skin(p, false, null, {}, true)); m.castShadow = m.receiveShadow = true; g.add(m) }
+  for (const p of s.near) { const m = new THREE.Mesh(p.geo, skin(p, false, null)); m.castShadow = m.receiveShadow = true; g.add(m) }
   return g
 }
 
-/** Numbers that go with each copy: its place, its colour, its light. */
-type Column = { name: string; size: number; all: Float32Array; near: THREE.InstancedBufferAttribute; far?: THREE.InstancedBufferAttribute }
-type Kind = { list: Prop[]; info?: PropInfo; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; cols: Column[]; from: number; gone: number; moves: boolean; reach: number }
+/** All copies of one prop: `first` is where they begin among all of them. `seen` and `cast` are their places in the list, for the eye and for the shadows of what moves. */
+type Kind = { list: Prop[]; info?: PropInfo; first: number; seen: Run; cast: Run; simple: boolean; from: number; gone: number; moves: boolean; live: boolean }
 
 /** From how many metres on a prop hides what is behind it. */
 const BIG = 3, RIGHT = [1, 0, 0]
+/** Smaller than this next to its distance and nobody can see it: a pixel and a half. */
+const SPECK = 0.0012
 
 export class Props {
   readonly group = new THREE.Group()
   /** Meshes whose shadows never change. */
   readonly still: THREE.Mesh[] = []
-  private kinds: Kind[] = []
-  private eye = new THREE.Vector3(1e9, 0, 0)
+  private kinds: Kind[] = []; private copies!: Copies; private heap = new Heap()
+  /** Middle and reach of every copy, and which shape it wears: 0 the fine one, 1 the simple one, 2 none. */
+  private round = new Float32Array(0); private lod = new Uint8Array(0); private moving = 0
+  private frustum = new THREE.Frustum(); private view = new THREE.Matrix4()
   private trash: { dispose(): void }[] = []
   private o = new THREE.Object3D(); private off = new THREE.Vector3()
 
@@ -95,49 +100,50 @@ export class Props {
       const k = `${p.name}|${this.light && this.mesh.props.has(i) ? 'map' : ''}|${p.move ? 'moves' : ''}`
       kinds.set(k, [...(kinds.get(k) ?? []), i])
     })
-    await Promise.all([...kinds].map(async ([key, which]) => {
-      const [name, mapped, moves] = key.split('|'), src = await shape(name), info = PROPS[name], n = which.length, list = which.map(i => this.map.props[i])
-      const light = mapped ? this.light : null, cols: Column[] = []
-      const col = (name: string, size: number, fill: (i: number, k: number) => ArrayLike<number>) => {
-        const all = new Float32Array(n * size)
-        which.forEach((i, k) => all.set(fill(i, k), k * size))
-        cols.push({ name, size, all, near: new THREE.InstancedBufferAttribute(all.slice(), size), far: src.far.length || info?.gone ? new THREE.InstancedBufferAttribute(new Float32Array(n * size), size) : undefined })
-      }
-      col('matrix', 16, i => this.place(this.map.props[i]).toArray())
-      if (list.some(p => p.tint !== undefined)) col('tint', 3, i => linear(this.map.props[i].tint ?? 0xffffff))
-      if (light) col('aPatch', 4, i => { const p = this.mesh.props.get(i)!; return [(p.x + 0.5) / LIGHT_WIDTH, (p.y + 0.5) / this.mesh.height, (p.w - 1) / LIGHT_WIDTH, (p.h - 1) / this.mesh.height] })
-      else { col('aSky', 1, i => [this.open(i)]); const sh = which.map(i => this.probe(i, this.map.props[i], info)); for (let c = 0; c < 3; c++) col(`aLit${c}`, 4, (_, k) => Array.prototype.slice.call(sh[k], c * 4, c * 4 + 4)) }
-      const make = (parts: Part[], far: boolean) => parts.flatMap(p => {
-        const geo = new THREE.BufferGeometry()
-        for (const [k, a] of Object.entries(p.geo.attributes)) geo.setAttribute(k, a)
-        geo.setIndex(p.geo.index); geo.boundingBox = p.geo.boundingBox; geo.boundingSphere = p.geo.boundingSphere
-        const m = new THREE.InstancedMesh(geo, skin(p, light ? true : 'own', light, info, false, cols.some(c => c.name === 'tint')), 0)
-        for (const c of cols) { const a = (far ? c.far : c.near)!; if (c.name === 'matrix') m.instanceMatrix = a; else if (c.name === 'tint') m.instanceColor = a; else geo.setAttribute(c.name, a) }
-        m.name = name; m.matrixAutoUpdate = false; m.count = far ? 0 : n; m.castShadow = m.receiveShadow = true
-        m.boundingSphere = this.around(list, p.geo)
-        if (moves) m.boundingSphere.radius += Math.max(...list.map(p => (p.move!.kind === 'swing' || p.move!.kind === 'spin' ? 0 : p.move!.far)))
-        m.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? (m.material as THREE.MeshStandardMaterial).map : null)
-        // Crowns move in the wind, and their shadows with them.
-        if (!moves && info?.wind !== 'tree') this.still.push(m)
-        this.group.add(m); this.trash.push(m, geo)
-        if (light) this.trash.push(m.material as THREE.Material)
+    const all = await Promise.all([...kinds].map(async ([key, which]) => { const [name, mapped, moves] = key.split('|'); return { name, mapped, moves: !!moves, which, src: await shape(name) } }))
+    // What moves comes first, so its places go to the card in one piece.
+    all.sort((a, b) => +b.moves - +a.moves)
+    const many = this.map.props.length; let first = 0, listed = 0
+    this.round = new Float32Array(many * 4); this.lod = new Uint8Array(many)
+    const packs = new Map<string, Pack>(), run = (size: number): Run => ({ from: (listed += size) - size, size, fine: size, simple: 0 })
+    for (const { name, mapped, moves, which, src } of all) {
+      const info = PROPS[name], list = which.map(i => this.map.props[i]), wide = info ? Math.max(...info.max.map((v, i) => v - info.min[i])) : 1, live = moves || info?.wind === 'tree', seen = run(which.length)
+      const kind: Kind = { list, info, first, seen, cast: live ? run(which.length) : seen, simple: src.far.length > 0, from: info?.near ?? 9 + wide * 7, gone: info?.gone ?? Infinity, moves, live }
+      this.kinds.push(kind); first += which.length; if (moves) this.moving = first
+      const light = mapped ? this.light : null, tinted = list.some(p => p.tint !== undefined)
+      for (const [parts, simple] of [[src.near, false], [src.far, true]] as const) for (const p of parts) {
+        const m = skin(p, light ? true : 'own', light, info, true, tinted), draw = { shape: this.heap.add(p.geo), seen, cast: kind.cast, simple }, key = `${m.uuid}${live}`
+        let pack = packs.get(key)
+        if (!pack) {
+          packs.set(key, (pack = new Pack(this.heap, m))); pack.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? m.map : null)
+          // Crowns move in the wind, and their shadows with them.
+          if (!live) this.still.push(pack)
+          this.group.add(pack); if (light) this.trash.push(m)
+        }
+        pack.draws.push(draw)
         // What is big enough to hide something is there before anything is painted.
         const [, broad, long] = p.geo.boundingBox!.getSize(new THREE.Vector3()).toArray().sort((a, b) => a - b)
-        if (!light || long < BIG || broad < BIG / 2 || moves || info?.wind || p.look.alpha) return m
-        const a = propsAhead(geo); a.instanceMatrix = m.instanceMatrix; a.count = m.count; a.boundingSphere = m.boundingSphere; a.matrixAutoUpdate = false
-        this.group.add(a); this.trash.push(a)
-        return [m, a]
-      })
-      const wide = info ? Math.max(...info.max.map((v, i) => v - info.min[i])) : 1
-      this.kinds.push({ list, info, near: make(src.near, false), far: src.far.length ? make(src.far, true) : [], cols, from: info?.near ?? 9 + wide * 7, gone: info?.gone ?? Infinity, moves: !!moves, reach: wide })
-    }))
+        if (!light || long < BIG || broad < BIG / 2 || moves || info?.wind || p.look.alpha) continue
+        let ahead = packs.get('ahead'); if (!ahead) { packs.set('ahead', (ahead = new Pack(this.heap, AHEAD))); ahead.renderOrder = -1000; ahead.castShadow = ahead.receiveShadow = false; ahead.name = 'ahead'; this.group.add(ahead) }
+        ahead.draws.push(draw)
+      }
+    }
+    this.heap.close(); this.copies = new Copies(many, listed); this.trash.push(this.heap.geo, this.copies)
+    all.forEach(({ which, src, mapped }, n) => which.forEach((i, k) => this.write(this.kinds[n], this.kinds[n].first + k, i, src, !!mapped)))
+  }
+  /** Writes down where a copy stands and how it is lit. */
+  private write(k: Kind, at: number, i: number, src: Shape, mapped: boolean) {
+    const p = this.map.props[i], { copies } = this, m = this.place(p), box = new THREE.Box3(), ball = new THREE.Sphere(), [r, g, b] = linear(p.tint ?? 0xffffff)
+    copies.place(at, m); copies.put(at, 3, [r, g, b, mapped ? 0 : this.open(i)])
+    if (mapped) { const w = this.mesh.props.get(i)!; copies.put(at, 4, [(w.x + 0.5) / LIGHT_WIDTH, (w.y + 0.5) / this.mesh.height, (w.w - 1) / LIGHT_WIDTH, (w.h - 1) / this.mesh.height]) }
+    else copies.put(at, 5, this.probe(i, p, k.info))
+    for (const s of [...src.near, ...src.far]) box.union(s.geo.boundingBox!)
+    box.getBoundingSphere(ball); const long = ball.center.length(), size = p.size * Math.max(1, ...(p.stretch ?? [])); ball.applyMatrix4(m)
+    // Room for what the wind and its own way do to it.
+    const more = p.move ? long * size + (p.move.kind === 'swing' || p.move.kind === 'spin' ? 0 : p.move.far) : k.info?.wind === 'tree' ? 0.6 : k.info?.wind ? 0.3 : 0
+    this.round.set([ball.center.x, ball.center.y, ball.center.z, ball.radius + more], at * 4)
   }
 
-  private around(list: Prop[], geo: THREE.BufferGeometry) {
-    const box = new THREE.Box3(), one = new THREE.Box3()
-    for (const p of list) box.union(one.copy(geo.boundingBox!).applyMatrix4(this.place(p)))
-    return box.getBoundingSphere(new THREE.Sphere())
-  }
   /** Lent until the next call. */
   private place(p: Prop, off?: THREE.Vector3, turn = 0, lean = 0) {
     const o = this.o
@@ -157,36 +163,38 @@ export class Props {
     return this.place(p, off.fromArray(m.along ?? RIGHT).normalize().multiplyScalar(m.kind === 'sail' ? (t % 1) * m.far : (0.5 - Math.cos(t * Math.PI * 2) / 2) * m.far))
   }
 
-  /** Everything close by at once: for the shadows that are drawn only once. */
-  whole(on: boolean) {
-    if (on) for (const k of this.kinds) this.share(k, () => 0)
-    this.eye.x = 1e9
+  /** Everything at once, and as if it were close by: for the shadows that are drawn only once. The next picture sees to itself. */
+  whole() {
+    const { list } = this.copies
+    for (const k of this.kinds) for (const r of [k.seen, k.cast]) { for (let i = 0; i < r.size; i++) list[r.from + i] = k.first + i; r.fine = r.size; r.simple = 0 }
+    this.copies.listed()
   }
-  private share(k: Kind, far: (p: Prop) => number) {
-    let a = 0, b = 0
-    k.list.forEach((p, i) => {
-      const f = far(p)
-      if (f > 1) return
-      for (const c of k.cols) { const to = f && c.far ? c.far : c.near; const out = to.array as Float32Array, n = c.size; for (let j = 0, x = i * n, y = (f ? b : a) * n; j < n; j++) out[y + j] = c.all[x + j] }
-      if (f) b++; else a++
-    })
-    for (const c of k.cols) { c.near.needsUpdate = true; if (c.far) c.far.needsUpdate = true }
-    for (const m of k.near) { m.count = a; m.visible = a > 0 }
-    for (const m of k.far) { m.count = b; m.visible = b > 0 }
-  }
+  /** Once a frame: moves what moves, and lists what the eye can see. */
   update(time: number, camera: THREE.Camera) {
-    for (const k of this.kinds) if (k.moves) {
-      const c = k.cols[0]
-      k.list.forEach((p, i) => { this.moved(p, p.move!, time).toArray(c.all, i * 16) })
-      ;(c.near.array as Float32Array).set(c.all); c.near.needsUpdate = true
+    const { copies, round, lod, moving, frustum: { planes } } = this, { list } = copies
+    for (const k of this.kinds) if (k.moves) k.list.forEach((p, i) => copies.place(k.first + i, this.moved(p, p.move!, time)))
+    copies.moved(moving)
+    camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const { x: ex, y: ey, z: ez } = camera.position, tiny = (SPECK * 1.3) / camera.projectionMatrix.elements[5]
+    for (const { list: props, first, seen, cast, simple, from, gone, live } of this.kinds) {
+      let a = 0, b = 0, c = 0, d = 0; const top = seen.from + seen.size - 1, end = cast.from + cast.size - 1
+      for (let i = 0; i < props.length; i++) {
+        const n = first + i, p = props[i], was = lod[n], far = Math.hypot(p.at[0] - ex, p.at[1] - ey, p.at[2] - ez)
+        // Coming back takes a step more than going, or whoever walks up and down one line would see it change all the time.
+        const is = (lod[n] = far > gone * (was === 2 ? 0.96 : 1) ? 2 : simple && far > from * p.size * (was === 1 ? 0.94 : 1) ? 1 : 0)
+        if (is === 2) continue
+        if (live) { if (is) list[end - d++] = n; else list[cast.from + c++] = n }
+        const x = round[n * 4], y = round[n * 4 + 1], z = round[n * 4 + 2], r = round[n * 4 + 3]
+        if (r < far * tiny) continue
+        // The last side is the far end, behind the haze.
+        let out = false; for (let q = 0; q < 5 && !out; q++) { const { normal: v, constant } = planes[q]; out = v.x * x + v.y * y + v.z * z + constant < -r }
+        if (out) continue
+        if (is) list[top - b++] = n; else list[seen.from + a++] = n
+      }
+      seen.fine = a; seen.simple = b; if (live) { cast.fine = c; cast.simple = d }
     }
-    if (camera.position.distanceToSquared(this.eye) < 0.6) return
-    this.eye.copy(camera.position)
-    const e = this.eye
-    for (const k of this.kinds) if (!k.moves && (k.far.length || k.gone < Infinity)) this.share(k, p => {
-      const d = Math.hypot(p.at[0] - e.x, p.at[1] - e.y, p.at[2] - e.z)
-      return d > k.gone ? 2 : k.far.length && d > k.from * p.size ? 1 : 0
-    })
+    copies.listed()
   }
   dispose() { for (const t of this.trash) t.dispose() }
 }
+const AHEAD = packed(veil.clone())

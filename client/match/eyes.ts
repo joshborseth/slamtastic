@@ -28,7 +28,7 @@ export class Eyes {
   /** Our look, with the camouflage of every gun we have. */
   private wears: Look & Paint = settings.look
   private armed: (number | string)[] = []; private readout = { ammo: 0, mag: 1, hp: 100, clock: 0, yaw: 0 }
-  private flame; private rail; private air; private noise; private mags; private jet = false; private dry = false; private through = -1; private beat = 0; private puff = 0; private tap = 0
+  private flame; private rail; private air; private noise; private mags; private jet = false; private dry = false; private through = -1; private beat = 0; private puff = 0; private life = 0; private mends = false; private tap = 0
 
   constructor(private g: Game) {
     this.hands = new Hands(settings.look); const held = coreModel(1); held.userData.light.value = OURS; this.hands.ball.add(held); this.hands.nade.add(grenade(1)); this.ready = this.arm()
@@ -83,7 +83,7 @@ export class Eyes {
     // The rounds count before the move is over: it goes on as it began.
     if (this.through < 0 || reload < this.through) this.dry = self.ammo === 0
     this.through = reload
-    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, 0.55), swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
+    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, L.THROW), cook: f[P.cook] > 0 && f[P.nade_t] <= 0 ? L.FUSE - f[P.cook] : -1, swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch
     const shown = this.readout; shown.ammo = self.ammo; shown.mag = gun[G.mag]; shown.hp = f[P.hp]; shown.yaw = inp.yaw; shown.clock = g.last && g.mode !== L.M_RANGE ? Math.max(0, floats(g.last.match)[L.Match.clock]) : g.time
     const a = this.armed, l = settings.look; if (a[0] !== u[P.main] || a[1] !== settings.gun || a[2] !== l.gunCamo || a[3] !== l.gun || a[4] !== l.sideCamo) void this.arm()
@@ -101,7 +101,7 @@ export class Eyes {
     m.update(dt, cam.position)
     if (m.rig.steps !== this.steps) { this.steps = m.rig.steps; if (alive && (ground || wall) && !slide && !over && h > 1.5) g.people.step(m.root.position, speed) }
     if (this.jet && !jet) g.sound.play('jetoff')
-    this.jet = jet && alive; this.flame.set(this.jet ? 0.6 : 0); this.rail.set(alive && zip ? 1 : 0, undefined, 0.8 + Math.abs(f[P.zip_v]) / 45); this.air.set(alive ? clamp((Math.hypot(speed, f[P.vy]) - 9) / 12) : 0)
+    this.jet = jet && alive; this.flame.set(this.jet ? 1 : 0); this.rail.set(alive && zip ? 1 : 0, undefined, 0.8 + Math.abs(f[P.zip_v]) / 45); this.air.set(alive ? clamp((Math.hypot(speed, f[P.vy]) - 9) / 12) : 0)
     if (jet && alive) for (const i of [-1, 1]) g.fx.thrust(t1.set(x + sin * 0.35 + cos * 0.13 * i, y + 0.75, z + cos * 0.35 - sin * 0.13 * i), t2.set(sin * 0.3, -1, cos * 0.3).normalize(), OURS, dt, true)
     if (alive && !over) {
       g.people.stir({ vx: f[P.vx], vy: f[P.vy], vz: f[P.vz], slide, wall, zip: u[P.zip], h }, m.root.position, sin, cos, dt)
@@ -115,9 +115,12 @@ export class Eyes {
     const g = this.g, look = g.view.look, hp = alive ? g.rules.own.f[P.hp] : 0
     this.beat -= dt; if (alive && hp < 40 && this.beat < 0) { this.beat = 0.55 + hp / 90; g.sound.play('heart', { gain: 1.3 - hp / 50 }) }
     this.puff -= dt; if (alive && hp < 40 && this.puff < 0) { this.puff = 1.7 + hp / 50; g.sound.play('breath') }
+    // The moment it gets better is a breath and a picture that clears, so nobody has to look at the number.
+    if (hp > this.life && this.life > 0 && hp < 92) { if (!this.mends) { g.sound.play('breath', { gain: 1.5, rate: 0.82 }); this.puff = 2.4 } this.mends = true } else if (hp < this.life || hp >= 100) this.mends = false
+    this.life = hp
     const work = alive && g.rules.own.f[P.work] > 0; this.tap = work ? this.tap - dt : 0; if (work && this.tap <= 0) { this.tap = 0.2 + Math.random() * 0.2; g.sound.play('key') }
     this.hurt *= Math.exp(-dt * 3.2)
-    look.hurt = mix(look.hurt, alive ? clamp((78 - hp) / 78) * 0.85 + this.hurt * 0.4 : over || (this.dead?.time ?? 0) > 2.6 && g.mode === L.M_FUSE ? 0 : 0.35, part(dt, 10)); look.exposure = g.map.exposure
+    look.hurt = mix(look.hurt, alive ? clamp((78 - hp) / 78) * (this.mends ? 0.45 : 0.85) + this.hurt * 0.4 : over || (this.dead?.time ?? 0) > 2.6 && g.mode === L.M_FUSE ? 0 : 0.35, part(dt, 10)); look.exposure = g.map.exposure
     look.dying = mix(look.dying, alive ? clamp((34 - hp) / 30) : 0, part(dt, 6)); look.gone = mix(look.gone, alive || over ? 0 : 1, part(dt, alive ? 12 : 2.5)); look.aim = alive && !over ? ads : 0
     look.blur = mix(look.blur, over && g.director.done ? 1 : 0, part(dt, 4)); look.dark = mix(look.dark, 0, part(dt, 5)); look.flash = mix(look.flash, 0, part(dt, 12)); look.slow = mix(look.slow, 0, part(dt, 10)); look.cine = mix(look.cine, 0, part(dt, 10)); look.focus = 0
   }

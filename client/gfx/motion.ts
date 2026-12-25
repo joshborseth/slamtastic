@@ -37,8 +37,8 @@ export class Motion {
   on = false
   constructor(w: number, h: number) { this.mid = sheet(w >> 1, h >> 1); this.out = sheet(w >> 1, h >> 1) }
   get all() { return [this.one, this.two] }
-  /** Works out how the eye moved. `shutter` is how long it stays open, in seconds, `all` how much of that the middle of the picture gets. */
-  watch(cam: THREE.PerspectiveCamera, dt: number, shutter: number, all: number) {
+  /** Works out how the eye moved. `shutter` is how long it stays open, in seconds, `most` how far anything smears at most, as part of the picture's height, `all` how much of that the middle of the picture gets. */
+  watch(cam: THREE.PerspectiveCamera, dt: number, shutter: number, most: number, all: number) {
     this.at.setFromMatrixPosition(cam.matrixWorld); this.turn.setFromRotationMatrix(cam.matrixWorld)
     const jump = this.at.distanceTo(this.lastAt), angle = this.turn.angleTo(this.lastTurn)
     // A cut to another place is no movement.
@@ -49,7 +49,7 @@ export class Motion {
       this.rel.copy(this.last).multiply(cam.matrixWorld)
       this.before.multiplyMatrices(cam.projectionMatrix, this.rel)
       const t = Math.tan((cam.fov * Math.PI) / 360)
-      this.rays.set(t * cam.aspect, t, cam.aspect, 0.2); this.open.set(shutter / dt, 0.4, all)
+      this.rays.set(t * cam.aspect, t, cam.aspect, most); this.open.set(shutter / dt, 0.4, all)
       this.on = ((angle / t) * 0.5 + (jump * 0.4) / 2.5) * this.open.x > 0.0016
     }
     this.last.copy(cam.matrixWorldInverse); this.lastAt.copy(this.at); this.lastTurn.copy(this.turn); this.known = true

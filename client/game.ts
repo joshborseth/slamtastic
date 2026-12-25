@@ -10,6 +10,7 @@ import type { Sound } from './audio.ts'
 import { Effects } from './gfx/fx.ts'
 import { picturesReady } from './gfx/fx/pictures.ts'
 import { stock } from './gfx/guns.ts'
+import { spread } from './gfx/spread.ts'
 import { shared } from './gfx/materials.ts'
 import type { View } from './gfx/view.ts'
 import { tread } from './gfx/wind.ts'
@@ -85,7 +86,7 @@ export class Game {
     const r = this.view.renderer, slug = round(), spots = this.map.spots.filter(s => s.kind === 1)
     await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
-    this.stocked = stock([settings.look, ...this.who.map(w => w.look)])
+    this.stocked = stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)])
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look)])])
     step(0.5)
     this.group.add(slug); slug.visible = true; this.fx.rehearse(this.view.camera.position)
@@ -93,7 +94,7 @@ export class Game {
     await this.view.warm(); step(0.9)
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
     for (const o of shown) o.visible = false; slug.visible = false; this.fx.clear()
-    this.late = []; this.ready = true
+    this.late = []; this.ready = true; spread.gentle = true
   }
   /** Whether respawn is held past the mode minimum (watching KillCam, picking a class, or paused while dead). */
   holdingSpawn() { return !this.alive && this.mode !== L.M_FUSE && !this.over && (this.picking || !this.input.playing || this.director.holding) }
@@ -135,7 +136,7 @@ export class Game {
     if (!this.ready) return
     this.time += dt; shared.time.value = this.time
     const { self, input, rules, view } = this, f = rules.own.f
-    input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]) }
+    input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]), slides: f[P.slide_cd] < L.SLIDE_AGAIN + 0.1 }
     input.poll(dt)
     if (!this.last) return
     this.clock.frame(now / 1000, dt)
@@ -167,11 +168,21 @@ export class Game {
   private miss() { while (this.late.length && this.late[0].tick <= this.tick + 0.5) this.late.shift() }
   /** The end has been told. Now the numbers. */
   finished() { this.onOver?.() }
+  /** Smoke of blasts that nobody looks through, by the moment it has gone. */
+  readonly smoke: { at: THREE.Vector3; wide: number; till: number }[] = []; private stood = new THREE.Vector3(); private ray = new THREE.Line3(); private spot = new THREE.Vector3()
+  /** What the rules' help for a stick needs to know: where the others are, and how they went by since the last frame, our own way included. */
   private help(yaw: number, pitch: number, busy: number, dt: number): readonly [number, number, number] {
-    let n = 0
-    for (const o of this.people.rest) if (o.seen?.alive && o.seen.team !== this.team && n < 8) { const p = o.man.root.position; this.rules.foe(n++, p.x, p.y, p.z, o.seen.h, p.x - o.last.x, p.y - o.last.y, p.z - o.last.z) }
-    for (const t of this.trainer?.targets.list ?? []) if (t.up) this.rules.foe(n++, t.at.x, t.at.y, t.at.z, 1.8, t.at.x - t.last.x, 0, t.at.z - t.last.z)
-    return n && this.alive ? this.rules.aim(n, this.view.camera.position, yaw + this.self.P(P.kick_y), pitch + this.self.P(P.kick_p), this.self.P(P.ads), busy, dt) : NO_HELP
+    const eye = this.view.camera.position, { stood, rules, smoke } = this, x = eye.x - stood.x, z = eye.z - stood.z, y = this.self.f[P.vy] * dt; let n = 0; stood.copy(eye)
+    while (smoke.length && smoke[0].till < this.time) smoke.shift()
+    // After a leap of the picture nothing went by.
+    if (!this.alive || x * x + z * z > 1) return NO_HELP
+    const foe = (p: THREE.Vector3, last: THREE.Vector3, h: number) => {
+      this.ray.set(eye, this.spot.set(p.x, p.y + h * 0.7, p.z)); const hidden = smoke.some(s => this.ray.closestPointToPoint(s.at, true, this.spot).distanceTo(s.at) < s.wide)
+      rules.foe(n++, p.x, p.y, p.z, h, p.x - last.x - x, p.y - last.y - y, p.z - last.z - z, hidden)
+    }
+    for (const o of this.people.rest) if (o.seen?.alive && o.seen.team !== this.team && n < 8) foe(o.man.root.position, o.last, o.seen.h)
+    for (const t of this.trainer?.targets.list ?? []) if (t.up && n < 8) foe(t.at, t.last, 1.8)
+    return n ? rules.aim(n, eye, yaw + this.self.P(P.kick_y), pitch + this.self.P(P.kick_p), this.self.P(P.ads), this.input.body.zoom, busy, dt) : NO_HELP
   }
 
   /** Everyone's numbers, best first. */
@@ -184,6 +195,6 @@ export class Game {
   prev() { this.eyes.dead?.next(-1) }
   toggleView() { this.eyes.dead?.toggle() }
   redress() { this.eyes.redress() }
-  dispose() { this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
+  dispose() { spread.gentle = false; this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
 }
 const NO_HELP = [1, 0, 0] as const

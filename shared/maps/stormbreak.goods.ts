@@ -7,7 +7,7 @@ import { MAST, PIER } from './stormbreak.shore.ts'
 
 const Y = YARD, D = DECK, N = 0, E = -Math.PI / 2, S = Math.PI, W = Math.PI / 2
 /** The two factions, and the island's own colours. */
-const VAN = 0x1a56b8, RED = 0xc4301a, CREAM = 0xf0e4c8, TEAL = 0x1f8f88, SUN = 0xe8a52c
+const VAN = 0x1a56b8, RED = 0x93402c, CREAM = 0xf0e4c8, TEAL = 0x1f8f88, SUN = 0xe8a52c
 /** Low things whose middle is inside their own solid, where a light probe sees nothing: they get a patch of the baked light. */
 const DARK = new Set(['arms_b', 'sb_charts'])
 type More = Partial<Omit<Prop, 'name' | 'at' | 'yaw'>>

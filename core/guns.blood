@@ -52,7 +52,7 @@ pub fn gun(id: u32) -> Gun {
         _ => Gun { near: 30.0, far: 18.0, range_a: 12.0, range_b: 26.0, head: 1.4, legs: 0.9
             gap: 0.14, mag: 12, reload: 1.25, ads: 0.12, hip: 0.028, aimed: 0.0018
             kick_p: 0.016, kick_y: 0.006, auto: 0, move_by: 1.08, out: 0.1, zoom: 1.15
-            raise: 0.3, each: 0, pellets: 1, calm: 0.72, drift: -1.0, aim_by: 0.84, seat: 0.65 }
+            raise: 0.25, each: 0, pellets: 1, calm: 0.72, drift: -1.0, aim_by: 0.84, seat: 0.65 }
     }
 }
 
