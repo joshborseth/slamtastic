@@ -125,7 +125,7 @@ export class Hands {
     else if (pull >= 0) act(hold.acts.check, pull, 'check', 0.16)
     else if (this.fresh < 9) act(hold.acts.raise, this.fresh / 1.25, 'raise')
     else { const n = (idle.n - 1) * 2, f = (this.time * 14) % n; act([[0, 'idle', 0], [1, 'idle', idle.n - 1]], (f < idle.n - 1 ? f : n - f) / (idle.n - 1), 'idle', this.glide) }
-    const r = play.now, calm = 1 - sway.aim * (doing ? 0.85 : 1)
+    const r = play.now, calm = 1 - sway.aim * (doing ? 0.91 : 1)
 
     // Places away from the gun.
     const l = this.l, to = (k: keyof typeof l, v: number, rate: number) => (l[k] += (v - l[k]) * (1 - Math.exp(-dt * rate))), { R, L } = this.reach; R.rest(); L.rest()
