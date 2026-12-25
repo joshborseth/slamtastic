@@ -1,10 +1,12 @@
 /** Builds a map for the eye: surfaces, props, sky, sun, water, signs. */
 import * as THREE from 'three'
 import type { GameMap } from '../../shared/map.ts'
-import { buildMap, probeGrid } from '../../shared/mesh.ts'
+import { probeGrid } from '../../shared/mesh.ts'
+import { ask } from '../helper.ts'
 import { setAir } from './air.ts'
 import { cloths } from './cloth.ts'
 import { decals } from './decals.ts'
+import { filmOf } from './film.ts'
 import { lamps } from './lamps.ts'
 import { life } from './life.ts'
 import { readLight } from './light.ts'
@@ -24,7 +26,7 @@ import { Falls } from './weather.ts'
 export { model } from './props.ts'
 
 export type World = {
-  map: GameMap; group: THREE.Group; sun: THREE.DirectionalLight; sky: Sky; falls: Falls; halos: Halos
+  map: GameMap; film: THREE.Data3DTexture; group: THREE.Group; sun: THREE.DirectionalLight; sky: Sky; falls: Falls; halos: Halos
   /** Walls, ground, props and plants: only the first drawing of a frame has to look through them. */
   fixed: THREE.Group
   /** Something broke the surface of the water: 1 is somebody falling in, 0.2 a bullet. */
@@ -34,11 +36,13 @@ export type World = {
   dispose(): void
 }
 
-export async function loadWorld(map: GameMap, renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, step: (n: number, what: string) => void): Promise<World> {
+/** `of` is the name of a place, or a map that has none. */
+export async function loadWorld(of: string | GameMap, renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, step: (n: number, what: string) => void): Promise<World> {
   const group = new THREE.Group(), fixed = new THREE.Group(), trash: { dispose(): void }[] = []
   step(0.05, 'Loading light')
   // The letters on walls and floors are painted once: their type has to be there first.
-  const mesh = buildMap(map), [baked] = await Promise.all([readLight(map, mesh), document.fonts.load('800 40px "Barlow Condensed"').catch(() => [])])
+  const { map, mesh } = typeof of === 'string' ? await ask('place', of) : { map: of, mesh: await ask('mesh', of) }
+  const [baked, film] = await Promise.all([readLight(map, mesh), filmOf(map), document.fonts.load('800 40px "Barlow Condensed"').catch(() => [])])
   const { light } = baked
   shared.lean.value = baked.lean
   if (light) trash.push(light, baked.lean!)
@@ -55,20 +59,15 @@ export async function loadWorld(map: GameMap, renderer: THREE.WebGLRenderer, sce
   const still: THREE.Object3D[] = []
   for (const [name, g] of mesh.groups) {
     const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3))
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.nor, 3))
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2))
-    geo.setAttribute('uv1', new THREE.Float32BufferAttribute(g.uv2, 2))
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3))
-    geo.setAttribute('aFace', new THREE.Float32BufferAttribute(g.face, 4))
-    geo.setIndex(g.idx)
+    for (const [as, list, size] of [['position', g.pos, 3], ['normal', g.nor, 3], ['uv', g.uv, 2], ['uv1', g.uv2, 2], ['color', g.col, 3], ['aFace', g.face, 4]] as const) geo.setAttribute(as, new THREE.BufferAttribute(list, size))
+    geo.setIndex(new THREE.BufferAttribute(g.idx, 1))
     const m = new THREE.Mesh(geo, surface(name, light))
     m.castShadow = m.receiveShadow = true
     m.matrixAutoUpdate = false
     fixed.add(m); still.push(m)
     trash.push(geo, m.material as THREE.Material)
   }
-  const ahead = wallsAhead(mesh.groups.values()); fixed.add(ahead); group.add(fixed); trash.push(ahead.geometry)
+  const ahead = wallsAhead([...mesh.groups.values()]); fixed.add(ahead); group.add(fixed); trash.push(ahead.geometry)
   if (map.ground) { const g = await ground(map, map.ground, mesh, light, renderer); fixed.add(g.group); still.push(...g.group.children); trash.push(g) }
 
   step(0.5, 'Placing props')
@@ -112,9 +111,9 @@ export async function loadWorld(map: GameMap, renderer: THREE.WebGLRenderer, sce
   const halos = new Halos(map)
   group.add(falls.group, halos.mesh); trash.push(falls, halos)
   return {
-    map, group, fixed, sun, sky, falls, halos,
+    map, film, group, fixed, sun, sky, falls, halos,
     splash(at, power) { sea?.splash(at.x, at.z, power, shared.time.value) },
     update(_dt, time, camera) { sky.update(time); props.update(time, camera); grass.update(camera); sea?.update(camera as THREE.PerspectiveCamera, time) },
-    dispose() { scene.remove(group); shade.dispose(); for (const t of trash) t.dispose() },
+    dispose() { scene.remove(group); shade.dispose(); film.dispose(); for (const t of trash) t.dispose() },
   }
 }

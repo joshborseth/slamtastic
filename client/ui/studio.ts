@@ -1,10 +1,10 @@
 /** Small live pictures for the tiles in the locker: the thing itself, drawn in the light of the gun room and copied into a canvas of the page. */
 import * as THREE from 'three'
-import type { GameMap } from '../../shared/map.ts'
-import { FILM, filmOf } from '../gfx/film.ts'
+import { FILM } from '../gfx/film.ts'
 import { shared } from '../gfx/materials.ts'
 import { FULL, Painter, pass } from '../gfx/passes.ts'
 import type { View } from '../gfx/view.ts'
+import type { World } from '../gfx/world.ts'
 
 /** What is on one picture. `live` ones move, the others are drawn once. `once` is a thing that several pictures share: each is drawn as soon as it is made. `bright` turns the lamps up for dark things. `gone` gives back what it took. */
 export type Subject = { thing: THREE.Object3D; eye: THREE.Vector3; at: THREE.Vector3; fov: number; bright?: number; live?: boolean; once?: boolean; gone?: () => void }
@@ -23,9 +23,9 @@ export class Studio {
   private cam = new THREE.PerspectiveCamera(30, 1, 0.05, 20); private light = new THREE.Vector3()
   constructor(private view: View) { this.painter = new Painter(view.renderer); this.cam.layers.set(1); this.group.visible = false }
   /** Fills these canvases from now on, in this order. Things in the pictures live on layer 1, where the room itself cannot be seen. */
-  async open(list: { canvas: HTMLCanvasElement; make: () => Promise<Subject> }[], map: GameMap) {
+  async open(list: { canvas: HTMLCanvasElement; make: () => Promise<Subject> }[], place: World) {
     this.close()
-    print.uniforms.uFilm.value ??= filmOf(map); print.uniforms.uExposure.value = map.exposure
+    print.uniforms.uFilm.value = place.film; print.uniforms.uExposure.value = place.map.exposure
     this.view.scene.add(this.group)
     const mine: Tile[] = (this.tiles = list.map(x => ({ ...x, ink: x.canvas.getContext('2d')!, subject: null, due: true })))
     // One after the other: the first ones are seen at once, and no frame has to make them all.

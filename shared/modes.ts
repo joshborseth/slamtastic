@@ -1,6 +1,5 @@
 /** The modes as people know them, and how long each one goes. */
-import type { GameMap } from './map.ts'
-import { MAPS } from './maps/index.ts'
+import { CARDS } from './maps/cards.ts'
 import type { Queue, Setup } from './net.ts'
 
 export const MODES = [
@@ -14,7 +13,7 @@ export const MAINS: readonly number[] = [0, 1, 5, 2, 3, 6]
 export const mainOr = (id: unknown) => (MAINS.includes(id as number) ? (id as number) : 0)
 export const PLAY_MAPS = ['stormbreak', 'drydock', 'foundry'] as const
 /** The hours of the day a map has: itself, and every map that is `of` it. They play the same, so chance picks one when a match begins, unless the host of a private match has chosen. */
-export const hoursOf = (map: string) => Object.values<GameMap>(MAPS).filter(m => m.id === map || m.of === map).map(m => m.id)
+export const hoursOf = (map: string) => Object.values(CARDS).filter(m => m.id === map || m.of === map).map(m => m.id)
 /** What a player calls that hour. */
 export const hourName = (id: string) => ({ dawn: 'Dawn', gold: 'Evening', mist: 'Mist', noon: 'Noon', dusk: 'Dusk', night: 'Night', storm: 'Storm' } as Record<string, string>)[mapOf(id).sky] ?? mapOf(id).place
 export const setupFor = (mode: number, map: string): Setup => ({ map, hour: '', mode, limit: MODES[mode].limit, minutes: MODES[mode].minutes || 60 })
@@ -33,4 +32,5 @@ export const DIVISIONS = [
 ] as const
 export const divisionOf = (r: number) => [...DIVISIONS].reverse().find(d => r >= d.from) ?? DIVISIONS[0]
 export const TEAMS = [{ name: 'Vanguard', short: 'VAN' }, { name: 'Redline', short: 'RED' }] as const
-export const mapOf = (id: string) => MAPS[id as keyof typeof MAPS]
+/** What a page says about a map. The map itself is in maps/index.ts, and only for those who can wait for it: the server and the tools. */
+export const mapOf = (id: string) => CARDS[id]

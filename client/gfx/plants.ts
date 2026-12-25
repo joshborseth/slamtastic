@@ -1,7 +1,7 @@
 /** Grass and reeds by the ten thousand: real blades in tufts, lit like the ground they grow from, bent by the wind and by feet. Everything larger is a prop. */
 import * as THREE from 'three'
 import { groundAt, type GameMap } from '../../shared/map.ts'
-import { LIGHT_WIDTH, type MapMesh } from '../../shared/mesh.ts'
+import { LIGHT_WIDTH, type Patches } from '../../shared/mesh.ts'
 import { lit, texture } from './materials.ts'
 import { feet, WIND, wind } from './wind.ts'
 
@@ -32,7 +32,7 @@ function tuft(n: number, parts: number, seed: number) {
   return { pos: new THREE.Float32BufferAttribute(pos, 3), up: new THREE.BufferAttribute(new Int8Array(pos.length).fill(127), 3, true), blade: new THREE.Float32BufferAttribute(blade, 4), idx }
 }
 
-export function plants(map: GameMap, mesh: MapMesh, light: THREE.Texture | null) {
+export function plants(map: GameMap, mesh: Patches, light: THREE.Texture | null) {
   const group = new THREE.Group(), g = map.ground, trash: { dispose(): void }[] = [], cells: { x: number; z: number; y: number; n: number; levels: THREE.Mesh[] }[] = []
   const list = (map.plants ?? []).filter(p => isGrass(p.name)), none = { group, update() {}, dispose() {} }
   if (!g || !list.length) return none

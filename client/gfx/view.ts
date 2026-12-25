@@ -1,10 +1,10 @@
 /** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
 import * as THREE from 'three'
 import { AIRY, deep, eyes } from './air.ts'
-import { filmOf } from './film.ts'
-import { compose, Lens } from './lens.ts'
+import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
+import { asset } from '../file.ts'
 import { Pace } from './pace.ts'
 import { compiled, HELD, Painter, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
@@ -19,6 +19,8 @@ export const QUALITY = {
   balanced: { samples: 4, scale: 1, shadow: 4096, glow: 6, turns: 2, steps: 3, shafts: 10, mirror: 18, motion: 1, slim: true, props: true, grain: 0.014, falls: 1, frames: 100 },
   cinematic: { samples: 4, scale: 1.25, shadow: 4096, glow: 7, turns: 3, steps: 4, shafts: 18, mirror: 28, motion: 1.25, slim: false, props: true, grain: 0.02, falls: 1.5, frames: 60 },
 } as const
+
+THREE.DefaultLoadingManager.setURLModifier(asset)
 
 export class View {
   readonly renderer: THREE.WebGLRenderer
@@ -93,7 +95,7 @@ export class View {
   world(w: World | null) { this.place = w; this.settle() }
   /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
   async warm() {
-    await press.settled()
+    await Promise.all([press.settled(), glassReady()])
     const { stage, shade, moving, lens, painter: p } = this
     p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
     stage.aimAt()
@@ -101,7 +103,7 @@ export class View {
     this.renderer.setRenderTarget(null)
     await done.catch(() => {})
   }
-  private settle() { this.shade.world(this.place, shared.probes, shared); this.lens.grade(filmOf(this.place?.map ?? null)) }
+  private settle() { this.shade.world(this.place, shared.probes, shared); this.lens.grade(this.place?.film) }
 
   draw(time: number) {
     if (this.lost) return

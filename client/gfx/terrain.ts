@@ -1,7 +1,7 @@
 /** Uneven ground: a height field with four kinds of ground that lie between each other the way they would, wet where the sea reaches. */
 import * as THREE from 'three'
 import type { GameMap, Ground } from '../../shared/map.ts'
-import { about, LIGHT_WIDTH, type MapMesh } from '../../shared/mesh.ts'
+import { about, LIGHT_WIDTH, type Patches } from '../../shared/mesh.ts'
 import { anisotropy, lit, texture } from './materials.ts'
 import { again } from '../file.ts'
 
@@ -35,7 +35,7 @@ async function stacks(renderer: THREE.WebGLRenderer, layers: string[]) {
   return { color, slope }
 }
 
-export async function ground(map: GameMap, g: Ground, mesh: MapMesh, light: THREE.Texture | null, renderer: THREE.WebGLRenderer) {
+export async function ground(map: GameMap, g: Ground, mesh: Patches, light: THREE.Texture | null, renderer: THREE.WebGLRenderer) {
   const group = new THREE.Group(), { color, slope } = await stacks(renderer, g.layers)
   const at = (i: number, k: number) => g.h[Math.max(0, Math.min(g.nz - 1, k)) * g.nx + Math.max(0, Math.min(g.nx - 1, i))]
   const n = g.nx * g.nz, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), patch = mesh.ground

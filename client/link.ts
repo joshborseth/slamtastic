@@ -2,7 +2,7 @@
 import { Heard } from '../shared/changes.ts'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
-import { MAPS } from '../shared/maps/index.ts'
+import type { GameMap } from '../shared/map.ts'
 import { packCommands, PROTOCOL, readSnapshot, type Command, type Snapshot, type ToClient, type ToServer } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { settings } from './settings.ts'
@@ -66,8 +66,8 @@ export class Net implements Link {
 export class Alone implements Link {
   private sim: Sim
   onSnapshot: (s: Snapshot, raw: ArrayBuffer) => void = () => {}
-  constructor(core: Core, gun: number, map: keyof typeof MAPS = 'range') {
-    this.sim = new Sim(core, MAPS[map])
+  constructor(core: Core, map: GameMap, gun: number) {
+    this.sim = new Sim(core, map)
     this.sim.sit(0, 0, gun, false)
     this.sim.start(L.M_RANGE, 999999, 5999, 7)
   }

@@ -1,11 +1,11 @@
 /** Reads what tools/bake.ts wrote: the light map, the grid of probes, and a probe for every prop without a patch of its own. */
 import * as THREE from 'three'
 import type { GameMap, Prop } from '../../shared/map.ts'
-import { LIGHT_MARK, LIGHT_WIDTH, probeGrid, type MapMesh } from '../../shared/mesh.ts'
+import { LIGHT_MARK, LIGHT_WIDTH, probeGrid, type Patches } from '../../shared/mesh.ts'
 import type { PropInfo } from '../../shared/props.ts'
 import { file } from '../file.ts'
 
-export async function readLight(map: GameMap, mesh: MapMesh) {
+export async function readLight(map: GameMap, mesh: Patches) {
   const grid = probeGrid(map), cells = grid.n[0] * grid.n[1] * grid.n[2]
   let light: THREE.DataTexture | null = null, lean: THREE.DataTexture | null = null, probes = new Float32Array(cells * 12), props = new Float32Array(0), skies = new Float32Array(0)
   const got = await file(`/maps/${map.id}.light`).catch(e => { if (e.cause === 404) return null; throw e })

@@ -67,6 +67,9 @@ test('serves its files and nothing beside them', async () => {
 test('files: a new release only sends what changed, and big models come small', async () => {
   const get = (path: string, headers: Record<string, string>) => fetch(HTTP + path, { headers, decompress: false } as RequestInit), model = '/props/jacaranda.glb'
   for (const p of ['/slam.wasm', '/', '/main.js', model]) expect((await get(p, {})).headers.get('cache-control')).toBe('no-cache')
+  // Asked for by what is in it, a file is kept for good. Asked for by what used to be in it, not.
+  const hash = (await get(model, {})).headers.get('etag')!.slice(3, 10)
+  expect((await get(`${model}?v=${hash}`, {})).headers.get('cache-control')).toContain('immutable'); expect((await get(`${model}?v=aaaaaaa`, {})).headers.get('cache-control')).toBe('no-cache')
   const whole = await (await get(model, { 'accept-encoding': 'identity' })).bytes(), br = await get(model, { 'accept-encoding': 'gzip, deflate, br, zstd' }), packed = await br.bytes()
   expect(br.headers.get('content-encoding')).toBe('br'); expect(br.headers.get('vary')).toBe('accept-encoding'); expect(packed.length).toBeLessThan(whole.length * 0.6)
   expect(Bun.hash(new Uint8Array(brotliDecompressSync(packed)))).toBe(Bun.hash(whole))

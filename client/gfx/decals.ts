@@ -1,7 +1,7 @@
 /** What lies flat on walls and floors: dirt, leaks and cracks that darken them, and paint, signs and posters on top. One sheet and one draw for each. */
 import * as THREE from 'three'
 import { groundAt, type Decal, type GameMap, type Sign, type V3 } from '../../shared/map.ts'
-import { LIGHT_WIDTH, type MapMesh, type Patch } from '../../shared/mesh.ts'
+import { LIGHT_WIDTH, type Patches, type Patch } from '../../shared/mesh.ts'
 import { EMBLEMS, paint, type EmblemId } from '../ui/emblems.ts'
 import { AIR, air } from './air.ts'
 import { lit, painted, texture } from './materials.ts'
@@ -77,7 +77,7 @@ const PUDDLE = { key: 'puddle', fragment: [['#include <map_fragment>', `
 type Batch = { pos: number[]; nor: number[]; uv: number[]; uv1: number[]; tint: number[]; idx: number[] }
 const batch = (): Batch => ({ pos: [], nor: [], uv: [], uv1: [], tint: [], idx: [] })
 
-export function decals(map: GameMap, mesh: MapMesh, light: THREE.Texture | null) {
+export function decals(map: GameMap, mesh: Patches, light: THREE.Texture | null) {
   const group = new THREE.Group(), trash: { dispose(): void }[] = [], walls = mesh.patches.filter(p => p.kind === 'flat') as Extract<Patch, { kind: 'flat' }>[], g = map.ground, sheet = mesh.ground
   const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
   /** Which face of the map lies under a place, and with it which light. */

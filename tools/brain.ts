@@ -2,7 +2,7 @@
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import type { Spot } from '../shared/map.ts'
-import { mapOf } from '../shared/modes.ts'
+import { wholeMap } from '../shared/maps/index.ts'
 import type { Command, Seen, Snapshot } from '../shared/net.ts'
 import { Nav, type Leg } from './nav.ts'
 
@@ -15,7 +15,7 @@ const STYLE = [[13, 7, 0], [8, 9, 0], [30, 5, 24], [22, 6, 15], [9, 8, 9], [4, 6
 const PUMP = 5
 /** The map as the test players know it. */
 export class Ground extends Nav {
-  constructor(core: Core, id: string) { super(core, mapOf(id)) }
+  constructor(core: Core, id: string) { super(core, wholeMap(id)) }
 }
 
 export class Brain {

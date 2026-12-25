@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
-import { mapOf, MODES } from '../shared/modes.ts'
+import { MODES } from '../shared/modes.ts'
 import type { Happening, Snapshot, Who } from '../shared/net.ts'
 import type { Story } from './app.ts'
 import type { Sound } from './audio.ts'
@@ -66,7 +66,7 @@ export class Game {
   snaps: Snapshot[] = []; private late: { tick: number; e: Happening }[] = []; private phase = -1
 
   constructor(readonly view: View, readonly world: World, core: Core, readonly input: Input, readonly sound: Sound, readonly hud: Hud, public link: Link, info: GameInfo) {
-    this.map = mapOf(info.map); this.who = info.who; this.me = info.seat; this.mode = info.mode; this.kind = info.kind; this.warm = info.warm
+    this.map = world.map; this.who = info.who; this.me = info.seat; this.mode = info.mode; this.kind = info.kind; this.warm = info.warm
     this.rules = new Rules(core, this.map); this.cast = this.rules.cast
     this.fx = new Effects(this.cast, view.camera); view.warps = this.fx.warps; this.fx.onWater = (at, power) => world.splash(at, power)
     this.fx.kit.brass.heard = (what, at, hard) => sound.litter(what, this.people.floor(at), at, hard)

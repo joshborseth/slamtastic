@@ -1,3 +1,4 @@
+import type { GameMap } from '../map.ts'
 import { drydock } from './drydock.ts'
 import { drydockStorm } from './drydock.storm.ts'
 import { foundry } from './foundry.ts'
@@ -10,3 +11,5 @@ export const MAPS = { drydock, foundry, drydock_storm: drydockStorm, foundry_nig
 /** Everything the page can show: the maps, and the place behind the menus. */
 export const PLACES = { ...MAPS, front }
 export type MapId = keyof typeof MAPS
+/** A map with everything in it, by its name. */
+export const wholeMap = (id: string): GameMap => MAPS[id as MapId]

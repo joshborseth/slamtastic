@@ -2,7 +2,8 @@
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { plain, type Look } from '../shared/look.ts'
-import { hoursOf, mapOf, PLAY_MAPS, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
+import { wholeMap } from '../shared/maps/index.ts'
+import { hoursOf, PLAY_MAPS, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
 import type { Command, Input, LobbyState, Queue, Result, Setup, ToClient, Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { START, type Account, type Store } from './store.ts'
@@ -44,7 +45,7 @@ export class Arena {
   /** Who has seen enough of the last match. */
   private ready = new Set<Person>()
   private alone = 0; private over = 0; private began = 0
-  constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null) { this.place = anHour(setup); this.sim = new Sim(hall.core(), mapOf(this.place)) }
+  constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null) { this.place = anHour(setup); this.sim = new Sim(hall.core(), wholeMap(this.place)) }
 
   who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, gun: p.gun, pad: p.pad, away: p.gone > 0, guest: !p.account })) }
   count(team: number) { let n = 0; for (const [s] of this.people) if (this.sim.player(s, 'team') === team) n++; return n }
@@ -116,7 +117,7 @@ export class Arena {
     const { map, mode } = this.then()!
     const teams = new Map([...this.people.keys()].map(s => [s, this.sim.player(s, 'team')]))
     this.setup = setupFor(mode, map)
-    this.place = anHour(this.setup); this.sim = new Sim(this.hall.core(), mapOf(this.place))
+    this.place = anHour(this.setup); this.sim = new Sim(this.hall.core(), wholeMap(this.place))
     for (const [s, p] of this.people) this.sim.sit(s, teams.get(s)!, p.gun, false)
     this.begin()
   }

@@ -1,4 +1,5 @@
 /** Small building blocks for the menus, and moving around them with a controller or the arrow keys. */
+import { asset } from '../file.ts'
 import type { PadButton } from '../input.ts'
 
 type Child = Node | string | null | undefined | false
@@ -51,7 +52,7 @@ export function tabs(names: string[], at: number, go: (i: number) => void) {
   return nav
 }
 /** A picture that steps aside when there is none. */
-export const img = (src: string) => { const i = h('img', { src, alt: '' }); i.onerror = () => i.remove(); return i }
+export const img = (src: string) => { const i = h('img', { src: asset(src), alt: '' }); i.onerror = () => i.remove(); return i }
 /** A label nobody can trip over, for lists that have nothing in them yet. */
 export const empty = (title: string, text: string, ...more: Child[]) => h('div', { class: 'empty' }, h('h3', {}, title), h('p', {}, text), ...more)
 

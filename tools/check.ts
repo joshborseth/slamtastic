@@ -3,7 +3,7 @@
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import type { GameMap } from '../shared/map.ts'
-import { mapOf } from '../shared/modes.ts'
+import { wholeMap } from '../shared/maps/index.ts'
 import { Nav } from './nav.ts'
 
 const P = L.Player, C = L.Cmd, HANDS = 1.62
@@ -109,7 +109,7 @@ export function check(core: Core, map: GameMap, minutes = 20, nav = new Nav(core
 }
 
 if (import.meta.main) {
-  const id = process.argv[2] ?? 'drydock', core = await Core.load(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), { bad, odd } = check(core, mapOf(id), +(process.argv[3] ?? 240))
+  const id = process.argv[2] ?? 'drydock', core = await Core.load(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), { bad, odd } = check(core, wholeMap(id), +(process.argv[3] ?? 240))
   for (const b of bad) console.log('WRONG ', b)
   for (const o of odd) console.log('look  ', o)
   console.log(`${id}: ${bad.length ? `${bad.length} things to put right` : 'fine'}`)

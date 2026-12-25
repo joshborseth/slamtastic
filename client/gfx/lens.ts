@@ -1,7 +1,8 @@
 /** The end of the picture's way: glow around bright things, eyes that get used to the light, the film, what being hurt or under water does, and clean edges. */
 import * as THREE from 'three'
-import { FILM, filmBox } from './film.ts'
-import { blood, dirt, drops } from './glass.ts'
+import { ask } from '../helper.ts'
+import type { Sheet } from '../helper/glass.ts'
+import { FILM, noFilm } from './film.ts'
 import { pass, SLIM, sheet, type Painter } from './passes.ts'
 
 const v2 = () => ({ value: new THREE.Vector2() }), none = () => ({ value: null as THREE.Texture | null }), num = (n = 0) => ({ value: n })
@@ -221,18 +222,24 @@ const edges = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uTexel
     gl_FragColor = vec4( c + grain * ( 0.0045 + uGrain * ( 1.0 - lum( c ) * 0.7 ) ), 1.0 );
   }`, { uTex: none(), uTexel: v2(), uPart: v2(), uSharp: num(0.1), uGrain: num(), uTime: num(), uBright: num(1) })
 
+/** What sticks to it: painted once, by the helper, and the same however large the picture is. */
+const glass = { uDirt: none(), uBlood: none(), uRain: none() }; let painted: Promise<void> | null = null
+export const glassReady = () => (painted ??= ask('glass').then(g => {
+  const put = ({ d, w, h }: Sheet, flipY: boolean) => { const t = new THREE.DataTexture(d, w, h); t.minFilter = t.magFilter = THREE.LinearFilter; t.flipY = flipY; t.needsUpdate = true; return t }
+  glass.uDirt.value = put(g.dirt, true); glass.uBlood.value = put(g.blood, true); glass.uRain.value = put(g.drops, false)
+}))
+
 export class Lens {
   private levels: THREE.WebGLRenderTarget[]; private ups: THREE.WebGLRenderTarget[]; private eyes: THREE.WebGLRenderTarget[]; private turn = 0
   readonly whole: THREE.WebGLRenderTarget; private flat: THREE.WebGLRenderTarget; private soft1: THREE.WebGLRenderTarget; private soft2: THREE.WebGLRenderTarget; private around: THREE.WebGLRenderTarget[]
   private down = down(); private up = up(); private eye = eye(); private soften = soften(); private survey = survey(); private spread = spread(); readonly print = print(); private edges = edges()
-  private film = filmBox(); private specks = dirt(); private spatter = blood(); private rain = drops()
   fresh = true
   constructor(w: number, h: number, glow: number) {
     this.levels = Array.from({ length: glow }, (_, i) => sheet(w >> (i + 1), h >> (i + 1))); this.ups = this.levels.slice(0, -1).map(t => sheet(t.width, t.height))
     this.eyes = [0, 1].map(() => sheet(1, 1, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }))
     this.whole = sheet(w, h, SLIM); this.flat = sheet(w, h, { type: THREE.UnsignedByteType }); this.soft1 = sheet(w >> 1, h >> 1); this.soft2 = sheet(w >> 1, h >> 1)
     this.around = [0, 1].map(() => sheet(w >> 4, h >> 4, { format: THREE.RGFormat, type: THREE.HalfFloatType }))
-    this.print.uniforms.uDirt.value = this.specks; this.print.uniforms.uBlood.value = this.spatter; this.print.uniforms.uRain.value = this.rain; this.print.uniforms.uFilm.value = this.film
+    Object.assign(this.print.uniforms, glass)
   }
   /** How bright the last picture was, in one pixel. */
   get seen() { return this.eyes[this.turn].texture }
@@ -240,7 +247,7 @@ export class Lens {
   get last() { return [this.edges] }
   /** How light the player wants the picture: 1 is as it was made. Black stays black. */
   bright(k: number) { this.edges.uniforms.uBright.value = 1 / k }
-  grade(box: THREE.Data3DTexture) { this.film.dispose(); this.film = box; this.print.uniforms.uFilm.value = box; this.fresh = true }
+  grade(film: THREE.Data3DTexture = noFilm) { this.print.uniforms.uFilm.value = film; this.fresh = true }
   /** Spreads what is bright. Wide and even, because every step down and up is smooth. */
   glow(p: Painter, w: number, h: number, dt: number) {
     const d = this.down.uniforms, u = this.up.uniforms, size = (i: number): [number, number] => [Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))]
@@ -288,6 +295,6 @@ export class Lens {
     e.uTex.value = this.flat.texture; e.uTexel.value.set(1 / this.flat.width, 1 / this.flat.height); e.uPart.value.set(w / this.flat.width, h / this.flat.height); e.uSharp.value = sharp; e.uGrain.value = grain; e.uTime.value = time % 10
     p.draw(this.edges, null)
   }
-  dispose() { for (const t of [...this.levels, ...this.ups, ...this.eyes, this.whole, this.flat, this.soft1, this.soft2, ...this.around]) t.dispose(); for (const m of [...this.all, ...this.last]) m.dispose(); this.film.dispose(); this.specks.dispose(); this.spatter.dispose(); this.rain.dispose() }
+  dispose() { for (const t of [...this.levels, ...this.ups, ...this.eyes, this.whole, this.flat, this.soft1, this.soft2, ...this.around]) t.dispose(); for (const m of [...this.all, ...this.last]) m.dispose(); }
 }
 

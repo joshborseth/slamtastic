@@ -13,7 +13,6 @@ import { loadWorld } from '../../client/gfx/world.ts'
 import { Rules } from '../../client/match/rules.ts'
 import { Core } from '../../shared/core.ts'
 import { plain } from '../../shared/look.ts'
-import { mapOf } from '../../shared/modes.ts'
 
 type Strip = {
   /** Eye and what it looks at. */
@@ -23,7 +22,8 @@ type Strip = {
   crop?: [number, number, number, number]
 }
 const q = new URLSearchParams(location.search), view = new View(document.getElementById('view') as HTMLCanvasElement), w = window as any, V = THREE.Vector3
-const map = mapOf(q.get('map') ?? 'range'), world = await loadWorld(map, view.renderer, view.scene, 4096, () => {})
+const world = await loadWorld(q.get('map') ?? 'range', view.renderer, view.scene, 4096, () => {})
+const { map } = world
 view.world(world); view.look.exposure = map.exposure; view.handsOn = false; view.setFov(80)
 const rules = new Rules(await Core.load(await (await fetch('/slam.wasm')).arrayBuffer()), map), fx = new Effects(rules.cast, view.camera)
 view.warps = fx.warps; const shown = new THREE.Group(); view.scene.add(fx.group, shown); await picturesReady()

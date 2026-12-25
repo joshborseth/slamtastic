@@ -4,7 +4,7 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { type GameMap, type Prop, type V3 } from '../shared/map.ts'
 import { buildMap } from '../shared/mesh.ts'
-import { mapOf } from '../shared/modes.ts'
+import { wholeMap } from '../shared/maps/index.ts'
 import { shape, type Part } from './bake/shapes.ts'
 import { Nav } from './nav.ts'
 
@@ -126,7 +126,7 @@ export async function compare(core: Core, map: GameMap, looks: number) {
 }
 
 if (import.meta.main) {
-  const id = process.argv[2] ?? 'stormbreak', rows = +(process.argv[4] ?? 24), r = await compare(await Core.load(await Bun.file(`${root}public/slam.wasm`).arrayBuffer()), mapOf(id), +(process.argv[3] ?? 60000)), part = (v: number, wide = 0) => `${(100 * v).toFixed(wide ? 2 : 1).padStart(wide)} %`
+  const id = process.argv[2] ?? 'stormbreak', rows = +(process.argv[4] ?? 24), r = await compare(await Core.load(await Bun.file(`${root}public/slam.wasm`).arrayBuffer()), wholeMap(id), +(process.argv[3] ?? 60000)), part = (v: number, wide = 0) => `${(100 * v).toFixed(wide ? 2 : 1).padStart(wide)} %`
   const show = (title: string, m: Map<string, Row>) => { console.log(title); for (const [k, x] of [...m].sort((a, b) => b[1].n - a[1].n).slice(0, rows)) console.log(`  ${k.padEnd(34)} ${part(x.n / r.seen, 6)}  in reach ${part(x.close / r.seen, 5)}  by ${(x.gap / x.n).toFixed(2)} m  e.g. ${x.at}`) }
   console.log(`${id}: ${r.seen} looks that met something, ${r.triangles} triangles.\n  drawn but shot through ${part(r.through)} (in reach ${part(r.near)}), air that stops shots ${part(r.air)} (in reach ${part(r.stop)})`)
   show('Drawn, and a bullet goes on:', r.thin); show('Drawn between knee and head, and a body goes on:', r.walk); show('Nothing drawn, and a bullet stops:', r.stops)

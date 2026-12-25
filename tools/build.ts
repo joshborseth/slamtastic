@@ -30,15 +30,25 @@ async function core() {
   await $`blood build slam.drive --target wasm32-unknown-unknown --emit cdylib -o ../public/slam.wasm`.cwd('core').env(env)
 }
 
-async function page(lab = false) {
+/** Bundles for the browser. `files` is what client/files.ts will say in them. */
+async function bundle(entrypoints: string[], files: object = {}) {
   const r = await Bun.build({
-    entrypoints: ['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts'] : [])], outdir: 'dist', minify: !process.env.PLAIN, target: 'browser', sourcemap: 'linked',
-    naming: '[name].js',
+    entrypoints, outdir: 'dist', minify: !process.env.PLAIN, target: 'browser', sourcemap: 'linked', naming: '[name].js',
+    plugins: [{ name: 'files', setup(b) { b.onLoad({ filter: /client\/files\.ts$/ }, () => ({ loader: 'js', contents: `export const FILES = ${JSON.stringify(files)}` })) } }],
   })
   if (!r.success) throw new AggregateError(r.logs)
-  await $`cp client/index.html client/style.css client/hud.css dist/`
-  if (lab) await $`cp tools/lab/lab.html tools/lab/place.html tools/lab/fx.html dist/`
   for (const o of r.outputs) if (o.path.endsWith('.js')) console.log(o.path.split('/').pop(), `${Math.round(o.size / 1024)} KB`)
+}
+async function page(lab = false) {
+  const files: Record<string, [string, number]> = {}, count = async (dir: string, name: string) => { const b = await Bun.file(`${dir}/${name}`).bytes(); files[`/${name}`] = [Bun.hash(b).toString(36).slice(0, 7), b.length] }
+  for (const f of new Bun.Glob('**/*').scanSync('public')) await count('public', f)
+  // Whatever names a file gets its address, so the helper and the style come before the page that asks for them.
+  const named = async (from: string, to: string) => Bun.write(`dist/${to}`, (await Bun.file(from).text()).replace(/(["(])(\/[\w./-]+)(?=[")])/g, (all, open, url) => (files[url] ? `${open}${url}?v=${files[url][0]}` : all)))
+  await bundle(['client/helper/work.ts']); await count('dist', 'work.js')
+  for (const f of ['style.css', 'hud.css']) { await named(`client/${f}`, f); await count('dist', f) }
+  await bundle(['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts'] : [])], files); await count('dist', 'main.js')
+  await named('client/index.html', 'index.html')
+  if (lab) await $`cp tools/lab/lab.html tools/lab/place.html tools/lab/fx.html dist/`
 }
 
 await layouts()

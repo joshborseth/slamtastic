@@ -1,5 +1,6 @@
 /** What every page is made of, and the lines at the top and bottom that they share. */
 import type { App } from '../../app.ts'
+import { asset } from '../../file.ts'
 import type { PadButton } from '../../input.ts'
 import { keyGlyph, padGlyph, stickGlyph } from '../glyphs.ts'
 import { h } from '../kit.ts'
@@ -33,4 +34,4 @@ export function bar(app: App, hints: Hint[] = [], back = true, ...more: HTMLElem
 }
 /** Gives the children of a list their place in the line, so they come in one after the other. */
 export function inTurn<T extends HTMLElement>(box: T): T { box.classList.add('in'); [...box.children].forEach((c, i) => (c as HTMLElement).style.setProperty('--i', `${i}`)); return box }
-export const picture = (name: string) => `--pic:url(/ui/${name}.webp)`
+export const picture = (name: string) => `--pic:url(${asset(`/ui/${name}.webp`)})`

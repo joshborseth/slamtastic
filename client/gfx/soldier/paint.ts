@@ -3,20 +3,18 @@ import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
 import { lit } from '../materials.ts'
 import { sheets } from './sheets.ts'
-import { read } from '../../file.ts'
+import { asset } from '../../file.ts'
+import { ask } from '../../helper.ts'
+import { FIELD, PATTERNS } from '../../helper/patterns.ts'
 
 /** What a corner is made of, as tools/soldiers/common.py writes it. */
 export const SKIN = 1, METAL = 2, TEAM = 4, LAMP = 8, EYE = 16, KNIT = 32, HAIR = 64, HITS = 4
 /** The sheet of jetpacks and the visor helmet: nothing on it is woven. */
 const HARD = 9
-const FIELD = 512, PATTERNS = 8
 const camos = { value: new THREE.DataArrayTexture(new Uint8Array(PATTERNS * 4).fill(0), 1, 1, PATTERNS) }
-/** The patterns' outlines, three to a pattern. Decoded once, the first time anybody needs them. */
+/** The patterns' outlines, three to a pattern. Taken apart once, in the helper. */
 export const camo = (async () => {
-  const im = await createImageBitmap(await read('/soldiers/camo.webp', r => r.blob(), Infinity), { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(im.width, im.height).getContext('2d')!
-  c.drawImage(im, 0, 0)
-  const px = c.getImageData(0, 0, im.width, im.height).data, out = new Uint8Array(FIELD * FIELD * PATTERNS * 4)
-  for (let l = 0, o = 0; l < PATTERNS; l++) for (let y = 0; y < FIELD; y++) for (let x = 0; x < FIELD; x++, o += 4) for (let k = 0; k < 3; k++) out[o + k] = px[((l * FIELD + y) * im.width + k * FIELD + x) * 4]
+  const out = await ask('camo', asset('/soldiers/camo.webp'))
   const t = new THREE.DataArrayTexture(out, FIELD, FIELD, PATTERNS)
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true
   camos.value.dispose(); camos.value = t
