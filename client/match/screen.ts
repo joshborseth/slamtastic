@@ -46,7 +46,7 @@ export class Screen {
       const i = m[M.zone], s = this.zones[i], t = m[M.zone_team], tone: Tone = t === 3 ? 'open' : t === 2 ? 'fight' : t === team ? 'ours' : 'theirs', left = Math.max(0, mf[M.zone_t]), sign: Icon = t === 2 ? 'fight' : t === team ? 'defend' : t === 3 ? 'zone' : 'attack'
       const inside = self.alive && this.inside(s, f)
       const contested = t === 2, soon = !g.warm && mode === L.M_ZONE && left <= 10 && this.zones.length > 1
-      mark('zone', s.over, sign, tone, g.map.zones[i], { part: left / 60 })
+      mark('zone', s.over, sign, tone, g.map.zones[i], { part: left / 60, here: inside })
       // Before it moves, where to.
       if (soon) mark('next', this.zones[(i + 1) % this.zones.length].over, 'zone', 'open', `Next ${Math.ceil(left)}`, { part: left / 10 })
       if (!g.warm) status = { icon: sign, text: inside ? (contested ? 'Contested' : 'Holding') : g.map.zones[i], time: `${Math.ceil(left)}`, tone, part: left / 60, inside }

@@ -7,7 +7,7 @@ import type { Icon } from './icons.ts'
 export type Tone = 'open' | 'ours' | 'theirs' | 'fight'
 export const TONES = ['open', 'ours', 'theirs', 'fight'] as const
 /** Something worth finding: a place, the core, the bomb. `part` fills the ring around it, `letter` stands instead of the sign. `borne`: a friend carries it, so it stands over the name and needs no words. */
-export type Marker = { id: string; at: THREE.Vector3; icon: Icon; tone: Tone; label: string; far: number; part?: number; letter?: string; borne?: boolean }
+export type Marker = { id: string; at: THREE.Vector3; icon: Icon; tone: Tone; label: string; far: number; part?: number; letter?: string; borne?: boolean; here?: boolean }
 /** A name over somebody. `work`: they plant or defuse. */
 export type Tag = { seat: number; at: THREE.Vector3; name: string; hp: number; far: number; work: boolean }
 /** Somebody on the map. `shot`, `hurt` and `fell` are seconds since then. */
