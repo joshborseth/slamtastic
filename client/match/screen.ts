@@ -59,7 +59,7 @@ export class Screen {
     }
     if (mode === L.M_TEAM && !g.warm) {
       const by = Math.abs(us - them), top = Math.max(us, them), go = limit - top
-      status = { icon: 'skull', text: m[M.overtime] ? 'Next kill wins' : !top ? `First to ${limit}` : us === them ? 'Level' : `${us > them ? 'Ahead' : 'Behind'} by ${by}`, time: top && go <= 10 && !m[M.overtime] ? `${go} to go` : '', tone: m[M.overtime] ? 'fight' : us > them ? 'ours' : us < them ? 'theirs' : 'open', part: 0 }
+      status = { icon: 'skull', text: m[M.overtime] ? 'Next kill wins' : !top ? `First to ${limit}` : us === them ? 'Level' : `${us > them ? 'Ahead' : 'Behind'} by ${by}`, time: top && go > 1 && go <= 10 && !m[M.overtime] ? `${go} to go` : '', tone: m[M.overtime] ? 'fight' : us > them ? 'ours' : us < them ? 'theirs' : 'open', part: 0 }
     }
     const attack = m[M.attack] === team, train = g.trainer, gate = train?.run?.mark(); if (gate) mark('gate', gate.at, 'zone', 'fight', gate.label)
     if (mode === L.M_FUSE && !g.warm) {

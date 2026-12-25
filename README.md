@@ -2,7 +2,7 @@
 
 # Slamtastic
 
-A 4v4 military shooter that runs in the browser. Jetpacks, wall runs, slides, three modes, ranked play. Mouse and keyboard or controller.
+A 4v4 military shooter that runs in the browser. Jetpacks, wall runs, slides, four modes, ranked play. Mouse and keyboard or controller.
 
 The rules of the game (movement, guns, hits, modes) are written in [Blood](https://github.com/anomalyco/blood) and compiled to one small WebAssembly file. The server runs it to decide what happens. The page runs the same file to play your own moves at once, so both always agree.
 
@@ -69,7 +69,7 @@ bun run bake [map]       # after moving walls or lights in shared/maps
 
 `tools/build.ts` reads `BLOOD_CC` and `BLOOD_WASM_LD` if clang and wasm-ld are not where it looks.
 
-Three more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. None of them is part of the game: there are no bots in it.
+Four more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. `bun tools/spawns.ts 4 8` plays eight matches of Team Deathmatch on every map and says how often somebody was down again within three seconds of coming back: run it after moving a wall or a spawn. None of them is part of the game: there are no bots in it.
 
 ## Credits
 

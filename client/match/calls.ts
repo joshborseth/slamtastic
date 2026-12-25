@@ -16,7 +16,7 @@ export class Calls {
   /** For each seat, how often we took them down and they us. */
   private duels = new Map<number, [number, number]>()
   /** Team Deathmatch: who was said to be ahead, since when it is as it is, when something was last said, and how near each side was to the end (1 ten to go, 2 one), and which end is ours. */
-  private said = 0; private since = 0; private told = -99; private near: number[] | null = null; private end = 0
+  private said = 0; private since = 0; private told = -99; private near: number[] | null = null; private end = 0; private ending: number | null = null
   constructor(private g: Game) { this.medals = new Medals(g) }
   private ours(t: number) { return t === this.g.team }
   duel(seat: number) { let d = this.duels.get(seat); if (!d) this.duels.set(seat, (d = [0, 0])); return d }
@@ -133,7 +133,8 @@ export class Calls {
       else { sound.say(i ? 'ten_theirs' : 'ten_ours', 3); hud.banner(i ? 'They need ten more' : 'Ten to go', '', 2200, i ? 'bad' : 'good') }
     }
     if (lead !== this.lead) { this.lead = lead; this.since = time }
-    if (lead !== this.said && time - this.since > 1 && time - this.told > 9) { this.said = lead; this.told = time; sound.say(lead > 0 ? 'lead' : lead < 0 ? 'behind' : 'tied') }
+    // The first kill has its own call.
+    if (Math.max(us, them) > 2 && lead !== this.said && time - this.since > 1 && time - this.told > 9) { this.said = lead; this.told = time; sound.say(lead > 0 ? 'lead' : lead < 0 ? 'behind' : 'tied') }
   }
   /** What the score and the clock are worth saying. */
   score(us: number, them: number, limit: number, clock: number, m: Uint32Array) {
@@ -142,6 +143,8 @@ export class Calls {
     if (g.warm || mode === L.M_RANGE) return
     if (g.over) {
       if (this.over) return
+      // The news that it is over can be here before the last point is.
+      if (m[M.phase] !== 3) { this.ending ??= g.time; if (g.time - this.ending < 0.4) return }
       this.over = true
       const w = g.winner >= 0 ? g.winner : m[M.winner], good = w === g.team
       sound.say(w > 1 ? 'draw' : good ? 'win' : 'lose', 5); sound.music(good ? 'win' : 'lose', true); hud.banner(w > 1 ? 'Draw' : good ? 'Victory' : 'Defeat', `${us} to ${them}`, 2600, `large ${good ? 'good' : 'bad'}`)
