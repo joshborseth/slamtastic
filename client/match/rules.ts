@@ -1,4 +1,5 @@
 /** The rules as the page uses them: they step our own body, find what a ray meets and help the stick. */
+import { Arsenal } from '../../shared/arsenal.ts'
 import type { Core, Room } from '../../shared/core.ts'
 import * as L from '../../shared/layout.ts'
 import { solidsOf, type GameMap } from '../../shared/map.ts'
@@ -16,15 +17,13 @@ function groundMat(map: GameMap, at: V) {
 }
 export class Rules {
   readonly own: Room; readonly ev: Room; readonly cast: Cast
-  /** What each gun can do, as floats, the whole numbers too. */
-  readonly guns: Float32Array[] = []
+  readonly arsenal: Arsenal
   /** The paint on each solid. */
   private tints: number[]; private feet = new V(); private down = new V(0, -1, 0); private none = new V()
   private w; private cmd: Room; private log: Room; private hit: Room; private them: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
 
   constructor(readonly core: Core, private map: GameMap) {
-    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(64); this.aid = core.room(3)
-    for (let i = 0; i < L.GUNS; i++) { const r = core.room(L.GunWords); core.call.slam_gun(i, r.at, 1); this.guns.push(Float32Array.from(r.u, (n, k) => (L.GunFloats.includes(k) ? r.f[k] : n))) }
+    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(64); this.aid = core.room(3); this.arsenal = new Arsenal(core)
     const solids = solidsOf(map); this.mats = solids.map(s => s.mat); this.tints = solids.map(s => s.tint)
     this.cast = (o, d, max, n) => { core.call.slam_cast(this.w.at, this.w.count, o.x, o.y, o.z, d.x, d.y, d.z, max, L.THIN | L.CLIP, this.hit.at, 1); const f = this.hit.f; n.set(f[H.nx], f[H.ny], f[H.nz]); this.end.copy(d).multiplyScalar(f[H.t]).add(o); return this.hit.u[H.hit] ? f[H.t] : 1e9 }
   }

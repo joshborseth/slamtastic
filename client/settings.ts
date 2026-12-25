@@ -10,7 +10,7 @@ export const CURVES = ['Linear', 'Standard', 'Dynamic'] as const
 
 const camos = tidyCamos(null)
 export const defaults = {
-  name: '', look: { ...plain(), gunCamo: camos[0], sideCamo: camos[4] }, gun: 0, camos, seenIntro: false,
+  name: '', look: { ...plain(), gunCamo: camos[0], sideCamo: camos[4] }, gun: 0, kit: 0, camos, seenIntro: false,
   sens: 4, sensAds: 1, invert: false, keys: KEYS, autoSprint: false,
   padX: 6, padY: 5, padAds: 0.85, dead: 0.08, curve: 2, layout: 0, flip: false, padInvert: false, assist: true, rumble: true, padAutoSprint: false,
   fov: 100, quality: 'balanced' as Quality, smooth: true, smear: 0.2, bob: 1, shake: 1, ping: true, fps: false, dot: true, full: true,

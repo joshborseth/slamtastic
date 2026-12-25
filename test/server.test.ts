@@ -27,9 +27,9 @@ afterAll(() => server.kill())
 class Guest {
   heard: ToClient[] = []; snaps = 0; last: Snapshot | null = null; closed = false; private lines = new Heard(); private ws: WebSocket; private wait: (() => void)[] = []
   /** `cookie` can be other headers as well. */
-  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string) {
+  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string, gun = 0, kit = 0) {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`, { headers: typeof cookie === 'string' ? (cookie ? { cookie } : {}) : cookie } as never); this.ws.binaryType = 'arraybuffer'
-    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), gun: 0, pad: false, key })
+    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), gun, kit, pad: false, key })
     this.ws.onmessage = e => { if (typeof e.data === 'string') this.heard.push(JSON.parse(e.data)); else { this.last = readSnapshot(this.lines.read(new Uint8Array(e.data as ArrayBuffer))); this.snaps++ } for (const f of this.wait.splice(0)) f() }
     this.ws.onclose = () => { this.closed = true; for (const f of this.wait.splice(0)) f() }
   }
@@ -311,7 +311,7 @@ test('floods are cut off, and one place cannot take every line', async () => {
 test('noise does not bring it down', async () => {
   const g = new Guest('Loud'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
   g.send(new Uint8Array([9, 9, 9]).buffer); g.send(new Uint8Array([1, 200]).buffer); g.send(packCommands([{ seq: 4e9, keys: 65535, mx: 9, my: -9, yaw: 1e4, pitch: 99, view: 1e9 }]))
-  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
+  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'gun', gun: 0, kit: 'x' }, { t: 'gun', gun: 0, kit: 1e99 }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
   await Bun.sleep(300); expect((await fetch(`${HTTP}/api/me`)).status).toBe(200)
   const after = new Guest('After'); await after.until('welcome'); after.say({ t: 'quick', mode: 0 }); await after.until('match'); g.close(); after.close()
 })

@@ -1,6 +1,7 @@
 /** Everything around a match: which page is up, the account, queues and lobbies, and getting in and out. The pages are in client/ui/pages. */
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
+import { tidyKit } from '../shared/kits.ts'
 import { tidyLook } from '../shared/look.ts'
 import { PLACES } from '../shared/maps/index.ts'
 import { mapOf } from '../shared/modes.ts'
@@ -147,7 +148,7 @@ export class App {
       if (mine !== this.ticket) return
       this.stage.close(); document.body.classList.remove('still')
       let link: Net | Alone = this.net
-      if (alone) link = new Alone(core, settings.gun)
+      if (alone) link = new Alone(core, settings.gun, settings.kit)
       const game = new Game(this.view, this.world!, core, this.input, this.sound, this.hud, link, info)
       if (link instanceof Alone) link.onSnapshot = (s, raw) => game.onSnapshot(s, raw)
       this.input.only = only; this.game = game; this.ended = null; this.paused = false
@@ -181,7 +182,7 @@ export class App {
   }
   queueUp(queue: Queue) { this.full(); this.catchUp(); this.net.say({ t: 'ranked', queue, input: this.input.using }) }
   host() { this.full(); this.catchUp(); this.net.say({ t: 'host' }) }
-  range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, pad: false, away: false, guest: true }] }, null, true) }
+  range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, away: false, guest: true }] }, null, true) }
   full() { if (settings.full && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
   /** Looking around with the settings as they are now. */
   tryOut() { this.range() }
@@ -235,8 +236,8 @@ export class App {
   dress() { this.changed(); later('dress', () => this.stage.dress(), 60) }
   /** Takes a gun, with the camo it was last given. */
   takeGun(i: number) {
-    settings.gun = i; settings.look.gunCamo = settings.camos[i]; this.dress()
-    if (!this.game) this.net.gun(i); else { this.game.link.gun(i); if (this.game.kind !== 'range') this.toast(`${GUN_NAMES[i]} from your next life.`) }
+    settings.gun = i; settings.kit = tidyKit(i, settings.kit); settings.look.gunCamo = settings.camos[i]; this.dress()
+    if (!this.game) this.net.gun(i, settings.kit); else { this.game.link.gun(i, settings.kit); if (this.game.kind !== 'range') this.toast(`${GUN_NAMES[i]} from your next life.`) }
   }
 
   // ---- Every frame ----

@@ -1,4 +1,5 @@
 /** What happens, turned into sight and sound when the picture gets there. What is said about it is in calls.ts. */
+import { quiet } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Happening } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
@@ -20,7 +21,7 @@ export class News {
     switch (e.kind) {
       case L.E_SHOT: {
         if (mine) break
-        if (o) { o.shot = 0; o.loud = g.time }
+        if (o) { o.shot = 0; if (!quiet(o.seen?.kit ?? 0)) o.loud = g.time }
         const enemy = o?.seen?.team !== g.team, from = o ? o.man.muzzle(new V()) : at, dir = at.clone().sub(from).normalize()
         fx.shot(from, dir, e.b, false, g.replay.quiet ? 1 : 0); if (!g.replay.quiet) fx.tracer(from, at, e.b, enemy)
         s.shot(e.b, { at: from, foe: enemy })
@@ -53,7 +54,7 @@ export class News {
       case L.E_BOOST: if (!mine) { s.play('jeton', { at }); fx.boost(at, this.colour(e.a)) } break
       case L.E_LAND: if (!mine) { s.land(g.people.floor(at), { at, foe, hard: e.v / 100 }); fx.land(at, g.rules.under(at), clamp(e.v / 110)) } break
       case L.E_SLIDE: if (!mine) { s.slide(g.people.floor(at), at); fx.land(at, g.rules.under(at), 0.5) } break
-      case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at }); else reloading(s, e.b, at, g.rules.guns[e.b][L.Gun.reload]) } break
+      case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at }); else reloading(s, e.b, at, g.rules.arsenal.of(e.b, o?.seen?.kit)[L.Gun.reload]) } break
       case L.E_MELEE: if (!mine) s.play('knifeswing', { at }); g.people.cry(e.a, 'effort', eyes); break
       case L.E_THROW: if (!mine) { s.play('pin', { at }); s.play('throw', { at }) } break
       case L.E_BOUNCE: s.bounce(g.people.floor(at), at, clamp(e.v / 9, 0.15, 1), e.a === 90); break

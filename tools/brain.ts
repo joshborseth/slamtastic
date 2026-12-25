@@ -97,7 +97,7 @@ export class Brain {
       if ((slot ? !u[P.ammo_b] : !u[P.ammo_a] && near < 15 && u[P.ammo_b]) && f[P.swap_t] <= 0) keys |= L.SWAP
     } else if (!carry && !use) {
       if (slot && quiet > 80 && f[P.swap_t] <= 0 && now % 30 === 0) keys |= L.SWAP
-      if (!slot && quiet > 45 && ammo < g.mag(id) * 0.5 && f[P.reload_t] <= 0 && now % 20 === 0) keys |= L.RELOAD
+      if (!slot && quiet > 45 && ammo < g.mag(id, u[P.kit]) * 0.5 && f[P.reload_t] <= 0 && now % 20 === 0) keys |= L.RELOAD
       if (quiet > 8 && quiet < 60 && off < 0.2 && Math.random() < 0.012) keys |= L.NADE
     }
 

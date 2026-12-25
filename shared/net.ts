@@ -1,24 +1,26 @@
 /** What goes over the wire. Play is packed numbers, everything around it is JSON. */
 import * as L from './layout.ts'
+import type { Arsenal } from './arsenal.ts'
 import type { Look } from './look.ts'
 
 /** Goes up when an old page can no longer talk to the server. */
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 export const TICK = 1 / 60
 
 export type Input = 'pad' | 'mouse'
 export type Queue = 'duel' | 'squad'
-export type Who = { seat: number; team: number; name: string; look: Look; gun: number; pad: boolean; away: boolean; guest: boolean }
+/** `gun` and `kit` are what they chose for their next life. What they hold right now is in `Seen`. */
+export type Who = { seat: number; team: number; name: string; look: Look; gun: number; kit: number; pad: boolean; away: boolean; guest: boolean }
 /** `hour` is the map as it looks at one hour, or '' for whichever chance picks. */
 export type Setup = { map: string; hour: string; mode: number; limit: number; minutes: number }
-export type LobbyState = { code: string; host: boolean; you: number; setup: Setup; people: { id: number; name: string; team: number; pad: boolean; host: boolean; look: Look; gun: number }[] }
+export type LobbyState = { code: string; host: boolean; you: number; setup: Setup; people: { id: number; name: string; team: number; pad: boolean; host: boolean; look: Look; gun: number; kit: number }[] }
 export type Result = { rating: number; change: number; queue: Queue } | null
 
 export type ToServer =
-  | { t: 'hello'; v: number; name: string; look: Look; gun: number; pad: boolean; key?: string }
+  | { t: 'hello'; v: number; name: string; look: Look; gun: number; kit: number; pad: boolean; key?: string }
   | { t: 'quick'; mode: number } | { t: 'ranked'; queue: Queue; input: Input } | { t: 'leave' }
   | { t: 'host' } | { t: 'join'; code: string } | { t: 'setup'; setup: Partial<Setup> } | { t: 'side'; team: number } | { t: 'start' }
-  | { t: 'gun'; gun: number } | { t: 'ready' } | { t: 'me'; name: string; look: Look; pad: boolean } | { t: 'ping'; at: number }
+  | { t: 'gun'; gun: number; kit: number } | { t: 'ready' } | { t: 'me'; name: string; look: Look; pad: boolean } | { t: 'ping'; at: number }
 export type ToClient =
   | { t: 'welcome'; key: string; name: string; account: boolean } | { t: 'old' } | { t: 'home'; why?: string }
   | { t: 'queue'; queue: Queue; input: Input; waiting: number; since: number }
@@ -63,6 +65,8 @@ export type Seen = {
   zip: number
   x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; pitch: number; h: number
   ads: number; sprint: number; reload: number; melee: number; nade: number; swap: number; gun: number; hp: number
+  /** What is on the gun they hold. The pistol has nothing on it. */
+  kit: number
   kills: number; deaths: number; assists: number; score: number; team: number; spawn: number
 }
 export type Happening = { kind: number; a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number; nz: number }
@@ -71,28 +75,28 @@ export type Snapshot = {
   /** The player's own record and the match, word for word. */
   own: Uint32Array; match: Uint32Array; seen: Seen[]; events: Happening[]; nades: { k: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }[]
 }
-const SEEN = 31, HAPPENING = 17, NADE = 10
+const SEEN = 33, HAPPENING = 17, NADE = 10
 const P = L.Player, q = (x: number) => Math.max(-32767, Math.min(32767, Math.round(x * 256))), b1 = (x: number) => Math.max(0, Math.min(255, Math.round(x * 255)))
 const gunTime = (n: number, whole: number) => (n > 0 ? Math.max(1, b1(1 - n / whole)) : 0)
 
 /** Writes one player to `o` in `d`. */
-function packSeen(d: DataView, o: number, f: Float32Array, u: Uint32Array, seat: number, reloads: readonly number[], raises: readonly number[]) {
-  const p = seat * L.PlayerWords, gun = u[p + P.slot] === 0 ? u[p + P.main] : L.SIDEARM
+function packSeen(d: DataView, o: number, f: Float32Array, u: Uint32Array, seat: number, arsenal: Arsenal) {
+  const p = seat * L.PlayerWords, main = u[p + P.slot] === 0, gun = main ? u[p + P.main] : L.SIDEARM, kit = main ? u[p + P.kit] : 0, g = arsenal.of(gun, kit)
   d.setUint8(o, seat)
   d.setUint16(o + 1, u[p + P.alive] | (u[p + P.ground] << 1) | (u[p + P.wall] << 2) | (f[p + P.slide_t] > 0 ? 16 : 0) | (u[p + P.jet] << 5) | (u[p + P.carry] << 6) | (f[p + P.work] > 0 ? 128 : 0) | (f[p + P.safe_t] > 0 ? 256 : 0) | (u[p + P.dummy] << 9) | (u[p + P.team] << 10) | (u[p + P.zip] << 11), true)
   for (let i = 0; i < 3; i++) { d.setInt16(o + 3 + i * 2, q(f[p + P.x + i]), true); d.setInt8(o + 9 + i, Math.max(-127, Math.min(127, Math.round(f[p + P.vx + i] * 4)))) }
   const turn = (((f[p + P.yaw] + f[p + P.kick_y]) / (2 * Math.PI)) % 1 + 1) % 1
   d.setUint16(o + 12, Math.round(turn * 65535), true); d.setInt16(o + 14, Math.round((f[p + P.pitch] + f[p + P.kick_p]) * 10000), true); d.setUint8(o + 16, Math.round(f[p + P.height] * 100))
-  d.setUint8(o + 17, b1(f[p + P.ads])); d.setUint8(o + 18, b1(f[p + P.sprint])); d.setUint8(o + 19, gunTime(f[p + P.reload_t], reloads[gun])); d.setUint8(o + 20, gunTime(f[p + P.melee_t], 0.62)); d.setUint8(o + 21, gunTime(f[p + P.nade_t], 0.55)); d.setUint8(o + 22, gunTime(f[p + P.swap_t], raises[gun]))
+  d.setUint8(o + 17, b1(f[p + P.ads])); d.setUint8(o + 18, b1(f[p + P.sprint])); d.setUint8(o + 19, gunTime(f[p + P.reload_t], g[L.Gun.reload])); d.setUint8(o + 20, gunTime(f[p + P.melee_t], 0.62)); d.setUint8(o + 21, gunTime(f[p + P.nade_t], 0.55)); d.setUint8(o + 22, gunTime(f[p + P.swap_t], g[L.Gun.raise]))
   d.setUint8(o + 23, gun); d.setUint8(o + 24, Math.ceil(Math.max(0, f[p + P.hp]))); d.setUint8(o + 25, Math.min(255, u[p + P.kills])); d.setUint8(o + 26, Math.min(255, u[p + P.deaths])); d.setUint8(o + 27, Math.min(255, u[p + P.assists]))
-  d.setUint16(o + 28, Math.min(65535, u[p + P.score]), true); d.setUint8(o + 30, Math.min(255, Math.round(f[p + P.spawn_t] * 20)))
+  d.setUint16(o + 28, Math.min(65535, u[p + P.score]), true); d.setUint8(o + 30, Math.min(255, Math.round(f[p + P.spawn_t] * 20))); d.setUint16(o + 31, kit, true)
 }
 /** What everybody hears alike: the match, copied as it is, and all who are in it. */
-export function packAll(match: Uint8Array, f: Float32Array, u: Uint32Array, reloads: readonly number[], raises: readonly number[]) {
+export function packAll(match: Uint8Array, f: Float32Array, u: Uint32Array, arsenal: Arsenal) {
   let n = 0; for (let i = 0; i < 8; i++) if (u[i * L.PlayerWords + P.active]) n++
   const all = new Uint8Array(match.length + n * SEEN), d = new DataView(all.buffer)
   all.set(match)
-  for (let i = 0, o = match.length; i < 8; i++) if (u[i * L.PlayerWords + P.active]) { packSeen(d, o, f, u, i, reloads, raises); o += SEEN }
+  for (let i = 0, o = match.length; i < 8; i++) if (u[i * L.PlayerWords + P.active]) { packSeen(d, o, f, u, i, arsenal); o += SEEN }
   return { all, n }
 }
 export function packHappening(f: Float32Array, u: Uint32Array, o: number) {
@@ -127,7 +131,7 @@ export function readSnapshot(buf: ArrayBuffer): Snapshot {
       seat: d.getUint8(o), alive: !!(f & 1), ground: !!(f & 2), wall: (f >> 2) & 3, slide: !!(f & 16), jet: !!(f & 32), carry: !!(f & 64), work: !!(f & 128), safe: !!(f & 256), dummy: !!(f & 512), team: (f >> 10) & 1, zip: f >> 11,
       x: at(3), y: at(5), z: at(7), vx: d.getInt8(o + 9) / 4, vy: d.getInt8(o + 10) / 4, vz: d.getInt8(o + 11) / 4, yaw: (d.getUint16(o + 12, true) / 65535) * 2 * Math.PI, pitch: d.getInt16(o + 14, true) / 10000, h: d.getUint8(o + 16) / 100,
       ads: d.getUint8(o + 17) / 255, sprint: d.getUint8(o + 18) / 255, reload: part(19), melee: part(20), nade: part(21), swap: part(22), gun: d.getUint8(o + 23), hp: d.getUint8(o + 24),
-      kills: d.getUint8(o + 25), deaths: d.getUint8(o + 26), assists: d.getUint8(o + 27), score: d.getUint16(o + 28, true), spawn: d.getUint8(o + 30) / 20,
+      kills: d.getUint8(o + 25), deaths: d.getUint8(o + 26), assists: d.getUint8(o + 27), score: d.getUint16(o + 28, true), spawn: d.getUint8(o + 30) / 20, kit: d.getUint16(o + 31, true),
     })
   }
   for (let i = 0; i < ne; i++, o += HAPPENING) {

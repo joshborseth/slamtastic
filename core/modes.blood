@@ -28,7 +28,7 @@ pub fn dress(mut p: Player) {
     p.ads = 0.0
     p.sprint = 0.0
     p.slot = 0
-    p.ammo_a = gun(p.main).mag
+    p.ammo_a = fit(p.main, p.kit).mag
     p.ammo_b = gun(SIDEARM).mag
     p.fire_cd = 0.0
     p.reload_t = 0.0

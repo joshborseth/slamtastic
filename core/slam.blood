@@ -60,7 +60,7 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
     if p.alive == 0 { return }
     let did = act(mut p, cmd[0], w, who, still == 1 || p.work > 0.0 && cmd[0].keys & USE != 0, mut ev, mut log)
     if did == 1 && still == 0 {
-        let g = gun(p.gun_id())
+        let g = p.gun()
         for k in 0..g.pellets {
             let (dx, dy, dz) = aim(p, g, k)
             say(mut ev, mut log, shot(p, who, k, cast(w, p.x, p.y + p.height - EYE, p.z, dx, dy, dz, FAR, THIN | CLIP), dx, dy, dz))
@@ -128,7 +128,7 @@ pub fn cast_out(world: [u32], ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f
 pub fn fits_out(world: [u32], x: f32, y: f32, z: f32, h: f32) -> u32 { if fits(open(world), x, y, z, h) { 1 } else { 0 } }
 
 @export("slam_gun")
-pub fn gun_out(id: u32, mut out: [Gun]) { out[0] = gun(id) }
+pub fn gun_out(id: u32, kit: u32, mut out: [Gun]) { out[0] = fit(id, kit) }
 
 /// Help for a stick: how much to slow the turn, and how far to turn along with a target.
 /// `them` holds x, y, z, height and how far each moved sideways and up since the last frame, in metres.

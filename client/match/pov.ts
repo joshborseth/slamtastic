@@ -1,4 +1,5 @@
 /** Looks out of somebody else's eyes, with their hands, their gun and their colours. */
+import { scoped } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Happening } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
@@ -32,7 +33,7 @@ export class Pov {
   leave() { this.seat = -1; this.hands.root.visible = false }
 
   frame(dt: number, o: Other) {
-    const g = this.g, d = o.man.doing, s = o.seen!, cam = g.view.camera, gun = g.rules.guns[d.gun] ?? g.rules.guns[0], speed = Math.hypot(d.forward, d.side)
+    const g = this.g, d = o.man.doing, s = o.seen!, cam = g.view.camera, gun = g.rules.arsenal.of(d.gun, s.kit), speed = Math.hypot(d.forward, d.side)
     const rise = o.at.y - this.lastY; if (d.ground && Math.abs(rise) > 0.05 && Math.abs(rise) < 0.6) this.stairs -= rise
     this.stairs *= Math.exp(-dt * 14); this.lastY = o.at.y
     // Heard over the wire the head turns in small steps. This takes them out without falling behind the aim.
@@ -45,10 +46,10 @@ export class Pov {
     if (this.bolt >= 0) { this.bolt += dt / 1.05; if (this.bolt > 1) this.bolt = -1 }
     const h: HandsState = { gun: d.gun, ads, sprint: d.sprint, speed, ground: d.ground, slide: d.slide, wall: d.wall, jet: d.jet, carry: d.carry, work: d.work ? 0.5 : 0, reload: d.reload, empty: false, melee: d.melee, nade: d.nade, swap: d.swap, shot: o.shot, bolt: this.bolt, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, zip: zip ? 1 : 0, ...(rope ? ropeFrom(rope, false, cam) : null), team: s.team, cut: g.last?.match[L.Match.attack] !== s.team }
     this.hands.update(dt, h, this.look, cam); this.noise.frame(dt, h)
-    const scoped = d.gun === 2 && ads > 0.9
-    g.eyes.scoped = scoped; g.eyes.lens(ads)
+    const dark = scoped(d.gun, s.kit) && ads > 0.9
+    g.eyes.scoped = dark; g.eyes.lens(ads)
     // Until their gun is here there is nothing to hold.
-    g.view.handsOn = this.hands.root.visible = s.alive && !scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null)
+    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null)
   }
   /** What they do themselves, as they saw and heard it. */
   did(e: Happening) {

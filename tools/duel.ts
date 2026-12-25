@@ -21,17 +21,15 @@ export class Duel {
   }
   private rnd() { return (this.seed = (this.seed * 48271) % 2147483647) / 2147483647 }
   private bell() { return (this.rnd() + this.rnd() + this.rnd() + this.rnd() - 2) * 1.73 }
-  private readonly zooms: number[] = []
-  private zoom(id: number) { return (this.zooms[id] ??= (() => { const r = this.sim.core.room(L.GunWords); this.sim.core.call.slam_gun(id, r.at, 1); return r.f[L.Gun.zoom] })()) }
+  private zoom(id: number) { return this.sim.arsenal.of(id)[L.Gun.zoom] }
   /** One duel, or several one after the other: seconds to the last kill, and how many of the shots hit. */
   fight(id: number, far: number, aimed: boolean, foes = 1) {
-    this.zoom(id)
     const { sim } = this, { f, u } = this.inside.ps
     const m = this.inside.m; m.f[L.Match.clock] = 500; m.u[L.Match.score_a] = m.u[L.Match.score_b] = 0
     for (const [i, z] of [[0, 0], [1, -far]] as const) {
       const o = i * W, seq = u[o + P.seq]
       u.fill(0, o, o + W); u[o + P.seq] = seq; u[o + P.active] = u[o + P.alive] = u[o + P.ground] = 1; u[o + P.team] = i; u[o + P.main] = id === L.SIDEARM ? 0 : id; u[o + P.slot] = id === L.SIDEARM ? 1 : 0
-      f[o + P.z] = z; f[o + P.height] = 1.8; f[o + P.boost] = 1; f[o + P.hp] = 100; u[o + P.ammo_a] = sim.mags[u[o + P.main]]; u[o + P.ammo_b] = sim.mags[L.SIDEARM]
+      f[o + P.z] = z; f[o + P.height] = 1.8; f[o + P.boost] = 1; f[o + P.hp] = 100; u[o + P.ammo_a] = sim.arsenal.of(u[o + P.main])[L.Gun.mag]; u[o + P.ammo_b] = sim.arsenal.of(L.SIDEARM)[L.Gun.mag]
     }
     const was: number[] = [], sway = [this.bell() * 0.07, this.bell() * 0.035], tremble = [0, 0], dir = [1, -1], flip = [0, 0]
     let shots = 0, hits = 0, pulled = -99, up = 0, open = 0

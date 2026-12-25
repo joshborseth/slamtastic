@@ -203,7 +203,7 @@ fn slope(p: Player, w: World) -> (f32, f32) {
 
 /// Plays one step of movement.
 pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut log: [u32]) {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let press = c.keys & (c.keys ^ p.held)
     let sin = std.f32.sin(p.yaw)
     let cos = std.f32.cos(p.yaw)
@@ -275,7 +275,7 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
     let base: f32 = if p.height < 1.4 { 2.9 } else { 5.3 + p.sprint * 2.3 }
     let wading = 1.0 - 0.45 * cap((p.wet - WADE) / 0.9, 0.0, 1.0)
     // Backing off is slower than coming on.
-    let top = base * quick * (1.0 - p.ads * 0.38) * wading * (1.0 + 0.14 * lo(my, 0.0))
+    let top = base * quick * (1.0 - p.ads * g.drag) * wading * (1.0 + 0.14 * lo(my, 0.0))
 
     if p.ground == 1 {
         if p.slide_t > 0.0 {

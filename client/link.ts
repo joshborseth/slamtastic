@@ -7,7 +7,7 @@ import { packCommands, PROTOCOL, readSnapshot, type Command, type Snapshot, type
 import { Sim } from '../shared/sim.ts'
 import { settings } from './settings.ts'
 
-export interface Link { commands(list: Command[]): void; gun(id: number): void }
+export interface Link { commands(list: Command[]): void; gun(id: number, kit: number): void }
 
 export class Net implements Link {
   private ws: WebSocket | null = null; private key: string | undefined; private tries = 0; private asked: ToServer[] = []
@@ -38,7 +38,7 @@ export class Net implements Link {
     ws.binaryType = 'arraybuffer'
     ws.onopen = () => {
       this.tries = this.due = 0
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: settings.name, look: settings.look, gun: settings.gun, pad: false, key: this.key } satisfies ToServer))
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: settings.name, look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, key: this.key } satisfies ToServer))
       this.set('open')
       for (const m of this.asked.splice(0)) this.say(m)
     }
@@ -59,23 +59,23 @@ export class Net implements Link {
   private set(s: Net['state']) { this.state = s; this.onState() }
   say(m: ToServer) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); else if (m.t !== 'ping') { this.asked.push(m); this.open() } }
   commands(list: Command[]) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(packCommands(list)) }
-  gun(id: number) { this.say({ t: 'gun', gun: id }) }
+  gun(id: number, kit: number) { this.say({ t: 'gun', gun: id, kit }) }
 }
 
 /** The practice range: a match of one, stepped by the page whenever the player takes a step. */
 export class Alone implements Link {
   private sim: Sim
   onSnapshot: (s: Snapshot, raw: ArrayBuffer) => void = () => {}
-  constructor(core: Core, gun: number, map: keyof typeof MAPS = 'range') {
+  constructor(core: Core, gun: number, kit: number, map: keyof typeof MAPS = 'range') {
     this.sim = new Sim(core, MAPS[map])
-    this.sim.sit(0, 0, gun, false)
+    this.sim.sit(0, 0, gun, false, kit)
     this.sim.start(L.M_RANGE, 999999, 5999, 7)
   }
   commands(list: Command[]) {
     for (const c of list) { this.sim.input(0, [c]); this.sim.tick() }
     for (const [, d] of this.sim.news()) this.onSnapshot(readSnapshot(d.buffer as ArrayBuffer), d.buffer as ArrayBuffer)
   }
-  gun(id: number) { this.sim.gun(0, id) }
+  gun(id: number, kit: number) { this.sim.gun(0, id, kit) }
   /** Stands a target up or lays it down, somewhere else if told so. */
   target(seat: number, up: boolean, to?: { at: readonly number[]; size: readonly number[] }) { this.sim.target(seat, up, to) }
 }

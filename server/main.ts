@@ -3,6 +3,7 @@ import { join, normalize } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { tidyCamos, tidyLook, tidyText } from '../shared/look.ts'
+import { tidyKit } from '../shared/kits.ts'
 import { MAINS, mainOr } from '../shared/modes.ts'
 import { Sent } from '../shared/changes.ts'
 import { PROTOCOL, readCommands, type ToServer } from '../shared/net.ts'
@@ -169,7 +170,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     if (p) return
     if (m.v !== PROTOCOL) return void ws.send(JSON.stringify({ t: 'old' }))
     const account = store.who(d.token), who = hall.back(m.key, account) ?? new Person(null)
-    who.account = account; dress(who, m); who.gun = mainOr(m.gun)
+    who.account = account; dress(who, m); who.gun = mainOr(m.gun); who.kit = tidyKit(m.gun, m.kit)
     const old = who.line, sent = new Sent()
     d.person = who; who.gone = 0; hall.people.set(who.key, who)
     d.line = who.line = { send: x => void ws.send(typeof x === 'string' ? x : sent.pack(x)), full: () => ws.getBufferedAmount() > 96 * 1024, close: () => ws.close() }
@@ -191,7 +192,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     case 'setup': return hall.set(p, m.setup)
     case 'side': return hall.side(p, m.team)
     case 'start': return hall.start(p)
-    case 'gun': if (MAINS.includes(m.gun)) { p.gun = m.gun; p.arena?.sim.gun(p.seat, m.gun) } return
+    case 'gun': if (MAINS.includes(m.gun)) { p.gun = m.gun; p.kit = tidyKit(m.gun, m.kit); p.arena?.sim.gun(p.seat, p.gun, p.kit); p.arena?.tellWho(); p.lobby?.spread() } return
     case 'ready': return p.arena?.done(p)
     case 'me': dress(p, m); p.arena?.tellWho(); p.lobby?.spread(); return
     case 'ping': return p.tell({ t: 'pong', at: Number(m.at) || 0, online: hall.online, modes: hall.modes })

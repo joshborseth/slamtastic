@@ -9,7 +9,7 @@ const EARLY: f32 = 0.2
 /// Runs a player's hands for one step: swapping, reloading, aiming and firing. Returns 1 when a shot
 /// leaves the gun, 2 for a melee, 3 for a grenade and 4 for a thrown ball.
 pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) -> u32 {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let press = c.keys & (c.keys ^ p.held)
     // A press that comes a moment too early still counts, as soon as it can.
     let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE)
@@ -57,7 +57,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         p.want = 0
         p.slot = 1 - p.slot
         p.reload_t = 0.0
-        p.swap_t = gun(p.gun_id()).raise
+        p.swap_t = p.gun().raise
         p.fire_cd = 0.0
         p.streak = 0
         say(mut ev, mut log, at(E_SWAP, id, p.gun_id(), 0, p.x, p.y, p.z))
@@ -103,7 +103,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
 
 /// The kick of the shot that just went. The way it wanders sideways is the same every time, so it can be learned.
 pub fn recoil(mut p: Player) {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let n = p.streak.to_f32()
     let steady = 1.0 - p.ads * 0.25
     p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.25 } else if p.streak < 9 { 1.0 } else { g.calm })
@@ -212,7 +212,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
 /// Fires one shot and hurts whoever is first in the way of each pellet.
 pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
     let p = ps[i]
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let oy = p.y + p.height - EYE
     let when = cap(view, m.tick.to_f32() - 26.0, m.tick.to_f32())
     // One blast is one wound, however many pellets it takes.

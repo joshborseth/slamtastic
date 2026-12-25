@@ -1,4 +1,5 @@
 /** Where the picture is taken from: our own eyes, or somewhere better when we are down or it is over. Also moves the hands and our shadow. */
+import { scoped } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
 import { Hands, LENS, type HandsState } from '../gfx/hands.ts'
@@ -77,7 +78,7 @@ export class Eyes {
     } else if (!over) { if (this.dead || (this.limbo += dt) > 0.4) this.gone(dt) }
 
     // Hands.
-    const reload = f[P.reload_t] > 0 ? 1 - self.at(P.reload_t) / gun[G.reload] : -1, sniper = self.gun === 2
+    const reload = f[P.reload_t] > 0 ? 1 - self.at(P.reload_t) / gun[G.reload] : -1, sniper = scoped(self.gun, self.kit)
     const prog = (i: number, whole: number) => (f[i] > 0 ? clamp(1 - self.at(i) / whole) : -1)
     const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: self.ammo === 0, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, 0.55), swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch

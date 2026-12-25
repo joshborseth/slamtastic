@@ -1,5 +1,6 @@
 /** Where a body can stand on a map, floor above floor, and the way from anywhere to anywhere: on foot, up ledges, down drops and along ropes.
  *  Only for the test players. */
+import { Arsenal } from '../shared/arsenal.ts'
 import type { Core, Room } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import type { GameMap } from '../shared/map.ts'
@@ -23,11 +24,12 @@ export class Nav {
   private open: Uint8Array | null = null
   /** The climbs that need the jetpack. */
   private readonly jets = new Set<string>()
-  private readonly mags: number[] = []; private ways = new Map<number, { left: Float32Array; next: Int32Array }>(); private readonly areas = new Map<string, number>()
+  private readonly arsenal: Arsenal; private ways = new Map<number, { left: Float32Array; next: Int32Array }>(); private readonly areas = new Map<string, number>()
   /** The queue of the way search. */
   private readonly keys: Float32Array; private readonly ids: Int32Array
 
   constructor(readonly core: Core, readonly map: GameMap) {
+    this.arsenal = new Arsenal(core)
     const [x0, z0, x1, z1] = map.bounds, places: number[] = [], first: number[] = []
     this.w = core.world(map); this.hit = core.room(L.HitWords); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.x0 = x0; this.z0 = z0; this.nx = Math.ceil((x1 - x0) / CELL); this.nz = Math.ceil((z1 - z0) / CELL)
     for (let c = 0; c < this.nx * this.nz; c++) {
@@ -64,7 +66,7 @@ export class Nav {
   cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, skip = L.THIN | L.CLIP) { this.core.call.slam_cast(this.w.at, this.w.count, x, y, z, dx, dy, dz, max, skip, this.hit.at, 1); return this.hit.u[L.Hit.hit] ? this.hit.f[L.Hit.t] : FAR }
   private fits(x: number, y: number, z: number, tall = TALL) { return this.core.call.slam_fits(this.w.at, this.w.count, x, y, z, tall) > 0 }
   /** How many rounds a gun holds. */
-  mag(id: number) { if (!this.mags.length) for (let i = 0; i < L.GUNS; i++) { const r = this.core.room(L.GunWords); this.core.call.slam_gun(i, r.at, 1); this.mags.push(r.u[L.Gun.mag]); r.free() } return this.mags[id] }
+  mag(id: number, kit: number) { return this.arsenal.of(id, kit)[L.Gun.mag] }
   see(a: P3, b: P3) { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d); return l < 0.1 || this.cast(a[0], a[1], a[2], d[0] / l, d[1] / l, d[2] / l, l) > l - 0.1 }
 
   /** The square under (x, z), or the empty one after the last. */
