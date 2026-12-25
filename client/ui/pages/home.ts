@@ -20,7 +20,7 @@ export function home(app: App): Page {
         nav('Play', 'Drop into a match. Four against four.', () => app.show('play'), 'first'),
         nav('Ranked', app.me ? 'One on one, or four against four. For a rating.' : 'Play for a rating. Needs an account.', () => app.show('ranked')),
         nav('Private', 'Your own match. Send friends a link.', () => app.host()),
-        nav('Locker', 'Your soldier, your guns, your card. All of it is yours.', () => app.show('locker')),
+        nav('Locker', 'Your classes, your soldier, your card. All of it is yours.', () => app.show('locker')),
         nav('Settings', 'Controller, mouse, picture and sound.', () => app.show('settings')))), line),
       h('div', { class: 'live up' }, count, sub), bar(app, [], false, h('button', { type: 'button', class: 'plain', key: 'credits', onclick: () => app.show('credits'), onfocus: () => { line.textContent = 'Whose models, sounds and letters are in the game.' } }, 'Credits')),
     ],

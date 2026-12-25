@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { brotliDecompressSync } from 'node:zlib'
 import { credits } from '../client/ui/credits.ts'
 import { easy, Gate, place, Turns } from '../server/guard.ts'
-import { Store } from '../server/store.ts'
+import { classesOf, Store } from '../server/store.ts'
+import { READY } from '../shared/classes.ts'
 import { plain } from '../shared/look.ts'
 import { hourName, hoursOf, PLAY_MAPS, setupFor, tidySetup } from '../shared/modes.ts'
 import { Heard } from '../shared/changes.ts'
@@ -231,6 +232,31 @@ test('accounts from before there were codes go on working, and can get one', asy
     expect(await s.recover('Godwit', '', 'found my way')).toBeNull()
     const code = s.renew(a!.id); expect(await s.logIn('Godwit', 'password')).toMatchObject({ safe: 1 }); expect(await s.recover('Godwit', code, 'found my way')).toMatchObject({ name: 'Godwit' })
     expect(await s.logIn('Godwit', 'password')).toBeNull()
+  } finally { s.end(); for (const x of ['', '-wal', '-shm']) rmSync(file + x, { force: true }) }
+})
+
+test('accounts: the five classes are kept and come back on any computer, and strange ones are put right', async () => {
+  const here = await at('198.51.100.7', 'Five Plates', 'signup'), kept = { at: 2, list: READY.map((c, i) => ({ ...c, name: `Mine ${i}` })) }
+  expect(here.got.classes).toBeNull()
+  await here('keep', { look: plain(), gun: 0, camos: [], classes: kept }); expect((await here('me')).body.classes).toEqual(kept)
+  expect((await at('198.51.100.8', 'Five Plates')).got.classes).toEqual(kept)
+  // A page from before there were classes cannot wipe them.
+  await here('keep', { look: plain(), gun: 1, camos: [] }); expect((await here('me')).body.classes).toEqual(kept)
+  await here('keep', { look: plain(), gun: 1, camos: [], classes: { at: 77, list: [{ gun: 4, kit: 1e9, name: ['x'] }] } })
+  expect((await here('me')).body.classes).toEqual({ at: 0, list: [{ name: '', gun: 0, kit: 0 }, ...READY.slice(1)] })
+  const fresh = await post('/api/signup', { name: 'Dotterel', password: 'long enough', look: plain(), gun: 2, camos: [], classes: kept }, { 'x-forwarded-for': '198.51.100.9' }); expect((await fresh.json()).classes).toEqual(kept)
+})
+test('accounts from before there were classes keep their gun, first and in hand', async () => {
+  const file = `${tmpdir()}/slam-guns-${process.pid}.db`, old = new Database(file)
+  old.run('CREATE TABLE account (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, pass TEXT NOT NULL, look TEXT, gun INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL)')
+  const pass = await Bun.password.hash('password'), add = old.query('INSERT INTO account (name, pass, look, gun, made) VALUES (?, ?, ?, ?, 0)')
+  add.run('Marksman', pass, JSON.stringify(plain()), 3); add.run('Nobody yet', pass, null, 0); old.close()
+  const s = new Store(file)
+  try {
+    const a = (await s.logIn('Marksman', 'password'))!, c = classesOf(a)!
+    expect([c.at, c.list[0], c.list.length]).toEqual([0, { name: '', gun: 3, kit: 0 }, 5]); expect(classesOf((await s.logIn('Nobody yet', 'password'))!)).toBeNull()
+    s.keep(a, { look: plain(), gun: 3, camos: [], classes: { ...c, at: 4 } }); const again = (await s.logIn('Marksman', 'password'))!
+    expect(classesOf(again)).toEqual({ ...c, at: 4 }); expect(again.gun).toBe(c.list[4].gun)
   } finally { s.end(); for (const x of ['', '-wal', '-shm']) rmSync(file + x, { force: true }) }
 })
 

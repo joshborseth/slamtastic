@@ -1,6 +1,7 @@
 /** A private match: who is on which side, what will be played, and the link to send. */
 import type { App } from '../../app.ts'
 import { hourName, hoursOf, mapOf, MODES, PLAY_MAPS, TEAMS } from '../../../shared/modes.ts'
+import { GUN_NAMES } from '../../gfx/guns.ts'
 import { playerCard } from '../card.ts'
 import { emblem } from '../emblems.ts'
 import { button, choice, h, later, slider } from '../kit.ts'
@@ -13,7 +14,7 @@ export function lobby(app: App): Page {
   const side = (t: 0 | 1) => {
     const list = l.people.filter(p => p.team === t), rest = 4 - list.length
     return h('section', { class: `side-list t${t} up`, style: t ? 'grid-column:3' : '' }, h('h3', {}, emblem(t ? 'redline' : 'vanguard', 96), TEAMS[t].name),
-      ...list.map(p => playerCard({ name: p.name, look: p.look, team: t, host: p.host, me: p.id === l.you, note: p.pad ? 'Controller' : 'Mouse and keyboard' })),
+      ...list.map(p => playerCard({ name: p.name, look: p.look, team: t, host: p.host, me: p.id === l.you, note: `${GUN_NAMES[p.gun]}, ${p.pad ? 'controller' : 'mouse'}` })),
       ...Array.from({ length: rest }, (_, i) => i || t === mine ? h('div', { class: 'free' }, 'Open') : h('button', { type: 'button', class: 'free', key: 'side', onclick: () => app.net.say({ t: 'side', team: t }) }, `Join ${TEAMS[t].name}`)))
   }
   const copy = () => void (navigator.clipboard ? navigator.clipboard.writeText(link).then(() => app.toast('Link copied. Send it to your friends.'), () => app.toast(link)) : app.toast(link))
@@ -27,7 +28,7 @@ export function lobby(app: App): Page {
             choice('Hour', ['Any', ...hours.map(hourName)], hours.indexOf(l.setup.hour) + 1, i => set({ hour: hours[i - 1] ?? '' })),
             slider(`Play to`, l.setup.limit, { ...(l.setup.mode === 0 ? { min: 25, max: 400, step: 25 } : { min: 1, max: l.setup.mode === 1 ? 12 : 40, step: 1 }), show: v => `${v} ${mode.unit}` }, v => later('limit', () => set({ limit: v }))),
             l.setup.mode !== 1 ? slider('Time', l.setup.minutes, { min: 2, max: 20, step: 1, show: v => `${v} min` }, v => later('minutes', () => set({ minutes: v }))) : null),
-          h('div', { class: 'do' }, l.host ? button('Start', () => { app.full(); app.net.say({ t: 'start' }) }, 'big first') : h('p', { class: 'fine' }, 'Waiting for the host'), button('Locker', () => app.show('locker'))))),
+          h('div', { class: 'do' }, l.host ? button('Start', () => { app.full(); app.net.say({ t: 'start' }) }, 'big first') : h('p', { class: 'fine' }, 'Waiting for the host'), button('Classes', () => { app.tab.locker = 0; app.show('locker') })))),
       bar(app, [['Copy link', 'y']]),
     ],
     pad: b => { if (b !== 'y') return false; copy(); return true },
