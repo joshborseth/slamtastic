@@ -15,14 +15,14 @@ class Spread {
   /** Done when all of the job is. */
   run(job: Job) { return new Promise<void>((done, bad) => { this.jobs.push({ job, done, bad }); if (!this.running) { this.running = true; setTimeout(this.some, 0) } }) }
   /** The card has lost everything, and with it what the jobs were made of. Nobody shall wait for them. */
-  drop() { for (const j of this.jobs) j.done(); this.jobs = [] }
+  drop() { for (const j of this.jobs) j.done(); this.jobs = []; this.under = [] }
   private step() {
     const j = this.jobs[0]
     try { if (j.job.next().done) { this.jobs.shift(); j.done() } } catch (e) { this.jobs.shift(); j.bad(e) }
   }
   private some = () => {
     const { gentle, haste, under } = this, gl = this.r.getContext() as WebGL2RenderingContext, end = performance.now() + (haste ? 12 : 5)
-    while (under.length && (gl.isContextLost() || gl.getSyncParameter(under[0], gl.SYNC_STATUS) === gl.SIGNALED)) gl.deleteSync(under.shift()!)
+    while (under.length && (gl.isContextLost() || gl.getSyncParameter(under[0], gl.SYNC_STATUS) !== gl.UNSIGNALED)) gl.deleteSync(under.shift()!)
     if (!this.jobs.length) { for (const u of under.splice(0)) gl.deleteSync(u); this.running = false; return }
     // The card never has more than two lots before it: given more, it would make the page wait instead.
     if (under.length > 1) return void setTimeout(this.some, 2)

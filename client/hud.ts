@@ -49,7 +49,7 @@ export class Hud {
   private get em() { const c = this.view!.renderer.domElement; return (Math.max(13, Math.min(this.high * 0.0172, this.wide * 0.0097)) * c.width) / this.wide }
   private async make() {
     const r = this.view!.renderer, em = this.em, sheet = await Sheet.make(em); this.people(sheet); await this.caps.ready(sheet, r, ACTIONS, this.pad)
-    if (sheet.em !== em) return
+    if (sheet.em !== this.em) { sheet.dispose(); return }
     r.initTexture(sheet.texture); this.ink.sheet?.dispose(); this.ink.sheet = sheet
   }
   /** Patches of everyone, and names in letters the sheet does not have. */

@@ -1,10 +1,8 @@
 /** The fort: walls, gates, the gallery under the battery, the lighthouse, and the yard with its ruined chapel. */
 import { SMOOTH } from '../layout.ts'
 import type { Kit } from './stormbreak.kit.ts'
-import { DECK, YARD } from './stormbreak.land.ts'
+import { DECK, TOWER, YARD } from './stormbreak.land.ts'
 
-/** Where the lighthouse stands. */
-export const TOWER = [0.8, 17.6] as const
 const WALL = 6.2, D = DECK, Y = YARD
 /** Even gaps along a parapet. */
 const teeth = (a0: number, a1: number, solid: number, gap: number) => { const out: [number, number][] = []; for (let a = a0 + solid; a + gap < a1 - solid * 0.5; a += solid + gap) out.push([a, a + gap]); return out }

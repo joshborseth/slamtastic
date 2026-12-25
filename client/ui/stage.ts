@@ -83,7 +83,7 @@ export class Stage {
       const { sun, sunColor } = world.map
       this.motes = new Motes(sun, new THREE.Color(...sunColor).multiplyScalar(0.5)); this.group.add(this.motes.points)
       this.hung.position.set(1.35, 4.62, -3.88); this.group.add(this.hung)
-      void Promise.all([model('front_rope'), model('front_lantern')]).then(([rope, lamp]) => { lamp.position.y = -2.5; this.hung.add(rope, lamp) })
+      void Promise.all([model('front_rope'), model('front_lantern')]).then(([rope, lamp]) => { if (off.aborted || !this.hero) return; lamp.position.y = -2.5; this.hung.add(rope, lamp) })
       await Promise.race([this.hero.man.wear(settings.look), new Promise(r => { setTimeout(r, 2500); off.addEventListener('abort', r) })])
     }
     if (off.aborted) return

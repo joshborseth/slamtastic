@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { kept } from '../free.ts'
+import { kept, retire } from '../free.ts'
 import { lit, shared } from '../materials.ts'
 
 type Bit = [THREE.BufferGeometry, number, number, number]
@@ -86,5 +86,9 @@ export function device() {
   root.add(body, screen, lamp); root.visible = false
   /** Where the finger goes for its n-th press: some key, and the green one at the end. */
   const key = (n: number, last: boolean, out: THREE.Vector3) => { const x = last ? 2 : [1, 0, 2, 1, 0, 1, 2, 0][n % 8], y = last ? 3 : [1, 0, 2, 0, 1, 2, 0, 2][n % 8]; return out.set(-0.0225 + x * 0.0225, 0.022, 0.012 + y * 0.0155) }
-  return { root, key, show(k: number, cut: boolean, time: number) { u.uK.value = k; u.uCut.value = cut ? 1 : 0; const on = (time * (2 + k * 7)) % 1 < 0.5 ? 1 : 0.08; (lamp.material as THREE.MeshBasicMaterial).color.setRGB((cut ? 0.2 : 6) * on, (cut ? 5 : 0.4) * on, (cut ? 1.6 : 0.1) * on) } }
+  return {
+    root, key,
+    show(k: number, cut: boolean, time: number) { u.uK.value = k; u.uCut.value = cut ? 1 : 0; const on = (time * (2 + k * 7)) % 1 < 0.5 ? 1 : 0.08; (lamp.material as THREE.MeshBasicMaterial).color.setRGB((cut ? 0.2 : 6) * on, (cut ? 5 : 0.4) * on, (cut ? 1.6 : 0.1) * on) },
+    dispose() { retire([screen.material, lamp.material]) },
+  }
 }

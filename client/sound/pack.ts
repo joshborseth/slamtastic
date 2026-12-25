@@ -86,7 +86,14 @@ export class Bank {
 
   has(name: string) { return this.all.has(name) || this.longs.has(name) }
   /** Forgets the packs of other places. */
-  keep(packs: string[]) { for (const [p, names] of this.names) if (!ALWAYS.includes(p) && !packs.includes(p)) { this.coming.delete(p); this.names.delete(p); for (const n of names) { this.all.delete(n); this.longs.delete(n) } } }
+  keep(packs: string[]) {
+    const gone = new Set<string>()
+    for (const [p, names] of this.names) if (!ALWAYS.includes(p) && !packs.includes(p)) {
+      this.coming.delete(p); this.names.delete(p)
+      for (const n of names) { gone.add(n); this.all.delete(n); this.longs.delete(n); this.bags.delete(n) }
+    }
+    if (gone.size) this.spare = this.spare.filter(r => { if (!gone.has(r.name)) return true; r.take = undefined; return false })
+  }
   /** Something long, to be played a piece at a time. */
   piecewise(name: string) { return this.longs.get(name) }
   /** The next take of a sound, or the promise of it if it is still packed. All of them come round before one is heard again, and never the same one twice in a row. */

@@ -182,7 +182,12 @@ class Press {
     if (p.kind === 'colour') tex.colorSpace = THREE.SRGBColorSpace
     // Tells the shaders of three.js that the third number of a slope has to be worked out.
     if (p.kind === 'slope') tex.format = THREE.RGFormat
-    tex.clone = () => this.show(p); p.shown.push(tex)
+    tex.clone = () => this.show(p)
+    if (p.shown.length) {
+      const off = () => { tex.removeEventListener('dispose', off); const i = p.shown.indexOf(tex); if (i > 0) p.shown.splice(i, 1) }
+      tex.addEventListener('dispose', off)
+    }
+    p.shown.push(tex)
     return tex
   }
   /** One picture is on the card. */
@@ -200,8 +205,8 @@ class Press {
   }
   drop(tex: THREE.Texture) {
     const p = this.pics.get(tex); if (!p) return
-    this.pics.delete(tex); if (p.on) this.gl.deleteTexture(p.on)
-    for (const t of p.shown) { t.sourceTexture = null; t.dispose() }
+    this.pics.delete(tex); if (p.on) this.gl.deleteTexture(p.on); p.on = null
+    for (const t of p.shown.splice(0)) { t.sourceTexture = null; t.dispose() }
   }
   private async bring(p: Pic) {
     this.pending++

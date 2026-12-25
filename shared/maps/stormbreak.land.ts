@@ -2,6 +2,8 @@
 import type { Ground } from '../map.ts'
 
 export const YARD = 2.4, DECK = 6.6
+/** Where the lighthouse stands. */
+export const TOWER = [0.8, 17.6] as const
 const X0 = -80, Z0 = -48, X1 = 80, Z1 = 72, STEP = 1
 
 const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -62,7 +64,8 @@ export function height(x: number, z: number) {
 /** Sand, grass, cobbles, bare rock: how much of each lies at a place. `steep` is 0 where it is flat and 1 on a cliff. */
 function cover(x: number, z: number, h: number, steep: number): [number, number, number, number] {
   const ax = Math.abs(x), n = rough(x * 1.7 + 40, z * 1.7), inside = ax < 17 && z > -8.4 && z < 13.4
-  if (z > 7 && inside) return [0, 0, 1, 0]
+  // The gallery and the room at the foot of the lighthouse are paved.
+  if ((z > 7 && inside) || Math.hypot(x - TOWER[0], z - TOWER[1]) < 3.7) return [0, 0, 1, 0]
   if (inside) { const stone = ease(-0.75, 0.15, n + 0.55 - ease(4, 9, Math.abs(z + 1) + ax * 0.12) * 0.5), grass = (1 - stone) * ease(-0.2, 0.3, n); return [1 - stone - grass, grass, stone, 0] }
   let near = 1e9
   for (const w of WAYS) near = Math.min(near, way(w, x, z)[0] - w.w)

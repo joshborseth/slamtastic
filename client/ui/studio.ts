@@ -36,7 +36,12 @@ export class Studio {
       if (s.once) { await new Promise<void>(r => { t.drawn = r }); t.subject = null }
     }
   }
-  close() { for (const t of this.tiles) { t.subject?.gone?.(); t.drawn?.() } this.tiles = []; this.group.clear(); this.view.scene.remove(this.group) }
+  close() {
+    for (const t of this.tiles) { t.subject?.gone?.(); t.drawn?.() }
+    this.tiles = []; this.group.clear(); this.view.scene.remove(this.group)
+    this.paper?.dispose(); this.paper = null
+    print.uniforms.uTex.value = print.uniforms.uFilm.value = null
+  }
   /** True while locker tiles are still rendering or hold an animated camo. */
   get busy() { return this.tiles.some(t => t.due || t.subject?.live) }
   /** They have changed: draws them all again. */

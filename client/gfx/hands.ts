@@ -1,7 +1,7 @@
 /** What the player sees of themselves: two arms and whatever they hold. Every picture follows from the state it is given, so replays can jump about in time. */
 import * as THREE from 'three'
 import { camoOf, type Look, type Paint } from '../../shared/look.ts'
-import { free } from './free.ts'
+import { free, retire } from './free.ts'
 import { gun3D, type Gun3D } from './guns.ts'
 import { hole } from './gunskin.ts'
 import { fitKit } from './kit3d.ts'
@@ -59,34 +59,40 @@ export class Hands {
   private held: Held | null = null; private guns = new Map<string, Held>(); private wanted = new Set<string>(); private from: Held | null = null
   private play = new Play(); private poses: Poses | null = null; private blade: Blade | null = null; private watch = new Watch(); private ride = new Ride(); private box = device(); private reach = { R: new Reach('R'), L: new Reach('L') }; private l = { zip: 0, carry: 0, work: 0, cook: 0 }; private tap = { n: -1, from: new V(), to: new V() }; cuts = 0; private lastMelee = -1; private side = -1
   readonly over = new Inspect(); private idle = false
-  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rise = 0; private glide = 0.18; private rack = 9; private playing: SetName = 'carbine'
+  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rise = 0; private glide = 0.18; private rack = 9; private playing: SetName = 'carbine'; private gone = false
 
   constructor(private look: Look) {
     this.ball.scale.setScalar(0.74); this.root.add(this.hold, this.ball, this.nade, this.ride.root, this.box.root); this.ball.visible = this.nade.visible = false
-    void Arms.make(look).then(a => { this.arms = a; a.paint.own.uScreen.value = this.watch.texture; a.wear(this.look); this.root.add(a.mesh) })
+    void Arms.make(look).then(a => { if (this.gone) { a.dispose(); return } this.arms = a; a.paint.own.uScreen.value = this.watch.texture; a.wear(this.look); this.root.add(a.mesh) })
   }
   get gun() { return this.held?.gun ?? null }
   async wear(look: Look) { this.look = look; this.arms?.wear(look); await this.blade?.wear(look) }
   /** Loads the guns this player will carry, so changing hands never waits, and lets go of those from before. */
   async carry(guns: readonly Piece[], look: Look & Paint) {
     const wanted = (this.wanted = new Set(guns.map(g => keyOf(g, look)))), sets = await moveSets()
+    if (this.gone) return
     this.poses ??= poses(sets)
     if (!this.blade) { this.blade = new Blade(sets.knife); this.root.add(this.blade.root, this.blade.trail.mesh) }
     void this.blade.wear(look)
     await Promise.all(guns.map(async g => {
       const key = keyOf(g, look); if (this.guns.has(key)) return
       const gun = await gun3D(g[0], look, 1); await fitKit(gun, g[1], 1)
-      if (this.wanted !== wanted || this.guns.has(key)) gun.dispose(); else this.guns.set(key, take(gun, g[1], sets))
+      if (this.gone || this.wanted !== wanted || this.guns.has(key)) gun.dispose(); else this.guns.set(key, take(gun, g[1], sets))
     }))
-    if (this.wanted === wanted) this.tidy()
+    if (!this.gone && this.wanted === wanted) this.tidy()
   }
   private tidy() { for (const [key, h] of this.guns) if (!this.wanted.has(key) && h !== this.held && h !== this.from) { h.gun.dispose(); this.guns.delete(key) } }
 
   /** Nobody looks at these hands again. */
   dispose() {
-    hole.value.w = 0; for (const h of this.guns.values()) h.gun.dispose()
+    this.gone = true; hole.value.w = 0
+    for (const h of this.guns.values()) h.gun.dispose()
     // What is still on its way finds that nobody wants it any more.
-    this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); free(this.ball, this.nade, this.ride.root, this.box.root)
+    this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); this.box.dispose()
+    const mats: THREE.Material[] = []
+    this.ball.traverse(c => { const m = (c as THREE.Mesh).material; if (m) mats.push(...(Array.isArray(m) ? m : [m])) })
+    for (const c of this.nade.children) (c as { dispose?(): void }).dispose?.()
+    free(this.ball, this.nade, this.ride.root, this.box.root); retire(mats)
   }
 
   fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed) }

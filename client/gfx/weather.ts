@@ -167,5 +167,5 @@ export class Falls {
     const want = free ? Math.min(1, Math.max(0, 0.2 + up * 1.4)) : 0
     this.drops += (want - this.drops) * (1 - Math.exp(-dt * (want > this.drops ? 1.6 : 0.5)))
   }
-  dispose() { for (const t of this.trash) t.dispose() }
+  dispose() { own.uShadow.value = NO_SUN; for (const t of this.trash) t.dispose() }
 }

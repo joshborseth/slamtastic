@@ -125,6 +125,7 @@ export async function compile(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: T
     for (let i = 0; i < things.length && !off?.aborted; i += 8) {
       const few = things.slice(i, i + 8), all = [...few, ...few.filter(o => o.castShadow).map(shadow)]
       aim(); for (const m of r.compile({ traverse: (f: (o: THREE.Object3D) => void) => all.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D, eye, scene)) made.add(m); r.setRenderTarget(null)
+      for (const m of plain.values()) { m.map = null; m.alphaMap = null }
       await breath()
     }
     return made
@@ -201,7 +202,7 @@ export class Stage {
     state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); state.bindFramebuffer(gl.FRAMEBUFFER, this.many)
   }
   dispose() {
-    this.pic.depthTexture?.dispose(); this.pic.dispose()
+    this.aim.dispose(); this.pic.depthTexture?.dispose(); this.pic.dispose()
     this.gl.deleteFramebuffer(this.many); this.gl.deleteRenderbuffer(this.color); this.gl.deleteRenderbuffer(this.depth)
   }
 }
