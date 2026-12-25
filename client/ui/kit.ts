@@ -64,6 +64,8 @@ const seen = (e: HTMLElement) => e.offsetParent && !e.closest('[hidden],[inert]'
 export const focusables = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(CAN)].filter(seen)
 /** Where the focus goes when a page opens. */
 export function begin(root: HTMLElement) { const all = focusables(root); (all.find(e => e.classList.contains('first')) ?? all.find(e => !e.closest('.tabs,.bar,.cap')) ?? all[0])?.focus({ preventScroll: true }) }
+/** What stands in the corners and under a page is beside something only when it is level with it. So the end of a row is its end, and nobody comes from there to "Full screen". */
+const UNDER = '.back,.do,.bar'
 /** Moves the focus to the nearest thing in that direction. A group (`data-group`) is entered at the thing that is on. */
 export function steer(root: HTMLElement, b: PadButton): boolean {
   const all = focusables(root), now = document.activeElement as HTMLElement | null
@@ -79,7 +81,9 @@ export function steer(root: HTMLElement, b: PadButton): boolean {
     if (e === now) continue
     const q = box(e), x = (q.left + q.right) / 2, y = (q.top + q.bottom) / 2, gap = b === 'left' ? r.left - q.right : b === 'right' ? q.left - r.right : b === 'up' ? r.top - q.bottom : q.top - r.bottom
     if (gap < -Math.min(r.height, r.width) * 0.4 - 4 || (b === 'left' ? x >= cx - 2 : b === 'right' ? x <= cx + 2 : b === 'up' ? y >= cy - 2 : y <= cy + 2)) continue
-    const over = side ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right)), off = side ? Math.abs(y - cy) : Math.abs(x - cx), s = Math.max(0, gap) + over * 3 + off * (over ? 0.35 : 0.1) + (e.closest('[data-group]') === home ? 0 : 24)
+    const over = side ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right))
+    if (side && over > Math.max(r.height, q.height) && e.closest(UNDER)) continue
+    const off = side ? Math.abs(y - cy) : Math.abs(x - cx), s = Math.max(0, gap) + over * 3 + off * (over ? 0.35 : 0.1) + (e.closest('[data-group]') === home ? 0 : 24)
       // A long list goes on below its edge: all of it comes before what stands under it.
         + (list && !list.contains(e) ? 1e4 : 0)
     if (s < score) { score = s; best = e }
