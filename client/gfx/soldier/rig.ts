@@ -81,6 +81,8 @@ const GRIPS = {
 type Grip = keyof typeof GRIPS
 const LIMB = { armR: dirOf('armR', 'foreR'), foreR: dirOf('foreR', 'handR'), armL: dirOf('armL', 'foreL'), foreL: dirOf('foreL', 'handL'), legR: dirOf('legR', 'shinR'), shinR: dirOf('shinR', 'footR'), legL: dirOf('legL', 'shinL'), shinL: dirOf('shinL', 'footL') }
 const LEN = { arm: far('armR', 'foreR'), fore: far('foreR', 'handR'), leg: far('legR', 'shinR'), shin: far('shinR', 'footR') }
+/** The lowest the middle of a knee gets above the ground they stand on. */
+const KNEE = 0.075
 /** Which way elbows and knees point while the arms are held out. */
 const BACK = { arm: new V(0, 0, 1), leg: new V(0, 0, -1) }
 
@@ -147,13 +149,19 @@ export class Rig {
 
   /** Puts a joint where its parent holds it. */
   private hang(c: number) { const p = PARENT[c]; this.pos[c].subVectors(rest[c], rest[p]).applyQuaternion(this.rot[p]).add(this.pos[p]) }
-  private limb(a: Bone, b: Bone, c: Bone, target: V, pole: V, l1: number, l2: number, back: V) {
+  private limb(a: Bone, b: Bone, c: Bone, target: V, pole: V, l1: number, l2: number, back: V, least = -9) {
     const S = this.pos[I[a]], d = a4.subVectors(target, S), dist = clamp(d.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998), dir = vec().copy(d).normalize(), mid = this.pos[I[b]], end = this.pos[I[c]]
     const k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)), p = vec().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize(), bent = this.bent[a]
     // An elbow or a knee turns round its limb no faster than it can, so it never flips over when the pole comes near the limb itself.
     if (bent && !this.fresh) {
       const was = bent.pole; was.addScaledVector(dir, -was.dot(dir)).normalize(); const over = a2.crossVectors(dir, was), by = 16 * this.dt, turn = clamp(Math.atan2(over.dot(p), was.dot(p)), -by, by)
       p.copy(was.multiplyScalar(Math.cos(turn)).addScaledVector(over, Math.sin(turn)))
+    }
+    // A knee that would be in the ground turns out until it lies on it.
+    const drop = (least - S.y - dir.y * k) / Math.max(h, 0.001)
+    if (p.y < drop) {
+      const o = a2.crossVectors(dir, p), top = Math.atan2(o.y, p.y), most = Math.acos(clamp(drop / Math.max(Math.hypot(o.y, p.y), 0.001), -1, 1)), turn = top - Math.sign(top) * most
+      p.multiplyScalar(Math.cos(turn)).addScaledVector(o, Math.sin(turn))
     }
     mid.copy(dir).multiplyScalar(k).addScaledVector(p, h); end.copy(dir).multiplyScalar(dist)
     if (!bent) this.bent[a] = { pole: p.clone(), mid: mid.clone(), end: end.clone() }
@@ -220,7 +228,7 @@ export class Rig {
     this.lean(run, -0.08 - 0.06 * fast * ahead, -0.13 - 0.13 * fast * Math.max(-0.3, ahead), mix(-0.3, -0.24, aim), 0, -0.055); this.lean(this.sprint * run, -0.22, -0.44, -0.26, 0, -0.085)
     this.lean(air, -0.04, -0.14, -0.3, 0, -0.05); this.lean(this.jet * air, -0.2, -0.3, -0.24, 0, -0.07); this.lean(zip, 0, -0.04, -0.16, 0, -0.03); this.lean(wall, -0.06, -0.2, -0.2, 0, -0.06)
     this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, -0.3, -0.72, -0.08, 0, -0.08)
-    this.lean(c, mix(-0.24, -0.56, run), mix(-0.84, -0.96, run), -0.24, 0, -0.085); this.lean(down, 0.42, 0.16, -0.1, 0, 0.055)
+    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.42, 0.16, -0.1, 0, 0.055)
     this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(this.toss.hold(0.16, 0.45, 0.95), -0.12, -0.3, -0.85, 0, -0.075)
     const side = -push.x * 0.14 - go.x * 0.008 * run + this.roll, start = -push.y * 0.16 * (1 - c), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.
@@ -283,7 +291,7 @@ export class Rig {
         if (down > 0.01) { a.lerp(right ? a2.set(0.2, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.13, hips.z - 0.7), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
         feet.hang(f, dt, g, a, q, s.slide ? 26 : 11)
       }
-      this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg)
+      this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg, s.ground ? KNEE : -9)
       rot[F].copy(f.rot); this.hang(T); rot[T].copy(rot[F]).multiply(f.toes); if (f.down) short = Math.max(short, f.short)
     }
     // Where one foot stands lower than the other, the hips come down to it.

@@ -85,7 +85,7 @@ export class People {
         d.forward = -s.vx * sin - s.vz * cos; d.side = s.vx * cos - s.vz * sin; d.up = s.vy; d.h = mix(q.h, s.h, k); d.pitch = mix(q.pitch, s.pitch, k); d.ground = s.ground; d.wall = s.wall; d.slide = s.slide; d.zip = s.zip ? 1 : 0
         d.ads = mix(q.ads, s.ads, k); d.sprint = mix(q.sprint, s.sprint, k); d.reload = part(q.reload, s.reload, k); d.melee = part(q.melee, s.melee, k); d.nade = part(q.nade, s.nade, k); d.swap = part(q.swap, s.swap, k); d.jet = s.jet; d.carry = s.carry; d.work = s.work; d.gun = s.gun; d.shot = o.shot
         d.gap = s.wall ? this.reach(on, s.wall === 1 ? -cos : cos, s.wall === 1 ? sin : -sin) : 0.42; d.ledge = this.ledge(o, s, on, dt)
-        if (s.seat === hide) { man.root.visible = false; man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
+        if (s.seat === hide) { man.root.visible = false; man.rig.reset(); man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
         o.last.copy(man.root.position); if (o.last.distanceToSquared(on) > 9) o.last.copy(on)
         g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
         if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
