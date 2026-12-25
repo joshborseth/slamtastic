@@ -16,26 +16,29 @@ const ROLL: Record<number, number> = { [HORNET]: Math.PI }
 /** The rubber boot with the strap: how wide and long it is drawn, and how it leans with the magazine. */
 const BOOT: Record<number, { size: readonly [number, number, number]; lean?: number }> = { 0: { size: [1.02, 1, 0.98], lean: 0.27 }, 1: { size: [0.98, 0.9, 0.68] }, 2: { size: [1.02, 0.8, 1.36] }, 3: { size: [1.1, 1, 1.22] }, 6: { size: [2.1, 1.1, 1.24] } }
 
-type Fitted = { kit: number; turn: number; skin: THREE.Material | null; away: () => void }
+type Fitted = { kit: number; turn: number; skin: THREE.Material | null; gone: boolean; away: () => void }
 const fitted = new WeakMap<Gun3D, Fitted>()
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), AHEAD = new V(0, 0, 1), ACROSS = new V(1, 0, 0)
 
+function begin(gun: Gun3D) {
+  const own: Fitted = { kit: 0, turn: 0, skin: null, gone: false, away: () => {} }, { dispose } = gun; fitted.set(gun, own)
+  gun.dispose = () => { if (own.gone) return; own.gone = true; own.turn++; own.away(); if (own.skin) { own.skin.dispose(); leave('kit', gun.far) } dispose() }
+  return own
+}
 /** The parts everybody shares, kept as long as somebody holds one. */
 const library = (far: boolean) => bring('kit', far)
 
 /** Puts these parts on, and takes off what was there. Asked again before it is done, the later one counts. `gun.at` tells where eye, muzzle and hand belong now. */
 export async function fitKit(gun: Gun3D, kit: number, layer = 0) {
-  let f = fitted.get(gun)
-  if (!f) { fitted.set(gun, (f = { kit: 0, turn: 0, skin: null, away: () => {} })); const { dispose } = gun, mine = f; gun.dispose = () => { mine.turn++; mine.away(); if (mine.skin) { mine.skin.dispose(); leave('kit', gun.far) } mine.skin = null; dispose() } }
-  const turn = ++f.turn, own = f
-  if (f.kit === kit) return
+  const own = fitted.get(gun) ?? begin(gun), turn = ++own.turn
+  if (own.kit === kit || own.gone) return
   const sight = gun.id === VERDICT && partOf(kit, SIGHT) === HOLO ? 'short' : SIGHTS[partOf(kit, SIGHT)], muzzle = MUZZLES[partOf(kit, MUZZLE)], grip = GRIPS[partOf(kit, GRIP)], mag = partOf(kit, MAGAZINE)
   let shapes: Shapes | null = null, mags: Map<string, THREE.BufferGeometry> | null = null
   if (kit) {
-    if (!own.skin) stay('kit', gun.far)
-    const [lib, other] = await Promise.all([library(gun.far), mag ? magazines(gun.id) : null]).catch(e => { if (!own.skin) leave('kit', gun.far); throw e }), skin = own.skin ?? await gunskin(lib.sheets, gun.paint, !gun.far)
-    // Two calls at once each asked for a skin: one is enough.
-    if (own.skin && own.skin !== skin) { skin.dispose(); leave('kit', gun.far) } else own.skin = skin
+    const first = !own.skin; if (first) stay('kit', gun.far)
+    const [lib, other] = await Promise.all([library(gun.far), mag ? magazines(gun.id) : null]).catch(e => { if (first) leave('kit', gun.far); throw e }), skin = own.skin ?? await gunskin(lib.sheets, gun.paint, !gun.far)
+    // Two calls at once each asked for a skin: one is enough. And the gun may be gone by now.
+    if (first && (own.skin || own.gone)) { if (skin !== own.skin) skin.dispose(); leave('kit', gun.far) } else own.skin = skin
     if (turn !== own.turn) return
     shapes = lib.parts; mags = other
   }
@@ -94,7 +97,14 @@ function without(o: THREE.Mesh, loose: Gun3D['loose'], gone: string[]) {
   return () => { o.geometry = all; for (const k in geo.attributes) geo.deleteAttribute(k); geo.dispose() }
 }
 
-/** Behind the loading screen: the light parts, and every gun's other magazines, so a new kit in the middle of a match loads nothing. Call the answer when the match is over. */
-export async function stockKits() { stay('kit', true); await Promise.all([library(true), ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id)))]); return () => leave('kit', true) }
+/** Behind the loading screen: the parts, whole and light, and every gun's other magazines, so a new kit in the middle of a match loads nothing. Call the answer when the match is over. */
+export async function stockKits() {
+  for (const far of [true, false]) stay('kit', far)
+  await Promise.all([library(true), library(false), ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id)))]); return () => { for (const far of [true, false]) leave('kit', far) }
+}
+/** The glass of all sights, too small to see. It stands in the place while that is made ready, so the first scope of a match compiles nothing. */
+export function panes() {
+  const g = new THREE.PlaneGeometry(0.001, 0.001), all = new THREE.Group(); g.setAttribute('disc', g.attributes.uv); all.add(...[kitGlass.reflex, frontGlass, darkGlass].map(m => new THREE.Mesh(g, m))); return all
+}
 export const kitted = (gun: Gun3D) => fitted.get(gun)?.kit ?? 0
 

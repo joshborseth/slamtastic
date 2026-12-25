@@ -1,9 +1,9 @@
 /** Looks out of somebody else's eyes, with their hands, their gun and their colours. */
-import { scoped } from '../../shared/kits.ts'
+import { quiet, scoped } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Happening } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
-import { Hands, type HandsState } from '../gfx/hands.ts'
+import { Hands, type HandsState, type Piece } from '../gfx/hands.ts'
 import { ropeFrom } from '../gfx/hands/ride.ts'
 import { core as coreModel, grenade, OURS, THEIRS } from '../gfx/things.ts'
 import { settings } from '../settings.ts'
@@ -19,12 +19,12 @@ export class Pov {
   seat = -1
   private look = settings.look; private yaw = 0; private pitch = 0; private stairs = 0; private lastY = 0; private beat = 0; private feel = new Feel(); private bolt = -1; private worn = ''; private h = 1.8; private work = 0; private tap = 0; private readonly noise
   constructor(private g: Game) {
-    this.noise = new HandSounds(g.sound); this.hands.ball.add(this.core); this.hands.nade.add(grenade(1)); this.ready = this.hands.carry([0], settings.look)
+    this.noise = new HandSounds(g.sound); this.hands.ball.add(this.core); this.hands.nade.add(grenade(1)); this.ready = this.hands.carry([[0, 0]], settings.look)
     this.hands.root.visible = false; g.group.add(this.hands.root)
   }
   /** Puts on their gloves and takes their guns before anyone looks. */
   dress(o: Other) {
-    const look = o.who?.look ?? settings.look, key = JSON.stringify(look), guns = [...new Set([o.seen?.gun ?? 0, o.who?.gun ?? 0, L.SIDEARM])]
+    const look = o.who?.look ?? settings.look, key = JSON.stringify(look), guns: Piece[] = [[o.seen?.gun ?? 0, o.seen?.kit ?? 0], [o.who?.gun ?? 0, o.who?.kit ?? 0], [L.SIDEARM, 0]]
     this.look = look
     if (key !== this.worn) { this.worn = key; void this.hands.wear(look) }
     void this.hands.carry(guns, look)
@@ -48,7 +48,7 @@ export class Pov {
     const cut = g.last?.match[L.Match.attack] !== s.team
     this.work = d.work ? Math.min(1, this.work + dt / (cut ? 5 : 4)) : 0
     this.tap = d.work ? this.tap - dt : 0; if (d.work && this.tap <= 0) { this.tap = 0.2 + Math.random() * 0.2; g.sound.play('key') }
-    const h: HandsState = { gun: d.gun, ads, sprint: d.sprint, speed, ground: d.ground, slide: d.slide, wall: d.wall, jet: d.jet, carry: d.carry, work: this.work, reload: d.reload, empty: false, melee: d.melee, nade: d.nade, swap: d.swap, shot: o.shot, bolt: this.bolt, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, ahead: d.forward, beat: this.beat, zip: zip ? 1 : 0, ...(rope ? ropeFrom(rope, false, cam) : null), team: s.team, cut }
+    const h: HandsState = { gun: d.gun, kit: s.kit, ads, sprint: d.sprint, speed, ground: d.ground, slide: d.slide, wall: d.wall, jet: d.jet, carry: d.carry, work: this.work, reload: d.reload, empty: false, melee: d.melee, nade: d.nade, swap: d.swap, shot: o.shot, bolt: this.bolt, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, ahead: d.forward, beat: this.beat, zip: zip ? 1 : 0, ...(rope ? ropeFrom(rope, false, cam) : null), team: s.team, cut }
     this.hands.update(dt, h, this.look, cam); this.noise.frame(dt, h)
     const dark = scoped(d.gun, s.kit) && ads > 0.9
     g.eyes.scoped = dark; g.eyes.lens(ads)
@@ -62,8 +62,8 @@ export class Pov {
       case L.E_SHOT: {
         const from = this.hands.muzzle(new V(), g.view.camera, g.view.near), dir = at.clone().sub(from).normalize(), ads = o?.man.doing.ads ?? 0
         if (o) o.shot = 0
-        this.hands.fired(ads); g.fx.shot(from, dir, e.b, true, ads); g.fx.tracer(from, at, e.b, false, true)
-        s.shot(e.b); g.news.landed(e.v, at, new V(e.nx, e.ny, e.nz), dir, e.b); if (e.b === 2) this.bolt = 0
+        this.hands.fired(ads); g.fx.shot(from, dir, e.b, true, ads, quiet(o?.seen?.kit ?? 0)); g.fx.tracer(from, at, e.b, false, true)
+        s.shot(e.b, { hush: quiet(o?.seen?.kit ?? 0) }); g.news.landed(e.v, at, new V(e.nx, e.ny, e.nz), dir, e.b); if (e.b === 2) this.bolt = 0
         break
       }
       case L.E_PELLET: { const from = this.hands.muzzle(new V(), g.view.camera, g.view.near); g.fx.tracer(from, at, BREAKER, false, true); g.news.landed(e.v, at, new V(e.nx, e.ny, e.nz), at.clone().sub(from).normalize(), BREAKER, false); break }

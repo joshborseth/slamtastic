@@ -52,7 +52,7 @@ export type Fit = keyof typeof FIT
 const RACK: Record<number, [PartName, string]> = { 0: ['handle', 'bolt'], 1: ['bolt', 'bolt'], 2: ['bolt', 'bolt'], 3: ['bolt', 'bolt'], 4: ['slide', 'bolt'], 5: ['pump', 'pump'], 6: ['cover', 'cover'] }
 const near = (k: number, dt: number) => 1 - Math.exp(-dt * k)
 /** `here` is whether there is a body yet: nobody wants to see a gun float. */
-type Man = { man: Soldier; key: string; gun: number; here: boolean }
+type Man = { man: Soldier; key: string; gun: number; kit: number; here: boolean }
 
 export class Stage {
   private hero: Man | null = null; private squad: Man[] = []; private guests = new Map<number, Man>(); private group = new THREE.Group(); private motes: Motes | null = null
@@ -75,7 +75,7 @@ export class Stage {
     this.place = world; this.red = false
     world.group.traverse(o => { if (o.userData.cloth) this.cloth = (o as THREE.Mesh).geometry }); this.cloth?.setDrawRange(0, (this.cloth.index!.count / 3) * 2)
     if (!this.hero) {
-      this.hero = this.hire(settings.look, settings.gun)
+      this.hero = this.hire(settings.look, settings.gun, settings.kit)
       this.squad = SQUAD.map(([x, z], i) => { const m = this.hire({ ...plain(), ...MATES[i][0] }, MATES[i][1]); m.man.root.position.set(x, 0, z); return m })
       this.group.add(this.stand)
       const { sun, sunColor } = world.map
@@ -93,12 +93,12 @@ export class Stage {
     free(this.hung); this.dummy?.dispose(); for (const g of this.racked) g.dispose(); this.gun?.dispose(); this.motes?.dispose()
     this.hero = this.dummy = this.gun = this.motes = null; this.squad = []; this.racked = []; this.guests.clear(); this.gunKey = ''; this.stand.clear(); this.hung.clear(); this.group.clear()
   }
-  private hire(look: Look, gun: number): Man {
-    const man = new Soldier(look, false, true), m: Man = { man, key: JSON.stringify(look), gun, here: false }
-    man.team = new THREE.Color(0.3, 1.5, 3.2); man.doing.gun = gun; man.doing.calm = 1; this.group.add(man.root); void man.arm(gun, look); void man.wear(look).then(() => { m.here = true; this.show() })
+  private hire(look: Look, gun: number, kit = 0): Man {
+    const man = new Soldier(look, false, true), m: Man = { man, key: JSON.stringify(look), gun, kit, here: false }
+    man.team = new THREE.Color(0.3, 1.5, 3.2); man.doing.gun = gun; man.doing.calm = 1; this.group.add(man.root); void man.arm(gun, look, kit); void man.wear(look).then(() => { m.here = true; this.show() })
     return m
   }
-  private dressMan(m: Man, look: Look, gun: number) { const key = JSON.stringify(look); if (key === m.key && gun === m.gun) return; m.key = key; m.gun = gun; m.man.doing.gun = gun; void m.man.arm(gun, look); void m.man.wear(look) }
+  private dressMan(m: Man, look: Look, gun: number, kit: number) { const key = JSON.stringify(look); if (key === m.key && gun === m.gun && kit === m.kit) return; m.key = key; m.gun = gun; m.kit = kit; m.man.doing.gun = gun; void m.man.arm(gun, look, kit); void m.man.wear(look) }
   /** One of every long gun, upright in the rack on the left wall. They come when all the rest is on the screen. */
   async rack() {
     if (this.racked.length) return
@@ -118,7 +118,7 @@ export class Stage {
   dress() {
     for (const g of this.samples) g.skin.color.set(settings.look.gun)
     this.studio.again()
-    if (this.hero) this.dressMan(this.hero, { ...settings.look }, settings.gun)
+    if (this.hero) this.dressMan(this.hero, { ...settings.look }, settings.gun, settings.kit)
     if (this.bench) void this.arm()
   }
   /** This gun in every camouflage, close up and alive, one in each canvas. */
@@ -199,7 +199,7 @@ export class Stage {
     const count = [0, 0]
     for (const p of [...l.people].sort((a, b) => +(b.id === l.you) - +(a.id === l.you))) {
       let m = this.guests.get(p.id)
-      if (!m) this.guests.set(p.id, (m = this.hire(p.look, p.gun))); else this.dressMan(m, p.look, p.gun)
+      if (!m) this.guests.set(p.id, (m = this.hire(p.look, p.gun, p.kit))); else this.dressMan(m, p.look, p.gun, p.kit)
       const k = count[p.team]++, [x, z] = LINE[k * 2 + p.team]
       m.man.root.position.set(x, 0, z); m.man.root.rotation.y = Math.PI - x * 0.09; m.man.team = p.team ? new THREE.Color(3.6, 0.7, 0.25) : new THREE.Color(0.3, 1.5, 3.2)
     }

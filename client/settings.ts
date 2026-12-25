@@ -47,6 +47,8 @@ export const settings = load()
 export const sides = (): readonly [ours: string, theirs: string] => [(FRIENDS[settings.friend] ?? FRIENDS[0])[1], (ENEMIES[settings.enemy] ?? ENEMIES[0])[1]]
 /** Takes these classes, and the gun of the one in hand with its camouflage. */
 export function hold(c: Classes) { Object.assign(settings, held(c)); settings.look.gunCamo = settings.camos[settings.gun]; settings.look.sideCamo = settings.camos[4] }
+/** What is on our own gun of this kind: the class in hand says it, else the first class that has one. */
+export const kitFor = (gun: number) => (gun === settings.gun ? settings.kit : settings.classes.list.find(c => c.gun === gun)?.kit ?? 0)
 const ears = new Set<() => void>()
 export const onSettings = (f: () => void) => { ears.add(f); return () => { ears.delete(f) } }
 export function save() { try { localStorage.setItem(SLOT, JSON.stringify(settings)) } catch { /* A private window may refuse. The game goes on. */ } for (const f of ears) f() }

@@ -3,9 +3,10 @@ import * as THREE from 'three'
 import { camoOf, type Look, type Paint } from '../../shared/look.ts'
 import { free } from './free.ts'
 import { gun3D, type Gun3D } from './guns.ts'
+import { fitKit } from './kit3d.ts'
 import { Arms, BODY, type Side } from './hands/arms.ts'
 import { Blade } from './hands/blade.ts'
-import { HOLDS, PATHS, SHELL, TURN, type Cut, type Hold } from './hands/holds.ts'
+import { holdOf, PATHS, SHELL, TURN, type Cut, type Hold } from './hands/holds.ts'
 import { Inspect } from './hands/inspect.ts'
 import { device } from './hands/kit.ts'
 import { AT, foot, moveSets, row, type Move, type MoveSet, type SetName, type Spot } from './hands/moves.ts'
@@ -20,7 +21,7 @@ const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
 /** Everything that is -1 is not happening; else it runs from 0 to 1. */
 export type HandsState = {
-  gun: number; ads: number; sprint: number; speed: number; ground: boolean; slide: boolean; wall: number; jet: boolean; carry: boolean; work: number
+  gun: number; kit?: number; ads: number; sprint: number; speed: number; ground: boolean; slide: boolean; wall: number; jet: boolean; carry: boolean; work: number
   reload: number; empty: boolean; melee: number; nade: number; swap: number; shot: number; bolt: number; turnX: number; turnY: number; low: number; up: number
   /** Speed to the right and ahead, how deep in water (0 to 1), how far through pulling up onto a ledge. */
   side?: number; ahead?: number; wet?: number; mantle?: number
@@ -35,6 +36,8 @@ export type HandsState = {
   /** What the computer on the wrist shows, and whose side lights it (0 blue, 1 red). */
   readout?: Readout; team?: number
 }
+/** A gun and what is on it. */
+export type Piece = readonly [id: number, kit: number]
 const SIDES = [new THREE.Color(0.16, 0.9, 2.6), new THREE.Color(3, 0.35, 0.2)]
 /** `pivot` is where the source's middle lies on our gun, for what goes along with the left hand. A loose shell goes with the hand all the way, so it has a second one. */
 type Held = { gun: Gun3D; hold: Hold; laid: Record<string, Laid>; pivot: Record<string, readonly [V, V]>; carried: { part: THREE.Object3D; rest: THREE.Matrix4 }[] }
@@ -64,15 +67,15 @@ export class Hands {
   get gun() { return this.held?.gun ?? null }
   async wear(look: Look) { this.look = look; this.arms?.wear(look); await this.blade?.wear(look) }
   /** Loads the guns this player will carry, so changing hands never waits, and lets go of those from before. */
-  async carry(ids: readonly number[], look: Look & Paint) {
-    const wanted = (this.wanted = new Set(ids.map(id => keyOf(id, look)))), sets = await moveSets()
+  async carry(guns: readonly Piece[], look: Look & Paint) {
+    const wanted = (this.wanted = new Set(guns.map(g => keyOf(g, look)))), sets = await moveSets()
     this.poses ??= poses(sets)
     if (!this.blade) { this.blade = new Blade(sets.knife); this.root.add(this.blade.root, this.blade.trail.mesh) }
     void this.blade.wear(look)
-    await Promise.all(ids.map(async id => {
-      const key = keyOf(id, look); if (this.guns.has(key)) return
-      const gun = await gun3D(id, look, 1)
-      if (this.wanted !== wanted || this.guns.has(key)) gun.dispose(); else this.guns.set(key, take(gun, sets))
+    await Promise.all(guns.map(async g => {
+      const key = keyOf(g, look); if (this.guns.has(key)) return
+      const gun = await gun3D(g[0], look, 1); await fitKit(gun, g[1], 1)
+      if (this.wanted !== wanted || this.guns.has(key)) gun.dispose(); else this.guns.set(key, take(gun, g[1], sets))
     }))
     if (this.wanted === wanted) this.tidy()
   }
@@ -98,7 +101,7 @@ export class Hands {
   update(dt: number, s: HandsState, look: Look & Paint, camera: THREE.Camera) {
     this.root.position.copy(camera.position); this.root.quaternion.copy(camera.quaternion); this.time += dt
     // The old gun goes down before the new one comes up.
-    const want = this.guns.get(keyOf(s.gun, look))
+    const want = this.guns.get(keyOf([s.gun, s.kit ?? 0], look))
     if (want && want !== this.held) {
       if (this.held && s.swap >= 0 && s.swap < SWAP) this.from = this.held
       else { this.hold.clear(); this.hold.add(want.gun.root); this.held = want; this.from = null; this.play.cut(); this.tidy() }
@@ -223,9 +226,9 @@ export class Hands {
   get turned() { return this.hold.getWorldQuaternion(new Q()) }
 }
 /** Works out how each set of moves lies on this gun. */
-function take(gun: Gun3D, sets: Record<SetName, MoveSet>): Held {
+function take(gun: Gun3D, kit: number, sets: Record<SetName, MoveSet>): Held {
   const left = (m: Move, f: number) => (m.read(f, spare), spare.slice(AT.digits + 64)), fist = left(sets.knife.moves.idle, 0), open = left(sets.carbine.moves.reload, 42)
-  const { id, at, parts } = gun, hold = HOLDS[id], load = parts.mag ?? parts.shell, rest = load ? foot(new THREE.Box3().setFromObject(load)) : at.well, laid: Held['laid'] = {}, pivot: Held['pivot'] = {}, turned = at.bolt.clone(), shell = !parts.mag && !!parts.shell
+  const { id, at, parts } = gun, hold = holdOf(id, kit), load = parts.mag ?? parts.shell, rest = load ? foot((load as THREE.Mesh).geometry.boundingBox!) : at.well, laid: Held['laid'] = {}, pivot: Held['pivot'] = {}, turned = at.bolt.clone(), shell = !parts.mag && !!parts.shell
   if (hold.acts.cycle && parts.bolt && !parts.pump) { gun.set('bolt', TURN.part); parts.bolt.updateMatrix(); turned.applyMatrix4(parts.bolt.matrix); gun.set('bolt', 0) }
   for (const name of new Set([hold.set, ...Object.values(hold.acts).flatMap(l => l.map(c => setOf(c[1], hold)))])) {
     const set = sets[name], from = rest.clone().sub(set.at.well), port = p2.set(0, 0, 0)
@@ -245,4 +248,4 @@ const SWAP = 0.26
 /** The moves rest a while after the cut. In a fight nobody does, so that part goes by faster. */
 const through = (t: number) => (t < 0.3 ? t : Math.min(1, 0.3 + (t - 0.3) * 2))
 const setOf = (move: string, hold: Hold) => (move.includes('/') ? move.slice(0, move.indexOf('/')) : hold.set) as SetName
-const keyOf = (id: number, look: Paint) => `${id}:${look.gun}:${camoOf(id, look)}`
+const keyOf = ([id, kit]: Piece, look: Paint) => `${id}:${kit}:${look.gun}:${camoOf(id, look)}`

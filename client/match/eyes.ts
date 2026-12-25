@@ -38,7 +38,7 @@ export class Eyes {
   /** The player changed how they look or what they carry. */
   redress() { void this.hands.wear(settings.look); void this.arm(); void this.ghost.wear(settings.look) }
   /** Brings our gun, the one for the next life and the pistol. The rest would only fill the graphics card. */
-  private arm() { const l = settings.look; this.armed = [this.g.rules.own.u[P.main], settings.gun, l.gunCamo, l.gun, l.sideCamo]; this.wears = { ...l, camos: [...settings.camos] }; return this.hands.carry([...new Set([this.armed[0] as number, settings.gun, L.SIDEARM])], this.wears) }
+  private arm() { const l = settings.look, u = this.g.rules.own.u; this.armed = [u[P.main], u[P.kit], settings.gun, settings.kit, l.gunCamo, l.gun, l.sideCamo]; this.wears = { ...l, camos: [...settings.camos] }; return this.hands.carry([[u[P.main], u[P.kit]], [settings.gun, settings.kit], [L.SIDEARM, 0]], this.wears) }
   back() { const f = this.g.rules.own.f; this.dead = null; this.limbo = 0; this.g.input.face(f[P.yaw], 0); this.lastYaw = this.g.input.yaw; this.lastPitch = 0; this.stairs = 0; this.lastY = f[P.y]; this.feel.still(); const flourish = this.g.last?.match[L.Match.phase] === 0; this.hands.begin(flourish); this.noise.begin(flourish) }
   /** We were hit from `yaw`, where 0 is straight ahead. */
   hit(much: number, yaw = 0) { this.hurt = Math.min(1, this.hurt + much / 90); const k = clamp(much / 60, 0.15, 0.8); this.feel.struck(Math.sin(yaw), k); this.hands.struck(Math.sin(yaw), k) }
@@ -52,7 +52,7 @@ export class Eyes {
     this.dead = new Down(g, g.view.camera.position.clone(), by, moving, push, deed); const killer = deed && g.people.get(by); if (killer) g.pov.dress(killer)
     g.sound.play('down'); if (!o) return
     Object.assign(o.man.doing, this.ghost.doing); o.man.root.position.copy(this.ghost.root.position); o.man.root.rotation.copy(this.ghost.root.rotation)
-    void o.man.arm(g.self.gun, o.who?.look); o.man.update(0.016, g.view.camera.position); g.people.fall(g.me, push, moving, 0.7)
+    void o.man.arm(g.self.gun, o.who?.look, g.self.kit); o.man.update(0.016, g.view.camera.position); g.people.fall(g.me, push, moving, 0.7)
   }
 
   frame(dt: number) {
@@ -83,10 +83,10 @@ export class Eyes {
     // The rounds count before the move is over: it goes on as it began.
     if (this.through < 0 || reload < this.through) this.dry = self.ammo === 0
     this.through = reload
-    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, L.THROW), cook: f[P.cook] > 0 && f[P.nade_t] <= 0 ? L.FUSE - f[P.cook] : -1, swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
+    const s: HandsState = { gun: self.gun, kit: self.kit, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, L.THROW), cook: f[P.cook] > 0 && f[P.nade_t] <= 0 ? L.FUSE - f[P.cook] : -1, swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch
     const shown = this.readout; shown.ammo = self.ammo; shown.mag = gun[G.mag]; shown.hp = f[P.hp]; shown.yaw = inp.yaw; shown.clock = g.last && g.mode !== L.M_RANGE ? Math.max(0, floats(g.last.match)[L.Match.clock]) : g.time
-    const a = this.armed, l = settings.look; if (a[0] !== u[P.main] || a[1] !== settings.gun || a[2] !== l.gunCamo || a[3] !== l.gun || a[4] !== l.sideCamo) void this.arm()
+    const a = this.armed, l = settings.look; if (a[0] !== u[P.main] || a[1] !== u[P.kit] || a[2] !== settings.gun || a[3] !== settings.kit || a[4] !== l.gunCamo || a[5] !== l.gun || a[6] !== l.sideCamo) void this.arm()
     if (inp.peeked()) { const what = this.hands.inspect(); if (what) { g.sound.play(what === 'gun' ? 'inspect' : 'knifespin'); g.hud.hints.did('inspect') } }
     this.hands.update(dt, s, this.wears, cam); if (alive && !over) { this.noise.frame(dt, s, this.hands.over); this.mags.frame(this.hands.gun, s, cam, g.view.near, t1.set(f[P.vx], f[P.vy], f[P.vz])) }
     this.scoped = sniper && ads > 0.9 && alive && !over

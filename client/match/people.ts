@@ -1,6 +1,7 @@
 /** Everyone's bodies, put where they were at a given moment. Used for the match as it runs and for replays. */
 import * as THREE from 'three'
 import type { Look } from '../../shared/look.ts'
+import { scoped } from '../../shared/kits.ts'
 import type { Seen, Snapshot, Who } from '../../shared/net.ts'
 import { surfaceOf, type Sound } from '../audio.ts'
 import type { Game } from '../game.ts'
@@ -28,7 +29,6 @@ export type Other = {
   edge: number; climb: number
 }
 /** The Verdict, the only gun with a long scope. */
-const SCOPED = 2
 const on = new V(), way = new V(), go = new V(), side = new V(), foot = new V(), none = new V()
 /** How far something is between two messages, or -1 when it is not done. */
 const part = (a: number, b: number, k: number) => (a < 0 || b < a ? b : mix(a, b, k))
@@ -89,7 +89,7 @@ export class People {
         if (s.seat === hide) { man.root.visible = false; man.rig.reset(); man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
         o.last.copy(man.root.position); if (o.last.distanceToSquared(on) > 9) o.last.copy(on)
         g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
-        if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
+        if (man.gun?.id !== s.gun || man.kit !== s.kit) void man.arm(s.gun, o.who?.look, s.kit)
         const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; const v = Math.hypot(s.vx, s.vz); if ((s.ground || s.wall) && s.h > 1.5 && v > 0.7) this.step(man.root.position, v, s.team !== g.team) }
         o.flame.set(s.jet ? 1 : 0, { x: on.x, y: on.y + 1, z: on.z }, 1, s.team !== g.team); o.rope.set(s.zip ? 1 : 0, { x: on.x, y: on.y + s.h, z: on.z }, 0.8 + Math.hypot(s.vx, s.vz) / 45, s.team !== g.team)
         if (s.jet) for (const i of [0, 1]) g.fx.thrust(man.nozzle(i, foot), way.set(sin * 0.25, -1, cos * 0.25).normalize(), s.team === g.team ? OURS : THEIRS, dt)
@@ -101,7 +101,7 @@ export class People {
       man.root.visible = !inside && (!s.safe || man.dead || Math.sin(g.time * 40) > -0.4)
       man.update(dt, eye)
       // Whoever aims at us through a scope gives themselves away.
-      if (s.gun === SCOPED && s.team !== g.team && !man.dead && man.root.visible && man.doing.ads > 0.5) this.glints.add(man.glass(on), glare(on, yaw, man.doing.pitch, eye) * clamp(man.doing.ads * 2 - 1))
+      if (scoped(s.gun, s.kit) && s.team !== g.team && !man.dead && man.root.visible && man.doing.ads > 0.5) this.glints.add(man.glass(on), glare(on, yaw, man.doing.pitch, eye) * clamp(man.doing.ads * 2 - 1))
     }
   }
   /** How high the ground is where a foot comes down, and which way it faces. Nothing inside walls and crates. */

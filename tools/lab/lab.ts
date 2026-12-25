@@ -16,10 +16,10 @@ view.world(await loadWorld(map, view.renderer, view.scene, 4096, () => {}))
 view.look.exposure = map.exposure; view.handsOn = false; view.setFov(60)
 const men: Soldier[] = []
 Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: number, z: number, yaw: number, pitch: number) { view.camera.position.set(x, y, z); view.camera.rotation.set(pitch, yaw, 0, 'YXZ') },
-  async add(x: number, z: number, yaw: number, gun: number, seed: number | object, doing: object, frames = 60) {
+  async add(x: number, z: number, yaw: number, gun: number, seed: number | object, doing: object, frames = 60, kit = 0) {
     const m = new Soldier(typeof seed === 'number' ? (seed < 0 ? plain() : anyLook(seed)) : { ...plain(), ...seed })
     m.root.position.set(x, 0, z); m.root.rotation.y = yaw; Object.assign(m.doing, doing, { gun }); view.scene.add(m.root); men.push(m)
-    await m.arm(gun); await m.wear(m.look); for (let i = 0; i < frames; i++) m.update(1 / 60, view.camera.position)
+    await m.arm(gun, m.look, kit); await m.wear(m.look); for (let i = 0; i < frames; i++) m.update(1 / 60, view.camera.position)
     m.root.updateMatrixWorld()
   },
   /** The walls of light round the map's ground number `i`, on a flat floor: 0 nobody's, 1 ours, 2 theirs, 3 fought over. */

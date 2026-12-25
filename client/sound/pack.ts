@@ -3,7 +3,7 @@
  *  They are Ogg Opus. For a browser that cannot decode that, such as Safari before 18.4, there is a second, larger copy as AAC. */
 import { file } from '../file.ts'
 export const RATE = 48000
-const ALWAYS = ['menu', 'game', 'voice']
+const ALWAYS = ['menu', 'game', 'hush', 'voice']
 /** One recording: how loud it is, how long, and for a loop how much of it runs on past both ends. */
 export type Take = { buffer: AudioBuffer; loud: number; secs: number; lead: number }
 /** Something long, in pieces of a few seconds. Each begins `lead` seconds before its time. `at` says when piece `i` begins. */

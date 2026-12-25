@@ -26,10 +26,10 @@ export class News {
     switch (e.kind) {
       case L.E_SHOT: {
         if (mine) break
-        if (o) { o.shot = 0; if (!quiet(o.seen?.kit ?? 0)) o.loud = g.time }
+        const hush = quiet(o?.seen?.kit ?? 0); if (o) { o.shot = 0; if (!hush) o.loud = g.time }
         const enemy = o?.seen?.team !== g.team, from = o ? o.man.muzzle(new V()) : at, dir = at.clone().sub(from).normalize()
-        fx.shot(from, dir, e.b, false, g.replay.quiet ? 1 : 0); if (!g.replay.quiet) fx.tracer(from, at, e.b, enemy)
-        s.shot(e.b, { at: from, foe: enemy })
+        fx.shot(from, dir, e.b, false, g.replay.quiet ? 1 : 0, hush); if (!g.replay.quiet) fx.tracer(from, at, e.b, enemy)
+        s.shot(e.b, { at: from, foe: enemy, hush })
         this.landed(e.v, at, new V(e.nx, e.ny, e.nz), dir, e.b)
         const eye = g.view.camera.position, k = clamp(eye.clone().sub(from).dot(dir), 0, from.distanceTo(at)), near = from.clone().addScaledVector(dir, k)
         if (k > 2 && enemy) { const d = near.distanceTo(eye); s.bullet(near, d); if (d < 1.8) fx.whip(near, dir) }

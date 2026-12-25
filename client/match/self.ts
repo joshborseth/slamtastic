@@ -1,4 +1,5 @@
 /** Our own body: plays our moves ahead of the server, and lets us see and hear them at once. */
+import { quiet } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import { IDLE, roundStick, TICK, type Command, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
@@ -78,8 +79,8 @@ export class Self {
     switch (u[o]) {
       case L.E_SHOT: {
         const id = u[o + 2], g = this.stats, from = hands.muzzle(new V(), this.g.view.camera, this.g.view.near), dir = at.clone().sub(from).normalize(), aimed = this.P(P.ads)
-        this.shot = 0; this.g.story.shots++; this.g.trainer?.shot(); hands.fired(aimed); fx.shot(from, dir, id, true, aimed); fx.tracer(from, at, id, false, true)
-        s.shot(id, { left: this.ammo / g[G.mag] }); this.g.news.landed(v, at, new V(f[o + 7], f[o + 8], f[o + 9]), dir, id)
+        this.shot = 0; this.g.story.shots++; this.g.trainer?.shot(); hands.fired(aimed); fx.shot(from, dir, id, true, aimed, quiet(this.kit)); fx.tracer(from, at, id, false, true)
+        s.shot(id, { left: this.ammo / g[G.mag], hush: quiet(this.kit) }); this.g.news.landed(v, at, new V(f[o + 7], f[o + 8], f[o + 9]), dir, id)
         const [strong, weak, ms] = KICK[id] ?? KICK[0]; input.shake(strong, weak, ms); if (id === 2 || id === BREAKER) fx.shake = Math.max(fx.shake, 0.3 - aimed * 0.1)
         if (id === 2) this.bolt = 0; else eyes.eject(id)
         break

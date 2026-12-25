@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { camoOf, type Look } from '../../shared/look.ts'
 import { free } from './free.ts'
 import { gun3D, knife3D, type Gun3D } from './guns.ts'
+import { fitKit } from './kit3d.ts'
 import { trolley } from './hands/kit.ts'
 import { FOE, FRIEND } from './sides.ts'
 import { Badge } from './soldier/badge.ts'
@@ -18,7 +19,7 @@ const V = THREE.Vector3, AHEAD = new V(0, 0, -1)
 /** From the left wrist to the middle of the fist. */
 const PALM = new V().subVectors(rest[I.middleL1], rest[I.handL]).multiplyScalar(0.75).add(new V(0.045, -0.045, 0))
 /** Up to which distance each of the lists of triangles is drawn. */
-const NEAR = [7, 20], BIG = new Set(['mag', 'slide', 'pump'])
+const NEAR = [7, 20], BIG = new Set(['mag', 'slide', 'pump', 'kit'])
 /** Where the jets of each pack end, on the back. */
 const NOZZLES = [[0.103, 0.975, 0.255], [0.118, 1.015, 0.252], [0.135, 1.01, 0.252]]
 const unseen = () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), bodyUnseen = unseen(), gunUnseen = unseen()
@@ -56,7 +57,7 @@ export class Soldier {
   readonly rig = new Rig()
   readonly doing = still()
   readonly paint = paint()
-  gun: Gun3D | null = null
+  gun: Gun3D | null = null; kit = 0
   look: Look
   private frame = new Frame(this.rig); private mesh: THREE.SkinnedMesh; private ranges: [number, number][] = []; private step = 0; private wish = ''
   private badge = new Badge(); private hold = new THREE.Group(); private bar: ReturnType<typeof trolley> | null = null; private strap: Strap | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; /** The last hit, for as long as a picture. */ private blow: Blow | null = null; private hits = 0; private out = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1
@@ -95,21 +96,21 @@ export class Soldier {
     this.mesh.geometry.dispose(); this.mesh.geometry = shape; this.mesh.visible = true; this.ranges = ranges; this.out = out
     this.paint.own.uSkin.value.setRGB(skin[0], skin[1], skin[2]); this.paint.own.uTone.value.setRGB(tone[0], tone[1], tone[2]); shape.setDrawRange(...ranges[this.step])
   }
-  /** Takes this gun in hand once it is here. */
-  arm(id: number, look = this.look) {
-    const key = `${id}:${look.gun}:${camoOf(id, look)}`
-    if (key !== this.asks) { this.asks = key; this.armed = this.take(id, look).catch(e => { this.asks = ''; console.error(e) }) }
+  /** Takes this gun in hand once it is here, with these parts on it. */
+  arm(id: number, look = this.look, kit = 0) {
+    const key = `${id}:${kit}:${look.gun}:${camoOf(id, look)}`
+    if (key !== this.asks) { this.asks = key; this.armed = this.take(id, look, kit).catch(e => { this.asks = ''; console.error(e) }) }
     return this.armed
   }
-  private async take(id: number, look: Look) {
-    const turn = ++this.reached, g = await gun3D(id, look)
+  private async take(id: number, look: Look, kit: number) {
+    const turn = ++this.reached, g = await gun3D(id, look); await fitKit(g, kit)
     if (turn !== this.reached) { g.dispose(); return }
     if (this.ghost) g.root.traverse(o => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = gunUnseen })
     // Small parts throw no shadow, and from afar they are left out.
     this.small = []; g.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.name !== 'body') { o.castShadow = false; if (!BIG.has(o.name)) this.small.push(o) } })
     for (const o of this.small) o.visible = o.name !== 'shell' && this.step === 0
     this.hold.clear(); this.hold.add(g.root); this.gun?.dispose()
-    this.gun = g; this.rig.butt = new THREE.Box3().setFromObject(g.parts.body).max.z
+    this.gun = g; this.kit = kit; this.rig.butt = new THREE.Box3().setFromObject(g.parts.body).max.z
   }
   set team(c: THREE.Color) { this.light(c, c.b > c.r) }
   private light(c: THREE.Color, ours: boolean) { this.paint.own.uTeam.value = c; this.ours = ours; this.badge.draw(this.look, ours) }
@@ -169,7 +170,7 @@ export class Soldier {
   private onGun(p: THREE.Vector3) { return p.applyQuaternion(this.rig.gunRot).add(this.rig.gunAt).applyMatrix4(this.root.matrixWorld) }
   muzzle(out: THREE.Vector3) { return this.onGun(out.copy(this.gun?.at.muzzle ?? out.set(0, 0.05, -0.6))) }
   /** The front glass of a scope. */
-  glass(out: THREE.Vector3) { out.copy(this.gun?.at.eye ?? out.set(0, 0.11, 0)); out.z -= 0.32; return this.onGun(out) }
+  glass(out: THREE.Vector3) { if (this.gun?.front) return this.onGun(out.copy(this.gun.front)); out.copy(this.gun?.at.eye ?? out.set(0, 0.11, 0)); out.z -= 0.32; return this.onGun(out) }
   headTop(out: THREE.Vector3) { return out.copy(this.rig.pos[I.head]).applyMatrix4(this.root.matrixWorld) }
   dispose() { this.asked++; this.reached++; this.strap?.dispose(); this.gun?.dispose(); this.knife?.skin.dispose(); if (this.bar) free(this.bar.root); this.mesh.geometry.dispose(); this.paint.dispose(); this.badge.texture.dispose(); this.frame.dispose(); this.root.removeFromParent() }
 }

@@ -37,7 +37,7 @@ export function handsLab(view: View) {
     return s
   }
   /** Plays `what` with a gun and shows `n` moments between `from` and `to` seconds. `before` seconds of rest come first. `at` is where the eye stands: x, y, z, yaw, pitch, `rope` the one it rides on. */
-  type Order = { what: string; gun?: number; from?: number; to?: number; n?: number; cols?: number; eye?: string; fov?: number; before?: number; look?: Partial<Look>; with?: Partial<HandsState>; zoom?: [number, number, number]; yaw?: number; whole?: number; cut?: number; hold?: object; label?: string; at?: [number, number, number, number, number]; rope?: { a: number[]; b: number[] } }
+  type Order = { what: string; gun?: number; from?: number; to?: number; n?: number; cols?: number; eye?: string; fov?: number; before?: number; look?: Partial<Look>; with?: Partial<HandsState>; zoom?: [number, number, number]; yaw?: number; whole?: number; cut?: number; hold?: object; label?: string; at?: [number, number, number, number, number]; rope?: { a: number[]; b: number[] }; kit?: number }
   /** Several strips on one page, one after the other. */
   async function sheet(list: Order[], cols: number) { let k = 0; for (const o of list) k = await strip({ ...o, cols }, k) }
   async function strip(o: Order, first = 0) {
@@ -46,14 +46,14 @@ export function handsLab(view: View) {
     if (hands) view.scene.remove(hands.root)
     const held = HOLDS[gun], before = { ...held }; Object.assign(held, o.hold)
     hands = new Hands(look); hands.ball.add(core(1)); hands.nade.add(grenade(1)); view.scene.add(hands.root)
-    await hands.carry([gun, 4], look); while (!hands.arms) await new Promise(r => setTimeout(r, 30))
+    await hands.carry([[gun, o.kit ?? 0], [4, 0]], look); while (!hands.arms) await new Promise(r => setTimeout(r, 30))
     await new Promise(r => setTimeout(r, 250))
     const eye = view.camera.clone(), step = 1 / 60, cw = Math.floor(page.width / cols), ch = Math.floor((cw * 9) / 16)
     if (o.at) { eye.position.set(o.at[0], o.at[1], o.at[2]); eye.rotation.set(o.at[4], o.at[3], 0, 'YXZ'); eye.updateMatrixWorld() }
     if (o.yaw !== undefined) { eye.rotation.set(0, o.yaw, 0, 'YXZ'); eye.updateMatrixWorld() }
     const keep = view.camera.clone(), aimed = ['aim', 'aimfire'].includes(o.what)
     if (!first) { pen.fillStyle = '#111'; pen.fillRect(0, 0, page.width, page.height); document.body.append(page) }
-    for (let t = 0; t < (o.before ?? 0.6); t += step) hands.update(step, { ...calm, gun, ...(o.what === 'aimfire' ? { ads: 1 } : {}), ...o.with, shot: 9 }, look, eye)
+    for (let t = 0; t < (o.before ?? 0.6); t += step) hands.update(step, { ...calm, gun, kit: o.kit ?? 0, ...(o.what === 'aimfire' ? { ads: 1 } : {}), ...o.with, shot: 9 }, look, eye)
     if (o.what === 'raise') hands.begin()
     if (o.what === 'inspect' || o.what === 'spin') hands.inspect()
     if (o.what === 'spin') hands.inspect()
@@ -62,7 +62,7 @@ export function handsLab(view: View) {
     for (let i = 0; i < n; i++) {
       const at = from + ((to - from) * i) / Math.max(1, n - 1)
       while (t <= at + 1e-6) {
-        const s = { ...state(o.what, t, gun, whole), ...o.with }; if (s.shot < last && s.shot < 1) hands.fired(s.ads); last = s.shot
+        const s = { ...state(o.what, t, gun, whole), kit: o.kit ?? 0, ...o.with }; if (s.shot < last && s.shot < 1) hands.fired(s.ads); last = s.shot
         view.look.aim = s.ads; if (s.zip && o.rope) Object.assign(s, ropeFrom(o.rope, false, eye)); eye.fov = view.camera.fov; hands.update(step, s, look, eye); t += step
       }
       const cam = view.camera, side = EYES[o.eye ?? ''], [spot, from2] = (o.eye ?? '').split('-'), close = FROM[from2]

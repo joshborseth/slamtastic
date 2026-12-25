@@ -1,11 +1,13 @@
 /** What stands on the tables of the range: every gun on its stand, and the box that starts the drill. */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { Player } from '../../shared/layout.ts'
 import { MAINS } from '../../shared/modes.ts'
 import type { Game } from '../game.ts'
 import { gun3D, GUN_NAMES, type Gun3D } from '../gfx/guns.ts'
+import { fitKit, kitted } from '../gfx/kit3d.ts'
 import { lit } from '../gfx/materials.ts'
-import { settings } from '../settings.ts'
+import { kitFor, settings } from '../settings.ts'
 import type { Run } from './trainer.ts'
 import { clock } from './trainer.ts'
 
@@ -44,7 +46,7 @@ export class Rack {
     this.ready = Promise.all([...places.map(async p => {
       const gun = await gun3D(p.id, { gun: settings.look.gun, gunCamo: settings.camos[p.id] ?? 0 }); gun.root.rotation.y = -Math.PI / 2
       // Each hangs in the forks by the middle of its body.
-      const b = new THREE.Box3().setFromObject(gun.root), mid = (b.min.x + b.max.x) / 2; gun.root.position.set(p.x - mid, TOP + 0.2, p.z); this.group.add(gun.root); this.guns.push({ gun, ...p })
+      const b = new THREE.Box3().setFromObject(gun.root), mid = (b.min.x + b.max.x) / 2; gun.root.position.set(p.x - mid, TOP + 0.2, p.z); await fitKit(gun, kitFor(p.id)); this.group.add(gun.root); this.guns.push({ gun, ...p })
     }), Promise.all([document.fonts.load('800 italic 60px Slam'), document.fonts.load('600 38px Slam')]).then(() => { this.shown = ''; this.write() })]).then(() => {})
   }
   /** The stand of the gun in our hands is empty. */
@@ -61,7 +63,7 @@ export class Rack {
   private run: Run | null = null
   frame(dt: number, run: Run | null) {
     if (!!run !== !!this.run) this.pushed = 1; this.run = run; this.pushed = Math.max(0, this.pushed - dt * 4); this.button.position.y = TOP + 0.14 - Math.sin(Math.min(1, this.pushed) * Math.PI) * 0.018
-    const id = this.g.self.gun; for (const s of this.guns) s.gun.root.visible = s.id !== id && s.id !== this.g.self.u[25]
+    const id = this.g.self.gun; for (const s of this.guns) { s.gun.root.visible = s.id !== id && s.id !== this.g.self.u[Player.main]; if (kitted(s.gun) !== kitFor(s.id)) void fitKit(s.gun, kitFor(s.id)) }
     this.write()
   }
   /** The screen: what the drill is, and the time to beat. */

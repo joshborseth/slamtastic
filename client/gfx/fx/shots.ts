@@ -14,6 +14,8 @@ const FIRE: Fire[] = [
   { side: WIDE, sides: 2, long: 0.8, wide: 0.46, star: 0.32, smoke: 2.6, sparks: 12, light: 1.8, line: 0.6 },
   { side: SIDE, sides: 4, long: 0.66, wide: 0.24, star: 0.3, smoke: 1.3, sparks: 5, light: 1.25, line: 1.25 },
 ]
+/** With a suppressor hardly any fire comes out, but more smoke. */
+const HUSHED = FIRE.map(f => ({ ...f, long: f.long * 0.28, wide: f.wide * 0.42, star: f.star * 0.34, smoke: f.smoke * 1.3, sparks: 0, light: f.light * 0.1 }))
 const GREY = { r: 0.62, g: 0.61, bl: 0.6 }, HOT = { r: 11, g: 5.6, bl: 1.7 }, at = new V()
 
 /** Our own gun gets hot. It cools when it rests, and then it smokes. */
@@ -33,9 +35,9 @@ export class Barrel {
   }
 }
 
-/** Fire at a muzzle. `held` is our own gun, seen from behind it. `aim` is how far we look down its sights. */
-export function flash(k: Kit, p: V, dir: V, gun: number, held: boolean, aim = 0) {
-  const f = FIRE[gun] ?? FIRE[0], far = k.eye.position.distanceTo(p), burst = rnd(0.82, 1.18)
+/** Fire at a muzzle. `held` is our own gun, seen from behind it. `aim` is how far we look down its sights, `hush` says that a suppressor is on it. */
+export function flash(k: Kit, p: V, dir: V, gun: number, held: boolean, aim = 0, hush = false) {
+  const list = hush ? HUSHED : FIRE, f = list[gun] ?? list[0], far = k.eye.position.distanceTo(p), burst = rnd(0.82, 1.18)
   // Our own flash shines from some way ahead, or it would bleach the gloves and the rail.
   const l = held ? 20 * (1 - aim * 0.6) : 24 * (1 - aim * 0.7), ahead = held ? Math.max(0.1, Math.min(1.5, k.cast(p, dir, 2, at) - 0.6)) : 0.25; at.copy(p).addScaledVector(dir, ahead); k.flares.add(at, l * f.light * burst, l * 0.6 * f.light * burst, l * 0.28 * f.light * burst, 7 + 4 * f.light, 0.075)
   if (held) {
@@ -46,7 +48,7 @@ export function flash(k: Kit, p: V, dir: V, gun: number, held: boolean, aim = 0)
     at.set(0, low, -0.04 - f.long * 0.12); if (aim < 0.6) k.nearGlow.add(at, 0, 0, -0.5, { life: 0.045, a: f.star * s, b: f.star * s * 1.2, pic: pick(FRONT, 4), ...HOT, k: 0.95 * (1 - aim), fade: 0.6 })
     if (aim < 0.6) k.nearGlow.add(at, 0, 0, 0, { life: 0.07, a: f.star * 2.6 * s, b: f.star * 3.2 * s, pic: SOFT, r: 3.4, g: 1.5, bl: 0.45, k: 0.55 * (1 - aim) })
     // The brake vents to both sides, which shows beside the gun when the sight hides the muzzle.
-    if (aim > 0.3) for (let side = -1; side < 2; side += 2) { const w = Math.min(0.15, f.wide) * rnd(0.3, 0.6); k.nearGlow.add(at.set(side * 0.012, -0.03, -0.01), side, any(0.18), 0, { life: 0.05, a: w, b: w * 1.3, how: JET, long: rnd(1.3, 1.9), pic: pick(f.side, f.sides), ...HOT, k: 0.7 * aim, fade: 0.5, rot: side < 0 ? 0 : 3 }) }
+    if (aim > 0.3 && !hush) for (let side = -1; side < 2; side += 2) { const w = Math.min(0.15, f.wide) * rnd(0.3, 0.6); k.nearGlow.add(at.set(side * 0.012, -0.03, -0.01), side, any(0.18), 0, { life: 0.05, a: w, b: w * 1.3, how: JET, long: rnd(1.3, 1.9), pic: pick(f.side, f.sides), ...HOT, k: 0.7 * aim, fade: 0.5, rot: side < 0 ? 0 : 3 }) }
     at.set(0, low, -0.04 - f.long * 0.12)
     for (let i = 0; i < f.sparks; i++) k.nearGlow.add(at, any(1.6), any(1.6) * (1 - aim) - rnd(0.6, 1.6) * aim, -rnd(2, 7), { life: rnd(0.05, 0.13), a: 0.007, b: 0.003, how: STREAK, long: 0.018, pic: SPARK, ...HOT, drag: 5 })
     if (aim < 0.6) for (let i = 0; i < 2; i++) k.nearSmoke.add(at.set(0, 0, -0.06 - i * 0.05), any(0.12), 0.1 + any(0.06), -rnd(0.5, 1.3), { life: rnd(0.28, 0.5) * (1 + f.smoke * 0.15), a: f.star * 0.5, b: f.star * (1.1 + f.smoke * 0.35), pic: pick(0, 2) ? PUFF[0] : PUFF[1], many: 32, ...GREY, k: (0.1 + f.smoke * 0.055) * (1 - aim), drag: 5, spin: any(1.5), rise: 0.08 })
