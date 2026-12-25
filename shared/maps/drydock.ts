@@ -15,7 +15,7 @@ b.clip(-36, 7.2, 23, 36, 24, 24); b.clip(-36, 13, -31, 36, 24, 24); b.clip(-36, 
 b.clip(-36, -4, -31, -19, 24, -24.4); b.clip(19, -4, -31, 36, 24, -24.4)
 b.clip(-37, -4, -31, -34.5, 24, 24); b.clip(34.5, -4, -31, 37, 24, 24)
 
-b.sign('A', -14.55, 4.5, 11.2, Math.PI / 2, 1.6, 1.6, '#ffc530'); b.sign('A', 5, 4.6, 22.96, Math.PI, 1.6, 1.6, '#ffc530')
+b.sign('A', -14.55, 4.5, 11.2, Math.PI / 2, 1.6, 1.6, '#ffc530'); b.sign('A', 9, 4.6, 22.96, Math.PI, 1.6, 1.6, '#ffc530')
 b.sign('KEEP CLEAR', -7.8, 3.36, 9.36, Math.PI, 2.6, 0.4, '#ffc530')
 
 for (const s of [-1, 1]) {
@@ -32,7 +32,7 @@ b.spawn(2, -2.2, 7.4, 0.8); b.spawn(2, -5.2, 21.4, 0)
 // Then one on either side, in the lane between the containers.
 b.spot(2, 0, [0, 0, 14.6], [6.2, 3, 3.4]).spot(2, 0, [0, 0, 0], [4.2, 2.6, 2.6]).spot(2, 0, [0, 0, -14.3], [6, 3, 2.4])
 b.spot(2, 0, [13.1, 0, -3.2], [2.3, 2.6, 3.4]).spot(2, 0, [-13.1, 0, -3.2], [2.3, 2.6, 3.4])
-b.spot(3, 0, [6.4, 0, 21.2], [3.4, 2.4, 1.8]).spot(3, 1, [21.6, 0, -18.4], [3.4, 2.4, 2.2])
+b.spot(3, 0, [9, 0, 21], [3.4, 2.4, 1.8]).spot(3, 1, [21.6, 0, -18.4], [3.4, 2.4, 2.2])
 b.spot(5, 2, [0, 1, 0])
 
 /** What stops bullets where pipes, posts and trucks are drawn, from tools/fit.ts. It counts the solids that have moved since: then run that tool again. */
