@@ -70,7 +70,8 @@ export async function model(name: string) {
 
 /** Numbers that go with each copy: its place, its colour, its light. */
 type Column = { name: string; size: number; all: Float32Array; near: THREE.InstancedBufferAttribute; far?: THREE.InstancedBufferAttribute }
-type Kind = { list: Prop[]; info?: PropInfo; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; cols: Column[]; from: number; gone: number; moves: boolean; reach: number }
+/** `lod` says which shape each copy wears, `at` who stands in each of the two lists, `slot` where in it. */
+type Kind = { list: Prop[]; info?: PropInfo; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; cols: Column[]; from: number; gone: number; moves: boolean; lod: Uint8Array; at: [number[], number[]]; slot: Uint16Array }
 
 /** From how many metres on a prop hides what is behind it. */
 const BIG = 3, RIGHT = [1, 0, 0]
@@ -129,7 +130,7 @@ export class Props {
         return [m, a]
       })
       const wide = info ? Math.max(...info.max.map((v, i) => v - info.min[i])) : 1
-      this.kinds.push({ list, info, near: make(src.near, false), far: src.far.length ? make(src.far, true) : [], cols, from: info?.near ?? 9 + wide * 7, gone: info?.gone ?? Infinity, moves: !!moves, reach: wide })
+      this.kinds.push({ list, info, near: make(src.near, false), far: src.far.length ? make(src.far, true) : [], cols, from: info?.near ?? 9 + wide * 7, gone: info?.gone ?? Infinity, moves: !!moves, lod: new Uint8Array(n), at: [list.map((_, i) => i), []], slot: Uint16Array.from(list, (_, i) => i) })
     }))
   }
 
@@ -162,30 +163,42 @@ export class Props {
     if (on) for (const k of this.kinds) this.share(k, () => 0)
     this.eye.x = 1e9
   }
-  private share(k: Kind, far: (p: Prop) => number) {
-    let a = 0, b = 0
-    k.list.forEach((p, i) => {
-      const f = far(p)
-      if (f > 1) return
-      for (const c of k.cols) { const to = f && c.far ? c.far : c.near; const out = to.array as Float32Array, n = c.size; for (let j = 0, x = i * n, y = (f ? b : a) * n; j < n; j++) out[y + j] = c.all[x + j] }
-      if (f) b++; else a++
-    })
-    for (const c of k.cols) { c.near.needsUpdate = true; if (c.far) c.far.needsUpdate = true }
-    for (const m of k.near) { m.count = a; m.visible = a > 0 }
-    for (const m of k.far) { m.count = b; m.visible = b > 0 }
+  /** Tells each copy which shape it wears: 0 the fine one, 1 the simple one, 2 none. Whoever changes takes the last place there, and the last of those left behind fills the gap, so only what changed is sent to the card. */
+  private share(k: Kind, far: (p: Prop, now: number) => number) {
+    let news = false
+    for (let i = 0; i < k.list.length; i++) {
+      const was = k.lod[i], f = far(k.list[i], was)
+      if (f === was) continue
+      news = true
+      if (was < 2) { const from = k.at[was], hole = k.slot[i], last = from.pop()!; if (last !== i) { from[hole] = last; k.slot[last] = hole; this.write(k, last, was, hole) } }
+      if (f < 2) { k.slot[i] = k.at[f].push(i) - 1; this.write(k, i, f, k.slot[i]) }
+      k.lod[i] = f
+    }
+    if (!news) return
+    for (const m of k.near) { m.count = k.at[0].length; m.visible = m.count > 0 }
+    for (const m of k.far) { m.count = k.at[1].length; m.visible = m.count > 0 }
+  }
+  /** Copies the numbers of prop `i` into its place in one of the two lists. */
+  private write(k: Kind, i: number, far: number, slot: number) {
+    for (const c of k.cols) {
+      const to = far && c.far ? c.far : c.near, out = to.array as Float32Array, n = c.size
+      for (let j = 0, x = i * n, y = slot * n; j < n; j++) out[y + j] = c.all[x + j]
+      to.addUpdateRange(slot * n, n); to.needsUpdate = true
+    }
   }
   update(time: number, camera: THREE.Camera) {
     for (const k of this.kinds) if (k.moves) {
-      const c = k.cols[0]
-      k.list.forEach((p, i) => { this.moved(p, p.move!, time).toArray(c.all, i * 16) })
-      ;(c.near.array as Float32Array).set(c.all); c.near.needsUpdate = true
+      const c = k.cols[0], out = c.near.array as Float32Array
+      for (let i = 0; i < k.list.length; i++) { const p = k.list[i], e = this.moved(p, p.move!, time).elements, y = k.slot[i] * 16; for (let j = 0; j < 16; j++) out[y + j] = e[j] }
+      c.near.needsUpdate = true
     }
     if (camera.position.distanceToSquared(this.eye) < 0.6) return
     this.eye.copy(camera.position)
     const e = this.eye
-    for (const k of this.kinds) if (!k.moves && (k.far.length || k.gone < Infinity)) this.share(k, p => {
-      const d = Math.hypot(p.at[0] - e.x, p.at[1] - e.y, p.at[2] - e.z)
-      return d > k.gone ? 2 : k.far.length && d > k.from * p.size ? 1 : 0
+    for (const k of this.kinds) if (!k.moves && (k.far.length || k.gone < Infinity)) this.share(k, (p, now) => {
+      const d = Math.hypot(p.at[0] - e.x, p.at[1] - e.y, p.at[2] - e.z), from = k.from * p.size
+      // Coming back takes a step more than going, or walking up and down one line would send the same things again and again.
+      return d > k.gone * (now === 2 ? 0.96 : 1) ? 2 : k.far.length && d > from * (now === 1 ? 0.94 : 1) ? 1 : 0
     })
   }
   dispose() { for (const t of this.trash) t.dispose() }

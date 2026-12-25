@@ -1,5 +1,6 @@
 /** The soldiers' pictures: three stacks of large sheets, filled a tile at a time as people turn up. The card squeezes each tile itself, so nothing waits and all of them together stay small. */
 import * as THREE from 'three'
+import { spread } from '../spread.ts'
 import { HEAD, LINE, PAIR, picture, VERT } from '../squeeze.ts'
 
 export const LAYERS = 11
@@ -19,7 +20,7 @@ class Sheets {
   readonly colour = new THREE.ExternalTexture(); readonly slope = new THREE.ExternalTexture(); readonly what = new THREE.ExternalTexture()
   private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private small = false
   private programs = {} as Record<Kind, WebGLProgram>; private bench!: WebGLTexture; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
-  private jobs: (() => void)[] = []; private tiles = new Map<string, Promise<void>>(); private spots = new Map<string, [number, number]>(); private running = false; private ready!: () => void
+  private tiles = new Map<string, Promise<void>>(); private spots = new Map<string, [number, number]>(); private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r })
 
   /** Needs the card once, before anybody is drawn, and again after the card has lost everything. */
@@ -43,7 +44,7 @@ class Sheets {
     gl.bindTexture(gl.TEXTURE_2D, this.bench); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, TILE / 4, TILE / 4); gl.bindTexture(gl.TEXTURE_2D, null)
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pipe); gl.bufferData(gl.PIXEL_PACK_BUFFER, (TILE / 4) ** 2 * 16, gl.STREAM_COPY); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
     r.resetState(); this.ready()
-    this.jobs = []; this.running = false; this.tiles.clear(); for (const [name, at] of this.spots) void this.tile(name, ...at).catch(() => {})
+    this.tiles.clear(); for (const [name, at] of this.spots) void this.tile(name, ...at).catch(() => {})
   }
   /** One tile, in one quarter of one sheet: 0 top left, 1 top right, 2 below left, 3 below right. */
   tile(name: string, layer: number, quarter: number) {
@@ -55,23 +56,17 @@ class Sheets {
     const get = async (k: Kind) => {
       const im = await picture(`/soldiers/${name}_${k === 'colour' ? 'c' : k === 'slope' ? 'n' : 'm'}.webp`)
       await this.started
-      await new Promise<void>((done, bad) => { this.jobs.push(() => { try { this.squeeze(k, im, layer, quarter); done() } catch (e) { bad(e) } finally { im.close() } }); this.work() })
+      try { await spread.run(this.squeeze(k, im, layer, quarter)) } finally { im.close() }
     }
     await Promise.all([get('colour'), get('slope'), get('what')])
   }
-  /** A few at a time, so that somebody walking in during a match costs no frame. */
-  private work() {
-    if (this.running) return
-    this.running = true
-    const some = () => { const end = performance.now() + 4; do this.jobs.shift()!(); while (this.jobs.length && performance.now() < end); this.r!.resetState(); if (this.jobs.length) setTimeout(some, 4); else this.running = false }
-    setTimeout(some, 0)
-  }
-  private squeeze(k: Kind, im: ImageBitmap, layer: number, quarter: number) {
+  private *squeeze(k: Kind, im: ImageBitmap, layer: number, quarter: number) {
     const gl = this.gl, p = this.programs[k], from = gl.createTexture(), full = k === 'what' ? TILE / 2 : TILE
-    gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    const take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
+    take(); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
+    yield; take()
     gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uTile'), 0); const at = gl.getUniformLocation(p, 'uLevel')
     for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c)
     gl.colorMask(true, true, true, true); gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)

@@ -10,6 +10,7 @@ import type { Sound } from './audio.ts'
 import { Effects } from './gfx/fx.ts'
 import { picturesReady } from './gfx/fx/pictures.ts'
 import { stock } from './gfx/guns.ts'
+import { spread } from './gfx/spread.ts'
 import { shared } from './gfx/materials.ts'
 import type { View } from './gfx/view.ts'
 import { tread } from './gfx/wind.ts'
@@ -85,7 +86,7 @@ export class Game {
     const r = this.view.renderer, slug = round(), spots = this.map.spots.filter(s => s.kind === 1)
     await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
-    this.stocked = stock([settings.look, ...this.who.map(w => w.look)])
+    this.stocked = stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)])
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look)])])
     step(0.5)
     this.group.add(slug); slug.visible = true; this.fx.rehearse(this.view.camera.position)
@@ -93,7 +94,7 @@ export class Game {
     await this.view.warm(); step(0.9)
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
     for (const o of shown) o.visible = false; slug.visible = false; this.fx.clear()
-    this.late = []; this.ready = true
+    this.late = []; this.ready = true; spread.gentle = true
   }
   /** Whether respawn is held past the mode minimum (watching KillCam, picking a class, or paused while dead). */
   holdingSpawn() { return !this.alive && this.mode !== L.M_FUSE && !this.over && (this.picking || !this.input.playing || this.director.holding) }
@@ -192,6 +193,6 @@ export class Game {
   prev() { this.eyes.dead?.next(-1) }
   toggleView() { this.eyes.dead?.toggle() }
   redress() { this.eyes.redress() }
-  dispose() { this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
+  dispose() { spread.gentle = false; this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
 }
 const NO_HELP = [1, 0, 0] as const

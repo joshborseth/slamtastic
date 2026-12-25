@@ -72,7 +72,7 @@ export class View {
     addEventListener('resize', () => this.resize())
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
     // Three.js brings itself back first, because it listened first.
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
     this.setQuality(this.quality)
   }
   setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.resize() }
