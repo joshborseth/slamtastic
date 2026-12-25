@@ -19,10 +19,44 @@ const SKIP: Action[] = ['jump', 'use', 'fire']
 const BLOCK = new Set(['Tab', 'Space', 'F1', 'F3', 'F5', 'F6', 'F7', 'Slash', 'Quote', 'Backspace', 'AltLeft', 'AltRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 export const keyName = (c: string) => ({ Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5', Space: 'Space', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', AltLeft: 'Left Alt', WheelUp: 'Wheel up', WheelDown: 'Wheel down' })[c] ?? c.replace(/^(Key|Digit|Arrow)/, '')
 
-/** Takes the pointer. Without the acceleration of the desktop, where the browser allows that. */
+let rawMouse = true
+/** Connected controllers, newest first. Uses Array.from so Safari/Firefox GamepadList never throws on .filter(). */
+export function pads(): Gamepad[] {
+  try { return Array.from(navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p?.connected).sort((a, b) => b.timestamp - a.timestamp) } catch { return [] }
+}
+/** Currently locked pointer element across standard and prefixed Safari implementations. */
+export function lockedElement(): Element | null {
+  const d = document as Document & { webkitPointerLockElement?: Element | null }
+  return d.pointerLockElement ?? d.webkitPointerLockElement ?? null
+}
+/** Releases pointer lock and any held keyboard lock safely. */
+export function dropLock() {
+  const d = document as Document & { webkitExitPointerLock?(): void }
+  try { if (lockedElement()) (d.exitPointerLock ?? d.webkitExitPointerLock)?.call(d) } catch {}
+  try { (navigator as { keyboard?: { unlock?(): void } }).keyboard?.unlock?.() } catch {}
+}
+/** Takes the pointer. Without desktop acceleration where supported, falling back cleanly on Safari/Firefox when unadjustedMovement is rejected. */
 export function grab(el: HTMLElement) {
-  const t = el as HTMLElement & { requestPointerLock(o?: object): Promise<void> | void }
-  Promise.resolve(t.requestPointerLock({ unadjustedMovement: true })).catch(() => t.requestPointerLock()).catch?.(() => {})
+  const t = el as HTMLElement & { requestPointerLock?(o?: object): Promise<void> | void; webkitRequestPointerLock?(): void }
+  const plain = () => {
+    try {
+      const r = t.requestPointerLock ? t.requestPointerLock() : t.webkitRequestPointerLock?.()
+      if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {})
+    } catch {}
+  }
+  if (!rawMouse || !t.requestPointerLock) { plain(); return }
+  let retried = false
+  const retry = () => { if (retried) return; retried = true; rawMouse = false; plain() }
+  const onErr = () => { cleanup(); if (lockedElement() !== el) retry() }
+  const onOk = () => cleanup()
+  const cleanup = () => { document.removeEventListener('pointerlockerror', onErr); document.removeEventListener('pointerlockchange', onOk) }
+  document.addEventListener('pointerlockerror', onErr, { once: true })
+  document.addEventListener('pointerlockchange', onOk, { once: true })
+  setTimeout(cleanup, 500)
+  try {
+    const r = t.requestPointerLock({ unadjustedMovement: true })
+    if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => { cleanup(); retry() })
+  } catch { cleanup(); retry() }
 }
 /** The speed set for a sight, by how much closer it brings things. `zoom` is what it does right now, on the way up too. */
 const sight = (ads: number, zoom: number, low: number, mid: number, far: number) => { const full = 1 + (zoom - 1) / Math.max(ads, 0.01); return full < SCOPES[0] ? low : full < SCOPES[1] ? mid : far }
@@ -103,7 +137,9 @@ export class Input {
       if (e.movementX || e.movementY) this.use('mouse')
       this.turn(...mouseTurn(e.movementX, e.movementY, this.body.ads, this.body.zoom))
     })
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.target; this.held.clear(); if (!this.locked && this.playing && this.using === 'mouse') this.onMenu() })
+    const onLock = () => { this.locked = lockedElement() === this.target; this.held.clear(); if (!this.locked && this.playing && this.using === 'mouse') this.onMenu() }
+    document.addEventListener('pointerlockchange', onLock)
+    document.addEventListener('webkitpointerlockchange', onLock)
     window.addEventListener('blur', () => this.held.clear())
     window.addEventListener('beforeunload', e => { if (this.playing) e.preventDefault() })
   }
@@ -127,11 +163,11 @@ export class Input {
   face(yaw: number, pitch = 0) { this.yaw = yaw; this.pitch = pitch }
   /** Takes the pointer, and in full screen also the keys a browser would act on. */
   lock() {
-    if (this.only === 'pad' || document.pointerLockElement) return
+    if (this.only === 'pad' || lockedElement()) return
     grab(this.target)
-    void (navigator as { keyboard?: { lock(k?: string[]): Promise<void> } }).keyboard?.lock?.(['Escape', 'Tab', 'KeyW', 'KeyT', 'KeyN', 'ControlLeft', 'AltLeft', 'MetaLeft']).catch(() => {})
+    try { void (navigator as { keyboard?: { lock(k?: string[]): Promise<void> } }).keyboard?.lock?.(['Escape', 'Tab', 'KeyW', 'KeyT', 'KeyN', 'ControlLeft', 'AltLeft', 'MetaLeft']).catch(() => {}) } catch {}
   }
-  unlock() { if (document.pointerLockElement) document.exitPointerLock() }
+  unlock() { dropLock() }
   /** The next key or button pressed goes to `f` instead of the game. */
   catch(f: (code: string) => void) { this.caught = f }
   onPad(f: (b: PadButton, repeat: boolean) => void) { this.wake.add(f) }
@@ -145,7 +181,7 @@ export class Input {
 
   /** Once a frame: reads the controller, and turns the view with it. */
   poll(dt: number) {
-    const g = (navigator.getGamepads?.() ?? []).filter(p => p?.connected).sort((a, b) => b!.timestamp - a!.timestamp)[0]
+    const g = pads()[0]
     this.was = this.pad?.b ?? []
     this.pad = g ? { b: g.buttons.map((x, i) => (i === 6 || i === 7 ? x.value > settings.trigger : x.pressed)), axes: [...g.axes], id: g.id } : null
     if (!this.pad) return
@@ -228,7 +264,13 @@ export class Input {
     const now = performance.now(), force = strong + weak * 0.5
     if (now < this.trembles.until && (rank === 0 || force < this.trembles.force * 0.7)) return
     this.trembles = { until: now + ms * (rank ? 0.8 : 0.9), force }
-    for (const g of navigator.getGamepads?.() ?? []) void (g as (Gamepad & { vibrationActuator?: { playEffect?(t: string, o: object): Promise<unknown> } }) | null)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch(() => {})
+    for (const g of pads()) {
+      const ext = g as Gamepad & { vibrationActuator?: { playEffect?(t: string, o: object): Promise<unknown> }; hapticActuators?: readonly { pulse?(v: number, ms: number): Promise<unknown> | unknown }[] }
+      try {
+        if (typeof ext.vibrationActuator?.playEffect === 'function') void Promise.resolve(ext.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })).catch(() => {})
+        else if (typeof ext.hapticActuators?.[0]?.pulse === 'function') void Promise.resolve(ext.hapticActuators[0].pulse(Math.min(1, Math.max(strong, weak * 0.6)), ms)).catch(() => {})
+      } catch {}
+    }
   }
   private trembles = { until: 0, force: 0 }
 }

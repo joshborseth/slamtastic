@@ -8,7 +8,7 @@ import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
 import { Pace } from './pace.ts'
-import { compile, compiled, HELD, Painter, Stage } from './passes.ts'
+import { compile, compiled, HELD, Painter, probeTargets, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
 import { sheets } from './soldier/sheets.ts'
 import { press } from './squeeze.ts'
@@ -71,6 +71,7 @@ export class View {
     // Asked of every program, that would make the page wait for the card each time. `compiled` looks after it.
     this.renderer.debug.checkShaderErrors = false
     this.painter = new Painter(this.renderer)
+    probeTargets(this.renderer)
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
     this.near.layers.set(1)
     press.start(this.renderer); sheets.start(this.renderer)
@@ -80,7 +81,7 @@ export class View {
     let pulled = 0; addEventListener('resize', () => { clearTimeout(pulled); pulled = window.setTimeout(() => this.resize(), 80) })
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
     // Three.js brings itself back first, because it listened first.
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; probeTargets(this.renderer); press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
     this.setQuality(this.quality)
   }
   /** Sets quality and picture-size ceiling together, resizing only if something actually changed. */

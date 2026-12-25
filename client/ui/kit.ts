@@ -1,6 +1,6 @@
 /** Small building blocks for the menus, and moving around them with a controller or the arrow keys. */
 import { asset } from '../file.ts'
-import type { PadButton } from '../input.ts'
+import { pads, type PadButton } from '../input.ts'
 
 type Child = Node | string | null | undefined | false
 type Props = {
@@ -89,7 +89,7 @@ export function steer(root: HTMLElement, b: PadButton): boolean {
 }
 /** The sticks of the controller used last, with a dead zone: left x, left y, right x, right y. */
 export function sticks(): [number, number, number, number] {
-  const g = (navigator.getGamepads?.() ?? []).filter(p => p?.connected).sort((a, b) => b!.timestamp - a!.timestamp)[0], v = (i: number) => { const x = g?.axes[i] ?? 0; return Math.abs(x) < 0.16 ? 0 : x }
+  const g = pads()[0], v = (i: number) => { const x = g?.axes[i] ?? 0; return Math.abs(x) < 0.16 ? 0 : x }
   return [v(0), v(1), v(2), v(3)]
 }
 const timers: Record<string, number> = {}

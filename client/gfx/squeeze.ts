@@ -49,28 +49,120 @@ void main() {
   o = uvec4( one( r ), one( g ) );
 }`
 
+/** Bit-exact 64-bit EAC single-channel encoder (Khronos OpenGL ES 3.0.6 C.1.4 / C.1.5) in column-major order (k = x*4 + y). */
+const EAC_HELP = `uint bswap( uint v ) { return ( v >> 24 ) | ( ( v >> 8 ) & 0xff00u ) | ( ( v << 8 ) & 0xff0000u ) | ( v << 24 ); }
+uvec2 eac( float v[ 16 ] ) {
+  float lo = 255.0, hi = 0.0;
+  for ( int i = 0; i < 16; i ++ ) { lo = min( lo, v[ i ] ); hi = max( hi, v[ i ] ); }
+  uint base = uint( clamp( round( lo ), 0.0, 255.0 ) );
+  if ( hi - lo < 0.5 ) return uvec2( bswap( ( base << 24 ) | ( 13u << 16 ) | 0x9249u ), bswap( 0x24924924u ) );
+  const float T9[ 8 ] = float[ 8 ]( -2.0, -5.0, -8.0, -10.0, 1.0, 4.0, 7.0, 9.0 );
+  uint bestM = 1u, bestB = base; float bestErr = 1e20;
+  int m0 = clamp( int( floor( ( hi - lo ) / 19.0 ) ), 1, 15 ), m1 = min( 15, m0 + 1 );
+  for ( int m = m0; m <= m1; m ++ ) {
+    float fm = float( m ); int b = clamp( int( round( 0.5 * ( lo + hi + fm ) ) ), 0, 255 ); float fb = float( b ), err = 0.0;
+    for ( int i = 0; i < 16; i ++ ) {
+      float be = 1e9; for ( int j = 0; j < 8; j ++ ) { float d = clamp( fb + T9[ j ] * fm, 0.0, 255.0 ) - v[ i ]; be = min( be, d * d ); }
+      err += be;
+    }
+    if ( err < bestErr ) { bestErr = err; bestM = uint( m ); bestB = uint( b ); }
+  }
+  uint w0 = ( bestB << 24 ) | ( bestM << 20 ) | ( 9u << 16 ), w1 = 0u; float fm = float( bestM ), fb = float( bestB );
+  for ( int k = 0; k < 16; k ++ ) {
+    uint idx = 0u; float be = 1e9;
+    for ( int j = 0; j < 8; j ++ ) { float d = abs( clamp( fb + T9[ j ] * fm, 0.0, 255.0 ) - v[ k ] ); if ( d < be ) { be = d; idx = uint( j ); } }
+    int s = 45 - k * 3;
+    if ( s >= 32 ) w0 |= idx << ( s - 32 );
+    else if ( s >= 30 ) { w0 |= idx >> ( 32 - s ); w1 |= idx << s; }
+    else w1 |= idx << s;
+  }
+  return uvec2( bswap( w0 ), bswap( w1 ) );
+}
+`
+/** Blocks of four by four pixels as ETC2 RGBA8 + EAC alpha (16 bytes/block, 4:1 compression for Apple Silicon / Safari / mobile cards without BC7). */
+export const ETC_LINE = `out uvec4 o;
+${EAC_HELP}
+uvec2 etc2rgb( vec3 c[ 16 ] ) {
+  const vec2 MOD[ 8 ] = vec2[ 8 ]( vec2( 2.0, 8.0 ), vec2( 5.0, 17.0 ), vec2( 9.0, 29.0 ), vec2( 13.0, 42.0 ), vec2( 18.0, 60.0 ), vec2( 24.0, 80.0 ), vec2( 33.0, 106.0 ), vec2( 47.0, 183.0 ) );
+  uint bestW0 = 0u, bestW1 = 0u; float bestErr = 1e20;
+  for ( int flip = 0; flip < 2; flip ++ ) {
+    vec3 a0 = vec3( 0.0 ), a1 = vec3( 0.0 );
+    for ( int k = 0; k < 16; k ++ ) { bool s1 = flip == 0 ? k >= 8 : ( k & 3 ) >= 2; if ( s1 ) a1 += c[ k ]; else a0 += c[ k ]; }
+    a0 *= 0.125; a1 *= 0.125;
+    ivec3 q0 = ivec3( clamp( round( a0 * ( 31.0 / 255.0 ) ), 0.0, 31.0 ) ), q1 = ivec3( clamp( round( a1 * ( 31.0 / 255.0 ) ), 0.0, 31.0 ) ), dq = q1 - q0;
+    bool diff = all( greaterThanEqual( dq, ivec3( -4 ) ) ) && all( lessThanEqual( dq, ivec3( 3 ) ) );
+    vec3 b0, b1; uint hdr;
+    if ( diff ) {
+      b0 = vec3( ( q0 << 3 ) | ( q0 >> 2 ) ); b1 = vec3( ( q1 << 3 ) | ( q1 >> 2 ) );
+      hdr = ( uint( q0.r ) << 27 ) | ( ( uint( dq.r + 8 ) & 7u ) << 24 ) | ( uint( q0.g ) << 19 ) | ( ( uint( dq.g + 8 ) & 7u ) << 16 ) | ( uint( q0.b ) << 11 ) | ( ( uint( dq.b + 8 ) & 7u ) << 8 ) | 2u | uint( flip );
+    } else {
+      ivec3 p0 = ivec3( clamp( round( a0 * ( 15.0 / 255.0 ) ), 0.0, 15.0 ) ), p1 = ivec3( clamp( round( a1 * ( 15.0 / 255.0 ) ), 0.0, 15.0 ) );
+      b0 = vec3( p0 * 17 ); b1 = vec3( p1 * 17 );
+      hdr = ( uint( p0.r ) << 28 ) | ( uint( p1.r ) << 24 ) | ( uint( p0.g ) << 20 ) | ( uint( p1.g ) << 16 ) | ( uint( p0.b ) << 12 ) | ( uint( p1.b ) << 8 ) | uint( flip );
+    }
+    uint t0 = 0u, t1 = 0u, msb = 0u, lsb = 0u; float err = 0.0;
+    for ( int sub = 0; sub < 2; sub ++ ) {
+      vec3 base = sub == 0 ? b0 : b1; uint bt = 0u, bm = 0u, bl = 0u; float bse = 1e20;
+      for ( int t = 0; t < 8; t ++ ) {
+        float off[ 4 ] = float[ 4 ]( MOD[ t ].x, MOD[ t ].y, - MOD[ t ].x, - MOD[ t ].y );
+        uint m = 0u, l = 0u; float se = 0.0;
+        for ( int k = 0; k < 16; k ++ ) {
+          bool s1 = flip == 0 ? k >= 8 : ( k & 3 ) >= 2; if ( int( s1 ) != sub ) continue;
+          float pe = 1e9; int bi = 0;
+          for ( int j = 0; j < 4; j ++ ) { vec3 d = clamp( base + off[ j ], 0.0, 255.0 ) - c[ k ]; float e = dot( d, d ); if ( e < pe ) { pe = e; bi = j; } }
+          se += pe; if ( bi >= 2 ) m |= 1u << k; if ( ( bi & 1 ) != 0 ) l |= 1u << k;
+        }
+        if ( se < bse ) { bse = se; bt = uint( t ); bm = m; bl = l; }
+      }
+      err += bse; msb |= bm; lsb |= bl; if ( sub == 0 ) t0 = bt; else t1 = bt;
+    }
+    if ( err < bestErr ) { bestErr = err; bestW0 = hdr | ( t0 << 5 ) | ( t1 << 2 ); bestW1 = ( msb << 16 ) | lsb; }
+  }
+  return uvec2( bswap( bestW0 ), bswap( bestW1 ) );
+}
+void main() {
+  ivec2 at = ivec2( gl_FragCoord.xy ) * 4; vec3 rgb[ 16 ]; float a[ 16 ];
+  for ( int k = 0; k < 16; k ++ ) { vec4 c = read( at + ivec2( k >> 2, k & 3 ) ); rgb[ k ] = c.rgb * 255.0; a[ k ] = c.a * 255.0; }
+  o = uvec4( eac( a ), etc2rgb( rgb ) );
+}`
+/** Two channels a pixel as EAC RG11 (16 bytes/block, 11-bit output, matches BC5 layout for cards without RGTC). */
+export const ETC_PAIR = `out uvec4 o;
+${EAC_HELP}
+void main() {
+  ivec2 at = ivec2( gl_FragCoord.xy ) * 4; float r[ 16 ], g[ 16 ];
+  for ( int k = 0; k < 16; k ++ ) { vec4 c = read( at + ivec2( k >> 2, k & 3 ) ); r[ k ] = c.r * 255.0; g[ k ] = c.g * 255.0; }
+  o = uvec4( eac( r ), eac( g ) );
+}`
+
 /** `colour` is seen, `data` is read as it is, `slope` is a normal map, of which two numbers are kept. */
 export type Kind = 'colour' | 'data' | 'slope'
+export type CompressMode = 'bptc' | 'etc' | 'none'
 type Pic = { url: string; kind: Kind; flip: boolean; repeat: boolean; whole: boolean; shown: THREE.ExternalTexture[]; on: WebGLTexture | null; at?: Promise<void> }
 const CLAMPED = 'vec4 texel( ivec2 p ) { return texelFetch( uTile, min( p, textureSize( uTile, uLevel ) - 1 ), uLevel ); }\n'
 /** Colour is averaged as light for the smaller sizes, then written down as the eye steps. */
-const SEEN = `${CLAMPED}vec4 read( ivec2 p ) { vec4 c = texel( p ); return vec4( mix( c.rgb * 12.92, 1.055 * pow( c.rgb, vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c.rgb ) ), c.a ); }\n`
+const SEEN = `${CLAMPED}vec4 read( ivec2 p ) { vec4 c = texel( p ); return vec4( mix( c.rgb * 12.92, 1.055 * pow( max( c.rgb, vec3( 0.0031308 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c.rgb ) ), c.a ); }\n`
 /** So many pixels go up in one step. */
 const BITE = 1 << 19
 const BPTC_SEEN = 0x8e8d, BPTC = 0x8e8c, RGTC2 = 0x8dbd
+const ETC2_SEEN = 0x9279, ETC2 = 0x9278, EAC_RG11 = 0x9272
 
 class Press {
-  private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private able = false; private ways = 1
+  private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private mode: CompressMode = 'none'; private ways = 1
   private programs = new Map<string, WebGLProgram>(); private bench: WebGLTexture | null = null; private room = 0; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
   private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>()
 
-  /** Whether textures are compressed natively on this card. */
-  get compressed() { return this.able }
+  /** Whether textures are compressed natively on this card (BC7/BC5 or ETC2/EAC). */
+  get compressed() { return this.mode !== 'none' }
+  /** Active GPU texture compression path: 'bptc' (BC7/BC5), 'etc' (ETC2/EAC), or 'none' (half-size RGBA8 fallback). */
+  get format(): CompressMode { return this.mode }
   /** Once, before anything is drawn. Once more after the card lost everything: all pictures come back. */
   start(r: THREE.WebGLRenderer) {
     const gl = (this.gl = r.getContext() as WebGL2RenderingContext), again = !!this.r, more = gl.getExtension('EXT_texture_filter_anisotropic'); this.r = r
-    this.able = !!gl.getExtension('EXT_texture_compression_bptc') && !!gl.getExtension('EXT_texture_compression_rgtc'); this.ways = more ? Math.min(8, r.capabilities.getMaxAnisotropy()) : 1
+    const bptc = !!gl.getExtension('EXT_texture_compression_bptc') && !!gl.getExtension('EXT_texture_compression_rgtc')
+    const etc = !bptc && !!gl.getExtension('WEBGL_compressed_texture_etc')
+    this.mode = bptc ? 'bptc' : etc ? 'etc' : 'none'
+    this.ways = more ? Math.min(8, r.capabilities.getMaxAnisotropy()) : 1
     this.programs.clear(); this.bench = null; this.room = 0; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!
     this.ready()
     if (again) spread.drop(); spread.start(r)
@@ -116,7 +208,8 @@ class Press {
     } catch (e) { console.error(`No picture ${p.url}`, e) }
   }
   private program(kind: Kind) {
-    const key = kind === 'slope' ? PAIR : LINE, read = kind === 'colour' ? SEEN : `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, gl = this.gl
+    const key = this.mode === 'etc' ? (kind === 'slope' ? ETC_PAIR : ETC_LINE) : kind === 'slope' ? PAIR : LINE
+    const read = kind === 'colour' ? SEEN : `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, gl = this.gl
     let p = this.programs.get(kind)
     if (p) return p
     p = gl.createProgram()!
@@ -128,16 +221,17 @@ class Press {
   /** Between two steps others draw: each step brings along all it needs. */
   private *squeeze(p: Pic, im: Loose) {
     if (!this.pics.has(p.shown[0])) return
-    const { kind, repeat, whole } = p, gl = this.gl, { width: w, height: h } = im, seen = kind === 'colour', levels = Math.floor(Math.log2(Math.max(w, h))) + 1, plain = !this.able || whole || w % 4 > 0 || h % 4 > 0
+    const { kind, repeat, whole } = p, gl = this.gl, { width: w, height: h } = im, seen = kind === 'colour', levels = Math.floor(Math.log2(Math.max(w, h))) + 1, plain = this.mode === 'none' || whole || w % 4 > 0 || h % 4 > 0
     const from = gl.createTexture()!, take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
     take(); gl.texStorage2D(gl.TEXTURE_2D, levels, seen ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h)
-    const rows = Math.max(16, Math.floor(BITE / w))
+    const rows = im.sliced ? Math.max(16, Math.floor(BITE / w)) : h
     for (let y = 0; y < h; y += rows) { if (y) { yield; take() } im.put(gl, y, Math.min(rows, h - y)) }
     gl.generateMipmap(gl.TEXTURE_2D)
     let to = from
     if (!plain) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
-      const way = this.program(kind), format = kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC, side = Math.max(w, h) / 4, level = gl.getUniformLocation(way, 'uLevel'), tile = gl.getUniformLocation(way, 'uTile')
+      const way = this.program(kind), format = this.mode === 'etc' ? (kind === 'slope' ? EAC_RG11 : seen ? ETC2_SEEN : ETC2) : kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC
+      const side = Math.max(w, h) / 4, level = gl.getUniformLocation(way, 'uLevel'), tile = gl.getUniformLocation(way, 'uTile')
       if (this.room < side) {
         if (this.bench) gl.deleteTexture(this.bench)
         this.bench = gl.createTexture()!; this.room = side; gl.bindTexture(gl.TEXTURE_2D, this.bench); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, side, side)
@@ -159,6 +253,24 @@ class Press {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       }
       gl.deleteTexture(from)
+    } else if (this.mode === 'none' && !whole && Math.max(w, h) > 512 && levels > 1) {
+      // Without BC7 or ETC2, drop to mip 1 (quarter the memory) so shared-memory laptops do not choke on ~1.4 GB of uncompressed textures.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.frame)
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from, 1)
+      if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+        const tw = Math.max(1, w >> 1), th = Math.max(1, h >> 1), tl = levels - 1
+        to = gl.createTexture()!
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, to); gl.texStorage2D(gl.TEXTURE_2D, tl, seen ? gl.SRGB8_ALPHA8 : gl.RGBA8, tw, th)
+        for (let l = 0; l < tl; l++) {
+          gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from, l + 1); gl.readBuffer(gl.COLOR_ATTACHMENT0)
+          gl.copyTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, 0, 0, Math.max(1, tw >> l), Math.max(1, th >> l))
+        }
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0)
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.deleteTexture(from)
+      } else {
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0)
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+      }
     }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)

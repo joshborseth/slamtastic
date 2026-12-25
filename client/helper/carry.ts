@@ -9,14 +9,19 @@ async function bring(n: number, url: string) {
     for (;;) { const { done, value } = await from.read(); if (done) return have; have += value.length; if (performance.now() - told > 100) { told = performance.now(); postMessage([n, 'far', have]) } }
   } finally { under.delete(n) }
 }
-const opened = (b: Blob, flip: boolean) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: flip ? 'flipY' : 'none' })
-const picture = async (url: string, flip: boolean) => opened(await (await get(url)).blob(), flip)
+/** Decodes a blob into an ImageBitmap with safe option fallbacks for Safari versions that reject imageOrientation: 'none'. */
+async function opened(b: Blob, flip: boolean): Promise<{ im: ImageBitmap; flip: boolean }> {
+  try { return { im: await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: flip ? 'flipY' : 'none' }), flip: false } } catch {}
+  try { return { im: await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: flip ? 'flipY' : 'from-image' }), flip: false } } catch {}
+  return { im: await createImageBitmap(b), flip }
+}
+const picture = async (url: string, flip: boolean) => (await opened(await (await get(url)).blob(), flip)).im
 /** Whether a picture may have clear spots, told from the first bytes of a WebP file. */
 async function clear(b: Blob) { const h = new Uint8Array(await b.slice(0, 25).arrayBuffer()), kind = String.fromCharCode(...h.subarray(8, 16)); return kind === 'WEBPVP8X' ? (h[20] & 16) > 0 : kind === 'WEBPVP8L' ? (h[24] & 16) > 0 : kind !== 'WEBPVP8 ' }
 /** The bytes of a picture, red first. The page hands bytes to the card six times as fast as a picture, whose colours lie the other way round. A picture with clear spots goes as it is, as unpacking would darken it there, and so does every picture in a browser that cannot do this. */
 async function pixels(url: string, flip: boolean) {
-  const file = await (await get(url)).blob(), im = await opened(file, flip); if (!(await able) || await clear(file)) return im
-  const { width, height } = im, bytes = await unpacked(im); im.close(); return { width, height, bytes }
+  const file = await (await get(url)).blob(), got = await opened(file, flip); if (got.flip || !(await able) || await clear(file)) return got
+  const { width, height } = got.im, bytes = await unpacked(got.im); got.im.close(); return { width, height, bytes }
 }
 async function unpacked(im: ImageBitmap) {
   const f = new VideoFrame(im, { timestamp: 0 }), size = im.width * im.height * 4, i = spare.findIndex(b => b.byteLength === size), to = i < 0 ? new Uint8Array(size) : new Uint8Array(spare.splice(i, 1)[0])
@@ -38,5 +43,9 @@ addEventListener('message', async e => {
   const [n, job, url, flip] = e.data as [number, Order[1], string, boolean]
   if (job === 'stop') { under.get(n)?.abort(); return }
   if (job === 'back') { if (spare.length < 12) spare.push(e.data[2] as ArrayBuffer); return }
-  try { const x = job === 'bring' ? await bring(n, url) : await (job === 'pixels' ? pixels : picture)(url, flip); postMessage([n, 'done', x], { transfer: typeof x === 'number' ? [] : 'bytes' in x ? [x.bytes.buffer] : [x] }) } catch (x) { postMessage([n, 'failed', (x as Error).message, (x as Error).cause]) }
+  try {
+    const x = job === 'bring' ? await bring(n, url) : await (job === 'pixels' ? pixels : picture)(url, flip)
+    const transfer = typeof x === 'number' ? [] : x instanceof ImageBitmap ? [x] : 'bytes' in x ? [x.bytes.buffer] : [x.im]
+    postMessage([n, 'done', x], { transfer })
+  } catch (x) { postMessage([n, 'failed', (x as Error).message, (x as Error).cause]) }
 })

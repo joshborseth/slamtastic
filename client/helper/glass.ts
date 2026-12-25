@@ -46,10 +46,23 @@ export function blood() {
     // Where it hit it runs together.
     for (let k = 0; k < 9; k++) { const w = rnd() * 6.283, far = rnd() * 24; drop(x + Math.cos(w) * far * 1.6, y + Math.sin(w) * far, 3 + rnd() * 10, 1 + rnd() * 0.7, to) }
   }
-  // Softened copies tell how deep inside a drop a spot is.
-  const q = paper(W, H); q.filter = 'blur(4px)'; q.drawImage(g.canvas, 0, 0)
-  const hard = g.getImageData(0, 0, W, H), soft = q.getImageData(0, 0, W, H).data, d = hard.data
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, far = Math.min(1, Math.max(0, (out((x / W - 0.5) * 2, (y / H - 0.5) * 2) - 0.66) / 0.34)); d[i] = (d[i] / 255) * (70 + 185 * far); d[i + 1] = soft[i]; d[i + 2] = 0; d[i + 3] = 255 }
+  // Softened copy tells how deep inside a drop a spot is. Done in JS instead of ctx.filter because Safari OffscreenCanvas workers do not reliably support canvas filters.
+  const hard = g.getImageData(0, 0, W, H), d = hard.data
+  const a = new Float32Array(W * H), b = new Float32Array(W * H), r = 4, span = r * 2 + 1
+  for (let i = 0; i < W * H; i++) a[i] = d[i * 4]
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < H; y++) {
+      const row = y * W; let sum = a[row] * (r + 1)
+      for (let x = 1; x <= r; x++) sum += a[row + x]
+      for (let x = 0; x < W; x++) { b[row + x] = sum / span; sum += a[row + Math.min(W - 1, x + r + 1)] - a[row + Math.max(0, x - r)] }
+    }
+    for (let x = 0; x < W; x++) {
+      let sum = b[x] * (r + 1)
+      for (let y = 1; y <= r; y++) sum += b[y * W + x]
+      for (let y = 0; y < H; y++) { a[y * W + x] = sum / span; sum += b[Math.min(H - 1, y + r + 1) * W + x] - b[Math.max(0, y - r) * W + x] }
+    }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, i = k * 4, far = Math.min(1, Math.max(0, (out((x / W - 0.5) * 2, (y / H - 0.5) * 2) - 0.66) / 0.34)); d[i] = (d[i] / 255) * (70 + 185 * far); d[i + 1] = Math.round(a[k]); d[i + 2] = 0; d[i + 3] = 255 }
   return sheet(d, W, H)
 }
 

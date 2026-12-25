@@ -1,6 +1,7 @@
 /** Settings: what each thing does stands beside it, and the controller shows itself while you press it. */
 import type { App } from '../../app.ts'
 import type { Quality } from '../../gfx/view.ts'
+import { pads as gamepads } from '../../input.ts'
 import { ACTIONS, CAPS, CURVES, ENEMIES, FRIENDS, LAYOUTS, resetKeys, save, settings as s, type Action } from '../../settings.ts'
 import { keyGlyph } from '../glyphs.ts'
 import { button, choice, h, later, slider, tabs, toggle } from '../kit.ts'
@@ -72,7 +73,7 @@ export function settingsPage(app: App): Page {
     frame: dt => {
       if (at === 1) gallery.frame(dt, null)
       if (at !== 0) return
-      const g = (navigator.getGamepads?.() ?? []).filter(p => p?.connected).sort((a, b) => b!.timestamp - a!.timestamp)[0] ?? null
+      const g = gamepads()[0] ?? null
       view.update(g); curve.update(g); gallery.frame(dt, g); pads.textContent = g ? `Connected: ${g.id.replace(/\s*\(.*/, '')}` : 'No controller yet. Plug one in and press a button.'
     },
   }

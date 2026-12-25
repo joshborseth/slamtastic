@@ -47,7 +47,7 @@ export class Zone {
       k = mix( k, min( k, 0.1 ), smoothstep( 0.2, 0.6, h ) );
       c = mix( uLight, vec3( dot( uLight, vec3( 0.4 ) ) ), 0.12 ) * ${PALE} * k * 1.7;`), 7))
     this.mesh.add(airy(make(foot, fuv, fi), energy(uniforms, 'uniform vec3 uLight; uniform float uKick, uFight;', /* glsl */ `
-      if ( gap > 0.6 ) discard; float e = abs( vUv.y ), k = pow( 1.0 - e, 2.4 ) * 0.6, dash = smoothstep( 0.3, 0.36, abs( fract( vUv.x * 0.7 - uTime * 0.25 ) - 0.5 ) );
+      if ( gap > 0.6 ) discard; float e = abs( vUv.y ), k = pow( max( 1.0 - e, 0.0 ), 2.4 ) * 0.6, dash = smoothstep( 0.3, 0.36, abs( fract( vUv.x * 0.7 - uTime * 0.25 ) - 0.5 ) );
       k += smoothstep( 0.05, 0.02, abs( vUv.y + 0.42 ) ) * dash * 0.7; c = uLight * ${PALE} * k * ( 0.7 + uKick * 2.0 + uFight * 0.4 * sin( uTime * 9.0 ) );`), 6))
     // The posts at the corners that hold it up.
     const m = new Machine()

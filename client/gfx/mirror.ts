@@ -14,8 +14,8 @@ export const mirror = (place: string, steps: number) => pass(/* glsl */ `
     if ( ray.y > - 0.01 ) discard;
     float pool = poolAt( at.xz ); if ( pool < 0.02 ) discard;
     // Level ground: its neighbours lie as high as it does.
-    vec2 c = gl_FragCoord.xy; vec3 a = place( c + vec2( 2.0, 0.0 ), away( px + ivec2( 2, 0 ) ) ) - p, b = place( c + vec2( 0.0, 2.0 ), away( px + ivec2( 0, 2 ) ) ) - p, n = cross( a, b );
-    pool *= smoothstep( 0.93, 0.99, normalize( uRight * n.x + uUp * n.y - uAhead * n.z ).y ); if ( pool < 0.02 || ! openAbove( at + vec3( 0.0, 0.1, 0.0 ) ) ) discard;
+    vec2 c = gl_FragCoord.xy; vec3 a = place( c + vec2( 2.0, 0.0 ), away( px + ivec2( 2, 0 ) ) ) - p, b = place( c + vec2( 0.0, 2.0 ), away( px + ivec2( 0, 2 ) ) ) - p, n = cross( a, b ), nw = uRight * n.x + uUp * n.y - uAhead * n.z;
+    pool *= smoothstep( 0.93, 0.99, nw.y / max( length( nw ), 1e-6 ) ); if ( pool < 0.02 || ! openAbove( at + vec3( 0.0, 0.1, 0.0 ) ) ) discard;
     vec2 r = rings( at.xz ) * 0.1 * smoothstep( 22.0, 6.0, z ); vec3 up = normalize( vec3( r.x, 1.0, r.y ) ), go = reflect( ray, up ); go.y = abs( go.y );
     vec3 v = vec3( dot( go, uRight ), dot( go, uUp ), - dot( go, uAhead ) );
     float slip = float( ( ( px.x + px.y ) & 3 ) * 4 + ( px.x & 3 ) ) / 16.0, t = 0.0, was = 0.0; vec2 hit = vec2( - 1.0 );
@@ -32,7 +32,7 @@ export const mirror = (place: string, steps: number) => pass(/* glsl */ `
       }
     }
     if ( hit.x < 0.0 ) discard;
-    vec2 rim = min( hit, 1.0 - hit ); float facing = 0.02 + 0.98 * pow( 1.0 - max( - dot( ray, up ), 0.0 ), 5.0 ), k = pool * facing * smoothstep( 0.0, 0.1, rim.x ) * smoothstep( 0.0, 0.12, rim.y );
+    vec2 rim = min( hit, 1.0 - hit ); float facing = 0.02 + 0.98 * pow( 1.0 - clamp( - dot( ray, up ), 0.0, 1.0 ), 5.0 ), k = pool * facing * smoothstep( 0.0, 0.1, rim.x ) * smoothstep( 0.0, 0.12, rim.y );
     vec3 there = min( textureLod( uTex, hit * uPart, 0.0 ).rgb, vec3( 12.0 ) );
     gl_FragColor = vec4( ( there - airColor( go ) * 0.62 ) * k, 0.0 );
   }`, {

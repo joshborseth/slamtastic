@@ -23,17 +23,22 @@ const send = <T,>(order: (n: number) => Order, far?: (bytes: number) => void, of
 /** A picture off the net, as it is. */
 export const picture = (url: string, flip = false) => again(() => send<ImageBitmap>(n => [n, 'picture', asset(url), flip]))
 type Pixels = { width: number; height: number; bytes: Uint8Array<ArrayBuffer> }
+type Bitmap = { im: ImageBitmap; flip: boolean }
 /** The same in the form that is quickest to hand to the card. `put` does so, to the texture that is bound, some rows at a time if one likes, and `close` lets go of it. */
 export async function pixels(url: string, flip = false) {
-  const x = await again(() => send<ImageBitmap | Pixels>(n => [n, 'pixels', asset(url), flip])), { width, height } = x
+  const x = await again(() => send<Bitmap | Pixels>(n => [n, 'pixels', asset(url), flip]))
+  const sliced = 'bytes' in x, width = sliced ? x.width : x.im.width, height = sliced ? x.height : x.im.height
   return {
-    width, height,
+    width, height, sliced,
     put(gl: WebGL2RenderingContext, y = 0, rows = height) {
-      for (const k of [gl.UNPACK_FLIP_Y_WEBGL, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL]) gl.pixelStorei(k, false)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !sliced && x.flip)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS]) gl.pixelStorei(k, 0)
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); if ('bytes' in x) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, x.bytes); else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      // ImageBitmap uploads go whole: Safari/WebKit and older Firefox can ignore UNPACK_SKIP_ROWS on TexImageSource.
+      if (sliced) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, x.bytes); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0) }
+      else { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, x.im); if (x.flip) gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false) }
     },
-    close() { if ('bytes' in x) { if (x.bytes.byteLength) thread?.postMessage([0, 'back', x.bytes.buffer], [x.bytes.buffer]) } else x.close() },
+    close() { if (sliced) { if (x.bytes.byteLength) thread?.postMessage([0, 'back', x.bytes.buffer], [x.bytes.buffer]) } else x.im.close() },
   }
 }
 export type Loose = Awaited<ReturnType<typeof pixels>>
