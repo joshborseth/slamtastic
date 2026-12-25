@@ -26,7 +26,7 @@ export class Body {
     for (const h of this.hurts) h.age += dt; if (this.hurts.length && this.hurts[0].age > 2) this.hurts.shift()
     if (this.shown < 0.01) { this.hitAge = 9; return }
     if (f.scope) this.lens(d)
-    this.jet(d, f, dt); this.wounds(d, f); this.sights(d, f, dt, dot); this.life(d, f, dt); this.arms(d, f, dt); this.middle(d, f, dt, cap)
+    this.jet(d, f, dt); this.wounds(d, f); this.frags(d, f); this.sights(d, f, dt, dot); this.life(d, f, dt); this.arms(d, f, dt); this.middle(d, f, dt, cap)
   }
 
   private sights(d: Ink, f: Frame, dt: number, dot: boolean) {
@@ -57,6 +57,15 @@ export class Body {
     }
   }
 
+  /** A grenade lies near: its sign at the edge of the middle, on the side it lies. Red and beating when it is close enough to kill. */
+  private frags(d: Ink, f: Frame) {
+    const { E } = d, r = Math.min(10.6 * E, d.H * 0.24)
+    for (const g of f.frags) {
+      const kill = g.far < 3, at = -(g.yaw - f.me.yaw) - Math.PI / 2, cos = Math.cos(at), sin = Math.sin(at), x = d.W / 2 + cos * r, y = d.H / 2 + sin * r, a = Math.min(1, (7.6 - g.far) / 0.8), beat = kill ? 1.12 + 0.12 * Math.sin(performance.now() / 45) : 1, c = kill ? ALARM : WHITE
+      d.sign('disc', x, y, 2.7 * E * beat, kill ? 0x4a0a02 : NIGHT, 0.78 * a, 0); d.arc(x, y, 1.27 * E * beat, 1.4 * E * beat, 0, 4, c, a, 1.2); d.sign('arm21', x, y, 1.8 * E * beat, WHITE, a, 0); d.sign('dart', x + cos * 2.05 * E * beat, y + sin * 2.05 * E * beat, 0.9 * E, c, a, 1, at + Math.PI / 2)
+    }
+  }
+
   /** The fuel lies as an arc to the left of the sights while it is used or fills up again. */
   private jet(d: Ink, f: Frame, dt: number) {
     const wish = f.fuel < 0.995 || f.burning ? 1 : 0; this.fuel = part(this.fuel, wish, dt, wish ? 30 : 5); if (this.fuel < 0.02) return
@@ -81,7 +90,7 @@ export class Body {
     const { E } = d, r = d.W - inset(d), base = d.H * 0.965, w = 13.6 * E, h = 0.62 * E, busy = f.reload >= 0
     if (this.gun !== f.gun) { this.gun = f.gun; this.held = 0; this.ammo = f.ammo }
     if (f.ammo !== this.ammo) { if (f.ammo > this.ammo) this.filled = 0; this.ammo = f.ammo }
-    if (f.carry) { d.text('lead', 'Core', r, base - 0.9 * E, INK, 1, 1); this.few = 0; return }
+    if (f.carry) { d.sign('core', r - 1.3 * E, base - 1.3 * E, 2.6 * E, FIGHT, 1, 1); d.text('lead', 'Core', r - 3.1 * E, base - 1.25 * E, INK, 1, 1); this.few = 0; return }
     const low = f.ammo <= Math.max(1, f.mag * 0.25), c = low ? 0xff6552 : INK, mid = base - h - 1.95 * E, m = say(f.mag); this.few = part(this.few, low && !busy ? 1 : 0, dt, 14)
     const mw = d.text('lead', m, r, mid + 0.6 * E, SOFT, 1, 1, 0.92); d.line(r - mw - 0.52 * E, mid + 1.15 * E, r - mw - 0.24 * E, mid + 0.05 * E, 0.13 * E, SOFT, 0.7)
     const n = say(f.ammo), x = r - mw - 0.75 * E, aw = d.wide('big', '00'); d.text('big', n, x, mid, c, busy ? 0.4 : 1, 1, 1 + 0.16 * (1 - ease(this.filled / 0.2)))
@@ -94,6 +103,7 @@ export class Body {
     if (a > 0) { const y = mid - 3.9 * E, wide = d.across(`held${f.gun}`, 4.55 * E); d.flipped(`held${f.gun}`, r - wide / 2 + (1 - ease(this.held / 0.16)) * 2 * E, y, 4.55 * E, WHITE, a); d.text('bold', GUN_NAMES[f.gun], r - wide - 0.7 * E, y, INK, a, 1) }
     // The other one waits beside it.
     const o = `arm${f.spare}`, ow = Math.max(3, d.across(o, 1.3 * E) / E + 1.2) * E, ox = r - w - 0.9 * E - ow; d.slab(ox, base - 1.72 * E, ow, 1.72 * E, NIGHT, 0.5, LEAN); d.flipped(o, ox + ow / 2, base - 0.86 * E, 1.3 * E, WHITE, 0.75)
+    if (f.bag) { const bx = ox - 3.1 * E; d.slab(bx, base - 1.72 * E, 2.6 * E, 1.72 * E, FIGHT, 1, LEAN); d.sign('bomb', bx + 1.45 * E, base - 0.86 * E, 1.35 * E, 0x1a0f00, 1, 0) }
   }
 
   /** Below the sights: what to press. Out of rounds comes first, because it kills. */

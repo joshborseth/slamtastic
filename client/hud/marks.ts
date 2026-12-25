@@ -18,7 +18,7 @@ export class Marks {
     const { E, W, H } = d; v.copy(m.at).project(f.camera)
     let x = v.x, y = v.y, edge = false, crowded = false
     if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
-    const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H
+    const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H; if (m.borne && !edge) { d.sign(m.icon, px, py - 2.9 * E, 1.7 * E, FIGHT, f.scope ? 0.3 : 1, 1); return }
     for (let i = 0; i < this.taken.length; i += 2) if (Math.abs(this.taken[i] - px) < H * 0.06 && Math.abs(this.taken[i + 1] - py) < H * 0.075) { if (edge) py = this.taken[i + 1] + (this.taken[i + 1] > H * 0.6 ? -1 : 1) * H * 0.08; else crowded = true }
     this.taken.push(px, py)
     // Under the sights a sign must never hide who stands there.
@@ -37,7 +37,8 @@ export class Marks {
     v.copy(t.at).project(f.camera); if (v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.05) return
     const { E } = d, x = (v.x * 0.5 + 0.5) * d.W, y = (-v.y * 0.5 + 0.5) * d.H, far = t.far > 26, mid = Math.hypot(x - d.W / 2, y - d.H / 2) < 5 * E, wish = f.scope ? 0.3 : (t.far > 55 ? 0.6 : 1) * (mid ? 0.35 : 1), a = part(this.near.get(t.seat) ?? wish, wish, dt, 14); this.near.set(t.seat, a)
     if (far) { d.sign('down', x, y - 0.36 * E, 0.8 * E, OURS, a); d.text('bold', t.name, x, y - 1.2 * E, OUR_NAME, a, 0.5, 0.86); return }
-    const w = 3.3 * E; d.slab(x - w / 2, y - 0.6 * E, w, 0.28 * E, NIGHT, 0.7 * a); d.slab(x - w / 2, y - 0.6 * E, (w * t.hp) / 100, 0.28 * E, t.hp < 40 ? WHITE : OURS, a); d.text('bold', t.name, x, y - 1.32 * E, OUR_NAME, a, 0.5, 0.94); if (t.carry) d.sign('core', x, y - 2.7 * E, 1.4 * E, FIGHT, a)
+    const w = 3.3 * E; d.slab(x - w / 2, y - 0.6 * E, w, 0.28 * E, NIGHT, 0.7 * a); d.slab(x - w / 2, y - 0.6 * E, (w * t.hp) / 100, 0.28 * E, t.hp < 40 ? WHITE : OURS, a); d.text('bold', t.name, x, y - 1.32 * E, OUR_NAME, a, 0.5, 0.94)
+    if (t.work) d.sign('bomb', x, y - 2.9 * E, 1.7 * E, FIGHT, a * (0.7 + 0.3 * Math.sin(performance.now() / 120)), 1)
   }
 
   /** Over their head and never lower than well above the sights, so it hides neither them nor whoever stands behind. Only after a moment, so a sweep over a crowd stays quiet. */
