@@ -1,6 +1,6 @@
 /** Our own body: plays our moves ahead of the server, and lets us see and hear them at once. */
 import * as L from '../../shared/layout.ts'
-import { roundStick, TICK, type Command, type Snapshot } from '../../shared/net.ts'
+import { IDLE, roundStick, TICK, type Command, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { OURS } from '../gfx/things.ts'
 import { BREAKER, clamp, mix, V } from './util.ts'
@@ -34,7 +34,7 @@ export class Self {
     let gone = 0; while (gone < this.pending.length && this.pending[gone].seq <= s.ack) gone++
     if (gone) this.pending.splice(0, gone)
     if (first) this.seq = Math.max(this.seq, s.ack)
-    for (const c of this.pending) this.g.rules.step(c, this.g.me, this.g.held)
+    for (const c of this.pending) this.g.rules.step(c, this.g.me, this.g.held(c.seq))
     if (o.u[P.alive] && was && !first) {
       this.soft.x += x - o.f[P.x]; this.soft.y += y - o.f[P.y]; this.soft.z += z - o.f[P.z]
       if (this.soft.length() > 2) this.soft.set(0, 0, 0)
@@ -42,7 +42,7 @@ export class Self {
     } else { this.before.set(o.u); this.soft.set(0, 0, 0) }
     return !!o.u[P.alive] && (!was || first)
   }
-  back() { this.pending = []; this.before.set(this.own.u) }
+  back() { this.before.set(this.own.u) }
 
   /** Every frame: as many steps of the rules as have come due. */
   frame(dt: number) {
@@ -54,10 +54,11 @@ export class Self {
   private act() {
     const inp = this.g.input
     this.before.set(this.own.u)
-    const keys = inp.keys(this.alive), c: Command = { seq: ++this.seq, keys, mx: roundStick(inp.mx), my: roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
+    // Whoever is down steers nothing, also not for the moment in which the server has them back in play and they do not know it yet.
+    const keys = inp.keys(this.alive) | (this.alive ? 0 : IDLE), c: Command = { seq: ++this.seq, keys, mx: roundStick(inp.mx), my: roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift()
     this.outbox.push(c)
-    for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held, this.g.hits.aim()); i < n; i++) this.did(i * L.EventWords)
+    for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim()); i < n; i++) this.did(i * L.EventWords)
   }
   private did(o: number) {
     const { rules, sound: s, eyes, fx, input } = this.g, u = rules.ev.u, f = rules.ev.f, at = new V(f[o + 4], f[o + 5], f[o + 6]), v = u[o + 3], hands = eyes.hands, hints = this.g.hud.hints

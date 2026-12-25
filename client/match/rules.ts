@@ -2,7 +2,7 @@
 import type { Core, Room } from '../../shared/core.ts'
 import * as L from '../../shared/layout.ts'
 import { solidsOf, type GameMap } from '../../shared/map.ts'
-import type { Command } from '../../shared/net.ts'
+import { handOver, type Command } from '../../shared/net.ts'
 import type { Cast } from '../gfx/soldier.ts'
 import { V } from './util.ts'
 
@@ -37,8 +37,7 @@ export class Rules {
   under(at: V) { return this.cast(this.feet.copy(at).setY(at.y + 0.4), this.down, 1, this.none) < 1 ? this.met : '' }
   /** Plays one command ahead. Returns how many things happened, which are then in `ev`. With `aim` it also tells whom of `them` a shot or the blade meets. */
   step(c: Command, seat: number, held: boolean, aim = false) {
-    const u = this.cmd.u, f = this.cmd.f
-    u[0] = c.seq; u[1] = c.keys; f[2] = c.mx; f[3] = c.my; f[4] = c.yaw; f[5] = c.pitch; f[6] = c.view; this.log.u[0] = 0
+    handOver(this.cmd, c, this.own.f); this.log.u[0] = 0
     this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, seat, held ? 1 : 0, this.them.at, aim ? 8 : 0, this.ev.at, 32, this.log.at, 1)
     return this.log.u[0]
   }

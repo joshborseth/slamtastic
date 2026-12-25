@@ -29,6 +29,13 @@ export type ToClient =
   | { t: 'result'; winner: number; result: Result; next: number; then: { map: string; mode: number } | null }
   | { t: 'ready'; ready: number; of: number } | { t: 'pong'; at: number; online: number; modes: number[] }
 
+/** A key nobody has: this move was made while its player was down. It does nothing, not even turn the body, should they be back in play when the server gets to it. */
+export const IDLE = 1024
+/** Puts a move where the rules read it. `f` and `o` are the record of whoever makes it. */
+export function handOver(to: { u: Uint32Array; f: Float32Array }, c: Command, f: Float32Array, o = 0) {
+  const { u, f: w } = to, idle = c.keys & IDLE
+  u[0] = c.seq; u[1] = idle ? 0 : c.keys; w[2] = idle ? 0 : c.mx; w[3] = idle ? 0 : c.my; w[4] = idle ? f[o + P.yaw] : c.yaw; w[5] = idle ? f[o + P.pitch] : c.pitch; w[6] = c.view
+}
 /** Commands: kind 1, how many, then 20 bytes each. */
 export type Command = { seq: number; keys: number; mx: number; my: number; yaw: number; pitch: number; view: number }
 export function packCommands(list: readonly Command[]) {
@@ -46,7 +53,7 @@ export function readCommands(b: ArrayBuffer | Uint8Array): Command[] | null {
   if (d.byteLength < 2 || d.getUint8(0) !== 1 || d.byteLength !== 2 + d.getUint8(1) * 20) return null
   const out: Command[] = []
   for (let o = 2; o < d.byteLength; o += 20) {
-    const c = { seq: d.getUint32(o, true), keys: d.getUint16(o + 4, true) & 1023, mx: d.getInt8(o + 6) / 127, my: d.getInt8(o + 7) / 127, yaw: d.getFloat32(o + 8, true), pitch: d.getFloat32(o + 12, true), view: d.getFloat32(o + 16, true) }
+    const c = { seq: d.getUint32(o, true), keys: d.getUint16(o + 4, true) & 2047, mx: d.getInt8(o + 6) / 127, my: d.getInt8(o + 7) / 127, yaw: d.getFloat32(o + 8, true), pitch: d.getFloat32(o + 12, true), view: d.getFloat32(o + 16, true) }
     if (!Number.isFinite(c.yaw) || !Number.isFinite(c.pitch) || !Number.isFinite(c.view) || Math.abs(c.yaw) > 1e5) return null
     c.view = Math.max(0, c.view)
     out.push(c)
@@ -67,7 +74,8 @@ export type Seen = {
 }
 export type Happening = { kind: number; a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; /** The page has shown this hit of ours already. */ told?: boolean }
 export type Snapshot = {
-  tick: number; ack: number; queued: number
+  /** `ack` is the last of our moves the server has made, `queued` how many wait there, and `owed` how many it still waits for: the others see us as many steps further on. */
+  tick: number; ack: number; queued: number; owed: number
   /** The player's own record and the match, word for word. */
   own: Uint32Array; match: Uint32Array; seen: Seen[]; events: Happening[]; nades: { k: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }[]
 }
@@ -108,9 +116,9 @@ export function packNade(f: Float32Array, o: number, k: number) {
   return new Uint8Array(d.buffer)
 }
 /** `own` is copied as it is. */
-export function packSnapshot(tick: number, ack: number, queued: number, own: Uint8Array, { all, n }: ReturnType<typeof packAll>, events: Uint8Array[], nades: Uint8Array[]) {
+export function packSnapshot(tick: number, ack: number, queued: number, owed: number, own: Uint8Array, { all, n }: ReturnType<typeof packAll>, events: Uint8Array[], nades: Uint8Array[]) {
   const head = 16, out = new Uint8Array(head + own.length + all.length + events.length * HAPPENING + nades.length * NADE), d = new DataView(out.buffer)
-  d.setUint8(0, 2); d.setUint8(1, n); d.setUint8(2, events.length); d.setUint8(3, nades.length); d.setUint32(4, tick, true); d.setUint32(8, ack, true); d.setUint8(12, Math.min(255, queued))
+  d.setUint8(0, 2); d.setUint8(1, n); d.setUint8(2, events.length); d.setUint8(3, nades.length); d.setUint32(4, tick, true); d.setUint32(8, ack, true); d.setUint8(12, Math.min(255, queued)); d.setUint8(13, owed)
   out.set(own, head); out.set(all, head + own.length)
   let o = head + own.length + all.length
   for (const p of events) { out.set(p, o); o += HAPPENING }
@@ -135,5 +143,5 @@ export function readSnapshot(buf: ArrayBuffer): Snapshot {
     events.push({ kind: d.getUint8(o), a: d.getUint8(o + 1), b: d.getUint8(o + 2), v: d.getUint16(o + 3, true), x: n(0), y: n(1), z: n(2), nx: n(3), ny: n(4), nz: n(5) })
   }
   for (let i = 0; i < nn; i++, o += NADE) nades.push({ k: d.getUint8(o), x: d.getInt16(o + 1, true) / 256, y: d.getInt16(o + 3, true) / 256, z: d.getInt16(o + 5, true) / 256, vx: d.getInt8(o + 7) / 4, vy: d.getInt8(o + 8) / 4, vz: d.getInt8(o + 9) / 4 })
-  return { tick: d.getUint32(4, true), ack: d.getUint32(8, true), queued: d.getUint8(12), own, match, seen, events, nades }
+  return { tick: d.getUint32(4, true), ack: d.getUint32(8, true), queued: d.getUint8(12), owed: d.getUint8(13), own, match, seen, events, nades }
 }
