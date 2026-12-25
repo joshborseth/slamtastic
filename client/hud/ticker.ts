@@ -44,7 +44,7 @@ export class Ticker {
   /** Below and to the right of the sights, over our own gun, never where somebody stands. */
   private score(d: Ink, dt: number, aim: number) {
     this.pointAge += dt; const out = (this.pointAge - 1.7) / 0.22; if (out > 1) return
-    const { E } = d, a = (out > 0 ? 1 - out : 1) * (1 - 0.15 * aim), x = d.W / 2 + 7.4 * E, y = d.H / 2 + 5.2 * E
+    const { E } = d, a = (out > 0 ? 1 - out : 1) * (1 - 0.15 * aim), x = d.W / 2 + 7 * E, y = d.H / 2 + 4.9 * E
     d.text('count', this.sum, x, y, HOT, a, 0, 1 + 0.34 * (1 - ease(this.pointAge / 0.2)))
     for (const [i, s] of this.said.entries()) { s.age += dt; const k = ease(s.age / 0.14); d.text('body', s.what, x, y + (1.95 + i * 1.32 - (1 - k) * 0.5) * E, i ? SOFT : INK, a * k * (i ? 0.75 : 1)) }
   }

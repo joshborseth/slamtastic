@@ -22,9 +22,9 @@ export class Body {
   /** `clear` is 0 to 1: how much of this may be seen, for the way into and out of films. */
   frame(d: Ink, f: Frame, dt: number, dot: boolean, cap: (a: 'use' | 'jump' | 'reload') => string) {
     const live = f.alive && !f.over; this.shown = part(this.shown, live ? 1 : 0, dt, live ? 14 : 8); d.fade *= this.shown
-    this.hitAge += dt; this.struck += dt; this.held += dt; this.filled += dt
+    this.struck += dt; this.held += dt; this.filled += dt
     for (const h of this.hurts) h.age += dt; if (this.hurts.length && this.hurts[0].age > 2) this.hurts.shift()
-    if (this.shown < 0.01) return
+    if (this.shown < 0.01) { this.hitAge = 9; return }
     if (f.scope) this.lens(d)
     this.jet(d, f, dt); this.wounds(d, f); this.sights(d, f, dt, dot); this.life(d, f, dt); this.arms(d, f, dt); this.middle(d, f, dt, cap)
   }
@@ -40,16 +40,16 @@ export class Body {
         if (dot) d.slab(x - s - w, y - s - w, t + 2 * w, t + 2 * w, col, k)
       }
     }
-    // A hit is four ticks: white, yellow for the head, red and larger when they went down.
-    const long = this.dead ? 0.42 : 0.24, age = this.hitAge; if (age > long) return
-    const k = age / long, a = k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45, s = E * (1 + 0.4 * (1 - ease(k / 0.3))) * (this.dead ? 1.12 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : WHITE
+    // A hit is four ticks: white, yellow for the head, red and larger when they went down. Full size in the very frame of the shot, and gone before it is in the way.
+    const age = this.hitAge, full = this.dead ? 0.12 : 0.07, long = this.dead ? 0.35 : 0.16; this.hitAge += dt; if (age > long) return
+    const a = age < full ? 1 : 1 - (age - full) / (long - full), s = E * (1 + 0.35 * Math.max(0, 1 - age / 0.05)) * (this.dead ? 1.12 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : WHITE
     for (const [w, col, m] of [[2 * px, 0, 0.55 * a], [0, c, a]] as const) for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) { const p = 0.44 * s - w * 0.35, q = 0.98 * s + w * 0.35; d.line(x + i * p, y + j * p, x + i * q, y + j * q, thick + w, col, m) }
-    if (this.dead && this.head) d.arc(x, y, (0.7 + 1.1 * ease(k)) * E, (0.82 + 1.1 * ease(k)) * E, 0, 4, RED, 1 - k)
+    if (this.dead && this.head) { const k = age / long; d.arc(x, y, (0.7 + 1.1 * ease(k)) * E, (0.82 + 1.1 * ease(k)) * E, 0, 4, RED, 1 - k) }
   }
 
   /** Red arcs far enough out to leave the fight in the middle free. The harder the hit, the thicker. */
   private wounds(d: Ink, f: Frame) {
-    const { E } = d, x = d.W / 2, y = d.H / 2, r = Math.min(13.4 * E, d.H * 0.33)
+    const { E } = d, x = d.W / 2, y = d.H / 2, r = Math.min(15.4 * E, d.H * 0.33)
     for (const h of this.hurts) {
       if (h.age > 1.6) continue
       const a = h.age < 0.9 ? 1 : 1 - (h.age - 0.9) / 0.7, mid = -(h.yaw - f.me.yaw) - Math.PI / 2, pop = 1 + 0.09 * (1 - ease(h.age / 0.14)), t = (0.34 + 0.42 * h.power) * E, half = (23 + 9 * h.power) * RAD

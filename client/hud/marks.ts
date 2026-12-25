@@ -8,7 +8,7 @@ import type { Frame, Marker, Tag } from './types.ts'
 const v = new Vector3()
 export class Marks {
   private seen = new Map<string, number>(); private meters = new Map<number, string>(); private taken: number[] = []; private near = new Map<number, number>()
-  private foe = ''; private foeAt = new Vector3(); private foeShown = 0; private foeAge = 0
+  private foe = ''; private foeAt = new Vector3(); private foeShown = 0; private foeAge = 0; private lift = 4
   clear() { this.seen.clear(); this.near.clear(); this.foe = ''; this.foeShown = 0 }
 
   frame(d: Ink, f: Frame, dt: number) {
@@ -45,7 +45,8 @@ export class Marks {
     if (f.target && f.targetAt) { this.foeAge = f.target === this.foe ? this.foeAge + dt : 0; if (f.target !== this.foe) this.foeShown = 0; this.foe = f.target; this.foeAt.copy(f.targetAt) } else this.foeAge = 0
     this.foeShown = part(this.foeShown, f.target && this.foeAge > 0.12 ? 1 : 0, dt, f.target ? 18 : 7); if (this.foeShown < 0.02 || !this.foe) return
     v.copy(this.foeAt).project(f.camera); if (v.z > 1) return
-    const { E } = d, x = Math.max(8 * E, Math.min(d.W - 8 * E, (v.x * 0.5 + 0.5) * d.W)), y = Math.max(d.H * 0.27, Math.min((-v.y * 0.5 + 0.5) * d.H - 0.7 * E, d.H / 2 - 3.4 * E))
+    const { E } = d; this.lift = part(this.lift, f.ads > 0.6 ? 3.4 : Math.max(3.4, Math.min(5.8, (f.spread * d.H) / 2 / E) + 1.6), dt, 14)
+    const x = Math.max(8 * E, Math.min(d.W - 8 * E, (v.x * 0.5 + 0.5) * d.W)), y = Math.max(d.H * 0.27, Math.min((-v.y * 0.5 + 0.5) * d.H - 0.7 * E, d.H / 2 - this.lift * E))
     d.text('bold', this.foe, x, y, 0xff6652, this.foeShown * (f.scope ? 0.8 : 1), 0.5, 0.96, 1)
   }
 }

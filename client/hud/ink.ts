@@ -60,7 +60,7 @@ export class Ink {
   private uniforms = { uSize: { value: new THREE.Vector2() }, uSheetSize: { value: new THREE.Vector2(1, 1) }, uSheet: { value: null as THREE.Texture | null }, uPlan: { value: null as THREE.Texture | null }, uPlanSize: { value: new THREE.Vector2(1, 1) }, uClip: { value: new THREE.Vector4() }, uTurn: { value: new THREE.Vector4(1, 0, 1, 0) }, uMid: { value: new THREE.Vector4() }, uCut: { value: 0 } }
   private list = new THREE.InstancedInterleavedBuffer(this.all, WORDS); private shape = new THREE.InstancedBufferGeometry(); private scene = new THREE.Scene(); private eye = new THREE.Camera(); private mesh: THREE.Mesh
   constructor() {
-    this.shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2)); this.shape.setIndex([0, 2, 1, 1, 2, 3]); this.list.setUsage(THREE.StreamDrawUsage)
+    this.shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2)); this.shape.setIndex([0, 2, 1, 1, 2, 3]); this.shape.boundingSphere = new THREE.Sphere(); this.list.setUsage(THREE.StreamDrawUsage)
     for (const [i, n] of ['iAt', 'iUp', 'iMore', 'iTint'].entries()) this.shape.setAttribute(n, new THREE.InterleavedBufferAttribute(this.list, 4, i * 4))
     this.mesh = new THREE.Mesh(this.shape, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }))
     this.mesh.frustumCulled = false; this.scene.add(this.mesh)
