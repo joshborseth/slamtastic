@@ -97,6 +97,7 @@ export class Game {
     await this.view.warm(); step(0.8); await this.view.rehearse(this.group); step(0.95)
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
     for (const o of shown) o.visible = false; slug.visible = false; glass.dispose(); this.fx.clear()
+    this.people.rehearse()
     if (this.last && this.alive && !this.trainer) await wayAhead(this)
     letGo(); this.late = []; this.ready = true; spread.gentle = true; this.begin()
   }

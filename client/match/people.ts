@@ -148,6 +148,11 @@ export class People {
     const man = o.man; this.g.fx.kit.later(1.1, () => { if (man.dead && man.root.parent) this.g.fx.pool(man.root.position) })
     this.g.fx.kit.later(0.52, () => { if (man.dead && man.root.parent) this.g.sound.fall(this.floor(man.root.position), man.root.position) })
   }
+  /** One of them falls where nobody sees it. The browser works everything out slowly the first time, and that should not be the first kill of the match. */
+  rehearse() {
+    const man = this.rest[0]?.man; if (!man || man.dead) return
+    const at = man.root.position.clone(); man.die(UP, new V(), this.g.cast); for (let i = 0; i < 60; i++) man.update(1 / 60, at); man.rise(); man.root.position.copy(at)
+  }
   /** After a jump in time: whoever is down now went down unseen, everyone else stands. */
   cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.fell = 0; o.walk.still(); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
   private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
