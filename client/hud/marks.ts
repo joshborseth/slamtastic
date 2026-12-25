@@ -41,12 +41,12 @@ export class Marks {
     if (t.work) d.sign('bomb', x, y - 2.9 * E, 1.7 * E, FIGHT, a * (0.7 + 0.3 * Math.sin(performance.now() / 120)), 1)
   }
 
-  /** Over their head and never lower than well above the sights, so it hides neither them nor whoever stands behind. Only after a moment, so a sweep over a crowd stays quiet. */
+  /** Over their head and never lower than well above the crosshair, or above the window of the sight, so it hides neither them nor whoever stands behind. Only after a moment, so a sweep over a crowd stays quiet. */
   private enemy(d: Ink, f: Frame, dt: number) {
     if (f.target && f.targetAt) { this.foeAge = f.target === this.foe ? this.foeAge + dt : 0; if (f.target !== this.foe) this.foeShown = 0; this.foe = f.target; this.foeAt.copy(f.targetAt) } else this.foeAge = 0
     this.foeShown = part(this.foeShown, f.target && this.foeAge > 0.12 ? 1 : 0, dt, f.target ? 18 : 7); if (this.foeShown < 0.02 || !this.foe) return
     v.copy(this.foeAt).project(f.camera); if (v.z > 1) return
-    const { E } = d; this.lift = part(this.lift, f.ads > 0.6 ? 3.4 : Math.max(3.4, Math.min(5.8, (f.spread * d.H) / 2 / E) + 1.6), dt, 14)
+    const { E } = d; this.lift = part(this.lift, f.scope ? 3.4 : f.ads > 0.6 ? 10.4 : Math.max(3.4, Math.min(5.8, (f.spread * d.H) / 2 / E) + 1.6), dt, 14)
     const x = Math.max(8 * E, Math.min(d.W - 8 * E, (v.x * 0.5 + 0.5) * d.W)), y = Math.max(d.H * 0.27, Math.min((-v.y * 0.5 + 0.5) * d.H - 0.7 * E, d.H / 2 - this.lift * E))
     d.text('bold', this.foe, x, y, THEIR_NAME, this.foeShown * (f.scope ? 0.8 : 1), 0.5, 0.96, 1)
   }

@@ -69,7 +69,7 @@ bun run bake [map]       # after moving walls or lights in shared/maps
 
 `tools/build.ts` reads `BLOOD_CC` and `BLOOD_WASM_LD` if clang and wasm-ld are not where it looks.
 
-Two more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, and `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line. Neither is part of the game: there are no bots in it.
+Three more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. None of them is part of the game: there are no bots in it.
 
 ## Credits
 

@@ -49,7 +49,7 @@ export class Replay {
     }
     while (this.late.length && this.late[0].tick <= this.tick) g.news.shown(this.late.shift()!.e, this.eyes)
     g.people.show(this.snaps, this.tick, dt * this.speed, this.eyes, false)
-    g.things.show(this.at, dt * this.speed, this.eyes)
+    g.things.show(this.at, dt * this.speed, this.eyes, this.snaps, this.tick)
   }
   stop() { if (!this.on) return; this.on = this.quiet = false; this.snaps = []; if (this.g.last) this.g.people.cut(this.g.last); this.g.pov.leave(); this.g.fx.cut(); this.g.view.cut = true }
 }

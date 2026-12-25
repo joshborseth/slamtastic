@@ -11,8 +11,8 @@ const P = L.Player, M = L.Match
 export class Calls {
   readonly medals: Medals
   private alone = 0; private lead = 0; private points = [false, false]; private soon = false; private over = false; private extra = false; private left = 0; private hot = 0; private few = false
-  /** Who threw the grenade with that number, and how much life was left to whoever took us down when they did. */
-  readonly thrown = new Map<number, number>(); spared = 0
+  /** Who threw the grenade with that number. */
+  readonly thrown = new Map<number, number>()
   /** For each seat, how often we took them down and they us. */
   private duels = new Map<number, [number, number]>()
   /** Team Deathmatch: who was said to be ahead, since when it is as it is, when something was last said, and how near each side was to the end (1 ten to go, 2 one), and which end is ours. */
@@ -41,7 +41,7 @@ export class Calls {
     if (e.kind === L.E_HIT) this.hit(e)
     if (e.kind === L.E_THROW) this.thrown.set(e.b, e.a)
     if (e.kind === L.E_KILL) {
-      if (e.b === me) this.spared = g.last!.seen.find(s => s.seat === e.a)?.hp ?? 0
+      if (e.b === me) hud.hush()
       if (e.a === me && e.b !== me) { this.duel(e.b)[0]++; g.story.streak = Math.max(g.story.streak, e.ny); g.story.longest = Math.max(g.story.longest, e.nz); g.input.shake(0.2, 0.7, 80); g.eyes.punch() } else if (e.b === me && e.a !== me) this.duel(e.a)[1]++
       if (g.mode !== L.M_RANGE) { hud.fell({ by: g.name(e.a), byOurs: by, who: g.name(e.b), whoOurs: this.ours(g.side(e.b)), how: e.v, mine: e.a === me || e.b === me, alone: e.a === e.b, signs: this.medals.signs(e) }); this.medals.fell(e) }
       if (g.mode === L.M_TEAM && e.a === me && e.b === me && !g.warm) hud.banner('Their point', 'You took yourself down', 1900, 'bad')

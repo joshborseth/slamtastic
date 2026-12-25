@@ -2,6 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { Clock } from '../client/match/clock.ts'
 import { Hits } from '../client/match/hits.ts'
+import { Own } from '../client/match/own.ts'
 import { Rules } from '../client/match/rules.ts'
 import { V } from '../client/match/util.ts'
 import { around, Walk } from '../client/match/walk.ts'
@@ -87,6 +88,18 @@ test('a second after a stall the picture is where it was before', () => {
   }
 })
 
+test('a page knows to the step when each round begins, long before it hears so', () => {
+  const sim = new Sim(Core.now(rules), wholeMap('foundry')), c = new Clock(), rounds: number[] = [], inner = sim as unknown as { m: { f: Float32Array } }; let said = 0
+  sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_FUSE, 6, 100, 5)
+  for (let n = 1; n < 60 * 45; n++) {
+    if (sim.get('phase') === 1) inner.m.f[L.Match.clock] = 0
+    sim.input(0, [{ seq: n, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }]); sim.tick(); const s = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer); c.heard(s, n * TICK)
+    if (sim.events.some(e => e.kind === L.E_LIVE)) rounds.push(s.tick - said)
+    if (s.match[L.Match.phase] === 0) for (said = s.tick; c.held(s.ack + 1 + said - s.tick);) said++
+  }
+  expect(rounds.length).toBeGreaterThan(2); expect(rounds).toEqual(rounds.map(() => 0))
+})
+
 /** Somebody who runs at 6 m/s along z and at `turn` goes off along x, as a page shows them that hears nothing between two steps. */
 function walk(from: number, to: number, turn: number, cast?: (o: V, d: V, max: number, n: V) => number) {
   const w = new Walk(), out: V[] = [], all = Array.from({ length: 120 }, (_, tick) => ({ tick, seen: { x: Math.max(0, tick - turn) * 0.1, y: 0, z: Math.min(tick, turn) * 0.1, vx: tick >= turn ? 6 : 0, vy: 0, vz: tick >= turn ? 0 : 6, h: 1.76, alive: true, ground: true } as Seen }))
@@ -124,4 +137,23 @@ test('whoever has been behind cover for a sixth of a second is safe there, howev
     }
   }
     expect(counted.length).toBeGreaterThan(5); expect(counted.at(-1)).toBeLessThan(10); expect(shown).toEqual(counted)
+})
+
+test('a grenade leaves the hand in the step in which it is thrown, flies as the one on the server does, and gives way to it', () => {
+  const map = wholeMap('foundry'), LINE = 9; let bounces = 0, both = 0, worst = 0
+  for (const cooked of [2, 40]) {
+    const sim = new Sim(Core.now(rules), map); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7); for (let n = 0; n < 400; n++) sim.tick()
+    const page = new Rules(Core.now(rules), map), g = { rules: page, me: 0, self: { behind: 0 }, news: { shown: () => { bounces++ } } }, own = new Own(g as never), up: Command[] = [], down: Snapshot[] = [], mine = new Map<number, V>(), at = new V(), yaw = sim.player(0, 'yaw')
+    const tell = () => { const l = [...sim.news()].map(([, d]) => readSnapshot(d.buffer as ArrayBuffer))[0]; return l }; page.own.u.set(tell().own); let thrown = 0
+    for (let n = 1; n < 260; n++) {
+      const c: Command = { seq: n, keys: L.SPRINT | (n >= 5 && n < 5 + cooked ? L.NADE : 0), mx: 0, my: n < 60 ? 1 : 0, yaw, pitch: 0.2, view: 0 }, cook = page.own.f[P.cook]; let threw = false
+      for (let k = 0, m = page.step(c, 0, false); k < m; k++) if (page.ev.u[k * L.EventWords] === L.E_THROW) { threw = true; thrown = n }
+      own.step(threw ? cook : -1); for (const _ of own.all(at)) mine.set(n, at.clone())
+      up.push(c); if (up.length > LINE) sim.input(0, [up.shift()!]); sim.tick(); down.push(tell()); if (down.length <= LINE) continue
+      const s = down.shift()!; own.heard(s); for (const q of s.nades) { expect(own.has(q.k)).toBe(true); const p = mine.get(s.ack); if (p) { both++; worst = Math.max(worst, p.distanceTo(new V(q.x, q.y, q.z))) } }
+      if (thrown && !s.nades.length && s.ack > thrown + 5) expect([...own.all(at)].length).toBe(0)
+    }
+    expect(mine.keys().next().value).toBe(thrown)
+  }
+  expect(both).toBeGreaterThan(150); expect(worst).toBeLessThan(0.02); expect(bounces).toBeGreaterThan(1)
 })

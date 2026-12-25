@@ -173,7 +173,7 @@ export class App {
   private goesOn(m: GameInfo) {
     const was = this.entry?.[0], g = this.game
     if (!was || !m.run || was.run !== m.run || was.seat !== m.seat || !(g ? g.link === this.net : this.coming === 'match')) return false
-    was.who = m.who; g?.setWho(m.who); g?.self.resume(); return true
+    was.who = m.who; g?.setWho(m.who); return true
   }
   /** Hands the controls to the match. */
   play() { this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock() }

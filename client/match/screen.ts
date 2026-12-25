@@ -107,11 +107,11 @@ export class Screen {
   private inside(s: { at: readonly number[]; size: readonly number[] }, f: Float32Array) { return Math.abs(f[P.x] - s.at[0]) < s.size[0] && Math.abs(f[P.z] - s.at[2]) < s.size[2] && f[P.y] > s.at[1] - 0.6 && f[P.y] < s.at[1] + s.size[1] }
   /** Where somebody's name stands. */
   private head(seat: number) { const o = this.g.people.get(seat); return o?.seen?.alive ? new V(o.at.x, o.at.y + o.seen.h + 0.3, o.at.z) : null }
-  /** A grenade of ours, or of the others, that can reach us. One behind a wall is told only while it still flies. */
+  /** A grenade that can reach us: one of theirs, or our own once it is no longer on its way. One behind a wall is told only while it still flies. */
   private frag(n: Snapshot['nades'][number]) {
-    const g = this.g, f = g.rules.own.f, by = g.calls.thrown.get(n.k); if (by === undefined || (by !== g.me && g.side(by) === g.team)) return
+    const g = this.g, f = g.rules.own.f, by = g.calls.thrown.get(n.k), fast = Math.hypot(n.vx, n.vy, n.vz); if (by === undefined || (by === g.me ? fast > 8 : g.side(by) === g.team)) return
     c.set(f[P.x] - n.x, f[P.y] + 1 - n.y, f[P.z] - n.z); const far = c.length(); if (far > 7.5) return
-    const at = new V(n.x, n.y + 0.1, n.z); if (far > 0.5 && Math.hypot(n.vx, n.vy, n.vz) < 3 && g.cast(at, c.normalize(), far, none) < far - 0.4) return
+    const at = new V(n.x, n.y + 0.1, n.z); if (far > 0.5 && fast < 3 && g.cast(at, c.normalize(), far, none) < far - 0.4) return
     this.frags.add({ yaw: Math.atan2(-(n.x - f[P.x]), -(n.z - f[P.z])), far })
   }
   /** What can be done right here. */

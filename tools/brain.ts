@@ -238,7 +238,8 @@ export class Brain {
         return { goal: settle(m[M.thing] === 3 ? thing : site.at, 7) }
       }
       if (m[M.thing] === 3) return { goal: thing, use: off(thing) < 1.2 && Math.abs(thing[1] - me[1]) < 1.2, hurry: true }
-      return { goal: settle(sites[this.name.length % 2].at, 8) }
+      // Two for each site, whether the sides sit by turns or in a row.
+      return { goal: settle(sites[(i.seat >> 1) % 2].at, 8) }
     }
     if (i.mode === L.M_TEAM) {
       // Toward the shots, or on from where the others of the side are, and sooner or later into the other side's half.

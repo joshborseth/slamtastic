@@ -116,7 +116,7 @@ export class Game {
     if (this.self.take(s, first)) this.back()
     if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); this.phase = s.match[M.phase] }
     this.tape.add(raw, s.tick)
-    this.hits.settle(s); let blast = false
+    this.hits.settle(s); this.things.own.heard(s); let blast = false
     for (const e of s.events) {
       const by = e.kind === L.E_KILL ? s.seen.find(x => x.seat === e.a) : undefined
       this.tape.note(e, s.tick, this.side(e.a), by?.hp, by?.gun === e.v ? by.kit : 0); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
@@ -162,7 +162,7 @@ export class Game {
     const look = eyes >= 0 ? eyes : this.me
     while (this.late.length && this.late[0].tick <= this.tick + 0.5) { const { e, tick } = this.late.shift()!; if (this.tick - tick < 60) this.news.shown(e, look) }
     this.people.show(this.snaps, this.tick, dt, eyes, true)
-    this.things.show(this.last!, dt, eyes)
+    this.things.show(this.last!, dt, eyes, this.snaps, this.tick, true)
   }
   /** What happens while something else is on the screen is not shown later. */
   private miss() { while (this.late.length && this.late[0].tick <= this.tick + 0.5) this.late.shift() }

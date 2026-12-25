@@ -132,7 +132,7 @@ export class Rig {
   private dip = new Spring(160, 17); private bow = new Spring(150, 13); private twist = new Spring(140, 13); private tilt = new Spring(150, 13); private kick = new Spring(420, 26); private nod = new Spring(260, 17); private cant = new Spring(260, 17)
   private reload = new Act(); private strike = new Act(); private toss = new Act(); private swap = new Act(); private gunNow = -1; private slip = new V(); private held = new V(); private left = new V(); private slipL = new V()
   private win = { move: -1, t: 0, k: 0 }; private show = track(); private pose = { salute: 0, high: 0, rest: 0 }; private grips = { R: new Float32Array(15), L: new Float32Array(15) }
-  private bent: Partial<Record<Bone, { pole: V; mid: V; end: V }>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
+  private bent: Partial<Record<Bone, { pole: V; mid: V; end: V }>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private gap = 0.42; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
   private going: Going = { home: this.home, yaw: 0, speed: this.vel, low: 0, calm: 0, hips: new V(), heading: 0, way: 1, wall: 0 }
 
   /** Forgets how it got here: for jumps in time and place. */
@@ -209,7 +209,7 @@ export class Rig {
     if (s.wall) this.way = 1; else if (Math.abs(want) > (this.way > 0 ? 1.95 : 1.4)) this.way = -1; else this.way = 1
     if (this.way < 0) want -= Math.sign(want) * Math.PI
     this.turned = toward(this.turned, want * (s.slide || !feetOn || s.wall ? 0 : 1), dt, 12 * quick)
-    g.yaw = this.yaw; g.low = this.low; g.calm = this.calm; g.heading = this.turned * 0.62; g.way = this.way; g.wall = s.wall === 1 ? -s.gap : s.wall === 2 ? s.gap : 0
+    g.yaw = this.yaw; g.low = this.low; g.calm = this.calm; g.heading = this.turned * 0.62; g.way = this.way; this.gap = toward(this.gap, s.gap, dt, 14 * quick); g.wall = s.wall === 1 ? -this.gap : s.wall === 2 ? this.gap : 0
     const walks = feetOn && !s.slide && !s.zip
     if (this.fresh) this.torso(dt, s)
     if (walks) feet.walk(dt, g)
@@ -228,7 +228,7 @@ export class Rig {
     this.lean(run, -0.08 - 0.06 * fast * ahead, -0.13 - 0.13 * fast * Math.max(-0.3, ahead), mix(-0.3, -0.24, aim), 0, -0.055); this.lean(this.sprint * run, -0.22, -0.44, -0.26, 0, -0.085)
     this.lean(air, -0.04, -0.14, -0.3, 0, -0.05); this.lean(this.jet * air, -0.2, -0.3, -0.24, 0, -0.07); this.lean(zip, 0, -0.04, -0.16, 0, -0.03); this.lean(wall, -0.06, -0.2, -0.2, 0, -0.06)
     this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, -0.3, -0.72, -0.08, 0, -0.08)
-    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.2, -0.3, -0.1, 0, 0.0)
+    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.2, -0.3, -0.1, 0, 0)
     this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(this.toss.hold(0.16, 0.45, 0.95), -0.12, -0.3, -0.85, 0, -0.075)
     const side = -push.x * 0.14 - go.x * 0.008 * run + this.roll, start = -push.y * 0.16 * (1 - c), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.

@@ -408,13 +408,18 @@ pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut lo
     }
 }
 
+/// One step of a grenade's way. Says how hard it hit something, or 0.
+pub fn roll(mut q: Proj, w: World) -> f32 {
+    q.t -= DT
+    bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, 0.07, 0.42)
+}
+
 pub fn fly(mut m: Match, mut ps: [Player], mut pr: [Proj], w: World, mut ev: [Event], mut log: [u32]) {
     for k in 0..pr.len() {
         let q = pr[k]
         if q.on == 0 { continue }
-        let hard = bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, 0.07, 0.42)
+        let hard = roll(mut q, w)
         if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), 0, hard.to_u32(), q.x, q.y, q.z)) }
-        q.t -= DT
         if q.t <= 0.0 {
             q.on = 0
             pr[k] = q

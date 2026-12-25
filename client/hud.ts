@@ -65,6 +65,9 @@ export class Hud {
   number(at: Vector3, n: number, zone: number, dead: boolean) { this.trainer.number(at, n, zone, dead) }
   medal(m: Medal) { this.ticker.medal(m) }
   banner(a: string, b = '', ms = 3000, tone = '') { this.ticker.banner(a, b, ms, tone) }
+  /** We are down: what the big words say about us is over. */
+  hush() { this.ticker.hush() }
+  /** Frames a second and the way to the server, small in the corner. */
   numbers(s: string) { this.stats = s }
   /** Whom we watch while we wait for the next round, whether they are planting/defusing, and the controls to switch. */
   watching(name: string, hp: number, doing = '', hint = '') { this.mate = name; this.mateHp = hp; this.mateDoing = doing; this.mateHint = hint }
