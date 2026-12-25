@@ -157,7 +157,7 @@ const SURFACE = /* glsl */ `
   diffuseColor.rgb = color;`
 
 /** The window of a scope in our own hands: its middle before the eye (across, up, ahead), and how wide it is. What lies beyond is left out, or the gun and the hand under it would stand in their own picture. */
-export const hole = { value: new THREE.Vector4() }
+export const hole = { value: new THREE.Vector4(0, 0, 0, 0) }
 export const THROUGH = 'if ( uHole.w > 0.0 && vViewPosition.z > uHole.z + 0.006 && distance( - vViewPosition.xy / vViewPosition.z, uHole.xy ) < uHole.w ) discard;'
 
 /** The skin of one gun. `close` is for the player's own hands: it adds the lacquer coat, `fade` melts it away when the eye gets inside. */

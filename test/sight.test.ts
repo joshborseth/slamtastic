@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { hole } from '../client/gfx/gunskin.ts'
 import { FOE, FRIEND } from '../client/gfx/sides.ts'
 import { SIGHTS, widened } from '../client/gfx/widen.ts'
 import { ENEMIES, FRIENDS, save, settings } from '../client/settings.ts'
@@ -24,3 +25,5 @@ test('Whatever colours a player picks, friends and enemies are lit equally stron
   }
   settings.friend = settings.enemy = 0; save()
 })
+
+test('Nothing is cut out of a gun before somebody looks through a scope', () => { expect(hole.value.w).toBe(0) })
