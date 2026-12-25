@@ -1,4 +1,5 @@
 /** What makes Drydock a place people work in: flags on the ship, cloth, paint on the ground, water that has not dried, ropes and hoses, sparks and steam. */
+import { SMOOTH } from '../layout.ts'
 import type { Builder } from '../map.ts'
 import { floorPaint, ivy, PAINT, pick, puddles, weeds } from './yards.ts'
 
@@ -24,7 +25,12 @@ export function dress(b: Builder) {
     b.thing('net', s * 13, 0, -17.1, s * UP, { tint: HEMP, stretch: [0.94, 1, 1] }); b.thing('drain', s * 15.4, 0, -6.85, 0); b.thing('manhole', s * 19.6, 0, 6.9, s); b.thing('manhole', s * 7, 0, -8.7, s)
     // By the long wall: planks and tubes to paint it from. Bodies stay out, bullets do not care.
     const at = s * (s < 0 ? 20 : 25.4)
-    b.thing('scaffold', at, 0, 23, Math.PI); b.clip(at - 2.85, 0, 21.55, at + 2.85, 6.95, 23); b.thing('paint', at - 1, 0, 21, 0.3)
+    b.thing('scaffold', at, 0, 23, Math.PI); b.clip(at - 2.75, 0, 21.7, at + 2.75, 6.95, 23);
+    // Boards along its foot, and a rail across: what is behind them is out of reach, and looks it.
+    b.box('planks', at - 2.72, 0, 21.68, at + 2.72, 1.16, 21.74, { tint: s < 0 ? 0xcfe0dc : 0xf0d2b4, flags: SMOOTH })
+    for (const x of [at - 2.72, at + 2.66]) b.box('planks', x, 0, 21.74, x + 0.06, 1.16, 22.95, { tint: s < 0 ? 0xcfe0dc : 0xf0d2b4, flags: SMOOTH })
+    b.box('metal', at - 2.75, 1.52, 21.68, at + 2.75, 1.57, 21.73, { flags: SMOOTH })
+    b.thing('timber', at - 1.28, 0, 22.32, 0, { stretch: [0.68, 1, 1.1] }); b.thing('crate12', at + 1.75, 0, 22.3, 0, { size: 0.95 }); b.thing('crate09', at + 0.6, 0, 22.3, 0.04, { size: 0.95 }); b.thing('crate09', at + 1.5, 1.14, 22.35, 0.1, { size: 0.9 }); b.thing('paint', at - 1, 0, 21, 0.3)
     for (const [y, x] of [[2.24, 1.6], [4.34, -1.2]] as const) b.thing('ropecoil', at + x, y, 22.4, x, { tint: CREAM, size: 0.6 })
     ivy(b, [[s * 34.4, 22.84, 1.7], [s * 32.4, 22.84, 1.2], [s * 16.3, 22.84, 1.5], [s * 17.9, 22.84, 1]], Math.PI); ivy(b, [[s * 15.18, 21.3, 1.55], [s * 15.18, 19.9, 1.05]], s * Math.PI / 2)
     weeds(b, s * 15.4, 9.5, s * 34, 9.5, 14, 0.75); weeds(b, s * 16, 22.7, s * 35, 22.7, 16); weeds(b, s * 15.2, 10, s * 15.2, 22.6, 9); weeds(b, s * 31.7, -9.2, s * 31.7, 21, 14, 0.8); weeds(b, s * 27.1, -4, s * 27.1, 4, 5, 0.7); weeds(b, s * 15.1, -10.9, s * 21, -10.9, 5, 0.7)

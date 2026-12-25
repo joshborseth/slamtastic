@@ -54,19 +54,23 @@ export function dress(b: Kit) {
   for (let i = 0; i < 74; i++) { const side = i % 3, x = side === 0 ? near(0, 60) : side === 1 ? -33 - rnd() * 26 : 33 + rnd() * 26, z = side === 0 ? 24.5 + rnd() * 30 : -8 + rnd() * 52; if (height(x, z) > 1.6) on(['palm_a', 'palm_b', 'palm_c'][i % 5 % 3], x, z, rnd() * 6.28, { size: 0.85 + rnd() * 0.5 }) }
   for (let i = 0; i < 120; i++) { const side = i % 3, x = side === 0 ? near(0, 44) : side === 1 ? -31.5 - rnd() * 16 : 31.5 + rnd() * 16, z = side === 0 ? 22 + rnd() * 16 : -10 + rnd() * 42; if (height(x, z) > 1.7) on(['banana_a', 'shrub_a', 'shrub_c', 'banana_a', 'pachira_c'][i % 5], x, z, rnd() * 6.28, { size: 1.3 + rnd() * 1.3 }) }
 
+  /** A boulder: solid where one can walk up to it. */
+  const rock = (name: string, x: number, y: number, z: number, yaw: number, size: number) => { const from = b.solids.length; b.thing(name, x, y, z, yaw, { size, solid: Math.abs(x) < 29.5 && z > -24 }); for (const s of b.solids.slice(from)) s.mat = 'cliff' }
   // ---- Rock: the cliffs behind the fort, and boulders in the surf. ----
   // The crags are open at the back: their face goes to the fort.
   for (const [x, y, z, yaw, size] of [
     [-9.6, 5.9, 24.3, S + 0.05, 1.05], [9.4, 5.6, 24.4, S - 0.04, 1.05], [-27.4, 2.2, 23.9, S - 0.05, 1.02], [27.6, 2.3, 23.6, S + 0.06, 1.02],
-    [-34, 1.5, 11.6, W + 0.04, 1.04], [34, 1.5, 11.2, E - 0.05, 1.04], [-35.6, -0.8, -6.4, W + 0.14, 0.95], [35.6, -0.8, -6.8, E - 0.12, 0.95],
+    [-34, 1.5, 11.6, W + 0.04, 1.04], [34, 1.5, 11.2, E - 0.05, 1.04], [-33.3, -0.8, -6.4, W + 0.14, 0.95], [33.3, -0.8, -6.8, E - 0.12, 0.95],
   ] as const) at('crag_a', x, y, z, yaw, { size, baked: true })
   // Rocks that stand free: two boulders on one another.
   for (const [name, x, y, z, yaw, stretch] of [
     ['rock_b', -19.6, 1.7, 13.4, 0.5, [1.25, 2.5, 1.6]], ['rock_a', -19.65, 4.5, 13.3, 2.2, [1.1, 1.7, 1.25]],
     ['rock_a', -18.9, 3.7, 20.6, 0.2, [1.9, 2.3, 1.3]], ['rock_b', -19, 7, 20.7, 1.7, [1.15, 2.3, 1.45]],
     ['rock_a', 18, 1.7, 20.2, 0.6, [1.6, 2.6, 1.35]], ['rock_b', 21.2, 1.7, 19.9, 1.4, [1.2, 2.7, 1.25]], ['rock_a', 19.7, 4.7, 20.2, 2.9, [2.3, 2.1, 1.3]],
+    // And three that close the gaps between the crags.
+    ['rock_b', -18.4, 5.6, 25, 0.9, [2.2, 3.4, 1.8]], ['rock_a', 0.2, 6.3, 24.7, 0.5, [1.8, 2.6, 1.6]], ['rock_a', 18.4, 5.4, 24.6, 2.4, [2.1, 3, 1.8]],
   ] as const) at(name, x, y, z, yaw, { stretch: [...stretch], baked: true })
-  for (const [name, x, z, size, yaw] of [['rock_a', -27.6, -18.4, 1.3, 2], ['rock_b', -30.6, -20.2, 1.6, 1], ['rock_a', -9.4, -24.8, 1.5, 3], ['rock_b', 16.8, -25.2, 1.9, 0.4], ['rock_a', 29.2, -20.6, 1.5, 5], ['rock_c', 27.4, -18.6, 1.4, 1.2], ['rock_b', 33.6, -23, 2.2, 2.2], ['rock_a', -36, -24, 2.3, 0.7], ['rock_b', -33.6, -14.6, 1.9, 0.6], ['rock_a', -35.4, -18, 2.2, 1.9], ['rock_a', 33.8, -14.4, 1.8, 2.6], ['rock_b', 35.4, -18.4, 2.2, 0.2]] as const) at(name, x, Math.max(height(x, z), -1.4) - 0.2, z, yaw, { size })
+  for (const [name, x, z, size, yaw] of [['rock_a', -27.6, -18.4, 1.3, 2], ['rock_b', -30.6, -20.2, 1.6, 1], ['rock_a', -9.4, -24.8, 1.5, 3], ['rock_b', 16.8, -25.2, 1.9, 0.4], ['rock_a', 29.2, -20.6, 1.5, 5], ['rock_c', 27.4, -18.6, 1.4, 1.2], ['rock_b', 33.6, -23, 2.2, 2.2], ['rock_a', -36, -24, 2.3, 0.7], ['rock_b', -33.6, -14.6, 1.9, 0.6], ['rock_a', -35.4, -18, 2.2, 1.9], ['rock_a', 33.8, -14.4, 1.8, 2.6], ['rock_b', 35.4, -18.4, 2.2, 0.2]] as const) rock(name, x, Math.max(height(x, z), -1.4) - 0.2, z, yaw, size)
 
   // ---- Vines and flowers over the old walls. ----
   for (const [name, x, y, z, yaw, size] of [

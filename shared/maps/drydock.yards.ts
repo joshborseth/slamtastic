@@ -21,12 +21,14 @@ export function yards(b: Builder) {
     const c = s < 0 ? [P.blue, P.gold, P.white, P.teal, P.navy] : [P.white, P.red, P.gold, P.sky, P.navy], q = s < 0 ? 0 : 2
     container(b, q, s * 18, 0, -9.4, 'x', c[0], s < 0 ? 1 : -1); container(b, q + 1, s * 18, 2.6, -9.4, 'x', c[1], s < 0 ? -1 : 1)
     container(b, q + 3, s * 16.6, 0, -1.6, 'z', c[2]); tunnel(b, s * 24.2, 1.8, 'z', c[3]); container(b, q + 1, s * 24.2, 2.6, 1.8, 'z', c[4], -1)
-    block(b, 'jersey', s * 20.6, 0, 4.8, 0, [2.8, 1.2, 0.8], 'concrete')
+    block(b, 'jersey', s * 20.6, 0, 4.8, 0, [2.8, 1.2, 0.8], 'concrete'); block(b, 'jersey', s * 13.1, 0, -5.6, 0, [2.8, 1.2, 0.8], 'concrete')
+    // Higher than a head, in the line of the warehouse's two side doors: without it one sees from one team's end to the other's.
+    block(b, 'bigtarp', s * 18.4, 0, 14.8, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? P.teal : P.wine, stretch: [1, 1.09, 0.95] })
     // Behind the ends: stacks too high to leave by.
     const paint = s < 0 ? [P.teal, P.white, P.blue, P.sky, P.green, P.navy, P.white, P.blue, P.gold] : [P.blue, P.white, P.green, P.slate, P.wine, P.gold, P.white, P.orange, P.navy]
     ;[-18.4, -12, -5.6, 0.8, 7.2, 13.6, 20].forEach((z, i) => {
       // On the ground between two stacks a truck is parked.
-      if (i === 4) { b.thing('truck', s * 33, 0, z + 0.1, s < 0 ? 0 : Math.PI, { tint: 0xffffff }); b.box('container', s * 33.2 - 1.3, 0, z - 3.2, s * 33.2 + 1.3, 3.3, z + 3.2, { hidden: true }); return }
+      if (i === 4) { b.thing('truck', s * 33.1, 0, z + 0.1, s < 0 ? 0 : Math.PI, { tint: 0xffffff, solid: true }); return }
       if (i === 1 || i === 5) block(b, 'office', s * 33.2, 0, z, s < 0 ? Math.PI / 2 : -Math.PI / 2, [6.1, 2.6, 2.44], 'container', { tint: i === 1 ? P.white : s < 0 ? P.sky : P.orange, baked: true })
       else container(b, i + q, s * 33.2, 0, z, 'z', paint[i], i % 2 ? 1 : -1)
       container(b, i + 1, s * 33.2, 2.6, z, 'z', paint[i + 2], i % 3 ? 1 : -1)
@@ -38,6 +40,8 @@ export function yards(b: Builder) {
     for (const z of [-3.8, 3.4]) for (const x of [-1.5, 1.2]) b.box('painted', s * 28.6 + x, 0, z, s * 28.6 + x + 0.3, 2.4, z + 0.3, { hidden: true, flags: SMOOTH })
     b.ramp('tread', 4, s * 28.6 - 0.9, 0, 4, s * 28.6 + 0.9, 2.6, 8.2, { hidden: true, flags: SMOOTH })
     b.thing('stand', s * 28.6, 0, 0, 0, { tint: s < 0 ? P.teal : P.red, baked: true })
+    // Timber stored under the stairs, where nobody gets in anyway.
+    for (const x of [-0.46, 0.46]) b.thing('timber', s * 28.6 + x, 0, 4.98, Math.PI / 2, { stretch: [0.56, 0.86, 0.98] })
     b.light(s * 28.6, 2.0, 0, [5, 4.2, 3], 6, false, 0.2); b.light(s * 24.2, 2.3, 1.8, [3.4, 3.7, 3.9], 5.5, false, 0.15)
     b.spot(4, s < 0 ? 0 : 1, [s * 23.2, 5.4, -5.2], [1.35, 0, 0])
     // A rope each from the yard up to the middle deck.
@@ -49,7 +53,7 @@ export function yards(b: Builder) {
   b.zip([-11.55, 2.9, -20.2], [11.55, 2.9, -20.2])
 
   // What people left standing about. Bright boxes stand high and calm ones low, where players run past them.
-  b.thing('forklift', -13.7, 0, 3, 0.9, { solid: true }); b.thing('genset', -20.6, 0, 11.6, 1.9, { solid: true }); b.thing('palletjack', 13.6, 0, 6.6, 0.5)
+  b.thing('forklift', -13.7, 0, 3, 0.9, { solid: true }); b.thing('genset', -20.6, 0, 11.6, 1.9, { solid: true }); b.thing('palletjack', 13.6, 0, 6.6, 0.5, { solid: true })
   // Where a team starts in Fuse the ground stays free: goods stand along the walls there.
   block(b, 'bigtarp', -28.3, 0, 21.9, 0, [2.5, 1.85, 1.5], 'planks', { tint: P.blue }); block(b, 'dumpster', 19.6, 0, 21.6, 0, [1.84, 1.36, 1.08], 'container')
   for (const [x, z, r] of [[-13.2, -12, 0.3], [-14.6, -11.8, 1.9], [29.5, 21.8, 0.8]] as const) b.thing('cabledrum', x, 0, z, r, { solid: true, size: 0.8, tint: x < 0 ? P.dark : P.orange })

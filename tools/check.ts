@@ -11,7 +11,7 @@ type Place = readonly [number, number, number]
 const say = (p: ArrayLike<number>) => `(${[p[0], p[1], p[2]].map(v => v.toFixed(1)).join(', ')})`
 
 /** One body under the rules, without a match around it. */
-class Body {
+export class Body {
   readonly own; readonly f; readonly u; private cmd; private ev; private log; private w; private seq = 0
   constructor(readonly core: Core, map: GameMap) { this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.f = this.own.f; this.u = this.own.u }
   put(x: number, y: number, z: number) { this.u.fill(0); this.f[P.x] = x; this.f[P.y] = y; this.f[P.z] = z; this.f[P.height] = 1.8; this.f[P.boost] = 1; this.u[P.alive] = 1; this.f[P.hp] = 100 }

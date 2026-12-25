@@ -4,6 +4,12 @@ import { CLIP, SMOOTH } from '../layout.ts'
 import { block, container, PAINT, paveAround, paving, weeds } from './yards.ts'
 
 const P = PAINT, STEEL = 0x2c6a66, IRON = 0x454b4c, STONE = 0xc9c0ac, CON = 0xd8d2c4, RUST = 0xa8553a, FURNACE = 0xa8452e, LINE = 0xc07e08
+/** A heap of ore against the wall behind it: slopes, so one runs up over it. */
+function heap(b: Builder, x: number, z: number, size: number, tint: number) {
+  b.thing('heap', x, 0, z, 0, { tint, size })
+  const slope = (kind: 1 | 2 | 4, x0: number, x1: number, long: number, high: number) => b.ramp('ore', kind, x + x0 * size, 0, z, x + x1 * size, high * size, z + long * size, { hidden: true, flags: SMOOTH })
+  slope(4, -0.8, 0.8, 2.9, 1.72); slope(4, -1.5, 1.5, 2.6, 1.2); slope(4, -2.05, 2.05, 2.4, 0.62); slope(1, -2.5, -0.6, 0.9, 1.3); slope(2, 0.6, 2.5, 0.9, 1.3)
+}
 export function works(b: Builder) {
   b.box('asphalt', -34, -2, -21, 34, 0, 21, { flags: SMOOTH, hidden: true })
   paveAround(b, 'asphalt', -33, -15.6, 33, 8.5, [[-13, -8, 13, 8]], 0x9aa0a4); paving(b, 'cobble', -33, 8.5, 33, 20, 0xa9b2ba); paving(b, 'ore', -33, -20, 33, -15.6, 0x857b74)
@@ -36,7 +42,7 @@ export function works(b: Builder) {
   }
   for (const x of [-1.75, 1.75]) block(b, 'timber', x, 0, -12.35, 0, [3.3, 1.2, 0.9], 'planks', { stretch: [1.08, 1, 1.05] })
   block(b, 'wagon', 0, 0, -17.4, 0, [6.1, 2.6, 2.44], 'metal', { tint: 0xd8842c, baked: true })
-  block(b, 'skip', 27.4, 0, -8.2, 0.0, [6, 2.4, 2.4], 'metal', { size: 0.86, tint: P.gold })
+  block(b, 'skip', 26.1, 0, -10.7, 0.0, [5.1, 2.4, 2.46], 'metal', { size: 0.86, tint: P.gold })
 
   // South: the yard, with a raised loading dock.
   b.box('slabwall', -6, 0, 14.8, 6, 1.3, 20, { tint: CON }); b.box('concrete', -6.04, 1.18, 14.76, 6.04, 1.306, 20, { tint: STONE, soft: 0.03, flags: GHOST })
@@ -46,7 +52,9 @@ export function works(b: Builder) {
   for (const x of [-4, 0, 4]) b.box('painted', x - 0.05, 5.08, 16.5, x + 0.05, 5.2, 20, { tint: STEEL, flags: GHOST })
   b.box('painted', -6.02, 1.2, 14.74, 6.02, 1.312, 14.95, { tint: P.gold, soft: 0.015, flags: GHOST })
   for (const x of [-4.6, -2.6, 2.6, 4.6]) b.box('painted', x - 0.16, 0.45, 14.62, x + 0.16, 1.15, 14.8, { tint: 0x1b1c1d, soft: 0.04, flags: GHOST })
-  b.prop('case', -2.4, 1.3, 18.6, 0.2, 1.7); b.thing('crate09', 2.2, 1.3, 18.8, Math.PI / 2, { solid: true }); b.thing('munitions', 2.25, 2.2, 18.8, 1.45, { solid: true }); b.thing('palletjack', -5.2, 1.3, 18, 0.3)
+  b.prop('case', -2.4, 1.3, 18.6, 0.2, 1.7); b.thing('crate09', 2.2, 1.3, 18.8, Math.PI / 2, { solid: true }); b.thing('munitions', 2.25, 2.2, 18.8, 1.45, { solid: true }); b.thing('palletjack', -5.1, 1.3, 19.55, 0.05, { solid: true })
+  // Loads that wait to be fetched: whoever holds the dock has something between himself and the hall's door, and either ramp.
+  block(b, 'timber', 0, 1.3, 15.75, 0, [3, 1.2, 0.8], 'planks'); block(b, 'tote', -3.7, 1.3, 18.7, 0, [1.2, 1.16, 1], 'plastic')
   // The wall behind it: brick with lit windows, a rolling door, and a tiled office to look into.
   const south = (x0: number, y0: number, x1: number, y1: number, mat = 'redbrick', tint = 0xffffff) => b.box(mat, x0, y0, 20, x1, y1, 21, { tint, flags: GHOST })
   south(-34, 0, -4.55, 8.5); south(-4.55, 0, -0.45, 1.3); south(-4.55, 3.98, -0.45, 8.5); south(-0.45, 0, 34, 8.5)
@@ -59,6 +67,7 @@ export function works(b: Builder) {
 
   for (const s of [-1, 1]) {
     container(b, s < 0 ? 1 : 2, s * 15.6, 0, 13, 'z', s < 0 ? P.gold : P.teal, s < 0 ? 1 : -1); container(b, s < 0 ? 0 : 3, s * 15.6, 2.6, 13, 'z', s < 0 ? P.navy : P.white, s < 0 ? -1 : 1)
+    block(b, 'jersey', s * 8.6, 0, 11.9, Math.PI / 2, [2.4, 1.2, 0.8], 'concrete', { tint: P.white, stretch: [0.86, 0.91, 1] }); block(b, 'jersey', s * 8.9, 0, -12.5, Math.PI / 2, [2, 1.2, 0.8], 'concrete', { tint: P.white, stretch: [0.72, 0.91, 1] })
     block(b, 'jersey', s * 21.4, 0, 10.9, Math.PI / 2, [2.9, 1.2, 0.8], 'concrete', { tint: P.white, stretch: [1.05, 0.91, 1] })
     // The ends, each with a tower to leap from and a lit control room in its foot.
     const x0 = s * 24 - 2, x1 = s * 24 + 2, back = s < 0 ? x0 : x1
@@ -71,7 +80,8 @@ export function works(b: Builder) {
     b.ramp('tread', 3, s * 24 - 1, 0, -8, s * 24 + 1, 3.2, -2.55, { hidden: true, flags: SMOOTH }); b.thing('stair', s * 24, 0, -2.55, Math.PI, { stretch: [1, 0.936, 0.94], tint: s < 0 ? P.teal : P.gold, baked: true })
     b.trim('x', 2.4, 2.45, s * 24 - 0.95, s * 24 + 0.95, 0.02, 2.3, 'shutter', { tint: 0xf4c878 }); for (const a of [-1, 0.92]) b.trim('x', 2.4, 2.49, s * 24 + a, s * 24 + a + 0.08, 0, 2.38, 'painted', { tint: STEEL, soft: 0.01 }); b.trim('x', 2.4, 2.52, s * 24 - 1.05, s * 24 + 1.05, 2.3, 2.55, 'painted', { tint: STEEL, soft: 0.015 })
     b.sign(s < 0 ? 'WEST GATE' : 'EAST GATE', s * 21.84, 3.1, 0, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0.01, 0.01)
-    b.prop('barrier', s * 19, 0, 5.6, 1.57, 1.3); b.prop('barrier', s * 18.4, 0, -5.4, 1.5, 1.3)
+    // Higher than a head, right in the line of the hall's two side doors: without it one sees from one team's end to the other's.
+    block(b, 'bigtarp', s * 19, 0, 4.9, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? 0x4d7f9c : 0xa8603c, stretch: [1, 1.09, 0.95] }); b.prop('barrier', s * 18.4, 0, -5.4, 1.5, 1.3)
     b.prop('gas', s * 31.8, 0, 6, 0, 1.2); b.prop('gas', s * 31.8, 0, 6.6, 1, 1.2); b.prop('bags', s * 31.6, 0, -8, 0.4, 1.1, false); b.prop('bin', s * 32, 0, 12, 0, 1, false)
     // From the tower to the top of the boxes on a rope.
     b.thing('ropemast', s * 23, 3.2, 1.75, s < 0 ? -0.71 + Math.PI : 0.71 + Math.PI, { tint: P.dark }); b.thing('ropemast', s * 15.55, 5.2, 10.7, s < 0 ? -0.71 : 0.71, { tint: P.dark })
@@ -109,7 +119,7 @@ export function works(b: Builder) {
       b.box('none', s * x - 0.1, 0, -11.5, s * x + 0.1, 6.6, -9.7, { hidden: true, flags: SMOOTH | CLIP })
     }
     b.thing('buffer', s * 31.9, 0, -17.4, s < 0 ? 0 : Math.PI, { solid: true })
-    b.thing('heap', s * 20.6, 0, -19.7, 0, { tint: 0x3a3634, size: 0.9, solid: true }); b.thing('heap', s * 14.8, 0, -19.75, 0, { tint: 0x7a4a36, size: 0.8, solid: true })
+    heap(b, s * 20.6, -19.7, 0.9, 0x3a3634); heap(b, s * 14.8, -19.75, 0.8, 0x7a4a36)
     // Paint on the ground.
     for (const [z, w] of [[8.9, 0.12], [-9.4, 0.12]] as const) b.box('painted', s > 0 ? 14.2 : -32.6, 0, z, s > 0 ? 32.6 : -14.2, 0.006, z + w, { tint: LINE, flags: GHOST })
     for (let i = 0; i < 9; i++) b.askew('painted', s * 15.2 + 0, 0, 3.4 + i * 0.36, 1.7, 0.006, 0.12, 0.5 * s, { kind: 5, tint: LINE, flags: GHOST })
@@ -119,7 +129,7 @@ export function works(b: Builder) {
     for (const [x, z] of [[13.72, -3.7], [13.72, 4.8]] as const) b.thing('walllamp', s * x, 3.2, z + 1.7, s < 0 ? -Math.PI / 2 : Math.PI / 2, { size: 0.8 })
   }
   // Along the walls, where nobody runs.
-  b.thing('shelves', -30.6, 0, 19.6, Math.PI, { size: 1.1 }); block(b, 'timber', -27.2, 0, 19.3, 0, [3, 1.2, 0.8], 'planks'); block(b, 'bigtarp', -19.6, 0, 19, 0, [2.8, 1.9, 1.6], 'planks', { tint: 0x4f8f6a }); block(b, 'crate12', 18.6, 0, 19.2, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 17.4, 0, 19.3, 0, [0.9, 0.9, 0.8], 'planks')
+  b.thing('shelves', -30.6, 0, 19.6, Math.PI, { size: 1.1 }); block(b, 'timber', -27.2, 0, 19.3, 0, [3, 1.2, 0.8], 'planks'); block(b, 'bigtarp', -19.6, 0, 19, 0, [2.5, 1.9, 1.5], 'planks', { tint: 0x4f8f6a }); block(b, 'crate12', 18.6, 0, 19.2, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 17.4, 0, 19.3, 0, [0.9, 0.9, 0.8], 'planks')
   b.thing('coils', 21, 0, 9.4, 0, { solid: true, size: 0.9 }); b.thing('pallet', -13.2, 0, 17.4, 0.2); b.thing('pallet', -13.2, 0.216, 17.45, 0.34); b.thing('genset', 30.6, 0, -18.9, Math.PI / 2, { solid: true, tint: 0xffffff }); b.thing('compressor', -31.6, 0, 3.4, 0.2, { solid: true })
   for (const [x, z] of [[-31.9, -14.4], [-31.3, -14.8], [14.4, 7.6]] as const) b.prop('drum', x, 0, z, x)
 }

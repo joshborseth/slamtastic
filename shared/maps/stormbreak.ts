@@ -26,8 +26,8 @@ export const art = b.art
 export const stormbreak: GameMap = {
   id: 'stormbreak', name: 'Stormbreak', place: 'Corsair Reef', sky: 'noon',
   sun: [-0.46, 0.5, -0.69], sunColor: [6.8, 5.2, 3.3], skyPower: 1.9, haze: 0x9fc4d8, hazeFar: 1400, exposure: 0.55, grade: { contrast: 1.06, saturation: 1.06 },
-  bounds: [-31, -23, 31, 22], water: 0, sea: { kind: 'lagoon' },
-  zones: ['Chapel', 'Battery', 'Wreck', 'Gallery'], sites: ['Lighthouse', 'Boathouse'],
+  bounds: [-33, -23.4, 33, 23], water: 0, sea: { kind: 'lagoon' },
+  zones: ['Chapel', 'Wreck', 'Gallery', 'Lighthouse'], sites: ['Lighthouse', 'Boathouse'],
   solids: b.solids, props: b.props, lights: b.lights, spots: b.spots, signs: b.signs,
   ground: b.ground, zips: ZIPS, cloths: b.cloths, decals: b.decals, plants: b.plants, life: b.life,
 }

@@ -31,9 +31,9 @@ export function hall(b: Builder) {
   paveAround(b, 'floor', -13, -8, 13, 8, holes, 0xd3d6d4, 0.04)
 
   // The furnace, up through the roof.
-  b.box('plate', -2.3, 0.04, -2.2, 2.3, 4.4, 1.6, { hidden: true }); b.box('plate', -1.7, 4.4, -1.6, 1.7, 6.6, 1, { flags: SMOOTH, hidden: true })
+  b.box('plate', -1.7, 4.4, -1.6, 1.7, 6.6, 1, { flags: SMOOTH, hidden: true })
   b.post('plate', 0, 6.6, -0.3, 0.95, 13, { flags: SMOOTH, hidden: true }); b.post('plate', 0, 13, -0.3, 1.8, 16, { flags: SMOOTH, hidden: true })
-  b.thing('furnace', 0, 0.04, 0, 0, { tint: FURNACE, baked: true }); b.thing('furnacetop', 0, 13, -0.3, 0, { tint: FURNACE, baked: true, stretch: [1.15, 1, 1] })
+  b.thing('furnace', 0, 0.04, 0, 0, { tint: FURNACE, baked: true, solid: true, flags: 0 }); b.thing('furnacetop', 0, 13, -0.3, 0, { tint: FURNACE, baked: true, stretch: [1.15, 1, 1] })
   for (const s of [-1, 1]) b.post('plate', s * 8.95, 8.2, 0.05, 0.62, 13, { flags: SMOOTH, hidden: true })
 
   // The ladle goes up and down the hall.
@@ -54,7 +54,8 @@ export function hall(b: Builder) {
 
   // The gallery along the north.
   b.box('tread', -13, 3.3, -8, 13, 3.46, -5.2, { hidden: true }); b.thing('walkway', 0, 3.46, -6.6, 0, { tint: STEEL, baked: true })
-  b.rail(-13, 3.46, -5.2, -2.2, -5.2, P.gold); b.rail(2.2, 3.46, -5.2, 13, -5.2, P.gold)
+  // The railing stays open where the stairs arrive.
+  b.rail(-10.5, 3.46, -5.2, -2.2, -5.2, P.gold); b.rail(2.2, 3.46, -5.2, 10.5, -5.2, P.gold)
   for (const s of [-1, 1]) {
     b.ramp('tread', 4, s * 11.6 - 1, 0.04, -5.2, s * 11.6 + 1, 3.46, 0.6, { hidden: true, flags: SMOOTH }); b.thing('stair', s * 11.6, 0.04, -5.2, 0, { tint: STEEL, baked: true })
     for (const x of [3.6, 9.2]) { b.box('painted', s * x - 0.08, 0.04, -5.36, s * x + 0.08, 3.3, -5.2, { tint: STEEL, flags: SMOOTH }); b.box('painted', s * x - 0.16, 0.04, -5.44, s * x + 0.16, 0.12, -5.12, { tint: IRON, flags: GHOST }) }

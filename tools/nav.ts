@@ -127,6 +127,10 @@ export class Nav {
     }
     return best
   }
+  /** From where one gets to a place, and what each step costs in metres. */
+  into(n: number) { const r: [number, number][] = []; for (let o = this.start[n]; o < this.start[n + 1]; o++) r.push([this.from[o], this.cost[o]]); return r }
+  /** How many metres of running it is from one point to another. */
+  far(a: P3, b: P3) { const n = this.near(...a), g = this.near(...b); return n < 0 || g < 0 ? FAR : this.way(g).left[n] }
   /** The way from everywhere to one place. */
   private way(goal: number) {
     let w = this.ways.get(goal)
@@ -187,6 +191,8 @@ export class Nav {
         if (best >= 0 && Math.hypot(s[n * 3] - a[0], s[n * 3 + 2] - a[2]) > 0.45) return leg(n, 'walk', here)
         return l > 1.6 ? leg(to, 'rope', n, this.ropeTo(to, n)) : leg(to, 'climb', n)
       }
+      // Down from a ledge right where it goes down, not slantwise into the post of a door.
+      if (up < -STEP && best >= 0 && Math.hypot(s[n * 3] - a[0], s[n * 3 + 2] - a[2]) > 0.45) return leg(best, 'walk', here)
       if (k === 0 || this.straight(a[0], a[1], a[2], to) || up < -STEP) best = to; else break
       if (up < -STEP) break
       n = to
@@ -206,14 +212,14 @@ export class Nav {
     this.map.zips!.forEach((z, i) => { const e = Math.min(d(z.a, to), d(z.b, to)), l = Math.hypot(z.b[0] - z.a[0], z.b[2] - z.a[2]), t = Math.max(0, Math.min(1, ((s[from * 3] - z.a[0]) * (z.b[0] - z.a[0]) + (s[from * 3 + 2] - z.a[2]) * (z.b[2] - z.a[2])) / (l * l))), off = d([z.a[0] + (z.b[0] - z.a[0]) * t, 0, z.a[2] + (z.b[2] - z.a[2]) * t], from); if (e + off < least) { least = e + off; best = i } })
     return best
   }
-  /** Where to take off to fly through a ring, from either side, and where to start running for it. Null when nothing leads there. */
+  /** Where to take off to fly through a ring, from either side, and where to start running for it: rather on the side where the core lies. Null when nothing leads there. */
   launch(ring: P3): { off: P3; run: P3 } | null {
-    const s = this.spots
+    const s = this.spots, core = this.map.spots.find(p => p.kind === 5)?.at ?? ring
     let best: { off: P3; run: P3 } | null = null, least = FAR
     for (let n = 0; n < s.length / 3; n++) {
       const [x, y, z] = s.subarray(n * 3), dx = ring[0] - x, dz = ring[2] - z, l = Math.hypot(dx, dz), up = ring[1] - 1.08 - y
       if (l < 5.4 || l > 8.6 || Math.abs(dx) < l * 0.8 || up < 0.4 || up > 4) continue
-      const bad = Math.abs(l - 6.9) + Math.abs(dz) * 0.5
+      const bad = Math.abs(l - 6.9) + Math.abs(dz) * 0.5 + Math.hypot(x - core[0], z - core[2]) * 0.1
       if (bad >= least) continue
       // A jump, then the jet, at a run of 7.7 m a second.
       let free = true

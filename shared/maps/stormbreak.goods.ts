@@ -1,5 +1,5 @@
 /** What people brought to the fort: the market, the army's gear, boats, names on boards, colours on the walls, and what stands on the horizon. */
-import type { Prop, V3 } from '../map.ts'
+import { GHOST, type Prop, type V3 } from '../map.ts'
 import { SMOOTH } from '../layout.ts'
 import type { Kit } from './stormbreak.kit.ts'
 import { DECK, height, YARD } from './stormbreak.land.ts'
@@ -44,7 +44,7 @@ export function goods(b: Kit) {
     stand('arms_b', -25.7, -4.8, 0.3); at('arms_a', -25.6, height(-25.6, -4.8) + 0.44, -4.8, 0.5); stand('sb_box_b', -29.9, 0.1, 1.5); at('jerry', -26.1, height(-26.1, -3.9), -3.9, 1.1); at('jerry', -26.3, height(-26.3, -3.6), -3.6, 0.7)
     on('sb_aerial', -30.2, 2.4, 0.4); stand('sb_compressor', -19.2, 3.6, 0.05); at('toolbox', -19.3, height(-19.3, 2.4), 2.4, 0.6); at('jerry', -19.6, height(-19.6, 4.8), 4.8, 2)
     stand('sb_raft', -28.9, -13.9, -1.2); at('sb_raft', -33.4, 0.02, -19.6, 0.6, { move: { kind: 'bob', far: 0.09, every: 4.2 } })
-    for (const [x, z, yaw] of [[-31.6, -16.8, 0.4], [-26, -17.3, 1.3], [-13.2, -15.4, 2.2], [-18.6, -16, 0.9]] as const) stand('sb_hedgehog', x, z, yaw, height(x, z) - 0.2)
+    for (const [x, z, yaw] of [[-31.6, -16.8, 0.4], [-26, -17.3, 1.3], [-13.2, -15.4, 2.2], [-19.4, -16.9, 0.9]] as const) stand('sb_hedgehog', x, z, yaw, height(x, z) - 0.2)
     // The gun post in the yard, under a net.
     at('sb_camo', -11.6, Y - 0.05, -5.7, 0.06, { stretch: [0.82, 0.95, 0.82], baked: true }); stand('arms_b', -12.4, -7.75, 0.02, Y); at('radio', -12.6, Y + 0.45, -7.7, 0.2); stand('sb_box_b', -14.6, -7.55, 0.06, Y); at('ammo', -11.4, Y, -7.8, 0.3); at('ammo', -11.15, Y, -7.75, 0.1); at('case', -13.4, Y, -7.8, 0.05)
   }
@@ -53,6 +53,8 @@ export function goods(b: Kit) {
   function village() {
     stand('firepit', 25.9, -4.6, 0.3); b.light(25.9, height(25.9, -4.6) + 0.6, -4.6, [5, 2, 0.5], 9, false, 0.8); stand('log', 26.4, -7, 0.25)
     stand('sb_rack', 27.8, -11.6, 0.2); stand('sb_rack', 29.9, -12.6, -0.5); at('sb_basket', 25.4, height(25.4, -11.9), -11.9, 1); at('sb_fish', 25.9, height(25.9, -12.1), -12.1, 0.4); at('sb_coil', 28.3, height(28.3, -12.2), -12.2, 2)
+    // Under the stairs of the house.
+    for (const [x, z] of [[23.88, 10.05], [24.58, 10.1], [24.2, 10.85]] as const) at('cask', x, height(x, z) - 0.02, z, x + z, { size: 0.9 })
     stand('cask', 29.4, 5.4, 0.2); stand('cask', 29.5, 6.3, 1.4); at('staves', 28.4, height(28.4, 5.3), 5.3, 1); stand('sb_box_b', 26, 8.9, 0.2); at('bucket', 24.4, height(24.4, 4.2), 4.2, 1); at('sb_basket', 23.3, 4.76, 9, 0.6)
     stand('table', 29.3, 5.4, 0, 4.76); at('jug', 29.2, 5.56, 5.4, 1); at('basket_a', 29.6, 5.56, 5.5, 0.4); stand('chest', 25.8, 9.05, S, 4.76); lantern(29, 5.56, 5.3, 1, 7); at('sb_rug_a', 27.7, 6.7, 9.38, S)
     stand('sb_boat', 29.3, -14.8, 1.9, undefined, { tint: 0xc23a24 }); at('sb_boat', 30.4, 0.02, -21.6, 0.8, { tint: TEAL, move: { kind: 'bob', far: 0.08, every: 3.7 } })
@@ -65,11 +67,13 @@ export function goods(b: Kit) {
     // The net hut.
     stand('table', -12.15, -20.6, W, P); at('sb_fish', -12.15, P + 0.8, -20.6, W); stand('cask', -16, -21.7, 0.8, P); at('sb_rug_a', -13.9, 3.9, -21.98, N); at('sb_basket', -15.9, P, -17.4, 0.4); lantern(-12.2, P + 0.8, -21.1, 1.3, 7); b.light(-14.1, 3.9, -19.4, [2.6, 1.5, 0.7], 8, false, 0.4); at('sb_lantern', -14.1, 3.62, -19.4, 1)
     // The hold of the wreck, and the captain's cabin.
+    // Stores under the ramp.
+    at('sb_pallet', 9.05, 0.24, -19.75, 0); at('sb_box_b', 8.4, 1.4, -19.75, 0.1)
     stand('cask', 11.9, -15, 0.4, 0.22); stand('cask', 11.95, -15.85, 2, 0.22); at('cask', 11.9, 1.12, -15.4, 1.1); at('staves', 4.9, 0.3, -19.9, 0.5); stand('chest', 9.2, -14.9, 0.1, 0.28); at('sb_coil', 7.2, 0.3, -14.9, 1); lantern(10.4, 0.28, -14.9, 2.6, 9); lantern(6.4, 0.3, -20.1, 2.6, 9); at('staves', -0.4, 0.3, -19.4, 2.2)
     stand('sb_charts', 11.9, -19.6, W, 3.5); lantern(11.8, 4.3, -20.1, 1.8, 7); at('chest', 10, 3.5, -20.1, 0.1); stand('anchor', -3.3, -13.5, 0.8, height(-3.3, -13.5) - 0.12)
     // The boathouse and the cove.
     const F = 1.35
-    stand('cask', 19.15, -14.2, 0.4, F); stand('cask', 19.2, -15.05, 1.6, F); stand('sb_rack', 21.9, -13.98, S, F, { size: 0.9 }); at('ladder', 25.1, F, -18.2, E); at('sb_coil', 24.7, F, -16.2, 0.7); at('jerry', 19, F, -18.8, 1.2); at('toolbox', 19.1, F, -18.2, 0.2); b.light(22, 3.9, -16.6, [6.6, 4.1, 1.9], 9, false, 0.5); at('sb_lantern', 22, 3.6, -16.6, 0.4)
+    stand('cask', 19.15, -14.2, 0.4, F); stand('cask', 19.2, -15.05, 1.6, F); stand('sb_rack', 24, -13.22, S + Math.PI, height(24, -13.2), { size: 0.9 }); at('ladder', 25.1, F, -18.2, E); at('sb_coil', 24.7, F, -16.2, 0.7); at('jerry', 19, F, -18.8, 1.2); at('toolbox', 19.1, F, -18.2, 0.2); b.light(22, 3.9, -16.6, [6.6, 4.1, 1.9], 9, false, 0.5); at('sb_lantern', 22, 3.6, -16.6, 0.4)
     stand('anchor', 17.2, -12.4, 2.2, height(17.2, -12.4) - 0.1); at('pebbles', 13.2, height(13.2, -14.4) - 0.16, -14.4, 1); at('pebbles', -20, height(-20, -11.6) - 0.16, -11.6, 2); at('pebbles', 1.6, height(1.6, -11.4) - 0.16, -11.4, 0.4); at('log', 20.7, height(20.7, -10.3) - 0.1, -10.3, 0.5, { size: 0.55 })
   }
 
@@ -112,8 +116,14 @@ export function goods(b: Kit) {
     poster(0, -9.9, 4, -8.15, N, 1.15); poster(2, -10.9, 3.9, -8.15, N); poster(3, 5, 4, -8.15, N); poster(1, 6, 4.05, -8.15, N, 1.15); poster(4, 0.5, 3.9, 6.95, S); poster(5, -9.3, 3.9, 6.95, S); poster(2, 16.05, 4.1, -1.1, E); poster(1, 20.45, 4.1, -0.7, W); poster(0, -20.45, 4.1, -6.6, E); poster(4, 25.27, 3, -14.4, E)
   }
 
-  /** The bay: a green island with a town on it, tall ships at anchor, buoys. */
+  /** The bay: a green island with a town on it, tall ships at anchor, buoys. A rope on floats says how far one can swim. */
   function horizon() {
+    // The boards under the pier, see shore.
+    for (let i = 0; i < 5; i++) at('sb_hoard', -22.4 + i * 2.22, -0.98, -18.4, Math.PI, { stretch: [0.85, 1, 1] })
+    for (let x = -34; x < 34; x += 3.4) {
+      at('cask', x, -0.38, -23.52, x * 5, { size: 0.9, move: { kind: 'bob', far: 0.05, every: 3.4, from: (x * 0.37) % 1 } })
+      b.box('canvas', x, -0.02, -23.49, x + 3.4, 0.06, -23.41, { flags: GHOST, tint: 0xe0c08a, soft: 0.04 })
+    }
     at('sb_isle', 95, -1.2, -345, 0.05); at('tallship', -46, -0.4, -92, 0.5, { move: { kind: 'bob', far: 0.16, every: 7 } }); at('tallship', 62, -0.4, -190, 2.4, { move: { kind: 'bob', far: 0.16, every: 8, from: 0.4 } })
     at('sb_buoy', -24, 0.05, -31, 0, { move: { kind: 'bob', far: 0.14, every: 3.9 } }); at('sb_buoy', 14, 0.05, -34, 1, { move: { kind: 'bob', far: 0.14, every: 4.3, from: 0.3 } }); at('marker', 31, -0.6, -38, 0.6, { move: { kind: 'bob', far: 0.1, every: 5 } })
   }

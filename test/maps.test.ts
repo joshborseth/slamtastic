@@ -35,7 +35,7 @@ test('what stops bullets on the yards and the Range still fits what is drawn', (
 test('shots pass above the sloping sides of a barrier, bodies do not', () => {
   const b = new Builder().prop('barrier', 0, 0, 0, 0, 1.3), core = Core.now(rules), w = core.world({ ...stormbreak, solids: b.solids, zips: [], ground: undefined } as GameMap), hit = core.room(HitWords)
   const over = (y: number, z: number, skip: number) => { core.call.slam_cast(w.at, w.count, -5, y, z, 1, 0, 0, 10, skip, hit.at, 1); return hit.u[Hit.hit] === 0 }
-  expect(over(0.9, 0.3, THIN | CLIP)).toBe(true); expect(over(0.9, 0, THIN | CLIP)).toBe(false); expect(over(0.1, 0.3, THIN | CLIP)).toBe(false); expect(over(0.9, 0.3, 0)).toBe(false)
+  expect(over(0.9, 0.2, THIN | CLIP)).toBe(true); expect(over(0.9, 0, THIN | CLIP)).toBe(false); expect(over(0.1, 0.3, THIN | CLIP)).toBe(false); expect(over(0.9, 0.2, 0)).toBe(false)
 })
 
 test('what the pages say about a map before it is there is what the map says', () => {
