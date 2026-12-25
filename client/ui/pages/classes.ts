@@ -6,7 +6,7 @@ import { partInfo, partOf, partsFor, SLOTS, tidyKit, withPart } from '../../../s
 import { MAINS } from '../../../shared/modes.ts'
 import { GUN_NAMES } from '../../gfx/guns.ts'
 import { Bars } from '../bars.ts'
-import { GUN_LINES, gunSide, wears } from '../classcard.ts'
+import { GUN_LINES, gunSide, wears, writeName } from '../classcard.ts'
 import { button, h, write } from '../kit.ts'
 import { bar, top, type Page } from './page.ts'
 
@@ -29,7 +29,7 @@ export function classes(app: App, nav: HTMLElement | null): Page {
   }
   const change = (x: Partial<Class>) => { const c = s.classes; was = null; undo.hidden = true; app.setClasses({ ...c, list: c.list.map((y, i) => (i === c.at ? { ...y, ...x } : y)) }); name() }
   const name = () => {
-    s.classes.list.forEach((c, i) => { const [, who, on, pic] = rail.children[i].children as unknown as HTMLElement[]; who.textContent = className(c); on.textContent = wears(c); pic.style.setProperty('--pic', `var(--gun${c.gun})`) })
+    s.classes.list.forEach((c, i) => { const [, who, on, pic] = rail.children[i].children as unknown as HTMLElement[]; writeName(who, c); on.textContent = wears(c); pic.style.setProperty('--pic', `var(--gun${c.gun})`) })
     only(rail, rail.children[s.classes.at]); [...others.children].forEach((b, i) => { (b as HTMLButtonElement).disabled = i === s.classes.at })
   }
   const slots = () => SLOTS.map((title, slot) => {

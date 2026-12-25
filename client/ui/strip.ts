@@ -1,8 +1,7 @@
 /** The five classes at the left edge while we wait to come back, and in the countdown before it begins: one press takes one. */
 import type { App } from '../app.ts'
-import { className } from '../../shared/classes.ts'
 import * as L from '../../shared/layout.ts'
-import { gunSide, mark, wears } from './classcard.ts'
+import { gunSide, mark, wears, writeName } from './classcard.ts'
 import { keyGlyph, padGlyph } from './glyphs.ts'
 import { h } from './kit.ts'
 
@@ -33,7 +32,7 @@ export class ClassStrip {
     const pad = input.using === 'pad', { classes } = this.app.settings, key = `${pad}${input.padName}${JSON.stringify(classes.list)}`
     if (key !== this.drawn) {
       this.drawn = key; this.how.replaceChildren('Class', ...(pad ? [padGlyph('up'), padGlyph('down')] : []))
-      this.list.replaceChildren(...classes.list.map((c, i) => h('div', {}, pad ? h('u', {}, `${i + 1}`) : keyGlyph(`Digit${i + 1}`), gunSide(c.gun), h('b', {}, className(c)), h('span', {}, wears(c)))))
+      this.list.replaceChildren(...classes.list.map((c, i) => h('div', {}, pad ? h('u', {}, `${i + 1}`) : keyGlyph(`Digit${i + 1}`), gunSide(c.gun), writeName(h('b'), c), h('span', {}, wears(c)))))
     }
     mark(this.list, classes.at)
   }
