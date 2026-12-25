@@ -38,9 +38,9 @@ export class Eyes {
   redress() { void this.hands.wear(settings.look); void this.arm(); void this.ghost.wear(settings.look) }
   /** Brings our gun, the one for the next life and the pistol. The rest would only fill the graphics card. */
   private arm() { const l = settings.look; this.armed = [this.g.rules.own.u[P.main], settings.gun, l.gunCamo, l.gun, l.sideCamo]; this.wears = { ...l, camos: [...settings.camos] }; return this.hands.carry([...new Set([this.armed[0] as number, settings.gun, L.SIDEARM])], this.wears) }
-  back() { const f = this.g.rules.own.f; this.dead = null; this.limbo = 0; this.g.input.face(f[P.yaw], 0); this.lastYaw = this.g.input.yaw; this.lastPitch = 0; this.stairs = 0; this.lastY = f[P.y]; this.feel.still(); this.hands.begin(); this.noise.begin() }
+  back() { const f = this.g.rules.own.f; this.dead = null; this.limbo = 0; this.g.input.face(f[P.yaw], 0); this.lastYaw = this.g.input.yaw; this.lastPitch = 0; this.stairs = 0; this.lastY = f[P.y]; this.feel.still(); const flourish = this.g.last?.match[L.Match.phase] === 0; this.hands.begin(flourish); this.noise.begin(flourish) }
   /** We were hit from `yaw`, where 0 is straight ahead. */
-  hit(much: number, yaw = 0) { this.hurt = Math.min(1, this.hurt + much / 90); this.feel.struck(Math.sin(yaw), clamp(much / 60, 0.15, 0.8)) }
+  hit(much: number, yaw = 0) { this.hurt = Math.min(1, this.hurt + much / 90); const k = clamp(much / 60, 0.15, 0.8); this.feel.struck(Math.sin(yaw), k); this.hands.struck(Math.sin(yaw), k) }
   /** We took somebody down. */
   punch(k = 1) { this.feel.punch(k) }
   landed(speed: number) { this.hands.landed(speed); this.feel.landed(speed) }

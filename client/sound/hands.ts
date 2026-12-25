@@ -12,7 +12,7 @@ const MOVES: Moves[] = [
   { reload: [[0.17, 'magout', 0.9], [0.39, 'magin', 0.9], [0.7, 'boltup'], [0.732, 'boltpull'], [0.838, 'boltpush'], [0.9, 'boltdown']], empty: [[0.17, 'magout', 0.9], [0.39, 'magin', 0.9], [0.7, 'boltup'], [0.732, 'boltpull'], [0.838, 'boltpush'], [0.9, 'boltdown']], raise: [[0.5, 'boltup'], [0.57, 'boltpull'], [0.8, 'boltpush'], [0.96, 'boltdown']], cycle: [[0.35, 'boltup'], [0.45, 'boltpull'], [0.65, 'boltpush'], [0.79, 'boltdown']], check: [[0.28, 'boltup'], [0.36, 'boltpull'], [0.51, 'boltpush'], [0.62, 'boltdown']] },
   { reload: [[0.255, 'magout', 0.94], [0.71, 'magin', 0.94], [0.82, 'maghit', 0.94]], empty: [[0.145, 'magout', 0.94], [0.39, 'magin', 0.94], [0.66, 'boltback', 0.92], [0.785, 'boltfwd', 0.92]], raise: [[0.12, 'boltback', 0.92], [0.47, 'boltfwd', 0.92]], check: [[0.25, 'boltback', 0.92], [0.52, 'boltfwd', 0.92]] },
   { reload: [[0.17, 'magout', 1.2], [0.645, 'magin', 1.2]], empty: [[0.1, 'magout', 1.2], [0.435, 'magin', 1.2], [0.84, 'boltfwd', 1.24]], raise: [[0.5, 'boltback', 1.24], [0.82, 'boltfwd', 1.24]], check: [[0.19, 'boltback', 1.24], [0.56, 'boltfwd', 1.24]] },
-  { reload: [[0.4, 'shell']], empty: [[0.4, 'shell']], raise: [[0.45, 'pumpback'], [0.75, 'pumpfwd']], cycle: [[0.265, 'pumpback'], [0.505, 'pumpfwd']], check: [[0.38, 'pumpback'], [0.72, 'pumpfwd']] },
+  { reload: [[0.4, 'shell']], empty: [[0.4, 'shell']], raise: [[0.45, 'pumpback'], [0.75, 'pumpfwd']], cycle: [[0.25, 'pumpback'], [0.465, 'pumpfwd']], check: [[0.38, 'pumpback'], [0.72, 'pumpfwd']] },
   { reload: [[0.085, 'boltback', 0.88], [0.27, 'coveropen'], [0.355, 'boxout'], [0.505, 'boxin'], [0.57, 'belt'], [0.69, 'covershut'], [0.915, 'boltfwd', 0.88]], empty: [[0.085, 'boltback', 0.88], [0.27, 'coveropen'], [0.355, 'boxout'], [0.505, 'boxin'], [0.57, 'belt'], [0.69, 'covershut'], [0.915, 'boltfwd', 0.88]], raise: [[0.2, 'raise', 0.9], [0.5, 'maghit', 0.85]], check: [[0.34, 'boltback', 0.88], [0.77, 'boltfwd', 0.88]] },
 ]
 /** When the magazine leaves a gun and when the next one goes in, as parts of the reload. */
@@ -25,8 +25,8 @@ type Look = { what: 'gun' | 'knife' | null; t: number; pull: number }
 export class HandSounds {
   private was: HandsState | null = null; private fresh = 9; private pull = -1; private spun = 0
   constructor(private s: Sound) {}
-  /** Back in play: the gun is brought up and loaded. */
-  begin() { this.fresh = 0; this.was = null; this.s.play('raise') }
+  /** Back in play: the gun is brought up, and at the start of a round loaded. */
+  begin(flourish = true) { this.fresh = flourish ? 0 : 9; this.was = null; this.s.play('raise') }
   frame(dt: number, h: HandsState, look?: Look) {
     const s = this.s, w = this.was, m = MOVES[h.gun] ?? MOVES[0], still = h.ads < 0.05 && h.sprint < 0.1 && h.melee < 0 && h.nade < 0 && h.shot > 0.3 && h.reload < 0 && h.swap < 0
     const run = (beats: readonly Beat[] | undefined, a: number, b: number) => { if (beats && b >= 0 && b > a) for (const [t, name, rate] of beats) if (a < t && b >= t) s.play(name, { rate }) }
@@ -42,7 +42,8 @@ export class HandSounds {
     }
     if (w) {
       if (h.ads > 0.12 && w.ads <= 0.12) s.play('aim'); if (h.ads < 0.8 && w.ads >= 0.8) s.play('aimoff')
-      if (h.nade >= 0) { if (w.nade < 0) { s.play('pin'); s.play('spoon', { delay: 0.1 }) } if (w.nade < 0.12 && h.nade >= 0.12) s.play('throw') }
+      const held = (w.cook ?? -1) >= 0; if ((h.cook ?? -1) >= 0 && !held) s.play('pin')
+      if (h.nade >= 0) { if (w.nade < 0) { if (!held) s.play('pin'); s.play('spoon', { delay: held ? 0.03 : 0.1 }) } if (w.nade < 0.12 && h.nade >= 0.12) s.play('throw') }
       if (h.melee >= 0 && w.melee < 0) { s.play('knifeout'); s.play('knifeswing', { delay: 0.03 }) }
       if ((h.mantle ?? -1) >= 0 && (w.mantle ?? -1) < 0) s.play('mantle')
       if (h.wall && !w.wall) s.play('wallrun')
