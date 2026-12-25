@@ -34,7 +34,7 @@ const MOMENTS: Record<string, () => void> = {
   reload: () => { run(3); f.ammo = 6; f.reload = 0.6; f.hp = 81; hud.banner('New zone', 'Loading dock', 1800); hud.medal('guard'); run(0.5) },
   scope: () => { run(3); f.gun = 2; f.mag = 5; f.ammo = 1; f.scope = true; f.ads = 1; f.target = 'Marrow'; f.targetAt = at(0.01, 0.12, 60); run(0.5) },
   killcam: () => { run(3); f.alive = false; f.spawn = 2.3; hud.filmed = 'soon'; hud.kill.open({ name: 'Marrow', ours: false, patch: 4, gun: 0, how: 'Ripsaw', hot: 'Headshot', more: ['23 m'], duel: '2 : 1', hp: 45 }); hud.kill.count(2.3); run(0.8) },
-  down: () => { run(1); f.alive = false; f.spawn = 0; hud.watching('Vasquez', 70); run(0.6) },
+  down: () => { run(1); f.alive = false; f.spawn = 0; hud.watching('Vasquez', 70, '', [{ keys: ['ads', 'fire'], buttons: ['lb', 'rb'], text: 'Switch' }, { keys: ['jump'], buttons: ['y'], text: 'Third person' }]); run(0.6) },
   count: () => { f.count = 2.6; run(0.4) },
   frag: () => { run(3); f.frags = [{ yaw: 0.4 + 1.2, far: 5.5 }, { yaw: 0.4 - 2.4, far: 2 }]; f.stake = 'ours'; f.us = 96; f.status = { icon: 'fight', text: 'Contested', time: '8', tone: 'fight', part: 0.13, inside: true }; f.marks.push({ id: 'next', at: at(-0.5, 0.05, 48), icon: 'zone', tone: 'open', label: 'Next', far: 48, part: 0.8 }); f.dots[0].shot = 0.05; f.dots[1].hurt = 0.1; f.dots[2].fell = 0.5; run(0.3) },
   carry: () => { run(3); f.carry = true; f.status = { icon: 'core', text: 'You have the core', time: '', tone: 'ours', part: 0 }; f.stake = 'theirs'; f.marks = []; run(0.5) },
