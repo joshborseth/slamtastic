@@ -105,7 +105,7 @@ const COLOUR = /* glsl */ `
   float speck = grain( vCut * 3.1 ), low = 1.0 - smoothstep( 0.02, 0.42, vBody.y );
   if ( ! badge ) raw = mix( raw, vec3( 0.2, 0.165, 0.12 ) * ( 0.75 + speck * 0.5 ), low * ( 0.18 + 0.4 * speck ) * 0.75 );
   // From afar cloth and gear take on more of the side's colour, light and dark as they are. "vFar" goes by how large they are in the picture: a sight brings them near.
-  if ( uSided > 0.5 ) raw = mix( raw, uDye * dot( raw, vec3( 0.25, 0.65, 0.1 ) ), mix( ( type & ${SKIN} ) != 0 ? 0.0 : 0.05, 0.4, vFar ) );
+  if ( uSided > 0.5 ) raw = mix( raw, uDye * dot( raw, vec3( 0.25, 0.65, 0.1 ) ), mix( ( type & ${SKIN} ) != 0 ? 0.0 : 0.05, 0.15, vFar ) );
   // Where they were hit, and all over once there is a lot of it.
   float blood = uWet * smoothstep( 0.62 - uWet * 0.3, 0.72, grain( vBody.xy * 1.7 + vBody.zz ) ) * 0.7;
   for ( int i = 0; i < ${HITS}; i ++ ) {
@@ -129,7 +129,7 @@ const GLOW = /* glsl */ `
   { float edge = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
     // Friend or foe has to be seen at once, in the shade as well: as if a lamp of the side's colour stood behind them, up on the right. More of it from afar, and a little more light on all of them than the place gives. It stays at the edge, and close by there is none: they are people in cloth and not made of light.
     vec3 body = normalize( vNormal ); float side = 1.0 - saturate( dot( body, normalize( vViewPosition ) ) ), from = 0.25 + 0.75 * saturate( dot( body, vec3( 0.45, 0.8, -0.4 ) ) * 1.2 + 0.25 ), up = 0.4 + 0.6 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 );
-    if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 4.0, 2.2, vFar ) ) * from * vEdge ) + diffuseColor.rgb * 0.4 * up );
+    if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 5.0, 3.2, vFar ) ) * from * vEdge ) + diffuseColor.rgb * 0.4 * up );
     else totalEmissiveRadiance += uTeam * uRim * 0.1 * edge * edge * edge * up;
     totalEmissiveRadiance += uTeam * uLive * ( line * 0.55 + ( ( type & ${LAMP} ) != 0 ? 1.6 : 0.0 ) ) 
       // A hit runs over the edges. All in white they would be a ghost for as long as one keeps hitting them.
