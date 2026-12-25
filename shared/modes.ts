@@ -3,7 +3,7 @@ import { CARDS } from './maps/cards.ts'
 import type { Queue, Setup } from './net.ts'
 
 export const MODES = [
-  { name: 'Lockdown', short: 'LOCK', line: 'Hold the zone. It moves every minute.', how: 'One point for every second your team holds the zone alone. Stand in it. Keep them out.', limit: 200, minutes: 8, unit: 'points' },
+  { name: 'Lockdown', short: 'LOCK', line: 'Hold the zone. It moves every minute.', how: 'One point for every second your team holds the zone alone. Stand in it. Keep them out.', limit: 200, minutes: 5, unit: 'points' },
   { name: 'Fuse', short: 'FUSE', line: 'One life. One bomb.', how: 'Attackers plant at A or B, or take everyone out. Defenders stop them. Nobody comes back until the next round.', limit: 6, minutes: 0, unit: 'rounds' },
   { name: 'Dunk', short: 'DUNK', line: 'Carry the core through their ring.', how: 'Fly through the enemy ring with the core for 2 points, or throw it in for 1. You cannot shoot while you carry it.', limit: 20, minutes: 7, unit: 'points' },
   { name: 'Range', short: 'RANGE', line: 'No clock, no enemies.', how: 'Try every gun, learn every wall.', limit: 999999, minutes: 0, unit: '' },
@@ -32,5 +32,23 @@ export const DIVISIONS = [
 ] as const
 export const divisionOf = (r: number) => [...DIVISIONS].reverse().find(d => r >= d.from) ?? DIVISIONS[0]
 export const TEAMS = [{ name: 'Vanguard', short: 'VAN' }, { name: 'Redline', short: 'RED' }] as const
+/** Match point state before or during a round: `final` when both sides can end it now or in overtime. */
+export type Stake = '' | 'ours' | 'theirs' | 'final'
+export function stakeOf(mode: number, us: number, them: number, limit: number, overtime = false): Stake {
+  if (overtime) return 'final'
+  if (!limit || mode === 3) return ''
+  const need = mode === 0 ? 15 : mode === 2 ? 2 : 1
+  const a = us >= limit - need, b = them >= limit - need
+  return a && b ? 'final' : a ? 'ours' : b ? 'theirs' : ''
+}
+/** Seconds formatted as m:ss for zone time. */
+export const zoneClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`
+/** Mode-specific objective columns for the scoreboard and results. */
+export function modeCols(mode: number): readonly { label: string; value(a: number, b: number): string }[] {
+  if (mode === 0) return [{ label: 'Time', value: a => zoneClock(a) }]
+  if (mode === 1) return [{ label: 'Plants', value: a => `${a}` }, { label: 'Defuses', value: (_, b) => `${b}` }]
+  if (mode === 2) return [{ label: 'Dunks', value: a => `${a}` }, { label: 'Throws', value: (_, b) => `${b}` }]
+  return []
+}
 /** What a page says about a map. The map itself is in maps/index.ts, and only for those who can wait for it: the server and the tools. */
 export const mapOf = (id: string) => CARDS[id]

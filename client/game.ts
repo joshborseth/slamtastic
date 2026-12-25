@@ -166,7 +166,7 @@ export class Game {
   /** Everyone's numbers, best first. */
   table() {
     const s = this.last?.seen ?? []
-    return this.who.map(w => { const x = s.find(p => p.seat === w.seat); return { seat: w.seat, name: w.name, team: w.team, ours: w.team === this.team, me: w.seat === this.me, away: w.away, pad: w.pad, kills: x?.kills ?? 0, deaths: x?.deaths ?? 0, assists: x?.assists ?? 0, score: x?.score ?? 0, alive: x?.alive ?? false } }).sort((a, b) => b.score - a.score || b.kills - a.kills)
+    return this.who.map(w => { const x = s.find(p => p.seat === w.seat); return { seat: w.seat, name: w.name, team: w.team, ours: w.team === this.team, me: w.seat === this.me, away: w.away, pad: w.pad, kills: x?.kills ?? 0, deaths: x?.deaths ?? 0, assists: x?.assists ?? 0, score: x?.score ?? 0, objA: x?.objA ?? 0, objB: x?.objB ?? 0, alive: x?.alive ?? false } }).sort((a, b) => b.score - a.score || b.kills - a.kills)
   }
   /** The next team mate to watch. */
   next() { this.eyes.next() }

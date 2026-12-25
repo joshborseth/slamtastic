@@ -3,7 +3,7 @@ import * as L from './layout.ts'
 import type { Look } from './look.ts'
 
 /** Goes up when an old page can no longer talk to the server. */
-export const PROTOCOL = 6
+export const PROTOCOL = 7
 export const TICK = 1 / 60
 
 export type Input = 'pad' | 'mouse'
@@ -53,7 +53,7 @@ export function readCommands(b: ArrayBuffer | Uint8Array): Command[] | null {
   if (d.byteLength < 2 || d.getUint8(0) !== 1 || d.byteLength !== 2 + d.getUint8(1) * 20) return null
   const out: Command[] = []
   for (let o = 2; o < d.byteLength; o += 20) {
-    const c = { seq: d.getUint32(o, true), keys: d.getUint16(o + 4, true) & 2047, mx: d.getInt8(o + 6) / 127, my: d.getInt8(o + 7) / 127, yaw: d.getFloat32(o + 8, true), pitch: d.getFloat32(o + 12, true), view: d.getFloat32(o + 16, true) }
+    const c = { seq: d.getUint32(o, true), keys: d.getUint16(o + 4, true) & 4095, mx: d.getInt8(o + 6) / 127, my: d.getInt8(o + 7) / 127, yaw: d.getFloat32(o + 8, true), pitch: d.getFloat32(o + 12, true), view: d.getFloat32(o + 16, true) }
     if (!Number.isFinite(c.yaw) || !Number.isFinite(c.pitch) || !Number.isFinite(c.view) || Math.abs(c.yaw) > 1e5) return null
     c.view = Math.max(0, c.view)
     out.push(c)
@@ -70,7 +70,7 @@ export type Seen = {
   zip: number
   x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; pitch: number; h: number
   ads: number; sprint: number; reload: number; melee: number; nade: number; swap: number; gun: number; hp: number
-  kills: number; deaths: number; assists: number; score: number; team: number; spawn: number
+  kills: number; deaths: number; assists: number; score: number; team: number; spawn: number; objA: number; objB: number
 }
 export type Happening = { kind: number; a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; /** The page has shown this hit of ours already. */ told?: boolean }
 export type Snapshot = {
@@ -79,7 +79,7 @@ export type Snapshot = {
   /** The player's own record and the match, word for word. */
   own: Uint32Array; match: Uint32Array; seen: Seen[]; events: Happening[]; nades: { k: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }[]
 }
-const SEEN = 31, HAPPENING = 17, NADE = 10
+const SEEN = 35, HAPPENING = 17, NADE = 10
 const P = L.Player, q = (x: number) => Math.max(-32767, Math.min(32767, Math.round(x * 256))), b1 = (x: number) => Math.max(0, Math.min(255, Math.round(x * 255)))
 const gunTime = (n: number, whole: number) => (n > 0 ? Math.max(1, b1(1 - n / whole)) : 0)
 
@@ -93,7 +93,8 @@ function packSeen(d: DataView, o: number, f: Float32Array, u: Uint32Array, seat:
   d.setUint16(o + 12, Math.round(turn * 65535), true); d.setInt16(o + 14, Math.round((f[p + P.pitch] + f[p + P.kick_p]) * 10000), true); d.setUint8(o + 16, Math.round(f[p + P.height] * 100))
   d.setUint8(o + 17, b1(f[p + P.ads])); d.setUint8(o + 18, b1(f[p + P.sprint])); d.setUint8(o + 19, gunTime(f[p + P.reload_t], reloads[gun])); d.setUint8(o + 20, gunTime(f[p + P.melee_t], 0.62)); d.setUint8(o + 21, gunTime(f[p + P.nade_t], 0.55)); d.setUint8(o + 22, gunTime(f[p + P.swap_t], raises[gun]))
   d.setUint8(o + 23, gun); d.setUint8(o + 24, Math.ceil(Math.max(0, f[p + P.hp]))); d.setUint8(o + 25, Math.min(255, u[p + P.kills])); d.setUint8(o + 26, Math.min(255, u[p + P.deaths])); d.setUint8(o + 27, Math.min(255, u[p + P.assists]))
-  d.setUint16(o + 28, Math.min(65535, u[p + P.score]), true); d.setUint8(o + 30, Math.min(255, Math.round(f[p + P.spawn_t] * 20)))
+  d.setUint16(o + 28, Math.min(65535, u[p + P.score]), true); d.setUint8(o + 30, Math.min(255, Math.round(Math.max(0, f[p + P.spawn_t]) * 20)))
+  d.setUint16(o + 31, Math.min(65535, u[p + P.obj_a]), true); d.setUint16(o + 33, Math.min(65535, u[p + P.obj_b]), true)
 }
 /** What everybody hears alike: the match, copied as it is, and all who are in it. */
 export function packAll(match: Uint8Array, f: Float32Array, u: Uint32Array, reloads: readonly number[], raises: readonly number[]) {
@@ -137,7 +138,7 @@ export function readSnapshot(buf: ArrayBuffer): Snapshot {
       seat: d.getUint8(o), alive: !!(f & 1), ground: !!(f & 2), wall: (f >> 2) & 3, slide: !!(f & 16), jet: !!(f & 32), carry: !!(f & 64), work: !!(f & 128), safe: !!(f & 256), dummy: !!(f & 512), team: (f >> 10) & 1, zip: f >> 11,
       x: at(3), y: at(5), z: at(7), vx: d.getInt8(o + 9) / 4, vy: d.getInt8(o + 10) / 4, vz: d.getInt8(o + 11) / 4, yaw: (d.getUint16(o + 12, true) / 65535) * 2 * Math.PI, pitch: d.getInt16(o + 14, true) / 10000, h: d.getUint8(o + 16) / 100,
       ads: d.getUint8(o + 17) / 255, sprint: d.getUint8(o + 18) / 255, reload: part(19), melee: part(20), nade: part(21), swap: part(22), gun: d.getUint8(o + 23), hp: d.getUint8(o + 24),
-      kills: d.getUint8(o + 25), deaths: d.getUint8(o + 26), assists: d.getUint8(o + 27), score: d.getUint16(o + 28, true), spawn: d.getUint8(o + 30) / 20,
+      kills: d.getUint8(o + 25), deaths: d.getUint8(o + 26), assists: d.getUint8(o + 27), score: d.getUint16(o + 28, true), spawn: d.getUint8(o + 30) / 20, objA: d.getUint16(o + 31, true), objB: d.getUint16(o + 33, true),
     })
   }
   for (let i = 0; i < ne; i++, o += HAPPENING) {

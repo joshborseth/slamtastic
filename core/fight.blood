@@ -46,9 +46,19 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     if p.carry == 1 {
         p.ads = 0.0
         p.reload_t = 0.0
+        if ask & MELEE != 0 && p.melee_t <= 0.0 {
+            p.want = 0
+            p.melee_t = 0.55
+            say(mut ev, mut log, at(E_MELEE, id, 1, 0, p.x, p.y, p.z))
+            return 2
+        }
         if ask & FIRE != 0 && p.swap_t <= 0.0 {
             p.want = 0
             return 4
+        }
+        if press & ADS != 0 && p.swap_t <= 0.0 {
+            p.want = 0
+            return 5
         }
         return 0
     }
@@ -208,8 +218,9 @@ fn aimed_at(m: Match, ps: [Player], past: [Pose], w: World, i: u64, view: f32, m
 
 pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32, zone: u32, x: f32, y: f32, z: f32, mut ev: [Event], mut log: [u32]) {
     if ps[j].alive == 0 || ps[j].safe_t > 0.0 || m.phase != 1 { return }
-    let took = lo(ps[j].hp, much)
-    ps[j].hp -= much
+    let dmg = if ps[j].carry == 1 && how != 23 { much * 0.65 } else { much }
+    let took = lo(ps[j].hp, dmg)
+    ps[j].hp -= dmg
     ps[j].regen_t = 4.5
     if by != j {
         ps[by].damage += took.to_u32()
@@ -224,7 +235,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
         ps[j].jolt_p += k
         ps[j].jolt_y += k * 0.4 * right
     }
-    let e = at(E_HIT, by.to_u32(), j.to_u32(), much.to_u32(), x, y, z)
+    let e = at(E_HIT, by.to_u32(), j.to_u32(), dmg.to_u32(), x, y, z)
     e.nx = zone.to_f32()
     e.ny = if dead { 1.0 } else { 0.0 }
     say(mut ev, mut log, e)
@@ -349,7 +360,7 @@ pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, vie
     if who >= SEATS { return }
     let o = ps[who]
     let behind = std.f32.sin(p.yaw) * std.f32.sin(o.yaw) + std.f32.cos(p.yaw) * std.f32.cos(o.yaw) > 0.5
-    hurt(mut m, mut ps, i, who, if behind { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
+    hurt(mut m, mut ps, i, who, if behind || p.carry == 1 { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
 }
 
 pub fn lob(ps: [Player], mut pr: [Proj], i: u64, mut ev: [Event], mut log: [u32]) {

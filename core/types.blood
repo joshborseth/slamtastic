@@ -22,6 +22,7 @@ pub const SWAP: u32 = 64
 pub const MELEE: u32 = 128
 pub const NADE: u32 = 256
 pub const USE: u32 = 512
+pub const WAIT: u32 = 2048
 
 /// Brush flags: no wall running; bullets pass; bullets, eyes and what is thrown pass, and nobody climbs it; only bodies pass.
 pub const SMOOTH: u32 = 1
@@ -59,6 +60,7 @@ pub struct Player {
     want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32
     zip: u32, zip_near: u32, zip_at: f32, zip_v: f32, zip_lock: f32, jam_t: f32, wall_y: f32
     jolt_p: f32, jolt_y: f32, rest_t: f32
+    obj_a: u32, obj_b: u32
 }
 
 @repr(C) @derive(Copy)
@@ -126,7 +128,7 @@ pub struct Match {
     mode: u32, phase: u32, tick: u32, clock: f32, phase_t: f32, score_a: u32, score_b: u32, limit: u32
     round: u32, attack: u32, zone: u32, zone_t: f32, zone_team: u32, zone_acc: f32, winner: u32, seed: u32
     thing: u32, thing_by: u32, thing_x: f32, thing_y: f32, thing_z: f32
-    thing_vx: f32, thing_vy: f32, thing_vz: f32, thing_t: f32, site: u32, worker: u32, overtime: u32
+    thing_vx: f32, thing_vy: f32, thing_vz: f32, thing_t: f32, site: u32, worker: u32, overtime: u32, zone_last: u32
 }
 
 pub fn lo(a: f32, b: f32) -> f32 { if a < b { a } else { b } }

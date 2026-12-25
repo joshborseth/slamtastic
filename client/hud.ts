@@ -104,6 +104,6 @@ export class Hud {
     if (!b) { if (this.rows) { this.rows = ''; this.board.classList.remove('on') } return }
     if (this.rows && this.frames % 12) return
     const s = JSON.stringify([b, f.us, f.them]); if (s === this.rows) return
-    const fresh = !this.rows; this.rows = s; this.board.replaceChildren(scores(b.map(r => ({ ...r, look: looks(r.seat) })), team, team ? [f.them, f.us] : [f.us, f.them])); if (fresh) again(this.board, 'on')
+    const fresh = !this.rows; this.rows = s; this.board.replaceChildren(scores(b.map(r => ({ ...r, look: looks(r.seat) })), team, team ? [f.them, f.us] : [f.us, f.them], this.mode)); if (fresh) again(this.board, 'on')
   }
 }

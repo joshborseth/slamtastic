@@ -1,5 +1,5 @@
 /** What stands over the filmed moments: the black bars, the big words, and the cards of whoever they are about. The killcam comes in the middle of a match, so the HUD draws it; the rest is a part of the page. */
-import { MODES, TEAMS } from '../../shared/modes.ts'
+import { MODES, stakeOf, TEAMS } from '../../shared/modes.ts'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
 import { GUN_NAMES } from '../gfx/guns.ts'
@@ -56,7 +56,10 @@ export class Cine {
   }
   private lineup() {
     const g = this.g, m = g.last!.match, fuse = g.mode === L.M_FUSE, attack = m[L.Match.attack] === g.team, box = el('div', 'intro'), txt = el('div', 'txt'), names = el('ul')
-    txt.append(el('span', '', `${g.map.name}  /  ${TEAMS[g.team]?.name ?? ''}`), el('h2', '', fuse && m[L.Match.round] ? `Round ${m[L.Match.round] + 1}` : MODES[g.mode].name), el('p', '', g.warm ? 'Warm-up. The match starts when the other side is here.' : fuse ? (attack ? 'Attack. Plant at A or B.' : 'Defend A and B.') : MODES[g.mode].line))
+    const score = [m[L.Match.score_a], m[L.Match.score_b]], stake = g.warm ? '' : stakeOf(g.mode, score[g.team], score[1 - g.team], m[L.Match.limit], !!m[L.Match.overtime])
+    const kicker = stake === 'final' ? 'Final round' : stake ? 'Match point' : ''
+    const head = stake === 'final' ? 'Final round' : fuse && m[L.Match.round] ? `Round ${m[L.Match.round] + 1}` : MODES[g.mode].name
+    txt.append(el('span', '', `${g.map.name}  /  ${TEAMS[g.team]?.name ?? ''}${kicker && head !== kicker ? `  /  ${kicker}` : ''}`), el('h2', '', head), el('p', '', g.warm ? 'Warm-up. The match starts when the other side is here.' : fuse ? (attack ? 'Attack. Plant at A or B.' : 'Defend A and B.') : MODES[g.mode].line))
     for (const w of g.who.filter(w => w.team === g.team)) names.append(el('li', w.seat === g.me ? 'me' : '', w.name))
     box.append(emblem(g.team ? 'redline' : 'vanguard', 224), txt, names); return box
   }

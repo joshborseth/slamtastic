@@ -46,8 +46,10 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
             let vx = 0.0 - std.f32.sin(p.yaw) * c * 17.5 + p.vx * 0.5
             let vz = 0.0 - std.f32.cos(p.yaw) * c * 17.5 + p.vz * 0.5
             let_go(mut m[0], mut ps, i, vx, std.f32.sin(p.pitch + 0.1) * 17.5 + 1.0, vz, mut ev, mut log)
+            m[0].site = 1
             say(mut ev, mut log, at(E_TOSS, who, 0, 0, p.x, p.y, p.z))
         }
+        5 => pass_core(mut m[0], mut ps, w, i, mut ev, mut log)
         _ => {}
     }
 }
@@ -75,7 +77,8 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
     if did == 2 && still == 0 {
         let j = knifed(p, who.to_u64(), them, w)
         if j < them.len() {
-            let e = at(E_HIT, who, j.to_u32(), CUT.to_u32(), them[j].x, them[j].y + 1.2, them[j].z)
+            let dmg: f32 = if p.carry == 1 { 150.0 } else { CUT }
+            let e = at(E_HIT, who, j.to_u32(), dmg.to_u32(), them[j].x, them[j].y + 1.2, them[j].z)
             e.nx = 1.0
             say(mut ev, mut log, e)
         }
