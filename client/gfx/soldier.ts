@@ -5,7 +5,7 @@ import { free } from './free.ts'
 import { gun3D, knife3D, type Gun3D } from './guns.ts'
 import { trolley } from './hands/kit.ts'
 import { Badge } from './soldier/badge.ts'
-import { Fall, type Cast } from './soldier/fall.ts'
+import { Fall, type Blow, type Cast } from './soldier/fall.ts'
 import { camo, HITS, paint } from './soldier/paint.ts'
 import { armpits, COUNT, I, ready, rest, Rig, still } from './soldier/rig.ts'
 import { Strap } from './soldier/strap.ts'
@@ -58,7 +58,7 @@ export class Soldier {
   gun: Gun3D | null = null
   look: Look
   private frame = new Frame(this.rig); private mesh: THREE.SkinnedMesh; private ranges: [number, number][] = []; private step = 0; private wish = ''
-  private badge = new Badge(); private hold = new THREE.Group(); private bar: ReturnType<typeof trolley> | null = null; private strap: Strap | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; private hits = 0; private out = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1
+  private badge = new Badge(); private hold = new THREE.Group(); private bar: ReturnType<typeof trolley> | null = null; private strap: Strap | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; /** The last hit, for as long as a picture. */ private blow: Blow | null = null; private hits = 0; private out = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1
   /** `ghost` is the player's own soldier: seen only as a shadow. `close` is one to be looked at: never drawn rougher than they are. */
   constructor(look: Look, readonly ghost = false, readonly close = false) {
     this.look = look
@@ -117,6 +117,7 @@ export class Soldier {
   /** A shot or a blade got them: `at` in the world, `way` where it was going. The body flinches and the cloth takes the blood. */
   hit(at: THREE.Vector3, way: THREE.Vector3, force = 1) {
     this.root.updateMatrixWorld(); const p = this.root.worldToLocal(at.clone())
+    if (!this.fall) this.blow = { at: at.clone(), way: way.clone(), push: 0, head: p.y > this.doing.h - 0.36 }
     if (!this.fall) this.rig.flinch(p, way.clone().applyQuaternion(this.root.quaternion.clone().invert()).normalize(), force)
     const g = this.mesh.geometry.attributes.position; if (!g) return
     // Which spot of the cloth that is: the nearest corner of the body as it stands now.
@@ -129,13 +130,17 @@ export class Soldier {
     }
     if (which >= 0) this.paint.own.uHits.value[this.hits++ % HITS].set(g.getX(which), g.getY(which), g.getZ(which), 0.05 + 0.03 * force + Math.random() * 0.02)
   }
-  /** Lets go of the strings. `push` is the way the last hit sent the body, `struck` where it landed. */
-  die(push: THREE.Vector3, speed: THREE.Vector3, cast: Cast, struck: THREE.Vector3 | null = null) { this.root.updateMatrixWorld(); this.fall = new Fall(this.rig, this.root, push, speed, cast, struck) }
+  /** Lets go of the strings. `push` is where and how hard it sends the body as a whole. The hit that did it, if there was one just now, knows better where it struck, unless something blew up. */
+  die(push: THREE.Vector3, speed: THREE.Vector3, cast: Cast) {
+    this.root.updateMatrixWorld(); const hard = push.length(), b = push.y > 2 ? null : this.blow, high = this.doing.h
+    this.fall = new Fall(this.rig, this.root, speed, cast, b ? { ...b, push: hard } : { at: this.root.position.clone().setY(this.root.position.y + high * 0.7), way: push.clone().multiplyScalar(1 / (hard || 1)), push: hard, head: false }); this.blow = null
+  }
   rise() { this.fall = null; this.paint.own.uWet.value = 0; for (const h of this.paint.own.uHits.value) h.w = 0; this.hold.visible = true; this.root.rotation.x = this.root.rotation.z = 0; this.rig.reset() }
   update(dt: number, eye: THREE.Vector3) {
     const { rig, doing, gun } = this
     // The lights on their gear go out with them.
     const down = this.fall?.time ?? 0; this.paint.own.uLive.value = down ? Math.max(0, 1 - down / 1.1) * (Math.sin(down * 47) > -0.3 ? 1 : 0.25) : 1
+    this.blow = null
     if (this.fall) { this.fall.step(dt); this.fall.pose(rig, this.root) }
     else {
       const at = this.root.position; if (this.at.distanceToSquared(at) > 4) rig.reset()

@@ -139,10 +139,10 @@ export class People {
   /** What the ground at a place sounds like. */
   floor(at: { x: number; y: number; z: number }, mat = this.g.rules.under(foot.set(at.x, at.y, at.z))) { const w = this.g.map.water; return w !== undefined && at.y < w - 0.06 ? 'water' : surfaceOf(mat) }
   /** Our own body, taken over from its shadow at the moment it falls. */
-  fall(seat: number, push: V, speed: V, wet: number, struck: V | null = null) {
+  fall(seat: number, push: V, speed: V, wet: number) {
     const o = this.all.get(seat)
     if (!o || o.man.dead) return
-    o.down = 0; o.man.die(push, speed, this.g.cast, struck); o.man.root.visible = true
+    o.down = 0; o.man.die(push, speed, this.g.cast); o.man.root.visible = true
     o.man.paint.own.uWet.value = Math.max(o.man.paint.own.uWet.value, wet)
     const man = o.man; this.g.fx.kit.later(1.1, () => { if (man.dead && man.root.parent) this.g.fx.pool(man.root.position) })
     this.g.fx.kit.later(0.52, () => { if (man.dead && man.root.parent) this.g.sound.fall(this.floor(man.root.position), man.root.position) })
