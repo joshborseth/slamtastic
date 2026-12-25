@@ -52,6 +52,8 @@ export const withPart = (kit: number, slot: number, part: number) => (kit & ~(15
 /** What a gun takes in one place, as issued first. */
 export const partsFor = (gun: number, slot: number): readonly number[] => [0, ...(FITS[gun]?.[slot] ?? [])]
 export const partInfo = (gun: number, slot: number, part: number): Part => (gun === VERDICT && slot === SIGHT && part === REFLEX ? BARE : gun === VERDICT && slot === SIGHT && part === HOLO ? SHORT : (PARTS[slot]?.[part] ?? PARTS[slot][0]))
+/** The parts on a gun by name. None when it is as issued. */
+export const partNames = (gun: number, kit: number) => SLOTS.flatMap((_, slot) => { const p = partOf(kit, slot); return p ? [partInfo(gun, slot, p).name] : [] })
 /** Whatever somebody sent, as a kit this gun can carry: what does not fit is left off. */
 export function tidyKit(gun: unknown, x: unknown) {
   const kit = Number.isInteger(x) && (x as number) > 0 && (x as number) < 65536 ? (x as number) : 0

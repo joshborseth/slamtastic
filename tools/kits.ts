@@ -3,7 +3,7 @@
  *  Runs the real rules. Hands tremble, lag behind and have to find the target first; whoever wins goes on to the next with what is left in the magazine. */
 import { availableParallelism } from 'node:os'
 import { Core, type Room } from '../shared/core.ts'
-import { kitsFor, partInfo, partOf, partsFor, SLOTS, withPart } from '../shared/kits.ts'
+import { kitsFor, partNames, partsFor, SLOTS, withPart } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { Builder, type GameMap } from '../shared/map.ts'
 import { stormbreak } from '../shared/maps/stormbreak.ts'
@@ -12,7 +12,7 @@ import { Sim } from '../shared/sim.ts'
 
 export const FARS = (process.env.FAR ?? '5,12,25,45').split(',').map(Number), NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
 /** Steps between two pulls of the trigger; 0 holds it. */
-const PULL = [0, 0, 0, 14, 9, 0, 0], P = L.Player, G = L.Gun, W = L.PlayerWords, LONG = 60 * 12
+const PULL = [0, 0, 0, 15, 9, 0, 0], P = L.Player, G = L.Gun, W = L.PlayerWords, LONG = 60 * 12
 const b = new Builder().box('concrete', -80, -1, -80, 80, 0, 80).spawn(0, 0, 10, 0).spawn(1, 0, -10, 0).spot(2, 0, [0, 0, 0], [4, 3, 4]).spot(2, 0, [9, 0, 0], [4, 3, 4])
 const plain = { ...stormbreak, id: 'plain', solids: b.solids, props: [], spots: b.spots, zips: [], ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
 
@@ -45,7 +45,7 @@ export class Versus {
     const fresh = (i: number) => {
       const o = i * W, seq = u[o + P.seq]
       u.fill(0, o, o + W); u[o + P.seq] = seq; u[o + P.active] = u[o + P.alive] = u[o + P.ground] = 1; u[o + P.team] = i; u[o + P.main] = sides[i].gun; u[o + P.kit] = sides[i].kit
-      f[o + P.height] = 1.8; f[o + P.boost] = 1; u[o + P.ammo_a] = guns[i][G.mag]; u[o + P.ammo_b] = pistol[G.mag]; u[o + P.slot] = sides[i].way === 2 ? 1 : 0
+      f[o + P.height] = 1.8; f[o + P.boost] = 1; f[o + P.wall_y] = 1000; u[o + P.ammo_a] = guns[i][G.mag]; u[o + P.ammo_b] = pistol[G.mag]; u[o + P.slot] = sides[i].way === 2 ? 1 : 0
     }
     fresh(0); fresh(1)
     while (done < kills && dry < 20) {
@@ -114,7 +114,7 @@ export function best(v: Versus, gun: number, kit: number, far: number, kills: nu
   return won.indexOf(Math.max(...won)) as Way
 }
 export const share = (v: Versus, gun: number, kit: number, far: number, kills: number, issued: Way) => v.fight({ gun, kit, way: best(v, gun, kit, far, kills / 5, issued) }, { gun, kit: 0, way: issued }, far, kills)
-export const kitName = (gun: number, kit: number) => SLOTS.flatMap((_, s) => { const p = partOf(kit, s); return p ? [partInfo(gun, s, p).name] : [] }).join(' + ') || 'As issued'
+export const kitName = (gun: number, kit: number) => partNames(gun, kit).join(' + ') || 'As issued'
 
 type Ask = { gun: number; kits: number[]; kills: number; ways: Way[]; seed: number }
 type Row = { gun: number; kit: number; won: number[] }

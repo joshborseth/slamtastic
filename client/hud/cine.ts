@@ -1,5 +1,6 @@
 /** What stands over the filmed moments: the black bars, the big words, and the cards of whoever they are about. The killcam comes in the middle of a match, so the HUD draws it; the rest is a part of the page. */
 import { MODES, stakeOf, TEAMS, told } from '../../shared/modes.ts'
+import { partNames } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
 import { GUN_NAMES } from '../gfx/guns.ts'
@@ -45,7 +46,7 @@ export class Cine {
   private card(d: Deed): KillCard {
     const g = this.g, who = g.who.find(w => w.seat === d.by), gun = d.how < L.GUNS, v = g.calls.duel(d.by)
     const hp = d.hp !== undefined ? Math.max(0, Math.ceil(d.hp)) : Math.max(0, Math.ceil(g.calls.spared))
-    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp }
+    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp, parts: gun && d.kit ? partNames(d.how, d.kit).join(', ') : '' }
   }
   private killer(d: Deed) {
     const g = this.g, who = g.who.find(w => w.seat === d.by), k = el('div', `killer ${who?.team === g.team ? 'ours' : 'theirs'}`), pic = el('div', 'pic'), txt = el('div', 'txt'), how = el('p'), n = g.table().find(r => r.seat === d.by), s = el('p', 'sum')

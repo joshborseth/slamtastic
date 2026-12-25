@@ -62,31 +62,34 @@ pub fn fit(id: u32, kit: u32) -> Gun {
     let g = gun(id)
     if kit == 0 || id == SIDEARM { return g }
     let long = id == 2
+    let blast = g.pellets > 1
     match kit & 15 {
         // Reflex: up at once, and hardly any closer than the bare eye. The Verdict loses its long shot with it.
         1 => {
-            g.ads *= if long { 0.88 } else { 0.82 }
+            g.ads *= if long { 0.94 } else { 0.82 }
             g.zoom = if long { 1.25 } else { 1.0 + (g.zoom - 1.0) * 0.6 }
-            if long { g.aimed = 0.014 }
+            if long { g.aimed = 0.02 }
         }
         // Holo: a little closer and a little slower. On the Verdict the short scope: half the view, and up sooner.
         2 => {
-            g.ads *= if long { 0.97 } else { 1.06 }
+            g.ads *= if long { 0.96 } else { 1.06 }
             g.zoom = if long { 2.6 } else { 1.0 + (g.zoom - 1.0) * 1.5 }
-            if long { g.aimed = 0.012 }
+            if long { g.aimed = 0.017 }
         }
         // Marksman scope.
         3 => {
-            g.ads *= 1.25
+            // The Anvil already carries a glass.
+            g.ads *= if id == 3 { 1.12 } else { 1.25 }
             g.zoom = 2.5
         }
         _ => {}
     }
     match kit >> 4 & 15 {
-        // Suppressor: nobody sees the shot on the radar, and it does not carry as far.
+        // Suppressor: nobody sees the shot on the radar, and it does not carry as far. For a blast a metre is a lot.
         1 => {
-            g.range_a *= if long { 0.38 } else { 0.85 }
-            g.range_b *= if long { 0.5 } else { 0.85 }
+            let less: f32 = if blast { 0.92 } else { 0.85 }
+            g.range_a *= if long { 0.38 } else { less }
+            g.range_b *= if long { 0.5 } else { less }
             g.far *= if long { 0.85 } else { 0.97 }
         }
         // Compensator: climbs less, wanders more.
@@ -96,8 +99,9 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         }
         // Long barrel: carries farther, comes up slower.
         3 => {
-            g.range_a *= if id == 1 { 1.12 } else { 1.2 }
-            g.range_b *= if id == 1 { 1.12 } else { 1.2 }
+            let more: f32 = if id == 1 || blast { 1.12 } else { 1.2 }
+            g.range_a *= more
+            g.range_b *= more
             if id != 1 { g.far += (g.near - g.far) * 0.25 }
             g.ads *= if id == 1 { 1.25 } else { 1.15 }
         }
@@ -111,12 +115,12 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         }
         // Quickdraw: comes up faster, kicks more.
         2 => {
-            g.ads *= if long { 0.92 } else { 0.84 }
+            g.ads *= if long { 0.94 } else { 0.84 }
             g.kick_p *= 1.18
             g.kick_y *= 1.18
         }
         // Laser: tighter from the hip. The page shows its dot to everybody. The spread of a blast is mostly the shells' own, so there it takes nearly all of the rest.
-        3 => g.hip *= if g.pellets > 1 { 0.2 } else { 0.65 }
+        3 => g.hip *= if blast { 0.2 } else if long { 0.8 } else { 0.65 }
         _ => {}
     }
     match kit >> 12 & 15 {

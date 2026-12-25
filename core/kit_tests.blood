@@ -27,7 +27,7 @@ test "sights: the reflex is up first, the others bring things closer" {
         if id == SIDEARM { continue }
         let g = gun(id)
         let reflex = fit(id, one(0, 1))
-        assert reflex.ads < g.ads * 0.9 && reflex.zoom < g.zoom
+        assert reflex.ads < g.ads * 0.95 && reflex.zoom < g.zoom
         if id == 2 {
             let short = fit(id, one(0, 2))
             assert short.ads < g.ads && short.ads > reflex.ads && short.zoom < g.zoom && short.zoom > 2.0
