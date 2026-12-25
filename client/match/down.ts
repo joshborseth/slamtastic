@@ -1,8 +1,9 @@
-/** The camera while we are down: pulls clear of walls, roofs and gear to frame our body and who did it, then watches a team mate through their eyes (or over their shoulder) when there is no coming back this round. */
+/** The camera while we are down: pulls clear of walls, roofs and gear to frame our body and who did it, then watches a team mate through their eyes (or over their shoulder) when there is no coming back this round. When the last of them falls, it pulls back from that body the same way. */
 import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
 import { across, upright } from '../gfx/angle.ts'
+import type { Way } from '../hud/types.ts'
 import { settings } from '../settings.ts'
 import { between, clutter, within, type Box } from './filled.ts'
 import type { Other } from './people.ts'
@@ -15,6 +16,7 @@ const ANGLES = [0, 0.42, -0.42, 0.85, -0.85, 1.3, -1.3, 1.8, -1.8, 2.35, -2.35, 
 const TIERS: readonly (readonly [number, number])[] = [[1.35, 2.55], [2.25, 3.2], [3.35, 3.85], [4.3, 3.2]]
 const CONE: readonly (readonly [number, number])[] = [[0, 0], [0.28, 0], [-0.28, 0], [0, 0.18], [0, -0.18], [0, -0.26]]
 const SIDES = [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]
+const STEP: Way = { keys: ['ads', 'fire'], buttons: ['lb', 'rb'], text: 'Switch' }
 /** Ignores grass, flat trims and thin decals so only real visual obstacles steer the camera. */
 const solidProp = ([a, b]: Box) => Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.35 && b[1] - a[1] > 0.35
 const known = new WeakMap<object, Box[]>()
@@ -30,21 +32,27 @@ export class Down {
   /** Where the camera goes, and where our body was when that was chosen. */
   private to = new V(); private stood = new V(); private goal = new V(); private via: V | null = null; private picked = false; private recheck = 0
   private feet = new V(); private bodyPt = new V(); private killerPt = new V(); private killerAt = new V(); private hasKiller = false; private pushDir = new V()
-  private speed = new V(); private roll = 0; private wide: number; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[]
+  private speed = new V(); private roll = 0; private wide: number; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[] = []
+  /** Whose body the picture shows, and who did it. */
+  private whose: number; private foe = -1
 
   /** `by` is the seat that did it, `deed` what there is to show of it, `push` which way it threw us. */
-  constructor(private g: Game, readonly at: V, readonly by: number, moving: V, push: V, readonly deed?: Deed) {
-    const yaw = g.input.yaw
-    this.speed.copy(moving).multiplyScalar(0.25)
+  constructor(private g: Game, at: V, by: number, moving: V, push: V, readonly deed?: Deed) {
+    this.whose = g.me; this.wide = across(g.view.camera.fov); this.from(at, g.input.yaw, by, moving, push)
+  }
+  /** Lets go of the eyes at `at` that somebody was hit in. */
+  private from(at: V, yaw: number, by: number, moving: V, push: V) {
+    const g = this.g
+    this.speed.copy(moving).multiplyScalar(0.25); this.picked = false; this.via = null; this.recheck = 0; this.foe = by === this.whose ? -1 : by; this.hasKiller = false
     this.pushDir.set(push.x, 0, push.z)
     if (this.pushDir.lengthSq() > 1e-4) this.pushDir.normalize(); else this.pushDir.set(Math.sin(yaw), 0, Math.cos(yaw))
     this.roll = clamp((push.x * Math.cos(yaw) - push.z * Math.sin(yaw)) * -0.06, -0.1, 0.1)
-    this.look.copy(g.view.camera.quaternion); this.wide = across(g.view.camera.fov)
+    this.look.copy(g.view.camera.quaternion)
     // Any prop already touching our eye is left out.
     this.things = standing(g.map).filter(b => !within(b, at, 0.15))
     const fl = this.floorBelow(at.x, at.y, at.z)
     this.feet.set(at.x, fl > -900 ? Math.max(fl, at.y - 1.66) : at.y - 1.5, at.z)
-    const killer = by >= 0 && by !== g.me ? g.people.get(by) : undefined
+    const killer = g.people.get(this.foe)
     if (killer) { this.killerAt.copy(killer.at); this.hasKiller = true }
   }
   /** The seat whose eyes we are looking out of in first person, or -1. */
@@ -219,8 +227,13 @@ export class Down {
 
   /** Picks which team mate to watch before `people.show` runs, so their body is hidden on frame 0 of first-person spectating. */
   pick() {
-    const g = this.g, can = g.mode === L.M_FUSE && !g.over && (this.readyWatch || this.time > LOOK), mates = can ? g.people.mates() : []
-    if (!mates.length) { this.leave(); return }
+    // When it ends the picture stays with whom we watch until the films begin.
+    const g = this.g, can = g.mode === L.M_FUSE && (g.over ? this.watch >= 0 && !g.director.away : this.readyWatch || this.time > LOOK), mates = can ? g.people.mates() : []
+    if (!mates.length) {
+      // Whoever it was has left the match: back to where we fell.
+      if (this.watch >= 0 && !g.over) { g.view.camera.position.copy(this.to); g.view.cut = true }
+      this.leave(); return
+    }
     const entering = this.watch < 0, w = g.input.watch()
     if (!entering) {
       if (w.view) { this.third = !this.third; g.view.cut = true }
@@ -234,8 +247,16 @@ export class Down {
       if (o && (this.povSeat !== pick || g.pov.seat !== pick)) { g.pov.enter(o); this.povSeat = pick }
     } else if (this.povSeat >= 0) { g.pov.leave(); this.povSeat = -1 }
   }
+  /** The last one we could watch fell. There is nobody else's eyes to look out of, so the picture shows them and who did it. */
+  private lost(o: Other) {
+    const g = this.g, cam = g.view.camera, s = o.seen!; let by = -1
+    for (const n of g.snaps) for (const e of n.events) if (e.kind === L.E_KILL && e.b === o.seat) by = e.a
+    const killer = by === o.seat ? undefined : g.people.get(by), push = t8.set(0, 0, 0); if (killer) push.copy(o.at).sub(killer.at).setY(0).normalize()
+    this.whose = o.seat; this.wide = across(cam.fov); this.from(cam.position.clone().setY(o.at.y + s.h - 0.14), o.yaw, by, new V(s.vx, s.vy, s.vz), push)
+  }
   /** Stops spectating through `Pov`. */
   leave() {
+    if (this.watch >= 0) this.g.hud.watching('', 0)
     this.watch = this.lastAlong = -1
     if (this.povSeat >= 0 || this.g.pov.seat >= 0) { this.g.pov.leave(); this.povSeat = -1 }
   }
@@ -249,8 +270,8 @@ export class Down {
     // Out of the sight we may have looked through, to a little closer than usual.
     this.wide = mix(this.wide, settings.fov - 8, part(dt, 9)); g.view.setFov(this.wide)
 
-    const us = g.people.get(g.me), body = us?.man.dead ? this.lies(us) : this.feet
-    const killer = this.by >= 0 && this.by !== g.me ? g.people.get(this.by) : undefined
+    const us = g.people.get(this.whose), body = us?.man.dead ? this.lies(us) : this.feet
+    const killer = g.people.get(this.foe)
     if (killer && (!killer.man.dead || !this.hasKiller)) { this.killerAt.copy(killer.at); this.hasKiller = true }
     const bodyPt = this.bodyPt.set(body.x, body.y + (us?.man.dead ? 0.5 : 0.95), body.z)
     const killerPt = this.hasKiller ? this.killerPt.set(this.killerAt.x, this.killerAt.y + 1.2, this.killerAt.z) : null
@@ -282,7 +303,7 @@ export class Down {
 
     const fwd = this.aimDir(cam.position, bodyPt, killerPt, aim)
     t1.copy(cam.position).add(fwd)
-    // Hide our own ragdoll until the camera is well clear of helmet, vest and pack.
+    // Hide the body until the camera is well clear of helmet, vest and pack.
     if (us?.man.dead) {
       const head = us.man.headTop(t2), root = us.man.root.position, mid = t3.copy(head).lerp(root, 0.5)
       us.man.root.visible = Math.min(head.distanceTo(cam.position), root.distanceTo(cam.position), mid.distanceTo(cam.position)) > 1.15
@@ -294,13 +315,12 @@ export class Down {
   show(dt: number) {
     if (this.watch < 0) return
     const g = this.g, o = g.people.get(this.watch)
-    if (!o?.seen?.alive) { this.leave(); return }
+    if (!o?.seen?.alive) { this.leave(); if (o?.seen && !g.people.mates().length) { this.lost(o); this.frame(dt) } else if (o) o.man.root.visible = false; return }
     g.view.look.gone = 0; g.view.look.hurt = 0; g.view.look.dying = 0
     if (!this.third) g.pov.frame(dt, o)
     const attack = g.last!.match[L.Match.attack] === g.team, doing = o.seen.work ? (attack ? 'Planting' : 'Defusing') : ''
-    const pad = g.input.using === 'pad', many = g.people.mates().length > 1
-    const hint = [many ? (pad ? 'LB / RB Switch' : 'LMB / RMB Switch') : '', pad ? (this.third ? 'Y First person' : 'Y Over shoulder') : (this.third ? 'Space First person' : 'Space Over shoulder')].filter(Boolean).join('   ')
-    g.hud.watching(o.who?.name ?? '', o.seen.hp, doing, hint)
+    const view: Way = { keys: ['jump'], buttons: ['y'], text: this.third ? 'First person' : 'Third person' }
+    g.hud.watching(o.who?.name ?? '', o.seen.hp, doing, g.people.mates().length > 1 ? [STEP, view] : [view])
   }
   /** Over the shoulder of a mate (second choice). */
   private along(dt: number, seat: number) {
@@ -316,10 +336,8 @@ export class Down {
     g.view.setFov(settings.fov - 12)
   }
   /** The next (`dir >= 0`) or previous (`dir < 0`) team mate to watch. */
-  next(dir = 1) {
+  private next(dir: number) {
     const l = this.g.people.mates().map(o => o.seat)
     if (l.length && this.watch >= 0) this.wish = l[(l.indexOf(this.watch) + (dir < 0 ? -1 : 1) + l.length) % l.length]
   }
-  /** Switches between looking through their eyes and over their shoulder. */
-  toggle() { if (this.watch >= 0) { this.third = !this.third; this.g.view.cut = true } }
 }

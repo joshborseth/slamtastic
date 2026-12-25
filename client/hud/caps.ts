@@ -37,8 +37,11 @@ export class Caps {
     sheet.add(name, HIGH, c.width / c.height, (g, x, y, w, h) => g.drawImage(c, x, y, w, h), r)
   }
   /** The name of the picture to draw, or nothing while it is being made. */
-  now(sheet: Sheet, r: THREE.WebGLRenderer | null, a: Action, pad: boolean) {
-    const n = capOf(a, pad); if (sheet.piece(n)) return n
+  now(sheet: Sheet, r: THREE.WebGLRenderer | null, a: Action, pad: boolean) { return this.have(sheet, r, capOf(a, pad)) }
+  /** The same for one button of the controller. */
+  button(sheet: Sheet, r: THREE.WebGLRenderer | null, b: PadButton) { return this.have(sheet, r, `pad ${padNow()} ${b}`) }
+  private have(sheet: Sheet, r: THREE.WebGLRenderer | null, n: string) {
+    if (sheet.piece(n)) return n
     if (!this.asked.has(n)) { this.asked.add(n); void this.make(sheet, r, n).finally(() => this.asked.delete(n)) }
     return ''
   }

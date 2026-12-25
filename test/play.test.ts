@@ -180,7 +180,7 @@ test('death camera stays above the floor in the first 0.75 s and Fuse spectating
     people: { get: (s: number) => all.get(s), mates: () => mates },
     pov: { get seat() { return povSeat }, enter(o: { seat: number }) { povSeat = o.seat }, leave() { povSeat = -1 }, frame() {} },
     hud: { watching(name: string, hp: number, doing = '', hint = '') { watched = [name, hp, doing, hint] } },
-    last: { match: new Uint32Array(L.MatchWords) },
+    last: { match: new Uint32Array(L.MatchWords) }, snaps: [] as { events: { kind: number; a: number; b: number }[] }[],
   }
   const down = new Down(g as never, cam.position.clone(), 5, new THREE.Vector3(0, -9, 0), new THREE.Vector3(2, -4, 1))
   for (let i = 0; i < 45; i++) {
@@ -198,6 +198,13 @@ test('death camera stays above the floor in the first 0.75 s and Fuse spectating
   // Toggle to over-the-shoulder (2nd choice) and back to 1st person.
   view = true; down.pick(); down.frame(1 / 60); down.show(1 / 60); expect(down.eyes).toBe(-1); expect(povSeat).toBe(-1); expect(down.third).toBe(true)
   view = true; down.pick(); expect(down.eyes).toBe(3); expect(povSeat).toBe(3)
+  // The last of them falls: the picture leaves the body, turns to whoever did it, and says no name any more.
+  const [last, foe] = [all.get(3)!, mate(4, 'Sable')], eye = new THREE.Vector3(last.at.x, last.at.y + 1.66, last.at.z); foe.at.set(last.at.x + 5, last.at.y, last.at.z); all.set(4, foe)
+  down.frame(1 / 60); down.show(1 / 60); cam.position.copy(eye); mates.length = 0; last.seen.alive = false; last.man.dead = true; last.man.root.position.copy(last.at); last.man.headTop = v => v.set(last.at.x, last.at.y + 0.3, last.at.z); g.snaps.push({ events: [{ kind: L.E_KILL, a: 4, b: 3 }] })
+  down.show(1 / 60); expect(watched[0]).toBe(''); expect(down.eyes).toBe(-1); expect(povSeat).toBe(-1)
+  for (let i = 0; i < 40; i++) { down.pick(); down.frame(1 / 60); down.show(1 / 60) }
+  const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), sees = (o: { at: THREE.Vector3 }, up: number) => o.at.clone().setY(o.at.y + up).sub(cam.position).normalize().dot(ahead)
+  expect(cam.position.distanceTo(last.at)).toBeGreaterThan(1.2); expect(sees(last, 0.5)).toBeGreaterThan(0.6); expect(sees(foe, 1.2)).toBeGreaterThan(0.3)
 })
 
 for (const id of FIELDS) test(`death camera frames body and killer without near surfaces or roof traps across ${id}`, () => {
