@@ -9,6 +9,16 @@ const FUSE_TIME: f32 = 40.0
 const ZONE_TIME: f32 = 60.0
 const CORE_LOCK: f32 = 4.0
 const OT_CORE_LOCK: f32 = 3.0
+const SPAWN_HOLD_MAX: f32 = 10.0
+
+/// Minimum respawn wait in seconds for each mode before a player may come back.
+pub fn spawn_wait(mode: u32, dummy: u32) -> f32 {
+    if dummy == 1 { 1.2 }
+    else if mode == M_FUSE { 9999.0 }
+    else if mode == M_ZONE { 1.5 }
+    else if mode == M_DUNK { 2.5 }
+    else { 1.0 }
+}
 
 pub fn dress(mut p: Player) {
     p.vx = 0.0
@@ -616,7 +626,8 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
             ps[i] = p
         } else if m.mode != M_FUSE {
             ps[i].spawn_t -= DT
-            if ps[i].spawn_t <= 0.0 {
+            let hold = keys[i] & WAIT != 0 && ps[i].spawn_t > 0.0 - SPAWN_HOLD_MAX
+            if ps[i].spawn_t <= 0.0 && !hold {
                 if p.dummy == 1 {
                     ps[i].hp = 100.0
                     ps[i].alive = 1

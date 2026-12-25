@@ -17,7 +17,7 @@ export class Pov {
   readonly hands = new Hands(settings.look); private core = coreModel(1); readonly ready: Promise<void>
   /** Whose eyes these are, or -1. */
   seat = -1
-  private look = settings.look; private yaw = 0; private pitch = 0; private stairs = 0; private lastY = 0; private beat = 0; private feel = new Feel(); private bolt = -1; private worn = ''; private h = 1.8; private readonly noise
+  private look = settings.look; private yaw = 0; private pitch = 0; private stairs = 0; private lastY = 0; private beat = 0; private feel = new Feel(); private bolt = -1; private worn = ''; private h = 1.8; private work = 0; private tap = 0; private readonly noise
   constructor(private g: Game) {
     this.noise = new HandSounds(g.sound); this.hands.ball.add(this.core); this.hands.nade.add(grenade(1)); this.ready = this.hands.carry([0], settings.look)
     this.hands.root.visible = false; g.group.add(this.hands.root)
@@ -29,8 +29,8 @@ export class Pov {
     if (key !== this.worn) { this.worn = key; void this.hands.wear(look) }
     void this.hands.carry(guns, look)
   }
-  enter(o: Other) { this.dress(o); this.core.userData.light.value = this.g.side(o.seat) === this.g.team ? OURS : THEIRS; this.seat = o.seat; this.yaw = o.yaw; this.pitch = o.man.doing.pitch; this.stairs = 0; this.lastY = o.at.y; this.feel.still(); this.bolt = -1; this.h = o.man.doing.h; this.noise.rest(); this.g.view.cut = true }
-  leave() { this.seat = -1; this.hands.root.visible = false }
+  enter(o: Other) { this.dress(o); this.core.userData.light.value = this.g.side(o.seat) === this.g.team ? OURS : THEIRS; this.seat = o.seat; this.yaw = o.yaw; this.pitch = o.man.doing.pitch; this.stairs = 0; this.lastY = o.at.y; this.feel.still(); this.bolt = -1; this.work = 0; this.tap = 0; this.h = o.man.doing.h; this.noise.rest(); this.g.view.cut = true }
+  leave() { this.seat = -1; this.work = 0; this.tap = 0; this.hands.root.visible = false }
 
   frame(dt: number, o: Other) {
     const g = this.g, d = o.man.doing, s = o.seen!, cam = g.view.camera, gun = g.rules.arsenal.of(d.gun, s.kit), speed = Math.hypot(d.forward, d.side)
@@ -45,7 +45,10 @@ export class Pov {
     cam.position.set(o.at.x, o.at.y + this.h - EYE + this.stairs + feel.y, o.at.z); cam.rotation.set(pitch + feel.pitch, yaw + feel.yaw, feel.roll, 'YXZ')
     g.view.setFov(settings.fov + feel.fov, mix(1, gun[G.zoom], ease(ads)))
     if (this.bolt >= 0) { this.bolt += dt / 1.05; if (this.bolt > 1) this.bolt = -1 }
-    const h: HandsState = { gun: d.gun, ads, sprint: d.sprint, speed, ground: d.ground, slide: d.slide, wall: d.wall, jet: d.jet, carry: d.carry, work: d.work ? 0.5 : 0, reload: d.reload, empty: false, melee: d.melee, nade: d.nade, swap: d.swap, shot: o.shot, bolt: this.bolt, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, ahead: d.forward, beat: this.beat, zip: zip ? 1 : 0, ...(rope ? ropeFrom(rope, false, cam) : null), team: s.team, cut: g.last?.match[L.Match.attack] !== s.team }
+    const cut = g.last?.match[L.Match.attack] !== s.team
+    this.work = d.work ? Math.min(1, this.work + dt / (cut ? 5 : 4)) : 0
+    this.tap = d.work ? this.tap - dt : 0; if (d.work && this.tap <= 0) { this.tap = 0.2 + Math.random() * 0.2; g.sound.play('key') }
+    const h: HandsState = { gun: d.gun, ads, sprint: d.sprint, speed, ground: d.ground, slide: d.slide, wall: d.wall, jet: d.jet, carry: d.carry, work: this.work, reload: d.reload, empty: false, melee: d.melee, nade: d.nade, swap: d.swap, shot: o.shot, bolt: this.bolt, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, ahead: d.forward, beat: this.beat, zip: zip ? 1 : 0, ...(rope ? ropeFrom(rope, false, cam) : null), team: s.team, cut }
     this.hands.update(dt, h, this.look, cam); this.noise.frame(dt, h)
     const dark = scoped(d.gun, s.kit) && ads > 0.9
     g.eyes.scoped = dark; g.eyes.lens(ads)

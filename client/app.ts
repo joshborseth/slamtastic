@@ -292,7 +292,7 @@ export class App {
     if (e.code === 'KeyQ' || e.code === 'KeyE') this.turnTab(e.code === 'KeyE' ? 1 : -1); else if (this.page.key?.(e.code)) this.steered = true
   }
   private pad(b: PadButton, repeat: boolean) {
-    if (this.input.playing) { if (this.strip.pad(b)) return; if (b === 'start') this.pause(); else if (b === 'a' && this.game && !this.game.alive) this.game.next(); return }
+    if (this.input.playing) { if (this.strip.pad(b)) return; if (b === 'start') this.pause(); return }
     if (this.typer.up) return this.typer.pad(b)
     if (!this.screen || (repeat && (b === 'x' || b === 'lb' || b === 'rb')) || this.page.pad?.(b)) return
     this.steered = true

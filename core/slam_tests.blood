@@ -854,3 +854,70 @@ test "dunk carrier can bash an enemy and friends catch passes wider than a loose
     }
     assert ps3[2].carry == 1
 }
+
+test "respawn waits the mode minimum, holds while WAIT is set, and returns at once when released" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [
+        spot_of(1, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0),
+        spot_of(4, 0, -20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 1, 20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+    ]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+
+    // Lockdown: short min wait (~1.5 s), held while WAIT is set, spawns immediately when WAIT clears.
+    let mz = match_of(M_ZONE)
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].team = 0
+    ps[1].active = 1
+    ps[1].team = 1
+    hurt(mut mz, mut ps, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
+    assert ps[0].alive == 0
+    assert ps[0].spawn_t >= 1.2 && ps[0].spawn_t <= 2.0
+    let keys: Vec<u32> = [WAIT, 0, 0, 0, 0, 0, 0, 0]
+    for _ in 0..180 {
+        log[0] = 0
+        rules(mut mz, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    // Still dead at 3.0 s because WAIT holds respawn for killcam / class picker.
+    assert ps[0].alive == 0
+    // Releasing WAIT brings them back on the very next tick.
+    keys[0] = 0
+    log[0] = 0
+    rules(mut mz, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    assert ps[0].alive == 1
+
+    // Holding WAIT forever is capped so nobody stays dead indefinitely.
+    hurt(mut mz, mut ps, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
+    keys[0] = WAIT
+    for _ in 0..760 {
+        log[0] = 0
+        rules(mut mz, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert ps[0].alive == 1
+
+    // Dunk has a longer minimum wait than Lockdown (~2.5 s).
+    let md = match_of(M_DUNK)
+    let psd: Vec<Player> = [nobody() for _ in 0..8]
+    psd[0].active = 1
+    psd[0].team = 0
+    psd[1].active = 1
+    psd[1].team = 1
+    hurt(mut md, mut psd, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
+    assert psd[0].spawn_t >= 2.2 && psd[0].spawn_t <= 2.8
+    let no_keys: Vec<u32> = [0 for _ in 0..8]
+    for _ in 0..120 {
+        log[0] = 0
+        rules(mut md, mut psd, mut pr, no_keys, spots, open(w), mut ev, mut log)
+    }
+    assert psd[0].alive == 0
+    for _ in 0..45 {
+        log[0] = 0
+        rules(mut md, mut psd, mut pr, no_keys, spots, open(w), mut ev, mut log)
+    }
+    assert psd[0].alive == 1
+}

@@ -60,7 +60,8 @@ export class Self {
     this.before.set(this.own.u)
     // Whoever is down steers nothing, also not for the moment in which the server has them back in play and they do not know it yet.
     // And whoever plays on while nothing gets through would only be put back to where the line broke.
-    const deaf = this.g.link.stuck, keys = deaf ? 0 : inp.keys(this.alive) | (this.alive ? 0 : IDLE), c: Command = { seq: ++this.seq, keys, mx: deaf ? 0 : roundStick(inp.mx), my: deaf ? 0 : roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
+    const deaf = this.g.link.stuck, hold = !this.alive && this.g.holdingSpawn?.() ? L.WAIT : 0
+    const keys = deaf ? 0 : inp.keys(this.alive) | (this.alive ? 0 : IDLE | hold), c: Command = { seq: ++this.seq, keys, mx: deaf ? 0 : roundStick(inp.mx), my: deaf ? 0 : roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift()
     this.outbox.push(c)
     for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim(c.seq)); i < n; i++) this.did(i * L.EventWords)

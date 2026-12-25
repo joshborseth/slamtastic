@@ -73,7 +73,7 @@ export class Input {
   private low = false; private slideTap = 0; private sprinting = false; private aimed = false; private wheel = 0
   private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
   private caught: ((code: string) => void) | null = null
-  mx = 0; my = 0; private skip = false; private look = false; private asked = false
+  mx = 0; my = 0; private skip = false; private look = false; private asked = false; private watchStep = 0; private watchView = false
   onMenu = () => {}
   onChange = () => {}
 
@@ -97,7 +97,7 @@ export class Input {
     window.addEventListener('mouseup', e => { this.held.delete(`Mouse${e.button}`); if (this.playing && e.button > 2) e.preventDefault() })
     window.addEventListener('auxclick', e => { if (this.playing) e.preventDefault() })
     window.addEventListener('contextmenu', e => { if (this.playing || this.caught) e.preventDefault() })
-    window.addEventListener('wheel', e => { if (!this.playing) return; e.preventDefault(); const now = performance.now(); if (now - this.wheel > 160) { this.wheel = now; this.tapped.add(e.deltaY < 0 ? 'WheelUp' : 'WheelDown'); this.tapped.add('Wheel') } }, { passive: false })
+    window.addEventListener('wheel', e => { if (!this.playing) return; e.preventDefault(); const now = performance.now(); if (now - this.wheel > 160) { this.wheel = now; this.tapped.add(e.deltaY < 0 ? 'WheelUp' : 'WheelDown'); this.tapped.add('Wheel'); this.watchStep = e.deltaY > 0 ? 1 : -1 } }, { passive: false })
     window.addEventListener('mousemove', e => {
       if (!this.locked || !this.playing || this.only === 'pad') return
       // A few browsers now and then report one absurd jump.
@@ -109,9 +109,17 @@ export class Input {
     window.addEventListener('blur', () => this.held.clear())
     window.addEventListener('beforeunload', e => { if (this.playing) e.preventDefault() })
   }
-  private down(code: string) { this.held.add(code); this.tapped.add(code); if (SKIP.some(a => settings.keys[a] === code)) this.skip = true }
+  private down(code: string) {
+    this.held.add(code); this.tapped.add(code)
+    if (SKIP.some(a => settings.keys[a] === code)) this.skip = true
+    if (code === settings.keys.fire || code === 'ArrowRight' || code === 'KeyD') this.watchStep = 1
+    else if (code === settings.keys.ads || code === 'ArrowLeft' || code === 'KeyA') this.watchStep = -1
+    if (code === settings.keys.jump || code === settings.keys.crouch || code === 'KeyV') this.watchView = true
+  }
   /** True once after a press of what skips a film: jump, use, fire. */
   took() { const s = this.skip; this.skip = false; return s }
+  /** Spectating controls since the last check: step (-1 prev, +1 next) and view toggle (1st/3rd person). */
+  watch() { const out = { step: this.watchStep, view: this.watchView }; this.watchStep = 0; this.watchView = false; return out }
   /** True once after a press of use. */
   used() { const a = this.asked; this.asked = false; return a }
   /** True once after a press to look the gun over. */
@@ -145,7 +153,17 @@ export class Input {
     if (!this.pad) return
     const p = this.pad, live = p.b.some((x, i) => x && !this.was[i]) || p.axes.slice(0, 4).some(x => Math.abs(x) > 0.35)
     if (live) this.use('pad')
-    if (this.playing && this.only !== 'mouse') { const l = padBinds(); ORDER.forEach((b, i) => { if (l[b] && p.b[i] && !this.was[i] && !(this.picking && i > 11)) { this.tapped.add(`pad:${l[b]}`); if (b === 'a' || SKIP.includes(l[b]!)) this.skip = true } }) }
+    if (this.playing && this.only !== 'mouse') {
+      const l = padBinds()
+      ORDER.forEach((b, i) => {
+        // While a class is being picked the cross belongs to that.
+        if (!p.b[i] || this.was[i] || (this.picking && i > 11)) return
+        if (l[b]) { this.tapped.add(`pad:${l[b]}`); if (b === 'a' || SKIP.includes(l[b]!)) this.skip = true }
+        if (b === 'rb' || b === 'a' || b === 'right') this.watchStep = 1
+        else if (b === 'lb' || b === 'left') this.watchStep = -1
+        else if (b === 'y' || b === 'r3') this.watchView = true
+      })
+    }
     // Menus: buttons, and the left stick as arrows, repeating while held.
     const now = performance.now(), dirs: [string, boolean][] = [['left', p.b[14] || (!this.playing && p.axes[0] < -0.55)], ['right', p.b[15] || (!this.playing && p.axes[0] > 0.55)], ['up', p.b[12] || (!this.playing && p.axes[1] < -0.55)], ['down', p.b[13] || (!this.playing && p.axes[1] > 0.55)]]
     ORDER.forEach((b, i) => { if (i < 12 && p.b[i] && !this.was[i]) for (const f of this.wake) f(b, false) })
@@ -172,6 +190,7 @@ export class Input {
     const pad = this.pad && this.only !== 'mouse' ? this.pad : null, [handX, handY] = hands(pad?.axes ?? []), [lx, ly] = stick(handX, handY, false), kx = +this.on('right') - +this.on('left'), ky = +this.on('forward') - +this.on('back')
     this.mx = kx || lx; this.my = ky || -ly
     if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = this.aimed = false; return 0 }
+    this.watchStep = 0; this.watchView = false
     if (this.hit('inspect')) this.look = true
     if (this.hit('use') || (this.near && this.tapped.has('pad:reload'))) this.asked = true
     const jump = this.on('jump') || this.padDown('jump') || this.hit('jump')

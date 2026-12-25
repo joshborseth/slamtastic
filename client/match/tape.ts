@@ -2,8 +2,8 @@
 import * as L from '../../shared/layout.ts'
 import type { Happening } from '../../shared/net.ts'
 
-/** Something somebody did that can be shown again. `how` is the gun, or what else it was done with. */
-export type Deed = { kind: 'kill' | 'score'; tick: number; by: number; to: number; how: number; head: boolean; far: number; at: [number, number, number] }
+/** Something somebody did that can be shown again. `how` is the gun, or what else it was done with. `hp` is the killer's health at that exact tick. */
+export type Deed = { kind: 'kill' | 'score'; tick: number; by: number; to: number; how: number; head: boolean; far: number; at: [number, number, number]; hp?: number }
 export type Clip = { deed: Deed; raw: ArrayBuffer[] }
 
 const KEEP = 60 * 9, BEFORE = 60 * 5, AFTER = 110
@@ -19,8 +19,8 @@ export class Tape {
     if (this.open.length && tick >= this.open[0].tick + AFTER) this.close(this.open.shift()!, this.side.shift()!)
   }
   clear() { this.raw = []; this.ticks = []; this.open = []; this.side = []; this.done = [null, null] }
-  note(e: Happening, tick: number, team: number) {
-    if (e.kind === L.E_KILL && e.a !== e.b) this.open.push({ kind: 'kill', tick, by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z] })
+  note(e: Happening, tick: number, team: number, hp?: number) {
+    if (e.kind === L.E_KILL && e.a !== e.b) this.open.push({ kind: 'kill', tick, by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z], hp })
     else if (e.kind === L.E_SCORE && e.b < 8) this.open.push({ kind: 'score', tick, by: e.b, to: 99, how: e.v, head: false, far: 0, at: [e.x, e.y, e.z] })
     else return
     this.side.push(team)

@@ -33,6 +33,12 @@ export class Replay {
   }
   /** The moment shown now. */
   get at() { let a = this.snaps[0]; for (const s of this.snaps) { if (s.tick > this.tick) break; a = s } return a }
+  /** Health of `seat` at `tick` in this clip, as recorded by the server at that moment. */
+  hpAt(tick: number, seat: number): number | undefined {
+    let a = this.snaps[0]
+    for (const s of this.snaps) { if (s.tick > tick) break; a = s }
+    return a?.seen.find(x => x.seat === seat)?.hp
+  }
   frame(dt: number) {
     const g = this.g
     this.tick = Math.min(this.end, this.tick + (dt * this.speed) / TICK)

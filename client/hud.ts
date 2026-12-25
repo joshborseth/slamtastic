@@ -30,7 +30,7 @@ export class Hud {
   filmed: '' | 'soon' | 'at once' = ''
   private ink = new Ink(); private body = new Body(); private top = new Top(); private trainer = new TrainerHud(); private marks = new Marks(); private radar = new Radar(); private ticker = new Ticker(); private caps = new Caps(); private view: View | null = null
   private board = el('div', 'board'); private rows = ''; private frames = 0; private mode = 0; private who: Who[] = []; private pad = false
-  private free = 1; private live = 1; private counted = 0; private countAge = 9; private stats = ''; private mate = ''; private mateHp = 0
+  private free = 1; private live = 1; private counted = 0; private countAge = 9; private stats = ''; private mate = ''; private mateHp = 0; private mateDoing = ''; private mateHint = ''
   private wide = innerWidth; private high = innerHeight; private making = 0; private cap = (a: Action) => (this.ink.sheet ? this.caps.now(this.ink.sheet, this.view!.renderer, a, this.pad) : '')
   constructor(parent: HTMLElement) { this.root.append(this.board); this.root.hidden = true; parent.append(this.root); addEventListener('resize', () => { this.wide = innerWidth; this.high = innerHeight }); dye(...sides()); onSettings(() => dye(...sides())) }
 
@@ -65,8 +65,8 @@ export class Hud {
   medal(m: Medal) { this.ticker.medal(m) }
   banner(a: string, b = '', ms = 3000, tone = '') { this.ticker.banner(a, b, ms, tone) }
   numbers(s: string) { this.stats = s }
-  /** Whose shoulder we look over while we wait for the next round. */
-  watching(name: string, hp: number) { this.mate = name; this.mateHp = hp }
+  /** Whom we watch while we wait for the next round, whether they are planting/defusing, and the controls to switch. */
+  watching(name: string, hp: number, doing = '', hint = '') { this.mate = name; this.mateHp = hp; this.mateDoing = doing; this.mateHint = hint }
 
   // ---- Every frame ----
   frame(f: Frame, dt: number, training: Training | null, looks: (seat: number) => Look | undefined, team: number) {
@@ -92,11 +92,12 @@ export class Hud {
   }
   /** Down: how long until we are back, or whom we watch. */
   private waiting(d: Ink, f: Frame) {
-    const { E } = d; if (f.alive || f.over) { this.mate = ''; return }
+    const { E } = d; if (f.alive || f.over) { this.mate = ''; this.mateDoing = ''; this.mateHint = ''; return }
     if (f.spawn > 0) d.text('lead', `Back in ${f.spawn.toFixed(1)}`, d.W / 2 - d.wide('lead', 'Back in 0.0') / 2, d.H * 0.84, INK)
     if (!this.mate) return
-    const a = d.wide('body', 'Watching') + 0.6 * E, w = a + d.wide('word', this.mate, 0.7) + 2.8 * E, h = 2.9 * E, x = d.W / 2 - w / 2, y = d.H * 0.87
-    d.slab(x, y, w, h, NIGHT, 0.64, LEAN); d.slab(x - LEAN * (h / 2 - 0.14 * E), y + h - 0.28 * E, (w * this.mateHp) / 100, 0.28 * E, OURS, 1, LEAN); d.text('body', 'Watching', x + 1.3 * E, y + h / 2, SOFT); d.text('word', this.mate, x + 1.3 * E + a, y + h / 2, WHITE, 1, 0, 0.7)
+    const tag = this.mateDoing || 'Watching', a = d.wide('body', tag) + 0.6 * E, w = a + d.wide('word', this.mate, 0.7) + 2.8 * E, h = 2.9 * E, x = d.W / 2 - w / 2, y = d.H * 0.86
+    d.slab(x, y, w, h, NIGHT, 0.64, LEAN); d.slab(x - LEAN * (h / 2 - 0.14 * E), y + h - 0.28 * E, (w * this.mateHp) / 100, 0.28 * E, this.mateDoing ? HOT : OURS, 1, LEAN); d.text('body', tag, x + 1.3 * E, y + h / 2, this.mateDoing ? HOT : SOFT); d.text('word', this.mate, x + 1.3 * E + a, y + h / 2, WHITE, 1, 0, 0.7)
+    if (this.mateHint) d.text('tiny', this.mateHint, d.W / 2, y + h + 0.9 * E, SOFT, 0.9, 0.5)
   }
   /** Everyone's numbers, as long as the button is held. The page draws them, and only when one has changed. */
   private table(f: Frame, looks: (seat: number) => Look | undefined, team: number) {

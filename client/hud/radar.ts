@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { GameMap, Ground } from '../../shared/map.ts'
 import { inset } from './body.ts'
-import { FIGHT, HOT, INK, NIGHT, OURS, THEIRS, WHITE, type Ink } from './ink.ts'
+import { ALARM, HOT, INK, NIGHT, OURS, THEIRS, WHITE, type Ink } from './ink.ts'
+import { ease } from './say.ts'
 import { toneOf } from './top.ts'
 import type { Dot, Frame } from './types.ts'
 
@@ -72,8 +73,13 @@ export class Radar {
   }
   private dot(d: Ink, p: Dot, x: number, y: number, yaw: number, x0: number, y0: number, w: number, h: number) {
     const { E } = d, r = 0.45 * E; if (x < x0 - r || y < y0 - r || x > x0 + w + r || y > y0 + h + r) return
-    if (p.dead) { if (p.ours) { d.line(x - 0.26 * E, y - 0.26 * E, x + 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x + 0.26 * E, y - 0.26 * E, x - 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x - 0.24 * E, y - 0.24 * E, x + 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8); d.line(x + 0.24 * E, y - 0.24 * E, x - 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8) } return }
-    if (p.ours) { d.sign('dart', x, y, 0.86 * E, p.carry ? FIGHT : OURS, 1, 1, yaw - p.yaw); return }
+    if (p.dead) { if (p.ours) { if (p.fell < 1.3) { const k = p.fell / 1.3, o = (0.5 + 2.6 * ease(k)) * E; d.arc(x, y, o - 0.1 * E, o + 0.1 * E, 0, 4, ALARM, 1 - k) } d.line(x - 0.26 * E, y - 0.26 * E, x + 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x + 0.26 * E, y - 0.26 * E, x - 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x - 0.24 * E, y - 0.24 * E, x + 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8); d.line(x + 0.24 * E, y - 0.24 * E, x - 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8) } return }
+    // Whoever carries something already has its sign on the map. A friend blinks white with every shot and red when hit.
+    if (p.carry) return
+    if (p.ours) {
+      const shot = Math.max(0, 1 - p.shot / 0.35), hurt = Math.max(0, 1 - p.hurt / 0.6), c = hurt > shot ? ALARM : WHITE, k = Math.max(shot, hurt); d.sign('dart', x, y, (0.86 + 0.3 * k) * E, OURS, 1, 1, yaw - p.yaw)
+      if (k > 0) { const o = (0.65 + (1 - k) * 0.75) * E; d.sign('dart', x, y, (0.86 + 0.3 * k) * E, c, k, 0, yaw - p.yaw); d.arc(x, y, o - 0.07 * E, o + 0.07 * E, 0, 4, c, k) } return
+    }
     // Enemies are diamonds, so they never depend on the colour alone. The ring is the noise they made.
     const a = Math.min(1, p.loud * 1.6), o = (0.4 + (1 - p.loud) * 1.05) * E; d.arc(x, y, o - 0.05 * E, o + 0.05 * E, 0, 4, THEIRS, a * p.loud); d.sign('diamond', x, y, 0.96 * E, THEIRS, a, 1)
     // Higher or lower than we are.

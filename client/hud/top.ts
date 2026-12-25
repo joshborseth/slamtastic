@@ -20,12 +20,13 @@ export class Top {
       d.slab(l, y, sw, h, NIGHT, 0.72, lean); d.slab(l, y, sw, h, c, 0.5 + 0.4 * k, lean); d.text('score', say(n), l + sw / 2, y + h / 2, WHITE, 1, 0.5, 1 + 0.4 * k)
       // How far each is on its way to the end.
       if (f.limit) { const w = Math.min(1, n / f.limit) * sw; d.slab(l - dir * 0.24 * E, y + h + 0.14 * E, sw, 0.2 * E, NIGHT, 0.66); d.slab(l - dir * 0.24 * E + (i ? 0 : sw - w), y + h + 0.14 * E, w, 0.2 * E, c) }
+      if (f.stake === 'final' || f.stake === (i ? 'theirs' : 'ours')) { const w = d.wide('tiny', 'Match point', 1.06) + 1.1 * E, px = i ? l + sw + gap - 0.3 * E : l - gap - w + 0.3 * E; d.slab(px, y + h - 0.32 * E, w, 1.36 * E, NIGHT, 0.64, lean); d.slab(px, y + h - 0.32 * E, w, 1.36 * E, c, 0.6, lean); d.text('tiny', 'Match point', px + w / 2, y + h + 0.37 * E, WHITE, 1, 0.5, 1.06) }
       this.crew(d, i ? f.theirs : f.ours, l + (i ? sw + gap : -gap), y + h / 2, dir, c, lean, i === 1, dt)
     }
     // What it is about.
     const t = f.status; if (!t) return
     const c = toneOf(t.tone), tw = d.wide('body', t.text), nw = t.time ? Math.max(1.3 * E, d.wide('bold', t.time)) + 0.6 * E : 0, w = 2.5 * E + tw + nw + 0.8 * E, sy = y + h + 0.72 * E, sh = 1.86 * E, l = x - w / 2
-    d.slab(l, sy, w, sh, NIGHT, 0.64, LEAN); d.sign(t.icon, l + 1.35 * E, sy + sh / 2, 1.24 * E, c); d.text('body', t.text, l + 2.35 * E, sy + sh / 2, INK); if (t.time) d.text('bold', t.time, l + w - 0.75 * E, sy + sh / 2, c, 1, 1)
+    d.slab(l, sy, w, sh, NIGHT, 0.64, LEAN); if (t.inside) d.slab(l, sy, w, sh, c, 0.42, LEAN); d.sign(t.icon, l + 1.35 * E, sy + sh / 2, 1.24 * E, t.inside ? WHITE : c); d.text('body', t.text, l + 2.35 * E, sy + sh / 2, INK); if (t.time) d.text('bold', t.time, l + w - 0.75 * E, sy + sh / 2, t.inside ? WHITE : c, 1, 1)
     if (t.part > 0) d.slab(l - 0.12 * E, sy + sh - 0.15 * E, w * Math.min(1, t.part), 0.15 * E, c, 1, LEAN)
   }
   /** One bar for each: how much is left of our own, up or down for the others. */

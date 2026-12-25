@@ -5,28 +5,39 @@ import type { Scene } from './director.ts'
 import { lamp } from './lamp.ts'
 import { flight, orbit, ride, type Shot } from './shots.ts'
 import type { Clip } from './tape.ts'
-import { clamp, ease, mix, V } from './util.ts'
+import { ease, mix, V } from './util.ts'
 
 const RATE = 60, head = new V(), beside = new V()
 export class KillCam implements Scene {
-  readonly ready: boolean; private over = false
-  /** `room` is how many seconds there are until we are back. */
-  constructor(private g: Game, c: Clip, room: number) {
-    const o = g.people.get(c.deed.by), after = 0.3, before = clamp(room - after * 1.6 - 0.1, 0.8, 4.2)
+  readonly ready: boolean
+  /** True once the player asked to skip or the film finished, so the server may bring them back as soon as the mode minimum is up. */
+  want = false
+  private over = false; private waitOut = 0
+  constructor(private g: Game, c: Clip, skipNow = false) {
+    const o = g.people.get(c.deed.by), before = 3.5
     this.ready = !!o && g.replay.start(c, c.deed.by, before * RATE)
     if (!this.ready) return
-    g.pov.enter(o!); g.sound.play('replay'); g.cine.open('killcam', c.deed)
+    const hp = c.deed.hp ?? g.replay.hpAt(c.deed.tick, c.deed.by)
+    const deed = hp !== undefined ? { ...c.deed, hp } : c.deed
+    this.want = skipNow
+    g.pov.enter(o!); g.sound.play('replay'); g.cine.open('killcam', deed)
   }
   frame(dt: number) {
     const g = this.g, r = g.replay, o = g.people.get(r.eyes)
-    if (!o || this.over || r.since > 0.3 * RATE) return false
-    const left = g.mode === L.M_FUSE ? 9 : g.rules.own.f[L.Player.spawn_t]; if (left < 9) g.cine.count(left)
-    // The shot itself always lands a moment before we are back, however late the picture runs.
-    r.speed = r.since > -3 ? 0.55 : left < 9 ? clamp(-r.since / RATE / Math.max(0.1, left - 0.7), 0.85, 1.8) : 1
-    r.frame(dt); if (o.seen?.alive && !o.man.dead) g.pov.frame(dt * r.speed, o)
+    if (!o || this.over) return false
+    const fuse = g.mode === L.M_FUSE, left = fuse ? 0 : Math.max(0, g.rules.own.f[L.Player.spawn_t])
+    if (!fuse) g.cine.count(left)
+    if (r.since > 0.45 * RATE) {
+      if (fuse) return false
+      this.want = true; this.waitOut += dt
+      return this.waitOut < 1.8
+    }
+    // Always shown at its own speed, never squeezed to fit a short timer.
+    r.speed = 1
+    r.frame(dt); if (o.seen?.alive && !o.man.dead) g.pov.frame(dt, o)
     return true
   }
-  skip() { this.over = true }
+  skip() { this.want = true; if (this.g.mode === L.M_FUSE) this.over = true }
   end() { this.g.replay.stop(); this.g.cine.close() }
 }
 
