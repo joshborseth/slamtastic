@@ -1,5 +1,4 @@
-/** Keeps the card from falling behind. Never more than two frames wait for it when the next one begins, so what the mouse does is seen soon and the page never has to stop in the middle of a frame.
- *  And the world is drawn with fewer pixels when the card needs too long for them, with more again when there is room. A frame that is late because the page or the browser was busy says nothing about pixels: only the card's own clock counts, or, where it has none, how often it is behind. */
+/** Keeps the card from falling behind: the world is drawn with fewer pixels when the card needs too long for them, with more again when there is room. A frame that is late because the page or the browser was busy says nothing about pixels: only the card's own clock counts, or, where it has none, how often it is behind. */
 
 import { GpuTimer } from './auto.ts'
 
@@ -20,8 +19,7 @@ export class Pace {
   private way: { done: WebGLSync; at: number }[] = []; private count = 0; private from = 0
   /** What the last frames would have taken the card at full size, and how long they were apart, in milliseconds. */
   private costs = new Float32Array(48); private known = 0; private gaps = new Float32Array(48); private had = 0; private sorted = new Float32Array(48)
-  private bell = new MessageChannel()
-  private beat = 16.7; private held = false; private behind = 0; private ticks = 0; private look = 0; private calm = 0; private patience = 2.5
+  private beat = 16.7; private behind = 0; private ticks = 0; private look = 0; private calm = 0; private patience = 2.5
 
   start(gl: WebGL2RenderingContext) {
     this.gl = gl; this.way = []; this.clock = new GpuTimer(gl); this.reset()
@@ -30,22 +28,11 @@ export class Pace {
   }
   reset() { this.part = 1; this.known = this.had = this.behind = this.ticks = this.look = this.calm = 0; this.beat = 16.7; this.patience = 2.5 }
 
-  /** Whether the card can take another frame. */
-  ready(now: number) {
-    const { gl, way } = this; if (!gl) return true
-    while (way.length && (gl.getSyncParameter(way[0].done, gl.SYNC_STATUS) === gl.SIGNALED || now - way[0].at > 250)) gl.deleteSync(way.shift()!.done)
-    // One would do for a card that is quick enough. On a fast screen one that is nearly so would then miss every second picture.
-    if (way.length < 3) return true
-    this.held = true; return false
-  }
-  /** Calls back as soon as it can. A timer alone would soon be held to four milliseconds, so every other step is a message. */
-  then(go: () => void) {
-    this.bell.port1.onmessage = () => setTimeout(() => { if (this.ready(performance.now())) go(); else this.bell.port2.postMessage(0) }, 1)
-    this.bell.port2.postMessage(0)
-  }
   begin(now: number) {
-    this.from = now
-    if (this.held) { this.behind++; this.held = false }
+    this.from = now; const { gl, way } = this
+    if (gl) while (way.length && (gl.getSyncParameter(way[0].done, gl.SYNC_STATUS) === gl.SIGNALED || now - way[0].at > 250)) gl.deleteSync(way.shift()!.done)
+    // Still at the last but one. The browser itself stops asking for pictures when too many wait, so nothing here has to hold a frame back.
+    if (way.length > 1) this.behind++
     // Every other frame is enough.
     if (this.count++ % 2) this.clock?.begin()
   }
@@ -53,7 +40,7 @@ export class Pace {
     const { gl } = this; if (!gl) return
     this.clock?.end(this.part, now - this.from)
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (done) this.way.push({ done, at: now })
-    // Whoever draws without asking first does not care.
+    // How far it is behind does not matter beyond this.
     if (this.way.length > 4) gl.deleteSync(this.way.shift()!.done)
     gl.flush(); this.clock?.poll()
   }

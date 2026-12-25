@@ -123,14 +123,13 @@ export class App {
     let last = performance.now(), rawLast = last
     // A cap leaves out whole frames of the screen, on an even beat. A tiny grace prevents losing every other tick on a screen of that exact rate.
     let due = last
-    let held = false
     const tick = (now: number) => {
       const rawDt = now - rawLast; rawLast = now
       if (document.hidden) {
         if (!this.game) { last = due = now; return }
       }
       // Track the screen's native refresh rate passively from a consistent window of uncapped frames (ignores jitter and uncapped benchmarks).
-      if (!document.hidden && !held && rawDt > 3.6 && rawDt < 19.5) {
+      if (!document.hidden && rawDt > 3.6 && rawDt < 19.5) {
         this.rawDts.push(rawDt); if (this.rawDts.length > 30) this.rawDts.shift()
         if (this.rawDts.length >= 20) { const seen = stableHz(this.rawDts); if (seen > 0) this.hz = seen }
       }
@@ -146,13 +145,8 @@ export class App {
       } else due = now
       const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt, inPlay)
     }
-    // While three frames wait for the card nobody asks for another: they would only stand in line, and what the mouse does would show that much later.
-    const loop = (now: number) => {
-      try { tick(now) } finally {
-        held = this.drawing && !this.view.pace.ready(performance.now())
-        if (held) this.view.pace.then(() => requestAnimationFrame(loop)); else requestAnimationFrame(loop)
-      }
-    }
+    // The next frame is asked for before anything else, always. Whoever leaves out one request, say to wait for the card, waits 16 ms for the answer to the next one: 4, 4, 22, 4, 4, 22.
+    const loop = (now: number) => { requestAnimationFrame(loop); tick(now) }
     requestAnimationFrame(loop)
     void this.load.hide()
     await this.home(); if (!this.game && !this.coming) this.sound.music('theme')

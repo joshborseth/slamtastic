@@ -1,6 +1,7 @@
 /** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
 import * as THREE from 'three'
 import { AIRY, deep, eyes } from './air.ts'
+import { upright } from './angle.ts'
 import { DEFAULT_FIT, renderDimensions } from './auto.ts'
 import { breath } from './breath.ts'
 import { compose, Lens, glassReady } from './lens.ts'
@@ -112,8 +113,8 @@ export class View {
   }
   /** A field of view across the screen, as players set it, for a 16:9 screen. */
   setFov(across: number, zoom = 1) {
-    const up = 2 * Math.atan((Math.tan((across * Math.PI) / 360) / (16 / 9)) / zoom)
-    if (Math.abs(this.camera.fov - (up * 180) / Math.PI) > 0.01) { this.camera.fov = (up * 180) / Math.PI; this.camera.updateProjectionMatrix() }
+    const up = upright(across, zoom)
+    if (Math.abs(this.camera.fov - up) > 0.01) { this.camera.fov = up; this.camera.updateProjectionMatrix() }
   }
   /** Tells the picture where it is: its air, light, weather and colours. Null while there is no place. */
   world(w: World | null) { this.place = w; this.mark.visible = w?.map.water !== undefined; this.settle() }
