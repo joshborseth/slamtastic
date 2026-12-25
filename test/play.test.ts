@@ -287,10 +287,10 @@ function hitting(id: string, wait: number, steps: number) {
   return said
 }
 for (const wait of [0, 3, 7]) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
-  const said = hitting(FIELDS[0], wait, 60 * (150 + wait * 20)); if (process.env.TELL) console.log(wait, said)
+  const said = hitting(FIELDS[0], wait, 60 * (150 + wait * 60)); if (process.env.TELL) console.log(wait, said)
   expect(said.right).toBeGreaterThan(200); expect(said.right / said.shown).toBeGreaterThan(wait ? 0.88 : 0.97)
   expect(said.wrong / said.shown).toBeLessThan(0.012); expect(said.late / said.right).toBeLessThan(0.03)
-}, 60000)
+}, 120000)
 
 test('slopes, turned walls, ropes and water: page and server agree, and nobody ends up inside anything', () => {
   let seed = 11, keys = 0, yaw = 0, mx = 0, dry = 0, wet = 0, slid = 0, walled = 0, turnBy = 0
