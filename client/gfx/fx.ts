@@ -1,6 +1,6 @@
 /** Everything that flashes, flies, burns, sprays and stays. The recipes are in gfx/fx. This is how the rest of the game asks for them. */
 import * as THREE from 'three'
-import { armour, blood, failing, kill, pool } from './fx/bodies.ts'
+import { blood, failing, pool, vest } from './fx/bodies.ts'
 import { boom, explosion, trail } from './fx/blasts.ts'
 import { impact } from './fx/impacts.ts'
 import { any, GLINT, Kit, RAYS, RING, rnd, SHARD, SOFT, STAR, type V } from './fx/kit.ts'
@@ -41,8 +41,7 @@ export class Effects {
 
   // ---- People ----
   blood(at: V, way: V, much: number, head = false, last = false) { blood(this.kit, at, way, much, head, last) }
-  armour(at: V, way: V, team: RGB, much: number, broke = false) { armour(this.kit, at, way, team, much, broke) }
-  kill(at: V, way: V, team: RGB, mine: boolean) { kill(this.kit, at, way, team, mine) }
+  vest(at: V, way: V, much: number, last = false) { vest(this.kit, at, way, much, last) }
   /** The pack of somebody who fell `age` seconds ago, for this frame. */
   failing(at: V, back: V, age: number, dt: number) { failing(this.kit, at, back, age, dt) }
   pool(at: V) { pool(this.kit, at) }

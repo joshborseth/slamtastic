@@ -35,8 +35,8 @@ export type Choice = {
   why: string
 }
 export type SavedAuto = Choice & { renderer: string; probed: boolean; corrected: boolean }
-export type Probe = { medianMs: number; p90Ms: number; gpuMs: number | null; hz: number; frames: number }
-export type MatchStats = { medianMs: number; p95Ms: number; gpuMs: number | null; avgPart: number; hz: number; seconds: number; frames: number }
+export type Probe = { medianMs: number; p90Ms?: number; gpuMs: number | null; hz: number; frames: number }
+export type MatchStats = { medianMs: number; p95Ms: number; gpuMs: number | null; avgPart: number; paceOn?: boolean; hz: number; seconds: number; frames: number }
 export type Locks = { quality?: boolean; cap?: boolean }
 
 export const DEFAULT_FIT = { maxDpr: 1.5, maxPixels: 2_350_000, sharedMemory: false } as const
@@ -104,10 +104,10 @@ export function initialChoice(m: Machine): Choice {
       c = { quality: 'balanced', maxDpr: 1.25, maxPixels: 2_080_000, cap: 0, sharedMemory: true, tier, why: sharp ? 'Balanced for Apple graphics, scaled for a sharp screen' : 'Balanced for Apple graphics' }
       break
     case 'integrated':
-      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_550_000, cap: evenCap(m.hz), sharedMemory, tier, why: sharp ? 'Competitive for integrated graphics, scaled for a sharp screen' : 'Competitive for integrated graphics' }
+      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_550_000, cap: 0, sharedMemory, tier, why: sharp ? 'Competitive for integrated graphics, scaled for a sharp screen' : 'Competitive for integrated graphics' }
       break
     case 'low':
-      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_150_000, cap: evenCap(m.hz), sharedMemory, tier, why: 'Competitive at lower resolution for integrated graphics' }
+      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_150_000, cap: 0, sharedMemory, tier, why: 'Competitive at lower resolution for integrated graphics' }
       break
     case 'software':
       c = { quality: 'competitive', maxDpr: 1, maxPixels: 921_600, cap: 0, sharedMemory: true, tier, why: 'Competitive at 720p: drawing on the processor' }
@@ -121,51 +121,41 @@ export function initialChoice(m: Machine): Choice {
   return c
 }
 
-/** Checks the initial guess against a short menu measurement (~28 frames) while the gun room is already on screen. */
+/** Checks the initial guess once the menu is completely quiet (nothing loading or compiling, 1 s without a long frame).
+ *  Judges by GPU time when available, else wall median — never by the worst tenth. When in doubt keeps the first guess and leaves finer changes to the post-match check. */
 export function refineFromProbe(current: Choice, probe: Probe, locks: Locks = {}): Choice {
-  if (probe.frames < 10) return current
+  if (probe.frames < 12) return current
   const out = { ...current }, hz = probe.hz, half = evenCap(hz)
-  const slowWall = probe.medianMs > 23 || probe.p90Ms > 30
-  const verySlow = probe.medianMs > 36
-  const slowGpu = probe.gpuMs !== null && probe.gpuMs > 13.5
-  const tightGpu = probe.gpuMs !== null && probe.gpuMs > 10.5
+  const slow = probe.gpuMs !== null ? probe.gpuMs > 15.5 : probe.medianMs > 24
+  const verySlow = probe.gpuMs !== null ? probe.gpuMs > 25 : probe.medianMs > 36
 
-  // Too slow for smooth 60 fps in the menu: step down before the first match.
-  if (slowWall || slowGpu) {
+  // Clearly unable to hold 60 fps even in the quiet gun room: step down before the first match.
+  if (slow) {
     if (!locks.quality && out.quality !== 'competitive') {
       out.quality = 'competitive'; out.maxDpr = Math.min(out.maxDpr, 1); out.maxPixels = Math.min(out.maxPixels, verySlow ? 1_150_000 : 1_550_000)
-      out.why = 'Lowered to Competitive after checking speed in the menu'
+      out.why = 'Lowered to Competitive after measuring quiet menu speed'
     } else {
       const nextPx = verySlow ? 921_600 : Math.min(out.maxPixels, 1_150_000)
-      if (nextPx < out.maxPixels) { out.maxPixels = nextPx; out.maxDpr = Math.min(out.maxDpr, 1); out.why = 'Lowered picture size after checking speed in the menu' }
+      if (nextPx < out.maxPixels) { out.maxPixels = nextPx; out.maxDpr = Math.min(out.maxDpr, 1); out.why = 'Lowered picture size after measuring quiet menu speed' }
     }
-    if (half && !locks.cap) out.cap = half
     return out
   }
 
-  // High-refresh screen (e.g. 120 Hz MacBook): avoid uneven 70-100 fps judder.
-  if (half > 0) {
-    const nativeMs = 1000 / hz, missesNative = probe.medianMs > nativeMs * 1.15 || (probe.gpuMs !== null && probe.gpuMs > nativeMs * 0.85)
-    if (missesNative) {
-      if (!locks.cap) { out.cap = half; out.why = `${out.quality === 'competitive' ? 'Competitive' : 'Balanced'}, locked to ${half} fps on a ${hz} Hz screen for even frames` }
-      if (tightGpu && !locks.quality && out.quality === 'balanced') {
-        out.quality = 'competitive'; out.maxDpr = Math.min(out.maxDpr, 1); out.maxPixels = Math.min(out.maxPixels, 1_550_000)
-        out.why = `Competitive at ${half} fps on a ${hz} Hz screen after checking speed`
-      }
+  // On a 120+ Hz sharp screen, try holding native refresh via picture size down to the sharp-screen floor (~0.7x) before ever considering a 60 fps cap.
+  if (half > 0 && out.sharedMemory && out.quality === 'balanced') {
+    const nativeMs = 1000 / hz
+    const missesNative = probe.gpuMs !== null ? probe.gpuMs > nativeMs * 0.92 : probe.medianMs > nativeMs * 1.15
+    if (missesNative && out.maxPixels > 1_550_000) {
+      out.maxPixels = Math.max(1_550_000, Math.round(out.maxPixels * 0.72))
+      out.maxDpr = Math.min(out.maxDpr, 1.15)
+      out.why = `Balanced, scaled down to hold high frame rates on ${hz} Hz`
       return out
     }
   }
 
-  // On a 60 Hz display where GPU timing is available, catch cards that barely hold 60 in the menu (4v4 is heavier).
-  if (tightGpu && out.quality === 'balanced') {
-    if (!locks.quality) { out.quality = 'competitive'; out.maxDpr = Math.min(out.maxDpr, 1); out.maxPixels = Math.min(out.maxPixels, 1_550_000); out.why = 'Lowered to Competitive after measuring GPU time' }
-    else if (out.maxPixels > 1_550_000) { out.maxPixels = 1_550_000; out.maxDpr = Math.min(out.maxDpr, 1); out.why = 'Scaled picture down after measuring GPU time' }
-    return out
-  }
-
   // Masked Apple GPU or unknown card that turned out to be genuinely fast (e.g. M3/M4 Pro/Max).
   if ((out.tier === 'apple' || out.tier === 'unknown') && out.quality === 'balanced') {
-    const fast = (probe.gpuMs !== null && probe.gpuMs < 4.5) || (hz >= 100 && probe.medianMs <= (1000 / hz) * 1.06 && probe.p90Ms <= (1000 / hz) * 1.25)
+    const fast = probe.gpuMs !== null ? probe.gpuMs < 4.5 : hz >= 100 && probe.medianMs <= (1000 / hz) * 1.08
     if (fast && out.maxPixels < 2_600_000) {
       out.maxDpr = Math.max(out.maxDpr, 1.35); out.maxPixels = 2_600_000
       out.why = hz >= 100 ? `Balanced, crisp scale for a fast ${hz} Hz display` : 'Balanced, raised picture size after checking speed'
@@ -174,41 +164,51 @@ export function refineFromProbe(current: Choice, probe: Probe, locks: Locks = {}
   return out
 }
 
-/** Quiet one-time adjustment after the first real match if the real 4v4 load proved our choice wrong. */
+/** Quiet one-time adjustment after the first real match if actual 4v4 load proved our choice wrong.
+ *  Struggling means falling below 60 fps (or the player's lower limit) while dynamic resolution is already near its floor.
+ *  On 120+ Hz screens, 60 fps lock is only the last resort: first trim picture size toward ~0.7x, allow 80-100 fps uncapped, and lock only when median stays above ~12 ms at the floor. */
 export function refineAfterMatch(current: Choice, stats: MatchStats, locks: Locks = {}): Choice {
   if (stats.seconds < 15 || stats.frames < 240) return current
-  const out = { ...current }, hz = stats.hz, half = evenCap(hz)
-  const targetFps = out.cap > 0 ? out.cap : hz >= 100 ? hz : 60
-  const targetMs = 1000 / targetFps
-  const struggling = stats.medianMs > 20 || stats.p95Ms > 28 || stats.avgPart < 0.85 || (stats.gpuMs !== null && stats.gpuMs > 15)
+  const out = { ...current }, hz = stats.hz, half = evenCap(hz), paceOn = stats.paceOn ?? true
+  const floorFps = out.cap > 0 && out.cap < 60 ? out.cap : 60
+  const floorMs = 1000 / floorFps
+  const belowFloor = stats.medianMs > floorMs * 1.05
+  const atPaceFloor = !paceOn || stats.avgPart <= 0.62
+  const struggling = belowFloor && atPaceFloor
 
-  // Uneven 70-100 fps on a 120/144 Hz screen while still comfortably above half-rate: lock cleanly to half-rate.
-  if (half > 0 && out.cap === 0 && !locks.cap) {
-    const halfMs = 1000 / half
-    const missesNative = stats.medianMs > targetMs * 1.12 || stats.p95Ms > targetMs * 1.45 || stats.avgPart < 0.9
-    if (missesNative && stats.medianMs <= halfMs * 1.08 && stats.avgPart >= 0.82) {
-      out.cap = half; out.why = `Locked to ${half} fps after the first match for even frames on ${hz} Hz`
-      return out
-    }
-  }
-
-  // Struggled in the real match: step down once quietly.
+  // Struggled below 60 fps (or player limit) even at the dynamic-resolution floor: step down once quietly.
   if (struggling) {
     if (!locks.quality && out.quality === 'cinematic') {
       out.quality = 'balanced'; out.why = 'Lowered to Balanced after the first match'
-    } else if (!locks.quality && out.quality === 'balanced') {
+      return out
+    }
+    if (!locks.quality && out.quality === 'balanced') {
       out.quality = 'competitive'; out.maxDpr = Math.min(out.maxDpr, 1); out.maxPixels = Math.min(out.maxPixels, 1_550_000)
       out.why = 'Lowered to Competitive after the first match'
-    } else {
-      const nextPx = Math.max(921_600, Math.round(out.maxPixels * 0.78))
-      if (nextPx < out.maxPixels) { out.maxPixels = nextPx; out.maxDpr = Math.min(out.maxDpr, 1); out.why = 'Lowered picture size after the first match' }
+      return out
     }
+    const nextPx = Math.max(921_600, Math.round(out.maxPixels * 0.78))
+    if (nextPx < out.maxPixels) { out.maxPixels = nextPx; out.maxDpr = Math.min(out.maxDpr, 1); out.why = 'Lowered picture size after the first match' }
     if (half > 0 && !locks.cap && out.cap === 0) out.cap = half
     return out
   }
 
+  // High-refresh screen (120/144/240 Hz): hold native by picture size down to ~0.7x, let 80-100+ fps run unlocked, and lock to half-rate only if median stays above 12 ms at the floor.
+  if (half > 0 && out.cap === 0 && !locks.cap && stats.medianMs > 12.0) {
+    const atHighFloor = !paceOn || stats.avgPart <= 0.75 || out.maxPixels <= 1_550_000
+    if (!atHighFloor && out.sharedMemory) {
+      out.maxPixels = Math.max(1_550_000, Math.round(out.maxPixels * 0.72))
+      out.maxDpr = Math.min(out.maxDpr, 1.15)
+      out.why = `Scaled picture down after the first match to hold higher frame rates on ${hz} Hz`
+      return out
+    }
+    out.cap = half
+    out.why = `Locked to ${half} fps on ${hz} Hz after staying below 83 fps at the picture-size floor`
+    return out
+  }
+
   // Started conservatively on Competitive, yet the real match had huge headroom: step up quietly to Balanced.
-  const headroom = stats.avgPart > 0.98 && stats.p95Ms < 13 && (stats.gpuMs !== null ? stats.gpuMs < 6.5 : hz >= 90 && stats.medianMs <= (1000 / hz) * 1.06)
+  const headroom = stats.avgPart > 0.96 && stats.p95Ms < 13 && (stats.gpuMs !== null ? stats.gpuMs < 6.5 : hz >= 90 && stats.medianMs <= (1000 / hz) * 1.08)
   if (!locks.quality && out.quality === 'competitive' && out.tier !== 'software' && headroom) {
     out.quality = 'balanced'; out.maxPixels = Math.max(out.maxPixels, 2_080_000)
     out.why = 'Raised to Balanced after the first match ran with room to spare'

@@ -42,7 +42,6 @@ export class News {
         // A shot through the head leaves no time for it.
         if (e.nx !== 2) g.people.cry(e.b, 'die', eyes)
         const loud = e.v === 21 || e.v === 22, from = loud ? this.burst : mine ? g.view.camera.position : o?.man.root.position, push = at.clone().sub(from ?? at).setY(0).normalize().multiplyScalar(loud ? 6 : e.v === 2 ? 5 : 3); push.y = loud ? 4 : 1
-        if (e.b !== eyes) fx.kill(at.clone().setY(at.y + 1.15), push.clone().normalize(), this.colour(e.b), mine)
         if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : deedOf(e, g.last?.tick ?? Math.round(g.tick), g.last?.seen.find(x => x.seat === e.a)))
         else { const v = g.people.get(e.b); if (v) g.people.fall(e.b, push, new V(v.seen?.vx, v.seen?.vy, v.seen?.vz), 0) }
         const v = g.people.get(e.b); if (v && !g.replay.on) v.fell = g.last!.tick
@@ -69,7 +68,7 @@ export class News {
     if (g.trainer?.targets.hit(e, g.self.gun) || (e.told && !dead)) return
     const m = g.people.get(e.b), from = mine ? g.view.camera.position : (g.people.get(e.a)?.man.root.position ?? at), dir = at.clone().sub(from).normalize()
     if (mine && eyes !== g.me && e.b !== eyes) { g.hud.hit(head, dead); g.calls.tick(head, dead) }
-    if (e.b !== eyes) { fx.blood(at, dir, e.v, head, dead); if (!head) fx.armour(at, dir, this.colour(e.b), e.v, dead); s.play(dead && head ? 'gore' : 'flesh', { at }) } else if (dead) fx.blood(at, dir, e.v, head, true)
+    if (e.b !== eyes) { fx.blood(at, dir, e.v, head, dead); if (!head) fx.vest(at, dir, e.v, dead); s.play(dead && head ? 'gore' : 'flesh', { at }) } else if (dead) fx.blood(at, dir, e.v, head, true)
     if (!dead) g.people.cry(e.b, 'hurt', eyes, clamp(0.55 + e.v / 80, 0.6, 1.2))
     if (m) { m.man.hit(at, dir, clamp(e.v / 40, 0.4, 1.6)); m.man.paint.own.uWet.value = clamp(m.man.paint.own.uWet.value + e.v / 400) }
   }

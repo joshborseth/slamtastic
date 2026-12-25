@@ -15,18 +15,25 @@ export const SIGHTS: Record<string, Sight> = {
   mauler: { z: [-0.117, -0.05], foot: 0.129, mid: [0, 0.154], half: [0.0165, 0.0108], grow: 1.35, wall: 0.5, cut: [[-0.056, 0, 0.134], [-0.53, -0.46, 0.102]] },
 }
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+/** How far the real window reaches this way: an ellipse, or straight sides below an arch. */
+const reach = (s: Sight, cos: number, sin: number) => { const [w, h] = s.half; return s.arch && sin < 0 ? Math.min(w / Math.max(Math.abs(cos), 1e-6), h / Math.max(-sin, 1e-6)) : 1 / Math.hypot(cos / w, sin / h) }
 /** Where a corner goes. `p` is in metres and is changed in place. `glass` is a pane and no housing. */
 export function widened(s: Sight, p: THREE.Vector3, glass = false) {
   for (const [a, b, top] of s.cut ?? []) if (p.z > a && p.z < b && p.y > top) p.y = top
   if (p.z < s.z[0] || p.z > s.z[1] || p.y < s.foot) return p
   const dx = p.x - s.mid[0], dy = p.y - s.mid[1]; let r = Math.hypot(dx, dy); if (r < 1e-6) return p
-  const cos = dx / r, sin = dy / r, [w, h] = s.half, grow = s.grow * (1 + (s.flare ?? 0) * (s.z[1] - p.z) / (s.z[1] - s.z[0]))
-  // How far the window reaches this way: an ellipse, or straight sides below an arch.
-  const inner = s.arch && sin < 0 ? Math.min(w / Math.max(Math.abs(cos), 1e-6), h / Math.max(-sin, 1e-6)) : 1 / Math.hypot(cos / w, sin / h), open = inner * grow
+  const cos = dx / r, sin = dy / r, grow = s.grow * (1 + (s.flare ?? 0) * (s.z[1] - p.z) / (s.z[1] - s.z[0]))
+  const inner = reach(s, cos, sin), open = inner * grow
   if (s.fold && p.z > s.fold && !glass) { p.z = s.fold; r = Math.max(r, inner) }
   const foot = sin < 0 ? (s.mid[1] - s.foot) / -sin : 9, down = smooth(0, 0.6, -sin), wall = s.wall + ((foot - open) / Math.max(foot - inner, 1e-6) - s.wall) * down
   const k = (r < inner ? r * grow : open + (r - inner) * wall) / r
   p.x = s.mid[0] + cos * r * k; p.y = s.mid[1] + sin * r * k
   if (s.long) p.z = s.z[1] + (p.z - s.z[1]) * s.long
   return p
+}
+/** Whether a place on the opened sight stands in its window: a splinter of the housing, or the comb in front of the glass. Those are left out. */
+export function splinter(s: Sight, p: THREE.Vector3) {
+  if (p.z < s.z[0] || p.z > s.z[1]) return false
+  const dx = p.x - s.mid[0], dy = p.y - s.mid[1], r = Math.hypot(dx, dy), flare = (s.flare ?? 0) * (s.z[1] - p.z) / ((s.z[1] - s.z[0]) * (s.long ?? 1))
+  return r < 1e-6 || r < reach(s, dx / r, dy / r) * s.grow * (1 + flare) * 0.97
 }

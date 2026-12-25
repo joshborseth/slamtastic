@@ -5,7 +5,7 @@ import { camoOf, type Look, type Paint } from '../../shared/look.ts'
 import { gunskin, holdCamos, picture, type Sheets } from './gunskin.ts'
 import { press } from './squeeze.ts'
 import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
-import { SIGHTS, widened, type Sight } from './widen.ts'
+import { SIGHTS, splinter, widened, type Sight } from './widen.ts'
 import { again } from '../file.ts'
 
 export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler'] as const
@@ -53,9 +53,17 @@ export function magazines(id: number) {
 function unpack(m: THREE.Mesh, sight?: Sight) {
   const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), k = m.scale.x, v = new THREE.Vector3()
   for (let i = 0; i < from.count; i++) { v.set(from.getX(i) * k, from.getY(i) * k, from.getZ(i) * k); if (sight) widened(sight, v, m.name !== 'body'); to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z }
-  g.setAttribute('position', new THREE.BufferAttribute(to, 3)); g.computeBoundingSphere(); g.computeBoundingBox()
+  g.setAttribute('position', new THREE.BufferAttribute(to, 3))
+  if (sight?.fold && m.name === 'body') g.setIndex(clean(sight, g))
+  g.computeBoundingSphere(); g.computeBoundingBox()
   if (/(^|[.])(glass|back)$/.test((m.userData.name as string) ?? m.name)) round(g)
   return g
+}
+/** The corners without what is left standing in the window of a torn sight. What goes shrinks to a point and keeps its place in the list, for `loose` counts by it. */
+function clean(sight: Sight, g: THREE.BufferGeometry) {
+  const p = g.attributes.position, all = [...g.index!.array], c = [0, 1, 2].map(() => new THREE.Vector3()), v = new THREE.Vector3()
+  for (let t = 0; t < all.length; t += 3) { for (const j of [0, 1, 2]) c[j].fromBufferAttribute(p, all[t + j]); if ([0, 1, 2].some(j => splinter(sight, c[j]) || splinter(sight, v.lerpVectors(c[j], c[(j + 1) % 3], 0.5)))) all[t + 1] = all[t + 2] = all[t] }
+  return all
 }
 /** Tells every corner of a scope's lenses where it lies on its own round, -1 to 1, so a flat disc can be drawn as a bulging one. */
 function round(g: THREE.BufferGeometry) {
