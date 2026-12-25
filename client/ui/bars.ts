@@ -1,4 +1,4 @@
-/** What a gun can do, as bars that come straight from the rules. A long bar is always the better one. */
+/** What a gun can do, in one line and as bars that come straight from the rules. A long bar is always the better one. */
 import * as L from '../../shared/layout.ts'
 import { withPart } from '../../shared/kits.ts'
 import { h } from './kit.ts'
@@ -26,6 +26,13 @@ export const STATS: readonly Stat[] = [
   { name: 'Pace', size: g => (g[G.move_by] - 0.75) / 0.4, say: g => `${Math.round(g[G.move_by] * 100)}%` },
   { name: 'Pace, aiming', size: g => (g[G.move_by] * g[G.aim_by] - 0.35) / 0.65, say: g => `${Math.round(g[G.move_by] * g[G.aim_by] * 100)}%` },
 ]
+/** What each gun is for, in one line. */
+export const GUN_LINES: Record<number, string> = {
+  0: 'Assault rifle. Steady at any range.', 1: 'Submachine gun. Rules a room.', 2: 'Bolt action. One hit above the legs is enough.', 3: 'Marksman rifle. Two or three to the point.',
+  4: 'Pistol. Everybody carries one.', 5: 'Pump shotgun. Nobody argues up close.', 6: 'Machine gun. Slow to lift, hard to stop.',
+}
+/** The same for a gun with its parts on, as the rules see it: what the Verdict promises holds as far as they let it. */
+export const gunLine = (gun: number, g: Numbers) => (gun === 2 && g[G.far] < 100 ? `Bolt action. Beyond ${g[G.range_a].toFixed(0)} m the body takes two.` : GUN_LINES[gun])
 export const cap = (x: number) => Math.max(0.03, Math.min(1, x))
 /** The kit a part is held against: the same one with that place as issued, so the bars say what the words beside them say. A whole class is held against the bare gun. */
 export const against = (kit: number, slot = -1, part = 0) => (slot < 0 ? 0 : part ? withPart(kit, slot, 0) : kit)

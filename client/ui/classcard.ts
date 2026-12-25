@@ -6,10 +6,6 @@ import { GUN_NAMES } from '../gfx/guns.ts'
 import { wide } from './card.ts'
 import { h, write } from './kit.ts'
 
-export const GUN_LINES: Record<number, string> = {
-  0: 'Assault rifle. Steady at any range.', 1: 'Submachine gun. Rules a room.', 2: 'Bolt action. One hit above the legs is enough.', 3: 'Marksman rifle. Two or three to the point.',
-  4: 'Pistol. Everybody carries one.', 5: 'Pump shotgun. Nobody argues up close.', 6: 'Machine gun. Slow to lift, hard to stop.',
-}
 /** A gun from the side, in one colour. */
 export const gunSide = (i: number) => h('i', { class: 'gun-side', style: `--pic:var(--gun${i})` })
 /** What is on it, in one line. */

@@ -14,7 +14,7 @@ export const PARTS: readonly (readonly Part[])[] = [
     issued('The sight it came with.'),
     { name: 'Reflex', gives: 'Quickest to aim.', takes: 'Not as close.' },
     { name: 'Holo', gives: 'A little closer.', takes: 'A little slower to aim.' },
-    { name: 'Marksman scope', gives: 'Two and a half times closer.', takes: 'Slower to aim.' },
+    { name: 'Marksman scope', gives: 'Closer, 2.5x zoom.', takes: 'Slower to aim.' },
   ],
   [
     issued('The muzzle it came with.'),
@@ -35,8 +35,11 @@ export const PARTS: readonly (readonly Part[])[] = [
     { name: 'Light', gives: 'Faster on your feet while aiming.', takes: 'Fewer rounds.' },
   ],
 ]
-/** The Verdict comes with a long scope, so its other sights are something else. */
-const VERDICT = 2, SHORT: Part = { name: 'Short scope', gives: 'Faster to aim.', takes: 'Not as close, less exact far away.' }, BARE: Part = { name: 'Reflex', gives: 'Quickest to aim.', takes: 'No scope. Not exact far away.' }
+/** The Verdict comes with a long scope, so its other sights are something else. What it is for is the one hit, so what a part takes of that is said in metres. */
+const VERDICT = 2, OWN: readonly (readonly Part[])[] = [
+  [PARTS[0][0], { name: 'Reflex', gives: 'Quickest to aim.', takes: 'No scope. Two to the body beyond 20 m.' }, { name: 'Short scope', gives: 'Faster to aim.', takes: 'Not as close. Two to the body beyond 30 m.' }],
+  [PARTS[1][0], { ...PARTS[1][1], takes: 'Two to the body beyond 40 m.' }],
+]
 const ALL = [[1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3]]
 /** What fits, by gun and place. A part that would do nothing for a gun is not offered: a bolt-action has no climb to tame. */
 const FITS: Readonly<Record<number, readonly (readonly number[])[]>> = {
@@ -51,7 +54,7 @@ export const partOf = (kit: number, slot: number) => (kit >> (slot * 4)) & 15
 export const withPart = (kit: number, slot: number, part: number) => (kit & ~(15 << (slot * 4))) | (part << (slot * 4))
 /** What a gun takes in one place, as issued first. */
 export const partsFor = (gun: number, slot: number): readonly number[] => [0, ...(FITS[gun]?.[slot] ?? [])]
-export const partInfo = (gun: number, slot: number, part: number): Part => (gun === VERDICT && slot === SIGHT && part === REFLEX ? BARE : gun === VERDICT && slot === SIGHT && part === HOLO ? SHORT : (PARTS[slot]?.[part] ?? PARTS[slot][0]))
+export const partInfo = (gun: number, slot: number, part: number): Part => (gun === VERDICT ? OWN[slot]?.[part] : null) ?? PARTS[slot]?.[part] ?? PARTS[slot][0]
 /** The parts on a gun by name. None when it is as issued. */
 export const partNames = (gun: number, kit: number) => SLOTS.flatMap((_, slot) => { const p = partOf(kit, slot); return p ? [partInfo(gun, slot, p).name] : [] })
 /** Whatever somebody sent, as a kit this gun can carry: what does not fit is left off. */

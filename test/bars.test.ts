@@ -1,6 +1,6 @@
 /** The bars and the plain words of the class page, against the rules themselves: every kit a gun can carry, and every part tried on it. */
 import { expect, test } from 'bun:test'
-import { against, cap, STATS } from '../client/ui/bars.ts'
+import { against, cap, GUN_LINES, gunLine, STATS } from '../client/ui/bars.ts'
 import { Arsenal } from '../shared/arsenal.ts'
 import { Core } from '../shared/core.ts'
 import { kitsFor, partInfo, partsFor, SLOTS, withPart } from '../shared/kits.ts'
@@ -12,21 +12,23 @@ import { Sim } from '../shared/sim.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), G = L.Gun, guns = new Arsenal(Core.now(rules))
 type Numbers = ArrayLike<number>
-/** What each sentence promises about the numbers of the rules. Two of them no number can tell: the page itself keeps shots off the radar and shows the dot. */
+/** What each sentence promises about the numbers of the rules. Two of them no number can tell, because the page itself sees to them: that shots stay off the radar (kits.test.ts), and that a laser shows its dot (laser.test.ts). */
 const less = (...k: number[]) => (now: Numbers, was: Numbers) => k.every(i => now[i] < was[i] - 1e-6), more = (...k: number[]) => (now: Numbers, was: Numbers) => less(...k)(was, now)
 const both = (a: ReturnType<typeof less>, b: ReturnType<typeof less>) => (now: Numbers, was: Numbers) => a(now, was) && b(now, was)
+/** One hit on the body is enough up close, two are needed a little beyond so many metres, and nothing got better. */
+const two = (far: number) => (now: Numbers, was: Numbers) => { const hurt = (d: number) => now[G.near] + (now[G.far] - now[G.near]) * Math.max(0, Math.min(1, (d - now[G.range_a]) / (now[G.range_b] - now[G.range_a]))); return hurt(5) >= 100 && (was[G.far] < 100 || hurt(far) >= 100) && hurt(far + 2) < 100 && now[G.range_a] < was[G.range_a] }
 const MEANS: Record<string, ((now: Numbers, was: Numbers) => boolean) | null> = {
   'Quickest to aim.': less(G.ads), 'Faster to aim.': less(G.ads), 'Slower to aim.': more(G.ads), 'A little slower to aim.': (now, was) => now[G.ads] > was[G.ads] && now[G.ads] < was[G.ads] * 1.1,
-  'Not as close.': less(G.zoom), 'A little closer.': (now, was) => now[G.zoom] > was[G.zoom] && now[G.zoom] < was[G.zoom] * 1.3, 'Two and a half times closer.': now => now[G.zoom] === 2.5,
-  'Not as close, less exact far away.': both(less(G.zoom), more(G.aimed)), 'No scope. Not exact far away.': both(now => now[G.zoom] < 1.3, more(G.aimed)),
+  'Not as close.': less(G.zoom), 'A little closer.': (now, was) => now[G.zoom] > was[G.zoom] && now[G.zoom] < was[G.zoom] * 1.3, 'Closer, 2.5x zoom.': (now, was) => now[G.zoom] === 2.5 && was[G.zoom] < 2.5,
+  'Not as close. Two to the body beyond 30 m.': both(less(G.zoom), two(30)), 'No scope. Two to the body beyond 20 m.': both(now => now[G.zoom] < 1.3, two(20)), 'Two to the body beyond 40 m.': two(40),
   'Shots stay off the enemy radar.': null, 'Less range.': less(G.range_a, G.range_b, G.far), 'More range.': more(G.range_a, G.range_b), 'Climbs less.': less(G.kick_p), 'Pulls more to the sides.': more(G.kick_y), 'Pulls less to the sides.': less(G.kick_y),
   'Kicks more.': more(G.kick_p, G.kick_y), 'Tighter from the hip.': less(G.hip), 'Enemies can see its dot.': null,
   'More rounds.': more(G.mag), 'Fewer rounds.': less(G.mag), 'Slower to reload.': more(G.reload), 'Faster to reload.': less(G.reload), 'Faster on your feet while aiming.': more(G.aim_by),
 }
 /** Which bars may move with each sentence, and which way. */
 const SHOWS: Record<string, string> = {
-  'Quickest to aim.': '+Aim speed', 'Faster to aim.': '+Aim speed', 'Slower to aim.': '-Aim speed', 'A little slower to aim.': '-Aim speed', 'Not as close.': '-Zoom', 'A little closer.': '+Zoom', 'Two and a half times closer.': '+Zoom',
-  'Not as close, less exact far away.': '-Zoom -Hip fire', 'No scope. Not exact far away.': '-Zoom -Hip fire', 'Less range.': '-Range', 'More range.': '+Range', 'Climbs less.': '+Climb control', 'Pulls more to the sides.': '-Side control', 'Pulls less to the sides.': '+Side control',
+  'Quickest to aim.': '+Aim speed', 'Faster to aim.': '+Aim speed', 'Slower to aim.': '-Aim speed', 'A little slower to aim.': '-Aim speed', 'Not as close.': '-Zoom', 'A little closer.': '+Zoom', 'Closer, 2.5x zoom.': '+Zoom',
+  'Not as close. Two to the body beyond 30 m.': '-Zoom -Range', 'No scope. Two to the body beyond 20 m.': '-Zoom -Range', 'Two to the body beyond 40 m.': '-Range', 'Less range.': '-Range', 'More range.': '+Range', 'Climbs less.': '+Climb control', 'Pulls more to the sides.': '-Side control', 'Pulls less to the sides.': '+Side control',
   'Kicks more.': '-Climb control -Side control', 'Tighter from the hip.': '+Hip fire', 'More rounds.': '+Rounds', 'Fewer rounds.': '-Rounds', 'Slower to reload.': '-Reload', 'Faster to reload.': '+Reload', 'Faster on your feet while aiming.': '+Pace, aiming',
 }
 const moved = (now: Numbers, was: Numbers) => STATS.flatMap(s => { const d = Math.sign(Math.round((cap(s.size(now)) - cap(s.size(was))) * 500)); return d ? [`${d > 0 ? '+' : '-'}${s.name}`] : [] })
@@ -45,6 +47,13 @@ test('with every part on every kit, the sentences are true and the bars show jus
     if (slot === 0) { const all = partsFor(gun, 0).map(p => guns.of(gun, withPart(kit, 0, p))); expect(Math.min(...all.map(x => x[G.ads]))).toBe(all[1][G.ads]) }
   }
   expect(tried).toBeGreaterThan(10000)
+})
+test('the line under the Verdict says how far one hit is enough, and every gun but the Breaker shoots where its sight points', () => {
+  for (const gun of MAINS) for (const kit of kitsFor(gun)) {
+    const g = guns.of(gun, kit), says = gunLine(gun, g), far = /Beyond (\d+) m/.exec(says)?.[1]; if (g[G.pellets] === 1) expect(g[G.aimed] * 57.3).toBeLessThan(0.14)
+    if (gun !== 2 || !(kit & 0xff)) { expect(says).toBe(GUN_LINES[gun]); continue }
+    expect([kit, Math.abs(+far! - g[G.range_a]) <= 0.5]).toEqual([kit, true])
+  }
 })
 test('a bar that moves says another number beside it, and none sticks out', () => {
   for (const gun of MAINS) for (const kit of kitsFor(gun)) {
