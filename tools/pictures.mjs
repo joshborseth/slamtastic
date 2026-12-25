@@ -30,7 +30,7 @@ const PICTURES = {
   'mode/1': { map: 'foundry_night', cam: [12.6, 1.2, 1.6, 6, 0.5, -0.2], fov: 58, size: [900, 1080], focus: 2.8, bomb: [2.35, 0.1], men: [man(1, 0, 3, 2.9, -0.3, 0.7, { work: true, h: 1.2 }), man(1, 1, 5, 4.6, 0.8, 0.4, aim)] },
   'mode/2': { map: 'drydock', cam: [16.4, 3.4, 0.6, 21.8, 4.7, -5.3], fov: 60, size: [900, 1080], focus: 4.4, ring: [23.2, 5.4, -5.2], men: [{ ...man(0, 2, 0, 4.4, -0.1, 2.5, { ...fly, carry: true }), high: 3.5 }] },
   'mode/3': { map: 'range', cam: [1.2, 1.5, 7, 0, 2, -4], fov: 58, size: [900, 1080], focus: 2.6, men: [man(0, 0, 2, 2.6, -0.1, 2.5, aim)] },
-  'mode/4': { map: 'stormbreak', cam: [4.6, 3.5, -9.2, -2, 4, 0], fov: 60, size: [900, 1080], focus: 3, men: [man(0, 0, 0, 2.95, -0.32, -0.5, aim), man(0, 1, 6, 3.15, 0.41, 0.62, aim), man(1, 0, 1, 7.4, 0.18, 0.1, aim)], fire: [0, 1] },
+  'mode/4': { map: 'stormbreak', cam: [4.6, 3.6, -9.2, -2, 3.7, 0], fov: 60, size: [900, 1080], focus: 3.9, men: [man(0, 0, 0, 2.7, -0.5, 2.75, aim), man(0, 1, 6, 3.35, 0.64, -2.8, aim), man(1, 0, 1, 5.9, 0.02, 0.06, aim), man(1, 1, 5, 7.6, 0.5, 0.1, run)], fire: [0, 2] },
   'mode/duel': { map: 'foundry', cam: [-28.4, 1.1, 5, -20, 1.9, 3], fov: 58, size: [1080, 1080], focus: 3.2, men: [man(0, 0, 0, 3.1, -0.62, 1.7, aim), man(1, 0, 6, 5.2, 0.7, -1.1, aim)] },
   'mode/squad': { map: 'foundry', cam: [28.4, 1, 5, 20, 2, 3], fov: 64, size: [1080, 1080], focus: 3.6, men: [man(0, 0, 0, 3.4, -0.4, 0.1, { forward: 1.6 }), man(0, 1, 6, 4.2, 0.95, -0.1, { forward: 1.6 }), man(0, 2, 1, 4.9, -1.75, 0.2, { forward: 1.6 }), man(0, 3, 3, 6.4, 0.45, -0.1, { forward: 1.6 })] },
 }
