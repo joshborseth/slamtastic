@@ -1,4 +1,4 @@
-/** The camera while we are down: knocked back clear of the floor and gear, pans to who did it, then watches a team mate through their eyes (or over their shoulder) when there is no coming back this round. */
+/** The camera while we are down: pulls clear of walls, roofs and gear to frame our body and who did it, then watches a team mate through their eyes (or over their shoulder) when there is no coming back this round. */
 import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
@@ -9,9 +9,13 @@ import type { Deed } from './tape.ts'
 import { clamp, DOWN, ease, mix, part, UP, V } from './util.ts'
 
 /** How long the look back lasts before we join a mate, when there is no coming back. */
-const LOOK = 2.6, none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), aim = new V(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4()
-const ANGLES = [0.8, -0.8, 1.3, -1.3, 0.35, -0.35, 1.9, -1.9, 2.6, -2.6]
+const LOOK = 2.6, NEAR = 1.6, none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), t5 = new V(), t6 = new V(), t7 = new V(), t8 = new V(), aim = new V(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4()
+const ANGLES = [0, 0.42, -0.42, 0.85, -0.85, 1.3, -1.3, 1.8, -1.8, 2.35, -2.35, Math.PI]
+const TIERS: readonly (readonly [number, number])[] = [[1.35, 2.55], [2.25, 3.2], [3.35, 3.85], [4.3, 3.2]]
+const CONE: readonly (readonly [number, number])[] = [[0, 0], [0.28, 0], [-0.28, 0], [0, 0.18], [0, -0.18], [0, -0.26]]
 const SIDES = [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]
+/** Ignores grass, flat trims and thin decals so only real visual obstacles steer the camera. */
+const solidProp = ([a, b]: Box) => Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.35 && b[1] - a[1] > 0.35
 
 export class Down {
   time = 0
@@ -19,46 +23,190 @@ export class Down {
   readyWatch = false
   /** First person through the mate's eyes by default; over the shoulder as a second choice. */
   third = false
-  private way: V | null = null; private speed = new V(); private roll = 0; private seen = 0; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[]
+  private to = new V(); private via: V | null = null; private picked = false; private recheck = 0
+  private feet = new V(); private bodyPt = new V(); private killerPt = new V(); private killerAt = new V(); private hasKiller = false; private pushDir = new V()
+  private speed = new V(); private roll = 0; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[]
 
   /** `by` is the seat that did it, `deed` what there is to show of it, `push` which way it threw us. */
   constructor(private g: Game, readonly at: V, readonly by: number, moving: V, push: V, readonly deed?: Deed) {
     const yaw = g.input.yaw
-    this.speed.copy(moving).multiplyScalar(0.35).addScaledVector(push, 0.35)
-    // Lift gently out of the body instead of plunging into the floor.
-    this.speed.y = clamp(this.speed.y, 0.6, 1.4)
-    this.roll = clamp((push.x * Math.cos(yaw) - push.z * Math.sin(yaw)) * -0.14, -0.45, 0.45) || 0.25
+    this.speed.copy(moving).multiplyScalar(0.25)
+    this.pushDir.set(push.x, 0, push.z)
+    if (this.pushDir.lengthSq() > 1e-4) this.pushDir.normalize(); else this.pushDir.set(Math.sin(yaw), 0, Math.cos(yaw))
+    this.roll = clamp((push.x * Math.cos(yaw) - push.z * Math.sin(yaw)) * -0.06, -0.1, 0.1)
     this.look.copy(g.view.camera.quaternion)
-    this.things = clutter(g.map, true)
+    // Leave out whole-building shells (like skybox hills) and any prop already touching our eye.
+    this.things = clutter(g.map, false).filter(b => solidProp(b) && !within(b, at, 0.15))
+    const fl = this.floorBelow(at.x, at.y, at.z)
+    this.feet.set(at.x, fl > -900 ? Math.max(fl, at.y - 1.66) : at.y - 1.5, at.z)
+    const killer = by >= 0 && by !== g.me ? g.people.get(by) : undefined
+    if (killer) { this.killerAt.copy(killer.at); this.hasKiller = true }
   }
   /** The seat whose eyes we are looking out of in first person, or -1. */
   get eyes() { return !this.third && this.watch >= 0 ? this.watch : -1 }
-  /** Whether nothing hides somebody's chest from a place. */
-  private sees(from: V, at: V) { const w = t3.copy(at).setY(at.y + 1.2).sub(from), l = w.length(); return this.g.cast(from, w.multiplyScalar(1 / l), l, none) > l - 0.4 }
-  /** Height of the solid floor beneath `(x, z)`, starting from above `y`, or -999. */
-  private floorAt(x: number, y: number, z: number) { const top = y + 1.2, d = this.g.cast(t4.set(x, top, z), DOWN as V, 4.2, none); return d < 4.2 ? top - d : -999 }
-  /** The ground under whoever fell, wherever they were thrown. */
-  private lies(o: Other) { const y = o.man.root.position.y; o.man.headTop(this.spot).lerp(t1.copy(o.man.root.position), 0.3); return this.spot.setY(y) }
+  /** Height of the solid floor directly beneath `y` (never casting from above a roof or ledge). */
+  private floorBelow(x: number, y: number, z: number) { const top = y + 0.08, d = this.g.cast(t4.set(x, top, z), DOWN as V, 8, none); return d < 8 ? top - d : -999 }
+  /** Distance a ray travels before hitting a solid or a nearby visual prop. */
+  private castOpen(from: V, dir: V, max: number, near: Box[]) {
+    let dist = Math.min(max, this.g.cast(from, dir, max, none))
+    if (dist <= 0) return 0
+    t5.copy(from).addScaledVector(dir, dist)
+    for (const b of near) {
+      if (within(b, from, 0.02)) continue
+      const u = between(b, from, t5)
+      if (u < 1) dist = Math.min(dist, dist * u)
+    }
+    return dist
+  }
+  /** Whether the line from `a` to `b` is clear of solids and nearby clutter. */
+  private segClear(a: V, b: V, near: Box[], pad = 0.3) {
+    const w = t3.copy(b).sub(a), l = w.length()
+    return l < 0.05 || this.castOpen(a, w.multiplyScalar(1 / l), l, near) > l - pad
+  }
+  /** Where our body is (on the floor or still falling in mid-air), clamped so a ragdoll cannot drag the anchor inside a wall. */
+  private lies(o: Other) {
+    const root = o.man.root.position, head = o.man.headTop(t6), headY = head.y
+    this.spot.copy(head).lerp(root, 0.35)
+    const from = t1.set(this.feet.x, this.feet.y + 0.5, this.feet.z), to = t2.set(this.spot.x, this.feet.y + 0.5, this.spot.z)
+    const way = t3.copy(to).sub(from), l = way.length()
+    if (l > 0.05) {
+      const free = this.g.cast(from, way.multiplyScalar(1 / l), l + 0.25, none) - 0.25
+      if (free < l) this.spot.set(from.x + way.x * Math.max(0, free), root.y, from.z + way.z * Math.max(0, free))
+    }
+    const baseY = Math.min(headY, root.y), fl = this.floorBelow(this.spot.x, Math.max(baseY, this.feet.y) + 0.4, this.spot.z)
+    return this.spot.setY(fl > -900 ? Math.max(fl, baseY) : baseY)
+  }
+  /** Forward unit vector that frames both our fallen body and the killer (or their direction). */
+  private aimDir(camPos: V, bodyPt: V, killerPt: V | null, out: V) {
+    const uB = t1.copy(bodyPt).sub(camPos)
+    if (uB.lengthSq() < 1e-4) uB.set(0, -1, 0); else uB.normalize()
+    if (!killerPt) return out.copy(uB)
+    const uK = t2.copy(killerPt).sub(camPos)
+    if (uK.lengthSq() < 1e-4) return out.copy(uB)
+    uK.normalize()
+    const dot = clamp(uB.dot(uK), -1, 1)
+    // Favor the killer slightly while keeping our body in the lower foreground whenever both fit.
+    const w = dot > 0.65 ? 0.56 : dot > 0.3 ? mix(0.66, 0.56, (dot - 0.3) / 0.35) : mix(0.84, 0.66, clamp((dot + 0.4) / 0.7, 0, 1))
+    out.copy(uB).lerp(uK, w)
+    return out.lengthSq() > 1e-4 ? out.normalize() : out.copy(uK)
+  }
+  /** Checks a 6-ray view cone (including a lower ray that catches roofs right below the lens). */
+  private coneClear(pos: V, fwd: V, near: Box[]) {
+    const right = t6.crossVectors(fwd, UP as V)
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0); else right.normalize()
+    const up = t7.crossVectors(right, fwd).normalize()
+    let center = 4.5, worst = 4.5, blocked = 0
+    for (let i = 0; i < CONE.length; i++) {
+      const [rx, ry] = CONE[i]
+      t8.copy(fwd).addScaledVector(right, rx).addScaledVector(up, ry).normalize()
+      const d = this.castOpen(pos, t8, 4.5, near)
+      if (i === 0) center = d
+      if (d < worst) worst = d
+      if (d < NEAR) blocked++
+    }
+    return { center, worst, blocked }
+  }
+  /** Whether a world point lies comfortably inside the 16:9 camera frustum from `pos` looking along `fwd`. */
+  private inFrame(pos: V, fwd: V, pt: V, fovDeg: number) {
+    const right = t6.crossVectors(fwd, UP as V)
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0); else right.normalize()
+    const up = t3.crossVectors(right, fwd).normalize(), v = t4.copy(pt).sub(pos), z = v.dot(fwd)
+    if (z <= 0.35) return false
+    const tY = Math.tan((fovDeg * Math.PI) / 360), tX = tY * (16 / 9)
+    return Math.abs(v.dot(right) / z) < tX * 0.86 && Math.abs(v.dot(up) / z) < tY * 0.86
+  }
+  /** Searches behind, beside and above the body for an unobstructed vantage that shows body + killer without near surfaces. */
+  private pickVantage(body: V, bodyPt: V, killerPt: V | null, near: Box[]) {
+    const g = this.g, lowWater = (g.map.water ?? -99) + 0.9, fov = settings.fov - 8
+    const room = g.cast(t1.set(body.x, body.y + 0.35, body.z), UP as V, 6.0, none)
+    const pivot = new V(body.x, body.y + Math.min(1.25, Math.max(0.45, room - 0.35)), body.z)
+    const back = new V()
+    if (killerPt) back.set(body.x - killerPt.x, 0, body.z - killerPt.z)
+    if (back.lengthSq() < 1e-3) back.copy(this.pushDir)
+    back.normalize()
+    const dir = new V(), launch = new V(), cand = new V(), fwd = new V(), bestPos = new V(), bestVia = new V()
+    let best = -1e9, useVia = false, lastRise = -1e9
+    const evalCand = (p: V, via: V, a: number, rise: number) => {
+      // Nudge clear of side walls, floor and ceiling without ever stepping onto an overhead roof.
+      for (const s of SIDES) { const d = g.cast(p, s, 0.42, none); if (d < 0.42) p.addScaledVector(s, d - 0.42) }
+      const fl = this.floorBelow(p.x, p.y, p.z)
+      const minY = Math.max(lowWater, fl > -900 ? fl + 0.6 : -99)
+      if (p.y < minY) p.y = minY
+      const ceil = g.cast(p, UP as V, 1.0, none)
+      if (ceil < 0.35) p.y -= 0.35 - ceil
+      if (p.y < minY - 0.05) return
+      if (near.some(b => within(b, p, 0.32))) return
+      if (!this.segClear(via, p, near, 0.25)) return
+      this.aimDir(p, bodyPt, killerPt, fwd)
+      const cone = this.coneClear(p, fwd, near)
+      let score = 0
+      if (cone.center < NEAR) score -= 140 + (NEAR - cone.center) * 90; else score += Math.min(cone.center, 4.0) * 3.0
+      if (cone.worst < NEAR) score -= 35 * cone.blocked + (NEAR - cone.worst) * 45; else score += Math.min(cone.worst, 3.0) * 4.5
+      let sideMin = 0.9
+      for (const s of SIDES) sideMin = Math.min(sideMin, g.cast(p, s, 0.9, none))
+      score += sideMin < 0.35 ? -40 : sideMin * 3.0
+      // Never perch low over an elevated roof or container top above where our body lies.
+      if (fl > body.y + 0.9 && p.y - fl < 1.35) score -= 35
+      const horiz = Math.hypot(p.x - bodyPt.x, p.z - bodyPt.z)
+      if (horiz < 1.1) score -= (1.1 - horiz) * 28
+      const dB = p.distanceTo(bodyPt), seesB = dB > 0.45 && this.segClear(p, bodyPt, near, 0.35), bIn = this.inFrame(p, fwd, bodyPt, fov)
+      score += seesB ? 30 + (dB >= 1.4 && dB <= 4.8 ? 5 : 0) : -85
+      if (bIn) score += 12
+      if (killerPt) {
+        const toK = t1.copy(killerPt).sub(p), dK = toK.length()
+        const hitK = dK < 0.4 ? dK : this.castOpen(p, toK.multiplyScalar(1 / dK), dK, near)
+        const seesK = dK < 0.5 || hitK > dK - 0.55, kIn = this.inFrame(p, fwd, killerPt, fov)
+        score += seesK ? 38 : Math.min(hitK / Math.max(dK, 1), 1) * 12
+        if (kIn) score += 14
+        if (seesB && bIn && kIn) score += 12
+      }
+      const direct = this.segClear(g.view.camera.position, p, near, 0.28)
+      score += (direct ? 2.5 : 0) - Math.abs(a) * 1.3 - Math.max(0, rise - 1.9) * 1.6
+      if (score > best) { best = score; bestPos.copy(p); bestVia.copy(via); useVia = !direct }
+    }
+    for (const [rise, reach] of TIERS) {
+      const y = body.y + Math.min(rise, Math.max(0.75, room - 0.4))
+      if (y - lastRise < 0.4) continue
+      lastRise = y
+      launch.set(body.x, y, body.z)
+      // Clamp launch below any prop overhead so the vertical stem stays open.
+      const upD = y - pivot.y
+      if (upD > 0.05) {
+        const freeUp = this.castOpen(pivot, UP as V, upD + 0.3, near) - 0.3
+        if (freeUp < upD) launch.y = pivot.y + Math.max(0, freeUp)
+      }
+      for (const a of ANGLES) {
+        dir.copy(back).applyAxisAngle(UP as V, a).normalize()
+        const free = Math.min(reach, this.castOpen(launch, dir, reach + 0.48, near) - 0.48)
+        if (free < 0.85) continue
+        cand.copy(launch).addScaledVector(dir, free)
+        evalCand(cand, launch, a, rise)
+        // Also sample closer when the far end sits above an elevated roof or behind cover.
+        if (free > 2.4) { cand.copy(launch).addScaledVector(dir, free * 0.62); evalCand(cand, launch, a, rise) }
+      }
+    }
+    if (best > -1e8) { this.to.copy(bestPos); this.via = useVia ? bestVia.clone() : null }
+    else { this.to.copy(pivot).setY(Math.max(pivot.y + 0.5, lowWater)); this.via = null }
+  }
   /** Moves the camera towards `to` without a jerk, however far it has to go. */
   private glide(to: V, dt: number, k: number) {
     const p = this.g.view.camera.position
     for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) { const h = Math.min(left, 0.008); this.speed.addScaledVector(t1.copy(to).sub(p), k * k * h).multiplyScalar(Math.exp(-2 * k * h)); p.addScaledVector(this.speed, h) }
   }
-  /** Keeps the camera clear of floor, ceiling, wall skins and prop clutter. */
-  private clear(from: V, pos: V, near: Box[]) {
+  /** Keeps the camera clear of floor, ceiling, wall skins and prop clutter without snapping onto overhead roofs. */
+  private keepSafe(from: V, pos: V, near: Box[]) {
     const g = this.g, out = t1.copy(pos).sub(from), l = out.length()
     if (l > 1e-3) {
       out.multiplyScalar(1 / l)
-      let keep = Math.min(l, g.cast(from, out, l + 0.35, none) - 0.35)
-      if (keep < l) pos.copy(from).addScaledVector(out, Math.max(0, keep))
-      for (const b of near) { const u = between(b, from, pos); if (u < 1) pos.lerpVectors(from, pos, Math.max(0, u - 0.08)) }
+      const free = this.castOpen(from, out, l + 0.32, near) - 0.32
+      if (free < l) pos.copy(from).addScaledVector(out, Math.max(0, free))
     }
     for (const s of SIDES) { const d = g.cast(pos, s, 0.36, none); if (d < 0.36) pos.addScaledVector(s, d - 0.36) }
-    const floor = this.floorAt(pos.x, Math.max(pos.y, from.y), pos.z)
-    const low = Math.max((g.map.water ?? -99) + 0.9, floor > -900 ? floor + 0.55 : -99)
-    let hi = 1e9
-    if (floor > -900) { const c = g.cast(t4.set(pos.x, floor + 0.25, pos.z), UP as V, 3.0, none); if (c < 3.0) hi = floor + 0.25 + c - 0.28 }
-    pos.y = Math.min(hi, Math.max(pos.y, low))
+    const fl = this.floorBelow(pos.x, pos.y, pos.z)
+    const low = Math.max((g.map.water ?? -99) + 0.9, fl > -900 ? fl + 0.55 : -99)
+    if (pos.y < low) pos.y = low
+    const ceil = g.cast(pos, UP as V, 1.0, none)
+    if (ceil < 0.32) pos.y = Math.max(low, pos.y - (0.32 - ceil))
   }
 
   /** Picks which team mate to watch before `people.show` runs, so their body is hidden on frame 0 of first-person spectating. */
@@ -85,46 +233,51 @@ export class Down {
   }
 
   frame(dt: number) {
-    const g = this.g, cam = g.view.camera, low = (g.map.water ?? -99) + 0.9; this.time += dt
+    const g = this.g, cam = g.view.camera; this.time += dt
     if (this.watch >= 0) {
       if (this.third) this.along(dt, this.watch)
       return
     }
     g.view.setFov(mix(cam.fov, settings.fov - 8, part(dt, 5)))
 
-    const us = g.people.get(g.me), body = us?.man.dead ? this.lies(us) : this.at, killer = this.by === g.me ? undefined : g.people.get(this.by)
-    const floor = this.floorAt(body.x, body.y, body.z); if (floor > -900 && body.y < floor) body.y = floor
-    const near = this.things.filter(b => within(b, body, 5.5))
-    const room = g.cast(t2.copy(body).setY(body.y + 0.4), UP as V, 2.4, none)
-    const start = t2.copy(body).setY(body.y + Math.min(1.5, Math.max(0.4, room - 0.35)) + 0.4)
-    const space = (w: V) => {
-      let r = Math.min(3.1, g.cast(start, w, 3.3, none) - 0.35)
-      if (r <= 0) return 0
-      t3.copy(start).addScaledVector(w, r)
-      for (const b of near) { const u = between(b, start, t3); if (u < 1) r = Math.min(r, r * Math.max(0, u - 0.1)) }
-      return r
+    const us = g.people.get(g.me), body = us?.man.dead ? this.lies(us) : this.feet
+    const killer = this.by >= 0 && this.by !== g.me ? g.people.get(this.by) : undefined
+    if (killer && (!killer.man.dead || !this.hasKiller)) { this.killerAt.copy(killer.at); this.hasKiller = true }
+    const bodyPt = this.bodyPt.set(body.x, body.y + (us?.man.dead ? 0.5 : 0.95), body.z)
+    const killerPt = this.hasKiller ? this.killerPt.set(this.killerAt.x, this.killerAt.y + 1.2, this.killerAt.z) : null
+    const near = this.things.filter(b => within(b, body, 6.5))
+
+    if (!this.picked) {
+      this.picked = true
+      this.pickVantage(body, bodyPt, killerPt, near)
+      const first = this.via ?? this.to, pull = t1.copy(first).sub(cam.position), dist = pull.length()
+      if (dist > 0.1) {
+        pull.multiplyScalar(1 / dist)
+        const along = Math.max(0, this.speed.dot(pull))
+        this.speed.copy(pull).multiplyScalar(Math.min(6, dist * 2.2) + along)
+      } else this.speed.set(0, 0, 0)
+    } else if (this.recheck > 0) {
+      this.recheck -= dt
+    } else if (this.time > 0.28) {
+      // Re-pick if a moving killer ducked behind cover or a surface drifted too close in front of the lens.
+      const fwd = this.aimDir(cam.position, bodyPt, killerPt, aim)
+      if (this.coneClear(cam.position, fwd, near).center < NEAR) { this.pickVantage(body, bodyPt, killerPt, near); this.recheck = 0.3 }
     }
-    // To the side and behind, as they are thrown away from the killer, where there is room, and best where both can be seen.
-    if (!this.way || space(this.way) < 0.7) {
-      const back = killer ? body.clone().sub(killer.at).setY(0).normalize() : new V(0, 0, 1); let best = -9
-      for (const a of ANGLES) { const w = back.clone().applyAxisAngle(UP as V, a), r = space(w), k = r - Math.abs(Math.abs(a) - 0.8) * 0.35 + (killer && r > 0.7 && this.sees(t1.copy(start).addScaledVector(w, r), killer.at) ? 1.2 : 0); if (k > best) { best = k; this.way = w } }
-    }
-    const to = start.clone().addScaledVector(this.way!, Math.max(0, space(this.way!))); to.y = Math.max(to.y, low)
-    const toFloor = this.floorAt(to.x, to.y, to.z); if (toFloor > -900) to.y = Math.max(to.y, toFloor + 0.65)
-    this.glide(to, dt, 7.5)
-    const from = aim.copy(body).setY(body.y + Math.min(1.15, Math.max(0.5, room - 0.25)))
-    this.clear(from, cam.position, near)
-    // First a brief pull-back, then pan onto who did it before KillCam cuts in.
-    if (killer) this.seen += (Number(this.sees(cam.position, killer.at)) - this.seen) * part(dt, 9)
-    aim.copy(body).setY(body.y + (us?.man.dead ? 0.5 : 0.95))
-    if (killer) aim.lerp(t1.copy(killer.at).setY(killer.at.y + 1.2), ease((this.time - 0.25) / 0.45) * 0.82 * this.seen)
+
+    if (this.via && (cam.position.distanceTo(this.via) < 0.45 || this.segClear(cam.position, this.to, near, 0.25))) this.via = null
+    const prev = t2.copy(cam.position)
+    this.glide(this.via ?? this.to, dt, 11)
+    this.keepSafe(prev, cam.position, near)
+
+    const fwd = this.aimDir(cam.position, bodyPt, killerPt, aim)
+    t1.copy(cam.position).add(fwd)
     // Hide our own ragdoll until the camera is well clear of helmet, vest and pack.
     if (us?.man.dead) {
-      const head = us.man.headTop(t1), root = us.man.root.position, mid = t3.copy(head).lerp(root, 0.5)
-      us.man.root.visible = Math.min(head.distanceTo(cam.position), root.distanceTo(cam.position), mid.distanceTo(cam.position)) > 1.25
+      const head = us.man.headTop(t2), root = us.man.root.position, mid = t3.copy(head).lerp(root, 0.5)
+      us.man.root.visible = Math.min(head.distanceTo(cam.position), root.distanceTo(cam.position), mid.distanceTo(cam.position)) > 1.15
     }
-    this.look.slerp(q.setFromRotationMatrix(m.lookAt(cam.position, aim, UP as V)), part(dt, 9 * ease(this.time / 0.35)))
-    cam.quaternion.copy(this.look).multiply(q.setFromEuler(e.set(0, 0, this.roll * ease(this.time / 0.14) * Math.exp(-this.time * 2.2))))
+    this.look.slerp(q.setFromRotationMatrix(m.lookAt(cam.position, t1, UP as V)), part(dt, 18))
+    cam.quaternion.copy(this.look).multiply(q.setFromEuler(e.set(0, 0, this.roll * ease(this.time / 0.1) * Math.exp(-this.time * 5))))
   }
   /** Runs after `eyes.frame` so first-person spectating (`Pov`) and full-colour live look are never overwritten by the dead-body mood. */
   show(dt: number) {
@@ -146,7 +299,7 @@ export class Down {
     const head = t2.set(p.x + Math.cos(yaw) * 0.45, p.y + o.man.doing.h - 0.18, p.z - Math.sin(yaw) * 0.45)
     const far = Math.max(0.35, Math.min(2.4, g.cast(head, back, 2.6, none) - 0.25))
     head.addScaledVector(back, far)
-    const floor = this.floorAt(head.x, head.y, head.z); if (floor > -900) head.y = Math.max(head.y, floor + 0.45)
+    const fl = this.floorBelow(head.x, head.y, head.z); if (fl > -900) head.y = Math.max(head.y, fl + 0.45)
     q.setFromEuler(e.set(pitch - 0.05, yaw, 0))
     if (fresh) { cam.position.copy(head); cam.quaternion.copy(q); this.speed.set(0, 0, 0); g.view.cut = true } else { cam.position.lerp(head, part(dt, 18)); cam.quaternion.slerp(q, part(dt, 18)) }
     g.view.setFov(settings.fov - 12)
