@@ -58,6 +58,11 @@ test('a tap of crouch in a run slides, a second one ends the slide, and below a 
   // As fast as the quickest gun walks, and in a run on legs that have just slid: down, and staying there.
   for (const body of [{ speed: 5.75, slides: true }, { speed: 7.6, slides: false }]) { Object.assign(input.body, body); tap('KeyC'); for (let n = 0; n < 30; n++) expect(input.keys(true) & K.CROUCH).toBeTruthy(); expect(tap('KeyC') & K.CROUCH).toBe(0) }
 })
+test('a key is only waited for until somebody calls it off', () => {
+  const got: string[] = []; input.catch('nade', c => got.push(c)); down('KeyG'); down('KeyH'); expect(got).toEqual(['KeyG'])
+  input.catch('nade', c => got.push(c)); down('Escape'); input.catch('nade', c => got.push(c)); mouse('mousedown'); mouse('mouseup'); expect(got.splice(0)).toEqual(['KeyG', '', 'Mouse2'])
+  input.catch('nade', c => got.push(c)); expect(input.uncatch()).toBeFunction(); expect(input.uncatch()).toBeUndefined(); mouse('mousedown'); mouse('mouseup'); down('KeyG'); expect(got).toEqual([]); up('KeyG'); up('KeyH'); input.keys(false)
+})
 test('each kind of sight has its own speed', () => {
   Object.assign(settings, { sensAds: 1, sensMid: 0.5, sensFar: 0.25, padAds: 1, padMid: 0.5, padFar: 0.25 })
   const hip = mouseTurn(100, 0, 0, 1)[0]

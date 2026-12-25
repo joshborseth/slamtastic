@@ -104,14 +104,14 @@ export class Input {
   private held = new Set<string>(); private tapped = new Set<string>(); private pad: { b: boolean[]; axes: number[]; id: string } | null = null; private was: boolean[] = []
   private low = false; private slideTap = 0; private up = false; private sprinting = false; private aimed = false; private wheel = 0
   private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
-  private caught: ((code: string) => void) | null = null
+  private caught: { what: Action; f: (code: string) => void } | null = null
   mx = 0; my = 0; private skip = false; private look = false; private asked = false; private watchStep = 0; private watchView = false
   onMenu = () => {}
   onChange = () => {}
 
   constructor(private target: HTMLElement) {
     window.addEventListener('keydown', e => {
-      if (this.caught) { e.preventDefault(); const f = this.caught; this.caught = null; f(e.code === 'Escape' ? '' : e.code); return }
+      if (this.caught) { e.preventDefault(); this.uncatch()!(e.code === 'Escape' ? '' : e.code); return }
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (this.playing && !typing) {
         if (BLOCK.has(e.code) || (e.ctrlKey && !['KeyC', 'KeyV'].includes(e.code)) || e.altKey) e.preventDefault()
@@ -121,7 +121,7 @@ export class Input {
     })
     window.addEventListener('keyup', e => { this.held.delete(e.code); if (this.playing && ['AltLeft', 'F10'].includes(e.code)) e.preventDefault() })
     window.addEventListener('mousedown', e => {
-      if (this.caught) { e.preventDefault(); const f = this.caught; this.caught = null; f(`Mouse${e.button}`); return }
+      if (this.caught) { e.preventDefault(); this.uncatch()!(`Mouse${e.button}`); return }
       if (!this.playing) return
       if (e.button > 0) e.preventDefault()
       if (this.locked) { this.down(`Mouse${e.button}`); this.use('mouse') } else if (e.target === this.target) this.lock()
@@ -168,8 +168,11 @@ export class Input {
     try { void (navigator as { keyboard?: { lock(k?: string[]): Promise<void> } }).keyboard?.lock?.(['Escape', 'Tab', 'KeyW', 'KeyT', 'KeyN', 'ControlLeft', 'AltLeft', 'MetaLeft']).catch(() => {}) } catch {}
   }
   unlock() { dropLock() }
-  /** The next key or button pressed goes to `f` instead of the game. */
-  catch(f: (code: string) => void) { this.caught = f }
+  /** The next key or button pressed goes to `f` instead of the game, and is meant for `what`. Escape gives it nothing. */
+  catch(what: Action, f: (code: string) => void) { this.caught = { what, f } }
+  get wanted() { return this.caught?.what }
+  /** Ends the waiting for a key. Returns who waited, if anybody did. */
+  uncatch() { const f = this.caught?.f; this.caught = null; return f }
   onPad(f: (b: PadButton, repeat: boolean) => void) { this.wake.add(f) }
   get padName() { return this.pad?.id ?? '' }
   get hasPad() { return !!this.pad }

@@ -31,6 +31,8 @@ export class Loading {
   constructor() { this.root = document.querySelector('.load') ?? h('div', { class: 'load boot' }) }
   /** Whether it covers everything. What happens behind it nobody sees, so nothing may start there. */
   get up() { return !this.root.classList.contains('off') }
+  /** The one thing there is to press while nothing goes on behind it. */
+  get ask() { return this.up ? this.root.querySelector('button') : null }
   private foot(tip: [string, string]) { return h('div', { class: 'foot' }, h('p', {}, h('b', {}, tip[0]), tip[1]), h('s', { class: 'meter' }, h('i')), h('em', {}, '')) }
   /** The match and everybody in it. */
   match(info: GameInfo) {

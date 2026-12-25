@@ -184,7 +184,7 @@ export class App {
   /** It has let go of everything. Mostly it comes back by itself within a second. If not, only a fresh page helps, but not again and again. */
   private lost() {
     const now = performance.now(), often = now - this.losses[0] < 180000; this.losses = [this.losses[1], now]
-    this.drawing = false; this.input.unlock(); this.load.stopped(often)
+    this.drawing = this.input.playing = false; this.input.unlock(); this.load.stopped(often)
     if (!often) setTimeout(() => {
       if (!this.view.lost) return
       if (lately('lost', 60_000)) this.load.stopped(true); else location.reload()
@@ -397,7 +397,7 @@ export class App {
     spread.haste = this.load.up
     const g = this.game
     if (g) {
-      if (!this.load.up) g.frame(now, dt)
+      if (!this.load.up) g.frame(now, dt); else if (this.load.ask) this.input.poll(dt)
     } else {
       this.input.poll(dt); this.view.handsOn = false
       const look = this.view.look; look.exposure = this.world?.map.exposure ?? 1; look.hurt = look.blur = look.dark = look.flash = 0
@@ -420,7 +420,9 @@ export class App {
 
   // ---- Keys and buttons in menus ----
   private key(e: KeyboardEvent) {
-    if (this.input.playing || !this.screen) return
+    if (this.load.ask) return this.load.ask.focus()
+    // A key that somebody has waited for does nothing else.
+    if (this.input.playing || !this.screen || e.defaultPrevented) return
     this.activeUntil = performance.now() + 1400
     if (e.code === 'Escape') { e.preventDefault(); if (lockedElement()) dropLock(); else this.back(); return }
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
@@ -429,9 +431,12 @@ export class App {
     if (!typing && (e.code === 'KeyQ' || e.code === 'KeyE')) this.turnTab(e.code === 'KeyE' ? 1 : -1)
   }
   private pad(b: PadButton, repeat: boolean) {
+    const { ask } = this.load; if (ask) { if (b === 'a') ask.click(); return }
     if (this.input.playing) { if (b === 'start') this.pause(); return }
     this.activeUntil = performance.now() + 1400
     if (this.typer.up) return this.typer.pad(b)
+    // No button here can be the key somebody waits for, so any of them calls that off.
+    const waits = this.input.uncatch(); if (waits) { waits(''); if (b === 'a' || b === 'b') return }
     if (!this.screen || (repeat && (b === 'x' || b === 'lb' || b === 'rb')) || this.page.pad?.(b)) return
     this.steered = true
     if (b === 'start') { if (this.inMatch && this.paused) this.play(); return }
@@ -479,7 +484,7 @@ export class App {
   fresh() { this.put(false) }
   private put(enter: boolean, mark?: string) {
     const now = document.activeElement, held = !enter && now instanceof HTMLElement && this.ui.contains(now) ? now.dataset.key : mark, scrolled = enter ? [] : [...this.ui.querySelectorAll('.scroll,.shelf,.rail')].map(e => e.scrollTop), typed = enter ? [] : this.fields().map(i => [i.dataset.key, i.value])
-    this.page.gone?.(); this.ui.hidden = !this.screen; this.ui.className = `ui ${this.screen} ${enter ? 'enter' : ''}`
+    if (enter) this.input.uncatch(); this.page.gone?.(); this.ui.hidden = !this.screen; this.ui.className = `ui ${this.screen} ${enter ? 'enter' : ''}`
     if (!this.screen) { this.typer.close(); this.page = { body: [] }; this.ui.replaceChildren(); return }
     const page = PAGES[this.screen](this); this.page = page; this.ui.replaceChildren(...page.body.filter(x => x !== null))
     if (page.shot && enter) this.stage.look(page.shot)
