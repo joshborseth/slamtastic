@@ -129,7 +129,7 @@ const NORMAL = /* glsl */ `
 const GLOW = /* glsl */ `
   { float edge = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
     // Friend or foe has to be seen at once, in the shade as well: as if a lamp of the side's colour stood behind them, up on the right. More of it from afar, and a little more light on all of them than the place gives.
-    vec3 round = normalize( vNormal ); float side = 1.0 - saturate( dot( round, normalize( vViewPosition ) ) ), from = 0.25 + 0.75 * saturate( dot( round, vec3( 0.45, 0.8, -0.4 ) ) * 1.2 + 0.25 ), up = 0.4 + 0.6 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 );
+    vec3 body = normalize( vNormal ); float side = 1.0 - saturate( dot( body, normalize( vViewPosition ) ) ), from = 0.25 + 0.75 * saturate( dot( body, vec3( 0.45, 0.8, -0.4 ) ) * 1.2 + 0.25 ), up = 0.4 + 0.6 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 );
     if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 3.5, 2.0, far ) ) * from * mix( 0.35, 1.5, far ) + 0.015 * far ) + diffuseColor.rgb * 0.3 * up );
     else totalEmissiveRadiance += uTeam * uRim * 0.1 * edge * edge * edge * up;
     totalEmissiveRadiance += uTeam * uLive * ( line * 0.55 + ( ( type & ${LAMP} ) != 0 ? 1.6 : 0.0 ) ) 
