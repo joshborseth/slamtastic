@@ -89,7 +89,7 @@ export const Event = { kind: 0, a: 1, b: 2, v: 3, x: 4, y: 5, z: 6, nx: 7, ny: 8
 export const EventWords = 10
 export const EventFloats: readonly number[] = [4, 5, 6, 7, 8, 9]
 /** Word of each field in a Proj. */
-export const Proj = { on: 0, by: 1, t: 2, x: 3, y: 4, z: 5, vx: 6, vy: 7, vz: 8, pad: 9 } as const
+export const Proj = { on: 0, by: 1, t: 2, x: 3, y: 4, z: 5, vx: 6, vy: 7, vz: 8, ball: 9 } as const
 export const ProjWords = 10
 export const ProjFloats: readonly number[] = [2, 3, 4, 5, 6, 7, 8]
 /** Word of each field in a Spot. */

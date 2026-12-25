@@ -68,11 +68,11 @@ export class Page {
   /** Where the others stand in the picture right now. */
   readonly shown = new Map<number, { x: number; y: number; z: number; h: number; s: Seen }>(); private walks = new Map<number, Walk>(); private film: Frame[] = []; private news: Happening[] = []
   /** Whom each of our shots met on our screen, by command. */
-  readonly met = new Map<number, Set<number>>(); /** When we made each move, and when we stood where we were hit. */ readonly made = new Map<number, number>(); readonly struck: { tick: number; at: number }[] = []; next = 0; then = 0; brain: { think(s: Snapshot, i: { mode: number; map: string; seat: number; warm: boolean }): Command }; private cmd: Command | null = null; private seq = 0
+  readonly met = new Map<number, Set<number>>(); /** When we made each move, and when we stood where we were hit. */ readonly made = new Map<number, number>(); readonly struck: { tick: number; at: number }[] = []; next = 0; then = 0; /** When the last news came. */ private heardAt = 0; brain: { think(s: Snapshot, i: { mode: number; map: string; seat: number; warm: boolean }): Command }; private cmd: Command | null = null; private seq = 0
   constructor(readonly seat: number, readonly kind: Kind, readonly fps: number, core: Core, readonly map: GameMap, brain: Page['brain'], readonly mode: number, private rnd: () => number) {
     this.up = new Way(kind, rnd); this.down = new Way(kind, rnd); this.rules = new Rules(core, map); this.brain = brain
     const page = this, input = { turn() {}, keys: () => page.think().keys, get mx() { return page.cmd!.mx }, get my() { return page.cmd!.my }, get yaw() { return page.cmd!.yaw }, get pitch() { return page.cmd!.pitch } }
-    const link = { stuck: false, commands: (list: Command[]) => { const b = packCommands(list); this.told.up += b.byteLength; for (const c of list) this.made.set(c.seq, page.then); this.up.put(page.then, b); return true } }
+    const link = { get stuck() { return page.then - page.heardAt > 1000 }, commands: (list: Command[]) => { const b = packCommands(list); this.told.up += b.byteLength; for (const c of list) this.made.set(c.seq, page.then); this.up.put(page.then, b); return true } }
     const game = { rules: this.rules, input, link, me: seat, hits: { aim: () => false }, things: { own: { step() {} } }, get tick() { return page.clock.tick }, get last() { return page.last }, held: (seq: number) => page.clock.held(seq), get over() { return page.last?.match[M.phase] === 3 } }
     this.self = new Self(game as never); (this.self as unknown as { did(o: number): void }).did = o => this.did(o)
   }
@@ -93,7 +93,7 @@ export class Page {
   /** What the line brings, in its order. */
   listen(now: number) {
     for (const d of this.down.out(now)) {
-      this.told.down += d.length
+      this.told.down += d.length; this.heardAt = now
       const s = readSnapshot(this.heard.read(d)), first = !this.last, f = this.rules.own.f, was = [f[P.x], f[P.y], f[P.z]], lived = this.rules.own.u[P.alive]
       this.clock.heard(s, now / 1000)
       this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()

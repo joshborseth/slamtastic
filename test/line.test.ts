@@ -148,7 +148,7 @@ test('a grenade leaves the hand in the step in which it is thrown, flies as the 
     for (let n = 1; n < 260; n++) {
       const c: Command = { seq: n, keys: L.SPRINT | (n >= 5 && n < 5 + cooked ? L.NADE : 0), mx: 0, my: n < 60 ? 1 : 0, yaw, pitch: 0.2, view: 0 }, cook = page.own.f[P.cook]; let threw = false
       for (let k = 0, m = page.step(c, 0, false); k < m; k++) if (page.ev.u[k * L.EventWords] === L.E_THROW) { threw = true; thrown = n }
-      own.step(threw ? cook : -1); for (const _ of own.all(at)) mine.set(n, at.clone())
+      own.step(threw ? cook : -1, false); for (const _ of own.all(at)) mine.set(n, at.clone())
       up.push(c); if (up.length > LINE) sim.input(0, [up.shift()!]); sim.tick(); down.push(tell()); if (down.length <= LINE) continue
       const s = down.shift()!; own.heard(s); for (const q of s.nades) { expect(own.has(q.k)).toBe(true); const p = mine.get(s.ack); if (p) { both++; worst = Math.max(worst, p.distanceTo(new V(q.x, q.y, q.z))) } }
       if (thrown && !s.nades.length && s.ack > thrown + 5) expect([...own.all(at)].length).toBe(0)
@@ -156,4 +156,37 @@ test('a grenade leaves the hand in the step in which it is thrown, flies as the 
     expect(mine.keys().next().value).toBe(thrown)
   }
   expect(both).toBeGreaterThan(150); expect(worst).toBeLessThan(0.02); expect(bounces).toBeGreaterThan(1)
+})
+
+test('the core leaves the hands in the step in which it is thrown, and is ours to fly until somebody has it', () => {
+  const map = wholeMap('foundry'), LINE = 9, sim = new Sim(Core.now(rules), map), at = new V(); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_DUNK, 5, 480, 7); for (let n = 0; n < 400; n++) sim.tick()
+  const inner = sim as unknown as { m: { u: Uint32Array }; ps: { u: Uint32Array } }, tell = () => [...sim.news()].map(([, d]) => readSnapshot(d.buffer as ArrayBuffer))[0]; inner.m.u[L.Match.thing] = 1; inner.m.u[L.Match.thing_by] = 0; inner.ps.u[P.carry] = 1; sim.tick()
+  const page = new Rules(Core.now(rules), map), own = new Own({ rules: page, me: 0, self: { behind: 0 }, news: { shown() {} } } as never), up: Command[] = [], down: Snapshot[] = [], mine = new Map<number, V>(), yaw = sim.player(0, 'yaw'); page.own.u.set(tell().own); expect(page.own.u[P.carry]).toBe(1)
+  let both = 0, worst = 0, kept = 0
+  for (let n = 1; n < 200; n++) {
+    const c: Command = { seq: n, keys: n === 30 ? L.FIRE : 0, mx: 0, my: 1, yaw, pitch: 0.4, view: 0 }; let threw = false
+    for (let k = 0, m = page.step(c, 0, false); k < m; k++) if (page.ev.u[k * L.EventWords] === L.E_TOSS) threw = true
+    if (n === 30) { expect(threw).toBe(true); expect(page.own.u[P.carry]).toBe(0) }
+    own.step(-1, threw); if (own.core(at)) mine.set(n, at.clone())
+    // Later somebody else has it.
+    if (n === 120) { inner.m.u[L.Match.thing] = 1; inner.m.u[L.Match.thing_by] = 1; inner.ps.u[L.PlayerWords + P.carry] = 1 }
+    up.push(c); if (up.length > LINE) sim.input(0, [up.shift()!]); sim.tick(); down.push(tell()); if (down.length <= LINE) continue
+    const s = down.shift()!, f = new Float32Array(s.match.buffer), p = mine.get(s.ack); own.heard(s)
+    if (s.match[L.Match.thing] === 2 && p) { both++; worst = Math.max(worst, p.distanceTo(new V(f[L.Match.thing_x], f[L.Match.thing_y], f[L.Match.thing_z]))) }
+    if (s.match[L.Match.thing] === 1 && s.match[L.Match.thing_by] === 1) { kept++; expect(own.core(at)).toBe(false) }
+  }
+  expect(mine.keys().next().value).toBe(30); expect(both).toBeGreaterThan(50); expect(worst).toBeLessThan(0.02); expect(kept).toBeGreaterThan(20)
+})
+
+test('after a stall of the whole line one is put right once, not to and fro', () => {
+  const forth = { think: (s: Snapshot): Command => ({ seq: s.ack + 1, keys: L.SPRINT, mx: 0, my: 1, yaw: turn, pitch: 0, view: 0 }) }, still = { think: (s: Snapshot): Command => ({ seq: s.ack + 1, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }) }
+  let turn = 0
+  const t = table(rules, new Ground(Core.now(rules), 'foundry'), L.M_ZONE, [{ trip: 100, jitter: 5, loss: 0 }], 3, [forth, still]), me = t.pages[0], f = me.rules.own.f; t.run(5000)
+  // The way that is free the longest.
+  let far = 0; for (let y = 0; y < 6.2; y += 0.1) { const d = me.rules.cast(new V(f[P.x], f[P.y] + 0.5, f[P.z]), new V(-Math.sin(y), 0, -Math.cos(y)), 60, new V()); if (d > far && d < 1e8) { far = d; turn = y } }
+  t.run(1500)
+  // Half a second into the run, for a second and a half.
+  const jumps: number[] = []; let x = f[P.x], z = f[P.z]
+  for (let n = 0; n < 260; n++) { if (n === 20) for (const w of [me.up, me.down]) w.stall(t.now + 1500); t.run(1000 / 60); const by = Math.hypot(f[P.x] - x, f[P.z] - z); if (by > 0.35) jumps.push(by); x = f[P.x]; z = f[P.z] }
+  expect(jumps.length).toBe(1)
 })

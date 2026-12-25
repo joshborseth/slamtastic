@@ -20,9 +20,9 @@ export class Marks {
     if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
     const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H; if (m.borne && !edge) { d.sign(m.icon, px, py - 2.9 * E, 1.7 * E, FIGHT, f.scope ? 0.3 : 1, 1); return }
     for (let i = 0; i < this.taken.length; i += 2) if (Math.abs(this.taken[i] - px) < H * 0.06 && Math.abs(this.taken[i + 1] - py) < H * 0.075) { if (edge) py = this.taken[i + 1] + (this.taken[i + 1] > H * 0.6 ? -1 : 1) * H * 0.08; else crowded = true }
-    this.taken.push(px, py)
-    // Under the sights a sign must never hide who stands there.
-    const mid = Math.hypot((x * W) / H, y), wish = m.far < 3 && !edge ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
+    if (!m.here) this.taken.push(px, py)
+    // Under the sights a sign must never hide who stands there, and whoever stands in the place needs no sign to it.
+    const mid = Math.hypot((x * W) / H, y), wish = m.here || (m.far < 3 && !edge) ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
     const c = toneOf(m.tone), size = 2.6 * E * (m.far > 45 ? 0.86 : 1), ring = m.part !== undefined
     if (ring) { const r = size * 0.63; d.arc(px, py, r - 0.1 * E, r + 0.1 * E, 0, 4, NIGHT, 0.5 * a, 1.2); const half = Math.PI * Math.min(1, m.part!); if (half > 0.01) d.arc(px, py, r - 0.1 * E, r + 0.1 * E, half - Math.PI / 2, half, c, a, 1.2) }
     const s = size * (ring ? 0.88 : 1), ink = m.tone === 'open' ? INK : m.tone === 'ours' ? 0x04121d : m.tone === 'theirs' ? 0x1d0503 : 0x1a0f00

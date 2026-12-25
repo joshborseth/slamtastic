@@ -52,7 +52,7 @@ export function magazines(id: number) {
 /** Places come as short numbers to load quickly. Everyone else expects metres. */
 function unpack(m: THREE.Mesh, sight?: Sight) {
   const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), v = new THREE.Vector3()
-  for (let i = 0; i < from.count; i++) { v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x); (sight ? widened(sight, v) : v).toArray(to, i * 3) }
+  for (let i = 0; i < from.count; i++) { v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x); (sight ? widened(sight, v, m.name !== 'body') : v).toArray(to, i * 3) }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3)); g.computeBoundingSphere(); g.computeBoundingBox()
   if (/(^|[.])(glass|back)$/.test((m.userData.name as string) ?? m.name)) round(g)
   return g

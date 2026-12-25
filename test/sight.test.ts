@@ -6,7 +6,7 @@ import { ENEMIES, FRIENDS, save, settings } from '../client/settings.ts'
 
 test('Sights open up, their housing gets thinner, and what holds them stays', () => {
   for (const [gun, s] of Object.entries(SIGHTS)) {
-    const at = (x: number, y: number) => widened(s, new THREE.Vector3(s.mid[0] + x, s.mid[1] + y, s.z[1] - 0.007)), w = s.half[0], grow = s.grow * (1 + (s.flare ?? 0) * 0.007 / (s.z[1] - s.z[0]))
+    const z = Math.min(s.z[1], s.fold ?? 9) - 0.007, at = (x: number, y: number) => widened(s, new THREE.Vector3(s.mid[0] + x, s.mid[1] + y, z)), w = s.half[0], grow = s.grow * (1 + (s.flare ?? 0) * (s.z[1] - z) / (s.z[1] - s.z[0]))
     expect(at(w * 0.999, 0).x / w, gun).toBeCloseTo(grow, 1)
     // A wall 3 mm thick is thinner after, and never turns inside out.
     const wall = at(w + 0.003, 0).x - at(w, 0).x; expect(wall, gun).toBeGreaterThan(0); expect(wall, gun).toBeLessThan(0.0025)

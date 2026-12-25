@@ -74,6 +74,8 @@ const VERTEX = (matter: boolean) => /* glsl */ `
     gl_Position = projectionMatrix * at; vSoft = aLast.w; vRound = 0.0; vQ = position.xy * 2.0; float ease2 = calm();
     float come = aMore.x > 0.0 ? min( 1.0, part / aMore.x ) : 1.0, go1 = aMore.y > 0.0 ? min( 1.0, ( 1.0 - part ) / aMore.y ) : 1.0;
     vTint = vec4( aTint.rgb, aTint.a * come * near );
+    // Too close to be drawn: not a single pixel of it.
+    if ( vTint.a < 0.003 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
     ${matter ? `// Soot is black while it burns and grey once it has thinned. Only the blackest smoke stays black.
     if ( aPic.x < 400.0 && aMore.w > 0.0 ) vTint.rgb = mix( vTint.rgb, vec3( 0.33, 0.31, 0.29 ), smoothstep( 0.12, 0.8, part ) * smoothstep( 0.055, 0.09, aTint.r ) * 0.8 );` : ''}
     vMore = vec3( go1, aMore.w ${matter ? '* ( aPic.x < 400.0 ? ease2 : 1.0 )' : ''}, part ); float haze = hazeAt( world, cameraPosition ); vHaze = vec4( haze > 0.002 ? airColor( normalize( world - cameraPosition ) ) : vec3( 0.0 ), haze );
@@ -111,6 +113,9 @@ const MATTER = /* glsl */ `
   uniform sampler2D uBlastA, uBlastB, uSmokeA, uSmokeB, uWet; uniform vec3 uGlow;
   varying vec2 vUv, vUvNext; varying vec4 vTint, vHaze; varying vec3 vMore; flat varying int vBook; flat varying vec2 vRim; varying float vBase; varying vec3 vSun, vSunTint, vSky, vLean, vNear, vNearTint;
   void main() {
+    // What cannot be seen costs next to nothing: too thin, outside the round of a cloud, or behind a wall.
+    float veil = vTint.a; if ( veil < 0.003 || vRim.y * dot( vQ, vQ ) > 1.0 ) discard;
+    veil *= melt(); if ( veil < 0.003 ) discard;
     vec3 light, more = vec3( 0.0 ); float cover;
     if ( vBook == 2 ) {
       vec3 w = mix( texture2D( uWet, vUv ).rgb, texture2D( uWet, vUvNext ).rgb, vMore.z ); cover = smoothstep( 0.0, 0.7, w.r - ( 1.0 - vMore.x ) * 0.8 ); float water = smoothstep( 0.3, 0.7, vTint.g );
@@ -134,9 +139,9 @@ const MATTER = /* glsl */ `
       // Burning gas: dark orange where it is thin, then yellow, then nearly white. Never red alone, which the film turns to pink.
       float f = pow( a.g, 2.6 ) * vMore.y; more = vec3( f * 7.5, pow( f, 1.15 ) * 2.9, pow( f, 2.3 ) * 0.55 ) * vMore.x * ( 1.0 - dip );
     }
-    float k = cover * vTint.a * melt(); if ( k < 0.003 ) discard;
+    float k = cover * veil; if ( k < 0.003 ) discard;
     vec3 c = vTint.rgb * light; c = mix( c, vHaze.rgb, vHaze.a );
-    gl_FragColor = vec4( c * k + more * ( vBook == 2 ? k : vTint.a * melt() ) * ( 1.0 - vHaze.a ), k );
+    gl_FragColor = vec4( c * k + more * ( vBook == 2 ? k : veil ) * ( 1.0 - vHaze.a ), k );
   }`
 const LIGHT = /* glsl */ `
   ${DEEP}

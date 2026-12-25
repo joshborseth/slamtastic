@@ -3,29 +3,30 @@ import * as THREE from 'three'
 
 /** `z` is where along the barrel the sight lies, `foot` the height below which nothing changes, `mid` the middle of the window and `half` half its size, across and up. `grow` is how much larger it gets, `wall` how much of the frame's thickness is left.
  *  `arch`: straight at the sides and below, round on top. `long`: how much of the tube's length is left, from its near end on, `flare` how much wider still its far end gets, so that it hides behind the near one.
- *  `cut`: posts of iron sights that would stand in the window, by where along the barrel they are and how high they may still be. */
-export type Sight = { z: [number, number]; foot: number; mid: [number, number]; half: [number, number]; grow: number; wall: number; arch?: boolean; long?: number; flare?: number; cut?: [number, number, number][] }
+ *  `fold`: what of the housing is nearer to the eye than this is pressed flat onto the rim behind it, for an eyepiece whose shape is torn. `cut`: posts of iron sights that would stand in the window, by where along the barrel they are and how high they may still be. */
+export type Sight = { z: [number, number]; foot: number; mid: [number, number]; half: [number, number]; grow: number; wall: number; arch?: boolean; long?: number; flare?: number; fold?: number; cut?: [number, number, number][] }
 const mini = (k: number, y: number, far: number, foot: number, grow: number, cut: Sight['cut'] = []): Sight => ({ z: [far, far + 0.046 * k], foot, mid: [0, y], half: [0.0101 * k, 0.0092 * k], grow, wall: 0.55, arch: true, cut })
 export const SIGHTS: Record<string, Sight> = {
   ripsaw: { z: [-0.176, -0.107], foot: 0.086, mid: [0, 0.1168], half: [0.0088, 0.0088], grow: 1.6, wall: 0.25, long: 0.5, flare: 0.35 },
   hornet: mini(1, 0.0922, -0.052, 0.0745, 1.5),
-  anvil: { z: [-0.217, -0.028], foot: 0.136, mid: [0, 0.1665], half: [0.0125, 0.0125], grow: 1.5, wall: 0.22, long: 0.4, flare: 0.3, cut: [[-0.54, -0.44, 0.095]] },
+  anvil: { z: [-0.217, -0.028], foot: 0.136, mid: [0, 0.169], half: [0.0139, 0.0139], grow: 1.38, wall: 0.3, long: 0.4, flare: 0.5, fold: -0.047, cut: [[-0.54, -0.44, 0.095]] },
   sidekick: mini(0.94, 0.0585, -0.0685, 0.042, 1.5, [[-0.175, -0.15, 0.0435], [-0.021, -0.009, 0.0445]]),
   breaker: mini(0.92, 0.0924, -0.132, 0.0765, 1.55, [[-0.73, -0.62, 0.06]]),
   mauler: { z: [-0.117, -0.05], foot: 0.129, mid: [0, 0.154], half: [0.0165, 0.0108], grow: 1.35, wall: 0.5, cut: [[-0.056, 0, 0.134], [-0.53, -0.46, 0.102]] },
 }
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
-/** Where a corner goes. `p` is in metres and is changed in place. */
-export function widened(s: Sight, p: THREE.Vector3) {
+/** Where a corner goes. `p` is in metres and is changed in place. `glass` is a pane and no housing. */
+export function widened(s: Sight, p: THREE.Vector3, glass = false) {
   for (const [a, b, top] of s.cut ?? []) if (p.z > a && p.z < b && p.y > top) p.y = top
   if (p.z < s.z[0] || p.z > s.z[1] || p.y < s.foot) return p
-  const dx = p.x - s.mid[0], dy = p.y - s.mid[1], r = Math.hypot(dx, dy); if (r < 1e-6) return p
+  const dx = p.x - s.mid[0], dy = p.y - s.mid[1]; let r = Math.hypot(dx, dy); if (r < 1e-6) return p
   const cos = dx / r, sin = dy / r, [w, h] = s.half, grow = s.grow * (1 + (s.flare ?? 0) * (s.z[1] - p.z) / (s.z[1] - s.z[0]))
   // How far the window reaches this way: an ellipse, or straight sides below an arch.
   const inner = s.arch && sin < 0 ? Math.min(w / Math.max(Math.abs(cos), 1e-6), h / Math.max(-sin, 1e-6)) : 1 / Math.hypot(cos / w, sin / h), open = inner * grow
+  if (s.fold && p.z > s.fold && !glass) { p.z = s.fold; r = Math.max(r, inner) }
   const foot = sin < 0 ? (s.mid[1] - s.foot) / -sin : 9, down = smooth(0, 0.6, -sin), wall = s.wall + ((foot - open) / Math.max(foot - inner, 1e-6) - s.wall) * down
   const k = (r < inner ? r * grow : open + (r - inner) * wall) / r
-  p.x = s.mid[0] + dx * k; p.y = s.mid[1] + dy * k
+  p.x = s.mid[0] + cos * r * k; p.y = s.mid[1] + sin * r * k
   if (s.long) p.z = s.z[1] + (p.z - s.z[1]) * s.long
   return p
 }

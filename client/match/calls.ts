@@ -70,6 +70,8 @@ export class Calls {
       case L.E_PLANT: say('bomb_set', 3); sound.play('plant'); hud.banner('Bomb planted', `Site ${'AB'[e.b]}`, 2200, by ? 'good' : 'bad'); if (e.a === me) { hud.points(100, 'Planted'); this.medals.won('plant') } break
       case L.E_DEFUSE: say('bomb_safe', 3); sound.play('defuse'); if (e.a === me) { hud.points(100, 'Defused'); this.medals.won('safe') } break
       case L.E_SCORE: this.scored(e); break
+      // As a rule the page knew it with the shot. A blast, or somebody who came back a moment ago, is only known now.
+      case L.E_SAFE: if (e.a === me && g.time - this.vain > 0.5) this.blocked(); break
     }
   }
   private hit(e: Happening) {
@@ -95,7 +97,8 @@ export class Calls {
     if (o) o.hitAt = g.time
   }
   /** Our shot met somebody who has only just come back and cannot be hurt yet: a dull knock and a grey mark, or it would look like a miss. */
-  blocked() { this.g.hud.blocked(); this.g.sound.play('hit', { rate: 0.5, gain: 0.7 }) }
+  blocked() { this.vain = this.g.time; this.g.hud.blocked(); this.g.sound.play('hit', { rate: 0.5, gain: 0.7 }) }
+  private vain = -9
   private scored(e: Happening) {
     const g = this.g, good = this.ours(e.a), { hud, sound } = g
     if (g.mode === L.M_FUSE) {

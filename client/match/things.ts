@@ -34,12 +34,14 @@ export class Things {
       const t = m[M.zone_team]; z.tint(t === 3 ? NOBODY : t === 2 ? FOUGHT : t === g.team ? OURS : THEIRS, dt)
       z.alone(); for (const p of s.seen) if (p.alive) z.near(at.set(p.x, p.y, p.z))
     })
-    const own = m[M.thing_by] === eyes, held = m[M.thing] === 1
+    const own = m[M.thing_by] === eyes; let held = m[M.thing] === 1
     at.set(f[M.thing_x], f[M.thing_y], f[M.thing_z])
     if (mode === L.M_DUNK) {
-      const b = this.ball; b.visible = !(own && held)
-      if (held && !own) g.people.get(m[M.thing_by])?.man.hand(at); else if (m[M.thing] === 0) at.y += Math.sin(g.time * 2) * 0.08
-      was.copy(b.position); b.position.lerp(at, b.position.distanceTo(at) > 4 || held ? 1 : part(dt, 24)); b.rotation.x += dt * 1.3; b.rotation.y += dt * 2.1
+      // The core that we have just thrown flies already, whatever the server has heard of it.
+      const b = this.ball, out = now && this.own.core(at); if (out) held = false
+      b.visible = !(own && held)
+      if (held && !own) g.people.get(m[M.thing_by])?.man.hand(at); else if (!out && m[M.thing] === 0) at.y += Math.sin(g.time * 2) * 0.08
+      was.copy(b.position); b.position.lerp(at, b.position.distanceTo(at) > 4 || held || out ? 1 : part(dt, 24)); b.rotation.x += dt * 1.3; b.rotation.y += dt * 2.1
       const team = held ? g.side(m[M.thing_by]) : -1, c = team < 0 ? GOLD : team === g.team ? OURS : THEIRS; b.userData.light.value.lerp(c, part(dt, 9))
       if (b.visible) {
         fx.flares.add(b.position, 2 + c.r * 4, 1.6 + c.g * 4, 1 + c.b * 4, 4)

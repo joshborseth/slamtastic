@@ -8,7 +8,7 @@ import type { Cast } from '../gfx/soldier.ts'
 import { V } from './util.ts'
 
 const H = L.Hit
-/** So many grenades of ours can be in the air at once. */
+/** So many things of ours can be in the air at once. */
 export const OWN = 4
 /** What shows most of the ground at a place. */
 function groundMat(map: GameMap, at: V) {
@@ -19,7 +19,7 @@ function groundMat(map: GameMap, at: V) {
 }
 export class Rules {
   readonly own: Room; readonly ev: Room; readonly cast: Cast
-  /** Our own grenades in the air, one `Proj` each. */
+  /** What we have thrown and is still in the air, one `Proj` each. */
   readonly air: Room
   readonly arsenal: Arsenal
   /** The paint on each solid. */
@@ -46,6 +46,8 @@ export class Rules {
   }
   /** A grenade leaves our hand. `cook` is what its fuse had left before the step in which it did. Returns its place in `air`, or nothing. */
   throw(cook: number) { this.log.u[0] = 0; this.core.call.slam_throw(this.own.at, 1, cook, this.air.at, OWN, this.ev.at, 32, this.log.at, 1); return this.log.u[0] ? this.ev.u[2] : -1 }
+  /** The core leaves our hands. Returns its place in `air`. */
+  toss() { return this.core.call.slam_toss(this.own.at, 1, this.air.at, OWN) }
   /** One step for all that are in the air. Returns how many things happened, which are then in `ev`. */
   roll() { this.log.u[0] = 0; this.core.call.slam_roll(this.air.at, OWN, this.w.at, this.w.count, this.ev.at, 32, this.log.at, 1); return this.log.u[0] }
   /** Takes everyone out of `them` who could not be seen from our eyes any more at that later moment. */

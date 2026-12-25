@@ -402,7 +402,7 @@ pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut lo
         if pr[k].on == 1 { continue }
         let y = p.y + p.height - 0.2
         pr[k] = Proj { on: 1, by: i.to_u32(), t, x: p.x, y, z: p.z
-            vx: dx * 17.0 + p.vx * 0.4, vy: dy * 17.0 + 1.5, vz: dz * 17.0 + p.vz * 0.4, pad: 0 }
+            vx: dx * 17.0 + p.vx * 0.4, vy: dy * 17.0 + 1.5, vz: dz * 17.0 + p.vz * 0.4, ball: 0 }
         say(mut ev, mut log, at(E_THROW, i.to_u32(), k.to_u32(), 0, p.x, y, p.z))
         return
     }
@@ -411,7 +411,8 @@ pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut lo
 /// One step of a grenade's way. Says how hard it hit something, or 0.
 pub fn roll(mut q: Proj, w: World) -> f32 {
     q.t -= DT
-    bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, 0.07, 0.42)
+    let (r, keep): (f32, f32) = if q.ball == 1 { (0.2, 0.62) } else { (0.07, 0.42) }
+    bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, r, keep)
 }
 
 pub fn fly(mut m: Match, mut ps: [Player], mut pr: [Proj], w: World, mut ev: [Event], mut log: [u32]) {
@@ -443,6 +444,12 @@ pub fn blast(mut m: Match, mut ps: [Player], w: World, by: u64, x: f32, y: f32, 
         ps[j].vz += (o.z - z) * k
         ps[j].vy += 3.0 * (1.0 - d / reach)
     }
+}
+
+/// How fast the core leaves the hands of whoever throws it.
+pub fn toss(p: Player) -> (f32, f32, f32) {
+    let c = std.f32.cos(p.pitch + 0.1)
+    (0.0 - std.f32.sin(p.yaw) * c * 17.5 + p.vx * 0.5, std.f32.sin(p.pitch + 0.1) * 17.5 + 1.0, 0.0 - std.f32.cos(p.yaw) * c * 17.5 + p.vz * 0.5)
 }
 
 /// Puts the ball or the bomb back into the world.
