@@ -65,7 +65,7 @@ export class Sway {
     const was = this.sights; this.sights += clamp(s.ads - was, -dt * 12, dt * 12); to('fall', this.sights < was ? 1 : 0, 30)
     const a = (this.aim = before(this.sights, l.fall)), near = ease(this.sights), free = 1 - a, loose = mix(1, 0.07, a)
     // Into a run in our own time, but out of it with the rules: when they let us shoot again, the gun points where we look.
-    l.run = Math.min(ramp(s.sprint, 0.3, 1) * free * (1 - l.busy), l.run + dt / 0.2); this.run = ease(l.run)
+    l.run = Math.min(ramp(s.sprint, 0, 1) * free * (1 - l.busy), l.run + dt / 0.2); this.run = ease(l.run)
 
     // The gun follows the eye a little late, leans into where we go, and swings on when we stop.
     const w = dt > 0 ? 1 / dt : 0

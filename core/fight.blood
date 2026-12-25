@@ -5,6 +5,12 @@ const EYE: f32 = 0.14
 const NADE_REACH: f32 = 6.2
 /// How long a press waits for the gun to be ready, in seconds.
 const EARLY: f32 = 0.2
+/// An empty gun needs its bolt pulled as well, so its rounds only count from this part of the reload on.
+const BOLTED: f32 = 0.86
+/// How long the gun stays up after a shot before one runs on. Taps in a row do not bring it down in between.
+const REST: f32 = 0.18
+/// The most a flinch lifts the sight, in radians, however many hits come at once.
+const FLINCH: f32 = 0.009
 
 /// Runs a player's hands for one step: swapping, reloading, aiming and firing. Returns 1 when a shot
 /// leaves the gun, 2 for a melee, 3 for a grenade and 4 for a thrown ball.
@@ -13,7 +19,9 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     let press = c.keys & (c.keys ^ p.held)
     // A press that comes a moment too early still counts, as soon as it can.
     let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE)
-    p.want_t = down(p.want_t)
+    // A shot asked for in a run waits until the gun is up, however long that takes, and a reload until the bolt is home.
+    let waits = p.want & FIRE != 0 && p.sprint > 0.0 || p.want & RELOAD != 0 && p.fire_cd > 0.0
+    if !waits { p.want_t = down(p.want_t) }
     if fresh != 0 {
         p.want = fresh
         p.want_t = EARLY
@@ -27,6 +35,12 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     let calm: f32 = if p.fire_cd > 0.0 { 5.0 } else { 11.0 }
     p.kick_p -= p.kick_p * calm * DT
     p.kick_y -= p.kick_y * calm * DT
+    // A flinch comes in over a few steps, so the eye can follow it.
+    p.kick_p += p.jolt_p * 0.4
+    p.kick_y += p.jolt_y * 0.4
+    p.jolt_p *= 0.6
+    p.jolt_y *= 0.6
+    p.rest_t = if c.keys & FIRE != 0 { REST } else { down(p.rest_t) }
     if p.fire_cd <= 0.0 && c.keys & FIRE == 0 { p.streak = 0 }
 
     if p.carry == 1 {
@@ -42,14 +56,12 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     let busy = p.swap_t > 0.0 || p.melee_t > 0.0 || p.nade_t > 0.0
     if p.reload_t > 0.0 {
         p.reload_t = down(p.reload_t)
-        if p.reload_t <= 0.0 {
-            if g.each == 0 { p.set_ammo(g.mag) }
-            else {
-                p.set_ammo(p.ammo() + 1)
-                if p.ammo() < g.mag {
-                    p.reload_t = g.reload
-                    say(mut ev, mut log, at(E_RELOAD, id, p.gun_id(), p.ammo(), p.x, p.y, p.z))
-                }
+        if g.each == 0 { if p.reload_t <= g.reload * (1.0 - (if p.ammo() == 0 { BOLTED } else { g.seat })) { p.set_ammo(g.mag) } }
+        else if p.reload_t <= 0.0 {
+            p.set_ammo(p.ammo() + 1)
+            if p.ammo() < g.mag {
+                p.reload_t = g.reload
+                say(mut ev, mut log, at(E_RELOAD, id, p.gun_id(), p.ammo(), p.x, p.y, p.z))
             }
         }
     }
@@ -78,10 +90,13 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         return 3
     }
 
+    // Once the rounds are in, the rest of the move is for show: shooting or aiming cuts it short, as swapping, a blow and a throw do anyway.
+    if g.each == 0 && p.reload_t > 0.0 && p.ammo() == g.mag && (c.keys | ask) & (FIRE | ADS) != 0 { p.reload_t = 0.0 }
     let up = c.keys & ADS != 0 && !busy && p.reload_t <= 0.0
     p.ads = if up { lo(p.ads + DT / g.ads, 1.0) } else { hi(p.ads - DT / (g.ads * 0.8), 0.0) }
 
     let empty = p.ammo() == 0
+    // Pulling the trigger again breaks a reload off.
     let pull = ask & FIRE != 0 || g.auto == 1 && c.keys & FIRE != 0 && p.reload_t <= 0.0
     if (ask & RELOAD != 0 && p.ammo() < g.mag || empty) && p.reload_t <= 0.0 && !busy && p.fire_cd <= 0.0 {
         if empty && press & FIRE != 0 { say(mut ev, mut log, at(E_DRY, id, 0, 0, p.x, p.y, p.z)) }
@@ -90,7 +105,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         say(mut ev, mut log, at(E_RELOAD, id, p.gun_id(), 0, p.x, p.y, p.z))
         return 0
     }
-    if pull && !busy && p.fire_cd <= 0.0 && p.sprint < 0.35 && !empty {
+    if pull && !busy && p.fire_cd <= 0.0 && p.sprint <= 0.0 && !empty {
         p.want = 0
         p.reload_t = 0.0
         p.fire_cd = hi(p.fire_cd, 0.0 - DT) + g.gap
@@ -101,13 +116,14 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     0
 }
 
-/// The kick of the shot that just went. The way it wanders sideways is the same every time, so it can be learned.
+/// The kick of the shot that just went. It is the same every time, so it can be learned: the first shots climb straight up, then the gun
+/// hangs there and drifts, first to its own side for about ten shots, then back to the other. Aiming takes a third off.
 pub fn recoil(mut p: Player) {
     let g = p.gun()
-    let n = p.streak.to_f32()
-    let steady = 1.0 - p.ads * 0.25
-    p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.25 } else if p.streak < 9 { 1.0 } else { g.calm })
-    p.kick_y += g.kick_y * steady * (if p.streak < 9 { 1.0 } else { lo(g.calm * 1.4, 1.0) }) * std.f32.sin(n * 0.62 + p.gun_id().to_f32() * 1.9)
+    let steady = 1.0 - p.ads * 0.3
+    p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.2 } else if p.streak < 9 { 1.0 } else { g.calm })
+    let n = p.streak.to_f32() - 4.0
+    p.kick_y += g.kick_y * steady * g.drift * (if n < 0.0 { 0.12 } else { std.f32.sin(n * 0.32 + 0.12) })
     p.streak += 1
 }
 
@@ -185,6 +201,14 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
         ps[j].hurt_by = ps[j].hurt_by | (1u32 << by.to_u32())
     }
     let dead = ps[j].hp <= 0.0
+    // Whoever is hit flinches: up, and a little away from where it came from. Always the same for the same wound.
+    if by != j && ps[j].dummy == 0 {
+        let d = hi(len2(ps[by].x - ps[j].x, ps[by].z - ps[j].z), 0.1)
+        let right = ((ps[by].x - ps[j].x) * std.f32.cos(ps[j].yaw) - (ps[by].z - ps[j].z) * std.f32.sin(ps[j].yaw)) / d
+        let k = lo(0.0028 + took * 0.00006, FLINCH - lo(ps[j].jolt_p, FLINCH))
+        ps[j].jolt_p += k
+        ps[j].jolt_y += k * 0.4 * right
+    }
     let e = at(E_HIT, by.to_u32(), j.to_u32(), much.to_u32(), x, y, z)
     e.nx = zone.to_f32()
     e.ny = if dead { 1.0 } else { 0.0 }

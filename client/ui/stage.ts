@@ -135,14 +135,14 @@ export class Stage {
   /** This gun with one part on it, seen where that part sits, one in each canvas. */
   parts(id: number, list: { canvas: HTMLCanvasElement; slot: number; part: number }[]) {
     this.clear()
-    if (!this.map || !this.on) return
+    if (!this.place) return
     let one: Promise<Gun3D> | null = null
     void this.studio.open(list.map(({ canvas, slot, part }) => ({ canvas, make: async () => {
       const g = await (one ??= gun3D(id, { ...settings.look, camos: settings.camos }, 1, 1).then(g => { g.root.position.copy(BENCH); this.samples.push(g); return g }))
       await fitKit(g, withPart(0, slot, part), 1)
       const [high, x, y, z] = CUTS[slot], at = g.at[SHOWS[slot][0]].clone().add(BENCH).add(new THREE.Vector3(x, y, z)), far = 1.4
       return { thing: g.root, at, eye: at.clone().add(new THREE.Vector3(-far, 0.28, -0.42)), fov: (Math.atan(high / 2 / far) * 360) / Math.PI, bright: 3.4, once: true }
-    } })), this.map).then(() => one?.then(g => g.dispose()))
+    } })), this.place).then(() => one?.then(g => g.dispose()))
   }
   /** Your soldier once more, changed in one thing for each canvas. */
   fittings(key: Fit, list: HTMLCanvasElement[]) {

@@ -68,9 +68,9 @@ export const Cmd = { seq: 0, keys: 1, mx: 2, my: 3, yaw: 4, pitch: 5, view: 6, p
 export const CmdWords = 8
 export const CmdFloats: readonly number[] = [2, 3, 4, 5, 6]
 /** Word of each field in a Player. */
-export const Player = { x: 0, y: 1, z: 2, vx: 3, vy: 4, vz: 5, yaw: 6, pitch: 7, height: 8, ground: 9, wall: 10, wall_nx: 11, wall_nz: 12, wall_t: 13, wall_lock: 14, slide_t: 15, slide_cd: 16, boost: 17, coyote: 18, held: 19, kick_p: 20, kick_y: 21, ads: 22, sprint: 23, slot: 24, main: 25, ammo_a: 26, ammo_b: 27, fire_cd: 28, reload_t: 29, swap_t: 30, streak: 31, melee_t: 32, nades: 33, nade_t: 34, hp: 35, regen_t: 36, alive: 37, team: 38, active: 39, spawn_t: 40, safe_t: 41, carry: 42, work: 43, seq: 44, hurt_by: 45, kills: 46, deaths: 47, assists: 48, score: 49, damage: 50, run: 51, dummy: 52, mantle_t: 53, jet: 54, want: 55, want_t: 56, wet: 57, deep_t: 58, hop_t: 59, zip: 60, zip_near: 61, zip_at: 62, zip_v: 63, zip_lock: 64, jam_t: 65, wall_y: 66, kit: 67 } as const
-export const PlayerWords = 68
-export const PlayerFloats: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 28, 29, 30, 32, 34, 35, 36, 40, 41, 43, 53, 56, 57, 58, 59, 62, 63, 64, 65, 66]
+export const Player = { x: 0, y: 1, z: 2, vx: 3, vy: 4, vz: 5, yaw: 6, pitch: 7, height: 8, ground: 9, wall: 10, wall_nx: 11, wall_nz: 12, wall_t: 13, wall_lock: 14, slide_t: 15, slide_cd: 16, boost: 17, coyote: 18, held: 19, kick_p: 20, kick_y: 21, ads: 22, sprint: 23, slot: 24, main: 25, ammo_a: 26, ammo_b: 27, fire_cd: 28, reload_t: 29, swap_t: 30, streak: 31, melee_t: 32, nades: 33, nade_t: 34, hp: 35, regen_t: 36, alive: 37, team: 38, active: 39, spawn_t: 40, safe_t: 41, carry: 42, work: 43, seq: 44, hurt_by: 45, kills: 46, deaths: 47, assists: 48, score: 49, damage: 50, run: 51, dummy: 52, mantle_t: 53, jet: 54, want: 55, want_t: 56, wet: 57, deep_t: 58, hop_t: 59, zip: 60, zip_near: 61, zip_at: 62, zip_v: 63, zip_lock: 64, jam_t: 65, wall_y: 66, jolt_p: 67, jolt_y: 68, rest_t: 69, kit: 70 } as const
+export const PlayerWords = 71
+export const PlayerFloats: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 28, 29, 30, 32, 34, 35, 36, 40, 41, 43, 53, 56, 57, 58, 59, 62, 63, 64, 65, 66, 67, 68, 69]
 /** Word of each field in a Pose. */
 export const Pose = { x: 0, y: 1, z: 2, h: 3 } as const
 export const PoseWords = 4
@@ -92,9 +92,9 @@ export const Match = { mode: 0, phase: 1, tick: 2, clock: 3, phase_t: 4, score_a
 export const MatchWords = 28
 export const MatchFloats: readonly number[] = [3, 4, 11, 13, 18, 19, 20, 21, 22, 23, 24]
 /** Word of each field in a Gun. */
-export const Gun = { near: 0, far: 1, range_a: 2, range_b: 3, head: 4, legs: 5, gap: 6, mag: 7, reload: 8, ads: 9, hip: 10, aimed: 11, kick_p: 12, kick_y: 13, auto: 14, move_by: 15, out: 16, zoom: 17, raise: 18, each: 19, pellets: 20, calm: 21, drag: 22 } as const
-export const GunWords = 23
-export const GunFloats: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 21, 22]
+export const Gun = { near: 0, far: 1, range_a: 2, range_b: 3, head: 4, legs: 5, gap: 6, mag: 7, reload: 8, ads: 9, hip: 10, aimed: 11, kick_p: 12, kick_y: 13, auto: 14, move_by: 15, out: 16, zoom: 17, raise: 18, each: 19, pellets: 20, calm: 21, drift: 22, aim_by: 23, seat: 24 } as const
+export const GunWords = 25
+export const GunFloats: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 21, 22, 23, 24]
 /** Word of each field in a Hit. */
 export const Hit = { t: 0, nx: 1, ny: 2, nz: 3, brush: 4, hit: 5 } as const
 export const HitWords = 6

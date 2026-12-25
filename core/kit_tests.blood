@@ -11,7 +11,7 @@ test "without a kit a gun is as issued, and the pistol never takes one" {
     for id in 0..GUNS {
         let a = gun(id)
         let b = fit(id, 0)
-        assert a.ads == b.ads && a.mag == b.mag && a.reload == b.reload && a.zoom == b.zoom && a.drag == b.drag
+        assert a.ads == b.ads && a.mag == b.mag && a.reload == b.reload && a.zoom == b.zoom && a.aim_by == b.aim_by
         assert a.range_a == b.range_a && a.far == b.far && a.hip == b.hip && a.kick_p == b.kick_p && a.kick_y == b.kick_y
     }
     let p = nobody()
@@ -78,7 +78,7 @@ test "magazines: what is in them is what one comes back with and what a reload p
         let fast = fit(id, one(3, 2))
         assert fast.mag < g.mag && fast.mag * 3 >= g.mag * 2 && fast.reload < g.reload
         let light = fit(id, one(3, 3))
-        assert light.mag < g.mag && light.mag > 1 && light.drag < g.drag
+        assert light.mag < g.mag && light.mag > 1 && light.aim_by > g.aim_by
         for part in 0..4 {
             let p = nobody()
             p.main = id

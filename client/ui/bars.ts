@@ -21,7 +21,7 @@ const STATS: Stat[] = [
   { name: 'Side control', size: g => less(kick(g, G.kick_y), 0.005), say: g => turn(kick(g, G.kick_y)) },
   { name: 'Hip fire', size: g => less(g[G.hip], 0.04), say: g => turn(g[G.hip]) },
   { name: 'Pace', size: g => (g[G.move_by] - 0.75) / 0.4, say: g => `${Math.round(g[G.move_by] * 100)}%` },
-  { name: 'Pace, aiming', size: g => (g[G.move_by] * (1 - g[G.drag]) - 0.35) / 0.55, say: g => `${Math.round(g[G.move_by] * (1 - g[G.drag]) * 100)}%` },
+  { name: 'Pace, aiming', size: g => (g[G.move_by] * g[G.aim_by] - 0.35) / 0.65, say: g => `${Math.round(g[G.move_by] * g[G.aim_by] * 100)}%` },
 ]
 const cap = (x: number) => Math.max(0.03, Math.min(1, x))
 export class Bars {

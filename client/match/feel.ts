@@ -20,8 +20,8 @@ export class Feel {
   hop() { this.knee.v += 0.28 }
   /** Something of ours went well: the view closes in for a blink. */
   punch(k = 1) { this.lens.v -= 52 * k; this.nod.v += 0.05 * k }
-  /** A blow from one side, -1 left to 1 right. */
-  struck(side: number, k: number) { this.tilt.v += side * k * 0.75; this.nod.v += k * 0.3 }
+  /** A blow from one side, -1 left to 1 right. Only the head tips: what moves the aim comes from the rules. */
+  struck(side: number, k: number) { this.tilt.v += side * k * 0.75 }
 
   /** `shake` is how hard the ground trembles, 0 to 1. */
   step(dt: number, b: Body, shake: number) {

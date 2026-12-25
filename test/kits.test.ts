@@ -30,7 +30,7 @@ test('only what fits stays on a gun, whatever was sent', () => {
 
 test('every part a gun takes changes something about it, for better and for worse', () => {
   // Two things no number says: a suppressor keeps one off the radar, and everybody sees the dot of a laser.
-  const guns = new Arsenal(Core.now(rules)), better = [G.near, G.far, G.range_a, G.range_b, G.mag, G.zoom], worse = [G.reload, G.ads, G.hip, G.kick_p, G.kick_y, G.drag]
+  const guns = new Arsenal(Core.now(rules)), better = [G.near, G.far, G.range_a, G.range_b, G.mag, G.zoom, G.aim_by], worse = [G.reload, G.ads, G.hip, G.kick_p, G.kick_y]
   for (const gun of MAINS) for (const slot of SLOTS.keys()) for (const part of partsFor(gun, slot).slice(1)) {
     const was = guns.of(gun), now = guns.of(gun, withPart(0, slot, part)), up = better.some(k => now[k] > was[k]) || worse.some(k => now[k] < was[k]), down = better.some(k => now[k] < was[k]) || worse.some(k => now[k] > was[k])
     expect([gun, slot, part, up, down]).toEqual([gun, slot, part, !(slot === 1 && part === 1), !(slot === 2 && part === 3)])

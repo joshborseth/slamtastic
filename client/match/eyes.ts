@@ -28,7 +28,7 @@ export class Eyes {
   /** Our look, with the camouflage of every gun we have. */
   private wears: Look & Paint = settings.look
   private armed: (number | string)[] = []; private readout = { ammo: 0, mag: 1, hp: 100, clock: 0, yaw: 0 }
-  private flame; private rail; private air; private noise; private mags; private jet = false; private beat = 0; private puff = 0; private tap = 0
+  private flame; private rail; private air; private noise; private mags; private jet = false; private dry = false; private through = -1; private beat = 0; private puff = 0; private tap = 0
 
   constructor(private g: Game) {
     this.hands = new Hands(settings.look); const held = coreModel(1); held.userData.light.value = OURS; this.hands.ball.add(held); this.hands.nade.add(grenade(1)); this.ready = this.arm()
@@ -80,7 +80,10 @@ export class Eyes {
     // Hands.
     const reload = f[P.reload_t] > 0 ? 1 - self.at(P.reload_t) / gun[G.reload] : -1, sniper = scoped(self.gun, self.kit)
     const prog = (i: number, whole: number) => (f[i] > 0 ? clamp(1 - self.at(i) / whole) : -1)
-    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: self.ammo === 0, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, 0.55), swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
+    // The rounds count before the move is over: it goes on as it began.
+    if (this.through < 0 || reload < this.through) this.dry = self.ammo === 0
+    this.through = reload
+    const s: HandsState = { gun: self.gun, ads, sprint, speed, ground, slide, wall, jet, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: prog(P.nade_t, 0.55), swap: prog(P.swap_t, gun[G.raise]), shot: self.shot, bolt: self.bolt, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), zip: zip ? 1 : 0, ...(zip && g.map.zips?.[u[P.zip] - 1] ? ropeFrom(g.map.zips[u[P.zip] - 1], f[P.zip_v] < 0, cam) : null), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch
     const shown = this.readout; shown.ammo = self.ammo; shown.mag = gun[G.mag]; shown.hp = f[P.hp]; shown.yaw = inp.yaw; shown.clock = g.last && g.mode !== L.M_RANGE ? Math.max(0, floats(g.last.match)[L.Match.clock]) : g.time
     const a = this.armed, l = settings.look; if (a[0] !== u[P.main] || a[1] !== settings.gun || a[2] !== l.gunCamo || a[3] !== l.gun || a[4] !== l.sideCamo) void this.arm()
