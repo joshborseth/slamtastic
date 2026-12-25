@@ -193,7 +193,7 @@ export class Input {
     let k = 0
     const pad = this.pad && this.only !== 'mouse' ? this.pad : null, [handX, handY] = hands(pad?.axes ?? []), [lx, ly] = stick(handX, handY, false), kx = +this.on('right') - +this.on('left'), ky = +this.on('forward') - +this.on('back')
     this.mx = kx || lx; this.my = ky || -ly
-    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = this.aimed = false; this.pingMode = 0; return 0 }
+    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = this.aimed = false; this.pingAt = -1e9; this.pingMode = 0; return 0 }
     this.watchStep = 0; this.watchView = false
     if (this.hit('inspect')) this.look = true
     if (this.hit('ping')) { const now = performance.now(), twice = now - this.pingAt < 360; this.pingAt = twice ? -1e9 : now; this.pingMode = twice ? 2 : 1 }
