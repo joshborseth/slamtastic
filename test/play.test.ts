@@ -375,7 +375,7 @@ for (const id of PLACES) test(`the page plays ahead exactly as the server does o
 function hitting(id: string, wait: number, steps: number) {
   const map = wholeMap(id), sim = new Sim(Core.now(rules), map), said = { shown: 0, right: 0, wrong: 0, late: 0 }
   const pages = NAMES.map((n, me) => {
-    const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ } }, news: { struck() {} } }
+    const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ }, blocked() {} }, news: { struck() {} } }
     return { g, hits: new Hits(g as never), sent: new Map<number, number>(), brain: new Brain(n, grounds.get(id)!), pending: [] as Command[], up: [] as Command[], down: [] as Snapshot[], seq: 0 }
   })
   NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(L.M_ZONE, 1e6, 6000, 11)
