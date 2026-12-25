@@ -19,6 +19,6 @@ b.alive('beam', -17.2, 7.1, -11.4, { to: [0.5, 0.17, -0.86], h: 85, r: 7, tint: 
 export const stormbreakNight: GameMap = {
   ...stormbreak, id: 'stormbreak_night', of: 'stormbreak', place: 'Corsair Reef, storm at dusk', sky: 'storm', storm: true, weather: 'rain',
   sunColor: [0.8, 1.05, 1.85], skyPower: 1.45, haze: 0x22394f, hazeFar: 230, exposure: 0.52, grade: { contrast: 1.05, saturation: 1.02, shade: 0x204450, light: 0xfff0e0 },
-  air: { mist: 0.005, ground: 7, floor: 0, shafts: 0.6, lamps: 0.9 }, sea: { kind: 'lagoon', waves: 1.7 },
+  air: { mist: 0.005, ground: 7, floor: 0, shafts: 0.6, lamps: 0.5 }, sea: { kind: 'lagoon', waves: 1.7 },
   lights: [...stormbreak.lights.map(lit), ...b.lights], life: [...stormbreak.life!.filter(l => l.kind !== 'gulls'), ...b.life],
 }
