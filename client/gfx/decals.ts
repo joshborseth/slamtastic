@@ -4,6 +4,7 @@ import { groundAt, type Decal, type GameMap, type Sign, type V3 } from '../../sh
 import { LIGHT_WIDTH, type Patches, type Patch } from '../../shared/mesh.ts'
 import { EMBLEMS, paint, type EmblemId } from '../ui/emblems.ts'
 import { AIR, air } from './air.ts'
+import { breath } from './breath.ts'
 import { lit, painted, texture } from './materials.ts'
 import { dice } from '../sums.ts'
 
@@ -77,7 +78,8 @@ const PUDDLE = { key: 'puddle', fragment: [['#include <map_fragment>', `
 type Batch = { pos: number[]; nor: number[]; uv: number[]; uv1: number[]; tint: number[]; idx: number[] }
 const batch = (): Batch => ({ pos: [], nor: [], uv: [], uv1: [], tint: [], idx: [] })
 
-export function decals(map: GameMap, mesh: Patches, light: THREE.Texture | null) {
+/** `out` makes something that knows the weather. */
+export async function decals(map: GameMap, mesh: Patches, light: THREE.Texture | null, out: <T>(make: () => T) => T) {
   const group = new THREE.Group(), trash: { dispose(): void }[] = [], walls = mesh.patches.filter(p => p.kind === 'flat') as Extract<Patch, { kind: 'flat' }>[], g = map.ground, sheet = mesh.ground
   const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
   /** Which face of the map lies under a place, and with it which light. */
@@ -140,12 +142,13 @@ export function decals(map: GameMap, mesh: Patches, light: THREE.Texture | null)
     vertexShader: 'attribute vec4 color; varying vec2 vUv; varying vec4 vTint; varying vec3 vAt; void main() { vUv = uv; vTint = color; vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: `varying vec2 vUv; varying vec4 vTint; varying vec3 vAt; uniform sampler2D uMap; ${AIR}\nvoid main() { vec3 c = texture2D( uMap, vUv ).rgb; float deep = 1.0 - dot( c, vec3( 0.3333 ) ); c = mix( c, c * vTint.rgb, deep ); gl_FragColor = vec4( mix( vec3( 1.0 ), c, vTint.a * ( 1.0 - hazeAt( vAt, cameraPosition ) ) ), 1.0 ); }`,
   }), -900)
-  pools.forEach((t, i) => { if (t.idx.length) add(t, lit(new THREE.MeshStandardMaterial({ map: texture('/tex/clouds.webp'), lightMap: i ? null : light, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), !i, PUDDLE), -899) })
+  pools.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: texture('/tex/clouds.webp'), lightMap: i ? null : light, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), !i, PUDDLE)), -899) })
   if (jobs.length) {
+    // All on the processor: fetching each picture back from the card would make the page wait for it.
     const board = document.createElement('canvas'); board.width = WIDTH; board.height = high; const g2 = board.getContext('2d', { willReadFrequently: true })!; let seed = 5
-    for (const s of spots.values()) { const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; s.draw(one.getContext('2d')!, s.w, s.h, seed++); g2.drawImage(one, s.x, s.y) }
+    for (const s of spots.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; s.draw(one.getContext('2d', { willReadFrequently: true })!, s.w, s.h, seed++); g2.drawImage(one, s.x, s.y) }
     const pic = painted(board); trash.push(pic)
-    coats.forEach((t, i) => { if (t.idx.length) add(t, lit(new THREE.MeshStandardMaterial({ map: pic, lightMap: i ? null : light, vertexColors: true, transparent: true, roughness: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), !i, { key: 'paint' }), -890) })
+    coats.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: pic, lightMap: i ? null : light, vertexColors: true, transparent: true, roughness: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), !i, { key: 'paint' })), -890) })
   }
   return { group, dispose() { for (const t of trash) t.dispose() } }
 }

@@ -97,10 +97,11 @@ function without(o: THREE.Mesh, loose: Gun3D['loose'], gone: string[]) {
   return () => { o.geometry = all; for (const k in geo.attributes) geo.deleteAttribute(k); geo.dispose() }
 }
 
-/** Behind the loading screen: the parts, whole and light, and every gun's other magazines, so a new kit in the middle of a match loads nothing. Call the answer when the match is over. */
-export async function stockKits() {
-  for (const far of [true, false]) stay('kit', far)
-  await Promise.all([library(true), library(false), ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id)))]); return () => { for (const far of [true, false]) leave('kit', far) }
+/** Behind the loading screen: the light version of all parts. The whole ones and every gun's other magazines come along quietly once the match has `begun`, so a new kit in the middle of it waits for nothing. Call the answer when the match is over. */
+export async function stockKits(begun: Promise<void>) {
+  let over = false; const held = [true]; stay('kit', true); await library(true)
+  const rest = async () => { await begun; if (over) return; held.push(false); stay('kit', false); await Promise.all([library(false), ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id)))]).catch(() => {}) }
+  void rest(); return () => { over = true; for (const far of held) leave('kit', far) }
 }
 /** The glass of all sights, too small to see. It stands in the place while that is made ready, so the first scope of a match compiles nothing. */
 export function panes() {

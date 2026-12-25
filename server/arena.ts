@@ -3,7 +3,7 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { plain, type Look } from '../shared/look.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { hoursOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
+import { hoursOf, mapOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
 import type { Command, Input, LobbyState, Queue, Result, Setup, ToClient, Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { START, type Account, type Store } from './store.ts'
@@ -33,11 +33,12 @@ type Tracked = { heads: number; person: Person; account: Account | null; team: n
 type Stats = Record<'kills' | 'deaths' | 'assists' | 'damage' | 'score', number>
 
 const anHour = (s: Setup) => { const all = hoursOf(s.map); return s.hour || all[Math.floor(Math.random() * all.length)] }
+const anywhere = () => anHour(setupFor(0, PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]))
 
 export class Arena {
   sim: Sim
-  /** The map at the hour this match is played. */
-  place: string
+  /** What an open arena plays after this match, drawn when it ends: the pages get that map while they show how it went. */
+  private after: { map: string; mode: number } | null = null
   readonly people = new Map<number, Person>()
   /** Everyone who played this match, also those who left. */
   readonly all = new Map<number, Tracked>()
@@ -47,7 +48,9 @@ export class Arena {
   private alone = 0; private over = 0; private began = 0; private run = 0
   /** What everybody was told at the end. */
   private ends = new Map<Person, Extract<ToClient, { t: 'result' }>>()
-  constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null) { this.place = anHour(setup); this.sim = new Sim(hall.core(), wholeMap(this.place)) }
+  constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null, /** The map at the hour this match is played. */ public place: string) { this.sim = new Sim(hall.core(), wholeMap(place)) }
+  /** Where somebody who comes in now will play. */
+  get soon() { return this.after?.map ?? this.place }
 
   who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, gun: p.gun, kit: p.kit, pad: p.pad, away: p.gone > 0, guest: !p.account })) }
   count(team: number) { let n = 0; for (const [s] of this.people) if (this.sim.player(s, 'team') === team) n++; return n }
@@ -107,8 +110,8 @@ export class Arena {
   /** What an open match plays after this one. The others go somewhere else. */
   private then() {
     if (this.kind !== 'casual') return null
-    const i = PLAY_MAPS.indexOf(this.setup.map as 'drydock')
-    return { map: PLAY_MAPS[(i + 1) % PLAY_MAPS.length], mode: this.playlist >= 0 ? this.playlist : modeAfter(this.setup.mode) }
+    const mode = this.playlist >= 0 ? this.playlist : modeAfter(this.setup.mode)
+    return { map: anHour(setupFor(mode, PLAY_MAPS[(PLAY_MAPS.indexOf(this.setup.map as 'drydock') + 1) % PLAY_MAPS.length])), mode }
   }
   /** Once everybody has seen enough, nobody waits for the clock. */
   done(p: Person) { if (!this.over || p.arena !== this) return; this.ready.add(p); this.tellReady() }
@@ -116,10 +119,10 @@ export class Arena {
   private next() {
     if (this.kind === 'ranked') { for (const p of [...this.people.values()]) { this.leave(p); p.tell({ t: 'home' }) } return }
     if (this.kind === 'private') { for (const p of [...this.people.values()]) this.leave(p); this.lobby!.arena = null; this.lobby!.spread(); return }
-    const { map, mode } = this.then()!
+    const { map, mode } = this.after!
     const teams = new Map([...this.people.keys()].map(s => [s, this.sim.player(s, 'team')]))
-    this.setup = setupFor(mode, map)
-    this.place = anHour(this.setup); this.sim = new Sim(this.hall.core(), wholeMap(this.place))
+    this.setup = setupFor(mode, mapOf(map).of ?? map)
+    this.place = map; this.after = null; this.sim = new Sim(this.hall.core(), wholeMap(this.place))
     for (const [s, p] of this.people) this.sim.sit(s, teams.get(s)!, p.gun, false, p.kit)
     this.begin()
   }
@@ -144,12 +147,12 @@ export class Arena {
   }
   private finish(now: number, winner = this.sim.get('winner')) {
     if (this.over) return
-    this.over = now + 26000
+    this.over = now + 26000; this.after = this.then()
     if (this.warm) return
     let results = new Map<Tracked, Result>()
     // All of it is written down or none of it, and everybody hears that it is over either way.
     try { results = this.hall.store.once(() => this.tally(now, winner)) } catch (e) { console.error(e) }
-    for (const t of this.all.values()) if (t.person.arena === this) { const end = { t: 'result' as const, winner, result: results.get(t) ?? null, next: 26, then: this.then() }; this.ends.set(t.person, end); t.person.tell(end) }
+    for (const t of this.all.values()) if (t.person.arena === this) { const end = { t: 'result' as const, winner, result: results.get(t) ?? null, next: 26, then: this.after }; this.ends.set(t.person, end); t.person.tell(end) }
   }
   /** Writes down what the match means for everybody with an account. */
   private tally(now: number, winner: number) {
@@ -175,7 +178,7 @@ export class Arena {
 export class Lobby {
   readonly people = new Map<Person, number>()
   arena: Arena | null = null
-  setup = setupFor(0, PLAY_MAPS[0])
+  setup = setupFor(0, PLAY_MAPS[0]); place = anHour(this.setup)
   constructor(readonly code: string, public host: Person) {}
   state(you: Person): LobbyState { return { code: this.code, host: you === this.host, you: you.id, setup: this.setup, people: [...this.people].map(([p, team]) => ({ id: p.id, name: p.name, team, pad: p.pad, host: p === this.host, look: p.look, gun: p.gun, kit: p.kit })) } }
   spread() { for (const p of this.people.keys()) if (!p.arena) p.tell({ t: 'lobby', lobby: this.state(p) }) }
@@ -190,15 +193,23 @@ export class Hall {
   get modes() { const n: number[] = MODES.map(() => 0); for (const a of this.arenas) n[a.setup.mode] += a.people.size; return n }
   private lobbies = new Map<string, Lobby>()
   private queue: Person[] = []
+  /** Where the next new match is played. Drawn ahead, so that whoever is about to play can have it by then. */
+  private next = anywhere()
   constructor(readonly store: Store, private rules: WebAssembly.Module) {}
   /** Fresh rules for one match, with memory of their own. */
   core() { return Core.now(this.rules) }
 
-  private arena(kind: Kind, setup: Setup, playlist = -1, lobby: Lobby | null = null, ranked: Arena['ranked'] = null) {
-    const a = new Arena(this, kind, setup, playlist, lobby, ranked)
+  private arena(kind: Kind, setup: Setup, place: string, playlist = -1, lobby: Lobby | null = null, ranked: Arena['ranked'] = null) {
+    const a = new Arena(this, kind, setup, playlist, lobby, ranked, place)
     this.arenas.add(a)
     return a
   }
+  /** An arena at the place that was drawn ahead. */
+  private fresh(kind: Kind, mode: number, playlist: number, ranked: Arena['ranked'] = null) { const place = this.next; this.next = anywhere(); return this.arena(kind, setupFor(mode, mapOf(place).of ?? place), place, playlist, null, ranked) }
+  /** The open match somebody who wants to play this gets into: the fullest one with a seat. */
+  private open(mode: number) { return [...this.arenas].filter(a => a.kind === 'casual' && a.people.size < 8 && (mode < 0 || a.playlist === mode)).sort((a, b) => b.people.size - a.people.size)[0] as Arena | undefined }
+  /** Where somebody most likely plays next. */
+  soon(p: Person) { return p.arena?.soon ?? p.lobby?.place ?? (p.wait ? this.next : this.open(-1)?.soon ?? this.next) }
   /** Takes someone out of whatever they are in. */
   free(p: Person) {
     const w = p.wait
@@ -213,10 +224,9 @@ export class Hall {
   }
   quick(p: Person, mode: number) {
     this.free(p)
-    const fits = (a: Arena) => a.kind === 'casual' && a.people.size < 8 && (mode < 0 || a.playlist === mode)
-    const best = [...this.arenas].filter(fits).sort((a, b) => b.people.size - a.people.size)[0]
+    const best = this.open(mode)
     if (best) { best.enter(p); best.welcome(p); return }
-    const a = this.arena('casual', setupFor(mode >= 0 ? mode : PLAY_MODES[Math.floor(Math.random() * PLAY_MODES.length)], PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]), mode)
+    const a = this.fresh('casual', mode >= 0 ? mode : PLAY_MODES[Math.floor(Math.random() * PLAY_MODES.length)], mode)
     a.enter(p); a.begin()
   }
   rank(p: Person, queue: Queue, input: Input) {
@@ -243,8 +253,7 @@ export class Hall {
         if (gap > reach) continue
         this.queue = this.queue.filter(p => !g.includes(p))
         for (const p of g) p.wait = null
-        const modes = QUEUES[queue].modes, setup = setupFor(modes[Math.floor(Math.random() * modes.length)], PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)])
-        const a = this.arena('ranked', setup, -1, null, { queue, input })
+        const modes = QUEUES[queue].modes, a = this.fresh('ranked', modes[Math.floor(Math.random() * modes.length)], -1, { queue, input })
         // Strongest with weakest: 0 1 1 0 0 1 1 0.
         g.reverse().forEach((p, k) => a.enter(p, [0, 1, 1, 0][k % 4]))
         a.begin()
@@ -286,11 +295,12 @@ export class Hall {
     if (!l || l.arena || (team !== 0 && team !== 1) || [...l.people].filter(([o, t]) => t === team && o !== p).length > 3) return
     l.people.set(p, team); l.spread()
   }
-  set(p: Person, x: Partial<Setup>) { const l = p.lobby; if (l?.host === p && !l.arena && x && typeof x === 'object') { l.setup = tidySetup(l.setup, x); l.spread() } }
+  set(p: Person, x: Partial<Setup>) { const l = p.lobby; if (l?.host === p && !l.arena && x && typeof x === 'object') { const { map, hour } = l.setup; l.setup = tidySetup(l.setup, x); if (l.setup.map !== map || l.setup.hour !== hour) l.place = anHour(l.setup); l.spread() } }
   start(p: Person) {
     const l = p.lobby
     if (!l || l.host !== p || l.arena) return
-    const a = (l.arena = this.arena('private', l.setup, -1, l))
+    const a = (l.arena = this.arena('private', l.setup, l.place, -1, l))
+    l.place = anHour(l.setup)
     for (const [o, team] of l.people) a.enter(o, team)
     a.begin()
   }

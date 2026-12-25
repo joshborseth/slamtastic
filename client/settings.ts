@@ -4,7 +4,7 @@ import { tidyClasses, type Classes } from '../shared/classes.ts'
 import { plain, tidyCamos, tidyLook, type Look } from '../shared/look.ts'
 
 export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' | 'sprint' | 'fire' | 'ads' | 'reload' | 'swap' | 'melee' | 'nade' | 'use' | 'inspect' | 'scores'
-export const ACTIONS: Record<Action, string> = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump, hold for jetpack', crouch: 'Crouch, slide', sprint: 'Sprint', fire: 'Fire', ads: 'Aim', reload: 'Reload', swap: 'Switch gun', melee: 'Melee', nade: 'Grenade', use: 'Plant, defuse, ride a rope', inspect: 'Look at your gun', scores: 'Scoreboard' }
+export const ACTIONS: Record<Action, string> = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump, hold for jetpack', crouch: 'Crouch, slide', sprint: 'Sprint', fire: 'Fire', ads: 'Aim', reload: 'Reload', swap: 'Switch gun', melee: 'Melee', nade: 'Grenade, hold to burn the fuse', use: 'Plant, defuse, ride a rope', inspect: 'Look at your gun', scores: 'Scoreboard' }
 const KEYS: Record<Action, string> = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', sprint: 'ShiftLeft', fire: 'Mouse0', ads: 'Mouse2', reload: 'KeyR', swap: 'KeyQ', melee: 'KeyV', nade: 'KeyG', use: 'KeyE', inspect: 'KeyT', scores: 'Tab' }
 export const LAYOUTS = ['Default', 'Tactical', 'Bumper jumper', 'Bumper jumper tactical'] as const
 export const CURVES = ['Linear', 'Standard', 'Dynamic'] as const

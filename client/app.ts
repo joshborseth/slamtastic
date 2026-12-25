@@ -3,13 +3,17 @@ import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { tidyClasses, type Classes } from '../shared/classes.ts'
 import { tidyLook } from '../shared/look.ts'
-import type { Input as InputKind, LobbyState, Queue, Result, ToClient } from '../shared/net.ts'
+import type { Input as InputKind, LobbyState, Queue, Result, ToClient, Who } from '../shared/net.ts'
+import { ahead } from './ahead.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
+import { spread } from './gfx/spread.ts'
+import { gather } from './gfx/soldier/wardrobe.ts'
 import { QUALITY, View } from './gfx/view.ts'
-import { loadWorld, type World } from './gfx/world.ts'
+import { loadWorld, placeAhead, type World } from './gfx/world.ts'
 import { Hud } from './hud.ts'
+import { drawArms } from './hud/arms.ts'
 import { Input, type PadButton } from './input.ts'
 import { Alone, Net } from './link.ts'
 import { hold, lately, onSettings, save, settings, sides } from './settings.ts'
@@ -52,7 +56,7 @@ export class App {
   private entry: [GameInfo, InputKind | null, boolean] | null = null; private losses = [-1e9, -1e9]
   /** What is on its way behind the loading screen: the range, which is the page's own, or a match of the server's. */
   private coming: 'range' | 'match' | null = null
-  private loading: Promise<void> = Promise.resolve(); private ticket = 0; private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
+  private loading: Promise<void> = Promise.resolve(); private task = new AbortController(); private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
 
   constructor(readonly core: () => Promise<Core>, canvas: HTMLCanvasElement) {
     this.view = new View(canvas); this.view.setQuality(settings.quality); this.view.onLost = () => this.lost(); this.view.onBack = () => this.mend(); this.input = new Input(canvas); this.stage = new Stage(this.view, canvas, name => this.sound.play(name))
@@ -82,7 +86,7 @@ export class App {
 
   // ---- Starting up ----
   async start() {
-    this.load.step(0.3, 'Loading')
+    ahead.bring('front', 4); this.load.bar(0.3)
     void api<Me>('me').then(m => { if (m) this.wearMine(m); this.net.open(); if (this.screen === 'home') this.fresh() }).catch(() => this.net.open())
     const code = new URLSearchParams(location.search).get('join')
     this.show('home')
@@ -96,27 +100,30 @@ export class App {
       const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt)
     }
     requestAnimationFrame(loop)
-    this.sound.music('theme'); this.load.hide()
-    await this.home()
+    void this.load.hide()
+    await this.home(); if (!this.game && !this.coming) this.sound.music('theme')
   }
+  /** One place is set up at a time. Whoever wants another one says so here, and the work on the last one ends at its next stop. */
+  private turnTo() { this.task.abort(); return (this.task = new AbortController()).signal }
   /** Back to the gun room. The menus work at once, over a still picture of it, until the real thing is ready. */
   private home() {
-    const mine = ++this.ticket
+    const off = this.turnTo()
     document.body.classList.add('still')
     return this.loading = this.loading.then(async () => {
-      if (mine !== this.ticket || this.game) return
-      await this.bring('front', () => {})
-      if (mine !== this.ticket) return
-      await this.stage.open(this.world!); await this.view.warm(); await this.drawn()
-      if (mine === this.ticket) { document.body.classList.remove('still'); void this.stage.rack() }
-    }).catch(e => { console.error(e); if (mine === this.ticket) setTimeout(() => { if (mine === this.ticket) void this.home() }, 8000) })
+      if (off.aborted || this.game) return
+      await this.bring('front', off)
+      await this.stage.open(this.world!, off); off.throwIfAborted()
+      await this.view.warm(); off.throwIfAborted(); await this.drawn()
+      if (off.aborted) return
+      document.body.classList.remove('still'); void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {})
+    }).catch(e => { if (off.aborted) return; console.error(e); setTimeout(() => { if (!off.aborted) void this.home() }, 8000) })
   }
-  private async bring(id: string, step: (n: number, what: string) => void) {
+  private async bring(id: string, off: AbortSignal, step = (_: number) => {}) {
     if (this.world?.map.id === id) return
     // Nothing is drawn until the new place is whole: a first frame of half of it would stop the page to compile.
     this.drawing = false
     this.view.world(null); this.world?.dispose(); this.world = null
-    this.world = await loadWorld(id, this.view.renderer, this.view.scene, QUALITY[this.view.quality].shadow, step)
+    this.world = await loadWorld(id, this.view, off, step)
     this.view.world(this.world); this.world.sky.onBolt = (far, dir) => this.sound.thunder(far, dir)
   }
 
@@ -136,22 +143,20 @@ export class App {
   /** The card is back, and empty. The place is built again, and whoever was in a match gets back into it. The second time in a while means it was too much for the card. */
   private mend() {
     if (this.losses[1] - this.losses[0] < 180000) { const q = this.view.quality === 'cinematic' ? 'balanced' : 'competitive'; if (q !== this.view.quality) { this.view.setQuality(q); this.toast('Quality lowered: the graphics card could not keep up.') } }
-    this.drawing = true; this.ticket++
+    this.drawing = true; this.task.abort()
     this.loading = this.loading.then(() => { this.view.world(null); this.world?.dispose(); this.world = null })
     if ((this.game || this.coming) && this.entry) this.begin({ ...this.entry[0], who: this.game?.who ?? this.entry[0].who }, this.entry[1], this.entry[2]); else void this.home().then(() => { if (!this.game) void this.load.hide() })
   }
 
   // ---- In and out of matches ----
   private begin(info: GameInfo, only: InputKind | null, alone = false) {
-    const mine = ++this.ticket; this.entry = [info, only, alone]; this.coming = alone ? 'range' : 'match'
-    this.load.match(info); this.sound.music('load')
-    // One match is set up at a time. A newer one waits for it, then takes over.
+    const off = this.turnTo(); this.entry = [info, only, alone]; this.coming = alone ? 'range' : 'match'
+    ahead.bring(info.map, 4); this.load.match(info); this.sound.music('load')
     this.loading = this.loading.then(async () => {
-      if (mine !== this.ticket) return
-      this.end(); this.show('')
-      await this.bring(info.map, n => this.load.step(0.03 + n * 0.45))
-      const core = await this.core()
-      if (mine !== this.ticket) return
+      if (off.aborted) return
+      this.end(); this.show(''); this.pack(info.who)
+      const [core] = await Promise.all([this.core(), this.bring(info.map, off, n => this.load.step(n * 0.5))])
+      off.throwIfAborted()
       this.stage.close(); document.body.classList.remove('still')
       let link: Net | Alone = this.net
       if (alone) link = new Alone(core, this.world!.map, settings.gun, settings.kit)
@@ -159,15 +164,16 @@ export class App {
       if (link instanceof Alone) link.onSnapshot = (s, raw) => game.onSnapshot(s, raw)
       this.input.only = only; this.game = game; this.ended = null; this.paused = false
       game.onOver = () => { if (this.game === game && this.ended) { this.input.playing = this.paused = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.sound.music('theme'); this.show('results') } }
-      this.load.step(0.5); await game.prepare(n => this.load.step(0.5 + n * 0.48))
+      await game.prepare(n => this.load.step(0.5 + n * 0.5))
       if (this.game !== game) return
       await this.drawn()
       if (this.game !== game) return
-      this.load.step(1); await this.load.hide()
+      await this.load.hide()
       if (this.game !== game) return
       this.sound.music(''); this.play()
       if (link instanceof Alone) link.commands([])
-    }).catch(e => { console.error(e); if (mine !== this.ticket) return; this.load.hide(); this.toast('That match could not be loaded. Check your connection.'); this.net.say({ t: 'leave' }); this.leave() })
+    })
+    .catch(e => { if (off.aborted) return; console.error(e); void this.load.hide(); this.toast('That match could not be loaded. Check your connection.'); this.net.say({ t: 'leave' }); this.leave() })
   }
   /** Back on a new line, and the match on the screen, or behind the loading screen, is still the same: it just goes on. */
   private goesOn(m: GameInfo) {
@@ -175,6 +181,8 @@ export class App {
     if (!was || !m.run || was.run !== m.run || was.seat !== m.seat || !(g ? g.link === this.net : this.coming === 'match')) return false
     was.who = m.who; g?.setWho(m.who); return true
   }
+  /** People, their clothes and the letters of the HUD are the same on every map: they are made while the map still comes. */
+  private pack(who: Who[]) { for (const w of who) gather(w.look).catch(() => {}); drawArms(this.view.renderer).then(() => this.hud.ahead(this.view, who)).catch(() => {}) }
   /** Hands the controls to the match. */
   play() { this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock() }
   private pause() { this.paused = true; this.input.playing = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.show('pause') }
@@ -219,7 +227,7 @@ export class App {
       case 'ready': if (this.ended) this.ended.ready = [m.ready, m.of]; return
       case 'result': {
         const g = this.game; if (!g || (this.ended && g.winner >= 0)) return
-        g.winner = m.winner; this.ended = { winner: m.winner, result: m.result, until: performance.now() + m.next * 1000, then: m.then, ready: [0, 0], alone: false }
+        g.winner = m.winner; this.ended = { winner: m.winner, result: m.result, until: performance.now() + m.next * 1000, then: m.then, ready: [0, 0], alone: false }; this.look()
         if (this.paused) this.play()
         if (m.result) void api<Me>('me').then(x => { this.me = x }).catch(() => {})
       }
@@ -266,6 +274,7 @@ export class App {
   private frame(now: number, dt: number) {
     this.view.motion = settings.smear; this.view.bright = settings.bright; this.view.pace.on = settings.smooth; this.view.pace.goal = Math.min(QUALITY[this.view.quality].frames, settings.cap || 999); this.view.pace.frame(dt)
     this.frames++; if (now - this.fpsAt > 500) { this.fps = Math.round((this.frames * 1000) / (now - this.fpsAt)); this.frames = 0; this.fpsAt = now; this.hud.numbers([settings.fps && `${this.fps} fps`, settings.ping && this.game && this.game.link === this.net && `${Math.round(this.net.ping)} ms`].filter(Boolean).join('   ')) }
+    spread.haste = this.load.up
     const g = this.game
     if (g) {
       if (!this.load.up) { g.frame(now, dt); this.strip.frame() }
@@ -313,20 +322,31 @@ export class App {
   private status() {
     const s = this.ui.querySelector<HTMLElement>('.net'), up = this.net.state === 'open'
     if (s) { s.textContent = up ? `${Math.round(this.net.ping)} ms` : 'Connecting'; s.classList.toggle('off', !up) }
+    this.look()
     document.body.classList.toggle('offline', !!this.game?.link.stuck)
+  }
+
+  /** The next map comes while there is nothing else to do: never during a match, and not before the menus are whole. Once its files are here, its walls are worked out too. */
+  private look() {
+    const next = this.ended ? this.ended.then?.map : this.game || this.coming || document.body.classList.contains('still') ? '' : this.net.soon
+    if (!next || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
+    ahead.bring(next, 3); const { have, all } = ahead.far(next); if (have === all) placeAhead(next)
   }
 
   // ---- Pages ----
   show(name: string, push = true) {
+    const now = document.activeElement as HTMLElement | null; if (now && this.ui.contains(now)) this.left[this.screen] = now.dataset.key
     if (push && this.screen && name && this.screen !== name && !['queue', ''].includes(this.screen)) this.stack.push(this.screen)
-    const again = name === this.screen; if (!again && (name === 'pause' || name === 'results')) this.sound.play('open'); this.screen = name; this.put(!again)
+    const again = name === this.screen; if (!again && (name === 'pause' || name === 'results')) this.sound.play('open'); this.screen = name; this.put(!again, push ? undefined : this.left[name])
   }
+  /** What was marked on each page when it was left: going back finds it marked again. */
+  private left: Record<string, string | undefined> = {}
   /** Where something can be typed. */
   private fields() { return [...this.ui.querySelectorAll<HTMLInputElement>('input:not([type=range],[hidden])')] }
   /** Draws the page again where it stands: same focus, same scroll, and what was typed is still there. */
   fresh() { this.put(false) }
-  private put(enter: boolean) {
-    const now = document.activeElement, held = !enter && now instanceof HTMLElement && this.ui.contains(now) ? now.dataset.key : undefined, scrolled = enter ? [] : [...this.ui.querySelectorAll('.scroll,.shelf,.rail')].map(e => e.scrollTop), typed = enter ? [] : this.fields().map(i => [i.dataset.key, i.value])
+  private put(enter: boolean, mark?: string) {
+    const now = document.activeElement, held = !enter && now instanceof HTMLElement && this.ui.contains(now) ? now.dataset.key : mark, scrolled = enter ? [] : [...this.ui.querySelectorAll('.scroll,.shelf,.rail')].map(e => e.scrollTop), typed = enter ? [] : this.fields().map(i => [i.dataset.key, i.value])
     this.page.gone?.(); this.ui.hidden = !this.screen; this.ui.className = `ui ${this.screen} ${enter ? 'enter' : ''}`
     if (!this.screen) { this.typer.close(); this.page = { body: [] }; this.ui.replaceChildren(); return }
     const page = PAGES[this.screen](this); this.page = page; this.ui.replaceChildren(...page.body.filter(x => x !== null))
@@ -334,7 +354,8 @@ export class App {
     this.status()
     for (const i of this.fields()) { const t = typed.find(([k]) => k === i.dataset.key); if (t && !i.disabled) i.value = t[1]! }
     this.typer.follow(enter ? [] : this.fields())
-    if (!enter) { [...this.ui.querySelectorAll('.scroll,.shelf,.rail')].forEach((e, i) => { e.scrollTop = scrolled[i] ?? 0 }); const f = held && focusables(this.ui).find(e => e.dataset.key === held); if (f) { f.focus({ preventScroll: true }); return } }
-    begin(this.ui)
+    if (!enter) [...this.ui.querySelectorAll('.scroll,.shelf,.rail')].forEach((e, i) => { e.scrollTop = scrolled[i] ?? 0 })
+    const f = held && focusables(this.ui).find(e => e.dataset.key === held)
+    if (f) f.focus({ preventScroll: !enter }); else begin(this.ui)
   }
 }

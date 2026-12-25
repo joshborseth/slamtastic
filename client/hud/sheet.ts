@@ -1,6 +1,7 @@
 /** One picture with every letter, sign and medal the HUD can show, made behind the loading screen for the size the screen has.
  *  Red is the thing itself, which takes any colour, green is the shade around it. Medals and patches stand in it as they are. */
 import * as THREE from 'three'
+import { breath } from '../gfx/breath.ts'
 import { ARMS } from './arms.ts'
 import { badge, ICONS, MEDALS, medalArt, type Medal } from './icons.ts'
 
@@ -75,7 +76,7 @@ export class Sheet {
       s.pieces.set(`${n}${id}`, p); jobs.push(() => s.ink(p, (g, x, y) => g.drawImage(red.canvas, (w - all) / 2 + x, y)))
     } }
     // Room for what comes later: patches, keys, and names in other letters.
-    s.canvas.width = W; s.canvas.height = s.floor = Math.min(4096, s.at.y + s.at.row + Math.ceil(em * 22)); g.fillStyle = '#000'; for (const j of jobs) j()
+    s.canvas.width = W; s.canvas.height = s.floor = Math.min(4096, s.at.y + s.at.row + Math.ceil(em * 22)); g.fillStyle = '#000'; for (const j of jobs) { await breath(); j() }
     s.texture.needsUpdate = true
     return s
   }

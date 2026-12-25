@@ -51,8 +51,8 @@ export function magazines(id: number) {
 }
 /** Places come as short numbers to load quickly. Everyone else expects metres. */
 function unpack(m: THREE.Mesh, sight?: Sight) {
-  const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), v = new THREE.Vector3()
-  for (let i = 0; i < from.count; i++) { v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x); (sight ? widened(sight, v, m.name !== 'body') : v).toArray(to, i * 3) }
+  const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), k = m.scale.x, v = new THREE.Vector3()
+  for (let i = 0; i < from.count; i++) { v.set(from.getX(i) * k, from.getY(i) * k, from.getZ(i) * k); if (sight) widened(sight, v, m.name !== 'body'); to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3)); g.computeBoundingSphere(); g.computeBoundingBox()
   if (/(^|[.])(glass|back)$/.test((m.userData.name as string) ?? m.name)) round(g)
   return g
@@ -140,11 +140,11 @@ export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ?
   }
 }
 
-/** Behind the loading screen: the light version of every gun and every camouflage of these people, so nobody who changes guns stops the picture. The full guns come along quietly while the match runs, those in `hands` first: whoever takes us down is seen through their own eyes a moment later. Call the answer when the match is over. */
-export async function stock(looks: Paint[], hands: number[]) {
+/** Behind the loading screen: the light version of every gun and every camouflage of these people, so nobody who changes guns stops the picture. The full guns come along quietly once the match has `begun`, those in `hands` first: whoever takes us down is seen through their own eyes a moment later. Call the answer when the match is over. */
+export async function stock(looks: Paint[], hands: number[], begun: Promise<void>) {
   let over = false; const kept: string[] = []
   const [letGo] = await Promise.all([holdCamos(looks.flatMap(l => [l.gunCamo, l.sideCamo ?? 0])), ...GUN_FILES.map(f => kit(f, true))])
-  const rest = async () => { for (const file of new Set([...hands, ...GUN_FILES.keys()].map(i => GUN_FILES[i]))) { if (over) return; kept.push(file); users.set(file, (users.get(file) ?? 0) + 1); await kit(file, false).catch(() => {}) } }
+  const rest = async () => { await begun; for (const file of new Set([...hands, ...GUN_FILES.keys()].map(i => GUN_FILES[i]))) { if (over) return; kept.push(file); users.set(file, (users.get(file) ?? 0) + 1); await kit(file, false).catch(() => {}) } }
   void rest()
   return () => { over = true; for (const f of kept) users.set(f, users.get(f)! - 1); void tidy(); letGo() }
 }

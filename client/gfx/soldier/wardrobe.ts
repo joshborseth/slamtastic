@@ -1,5 +1,6 @@
 /** What each choice in a look is made of: which pieces, and which tiles of which sheet they need. */
 import type { Look } from '../../../shared/look.ts'
+import { breath } from '../breath.ts'
 import { HAIR } from './paint.ts'
 import { CORNER, joined, parts, piece, type Change } from './parts.ts'
 import { sheets } from './sheets.ts'
@@ -57,7 +58,7 @@ export function outfit(look: Look) {
 export async function gather(look: Look) { await Promise.all(outfit(look).tiles.map(t => sheets.tile(...t))) }
 /** The whole soldier as one mesh, the colour of their skin, and how much paler or darker the hands have to be to go with it. */
 export async function dressed(look: Look) {
-  await parts
+  await parts; await breath()
   // A cap's peak would go through the breather's glass, so it is turned round. Jetpacks sit on the back of whatever is worn.
   const { names, over } = outfit(look), kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = look.mask === 6, out = (kit.back as number) - 0.176
   const how: Record<string, Change | undefined> = { [head]: under(over, back), [CAP]: back ? behind : undefined, [HEADSET]: names.includes(HEADSET) ? bent(look.face) : undefined, [`pack${look.pack}`]: (at, i) => { at[i * 3 + 2] += out } }

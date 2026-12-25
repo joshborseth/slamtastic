@@ -17,7 +17,7 @@ if (q.has('count')) countReads()
 if (q.has('dice')) { let dice = 1; Math.random = () => (dice = (dice * 48271) % 2147483647) / 2147483647 }
 const view = new View(document.getElementById('view') as HTMLCanvasElement)
 view.setQuality((q.get('quality') ?? 'balanced') as Quality); view.pace.on = false; view.handsOn = false; view.look.exposure = map.exposure; view.setFov(90)
-const world = await loadWorld(map, view.renderer, view.scene, 4096, () => {})
+const world = await loadWorld(map, view, new AbortController().signal)
 view.world(world)
 await view.warm()
 let start = performance.now(), held: number | null = null, n = 0, fly: ((t: number) => number[]) | null = null

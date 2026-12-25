@@ -1,5 +1,6 @@
 /** Many copies of many shapes in few calls. All shapes of a place lie in one heap, where each copy stands and how it is lit lies in one picture, and a short list says which copies to draw. So a material is set up once a frame, however many things are made of it. */
 import * as THREE from 'three'
+import { breath } from './breath.ts'
 
 /** Copies in a row of the picture, and what each has there: three rows of its place, its tint and how much sky it sees, its patch of the light map, its own light. */
 const ROW = 64, TEXELS = 8, LIST = 1024
@@ -41,9 +42,11 @@ export class Heap {
     if (!s) { const count = g.index?.count ?? g.attributes.position.count; this.shapes.set(g, (s = { start: this.ends, count })); this.ends += count; this.corners += g.attributes.position.count }
     return s
   }
-  close() {
+  /** Puts them all together, one after the other. */
+  async close() {
     const n = this.corners, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Float32Array(n * 2), uv1 = new Uint16Array(n * 2), color = new Uint8Array(n * 4).fill(255), idx = new Uint32Array(this.ends); let v = 0
     for (const [g, { start }] of this.shapes) {
+      await breath()
       const a = g.attributes, m = a.position.count
       for (let i = 0; i < m; i++) {
         const o = v + i; pos[o * 3] = a.position.getX(i); pos[o * 3 + 1] = a.position.getY(i); pos[o * 3 + 2] = a.position.getZ(i)

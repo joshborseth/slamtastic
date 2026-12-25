@@ -11,6 +11,7 @@ import { astray as foundry } from '../shared/maps/foundry.ts'
 import { astray as range } from '../shared/maps/range.ts'
 import { astray, stormbreak } from '../shared/maps/stormbreak.ts'
 import { check } from '../tools/check.ts'
+import { needs } from '../tools/needs.ts'
 import { compare } from '../tools/solid.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
@@ -41,4 +42,9 @@ test('shots pass above the sloping sides of a barrier, bodies do not', () => {
 test('what the pages say about a map before it is there is what the map says', () => {
   expect(Object.keys(CARDS).sort()).toEqual(Object.keys(MAPS).sort())
   for (const [id, m] of Object.entries<GameMap>(MAPS)) { const { name, place, sky, of } = m; expect(CARDS[id]).toEqual({ id, name, place, sky, ...(of && { of }) }) }
+})
+
+test('what a page brings ahead for a place is what stands there', async () => {
+  const root = new URL('..', import.meta.url).pathname, files = [...new Bun.Glob('**/*').scanSync(`${root}/public`)].map(f => `/${f}`), lists = await needs(files), of = (id: string) => new Set(lists[id].map(i => files[i]))
+  for (const [id, map] of Object.entries(MAPS)) for (const f of ['/slam.wasm', `/maps/${id}.light`, `/sky/${map.sky}.webp`, ...map.props.map(p => `/props/${p.name}.glb`)]) expect(of(id).has(f)).toBe(true)
 })

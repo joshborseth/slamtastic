@@ -4,8 +4,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { GameMap, Move, Prop } from '../../shared/map.ts'
 import { LIGHT_WIDTH, linear, MATERIALS, type Patches } from '../../shared/mesh.ts'
 import { PROPS, type PropInfo } from '../../shared/props.ts'
+import { breath } from './breath.ts'
 import { grained, lit, surface, texture, type From } from './materials.ts'
 import { Copies, Heap, Pack, packed, type Run } from './pack.ts'
+import { outside, type cover } from './roof.ts'
 import { veil } from './thrift.ts'
 import { sway, swayDepth } from './wind.ts'
 import { again } from '../file.ts'
@@ -19,14 +21,15 @@ const gltf = new GLTFLoader()
 const shapes = new Map<string, Promise<Shape>>()
 function shape(name: string) {
   let p = shapes.get(name)
-  if (!p) shapes.set(name, (p = again(() => gltf.loadAsync(`/props/${name}.glb`)).then(g => {
+  if (!p) shapes.set(name, (p = again(() => gltf.loadAsync(`/props/${name}.glb`)).then(async g => {
+    await breath()
     const out: Shape = { near: [], far: [] }
     g.scene.updateWorldMatrix(true, true)
     g.scene.traverse(o => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
-      const mat = m.material as THREE.Material, geo = m.geometry, flat = new Float32Array(geo.attributes.position.count * 3), v = new THREE.Vector3()
-      for (let i = 0; i < flat.length / 3; i++) v.fromBufferAttribute(geo.attributes.position, i).applyMatrix4(m.matrixWorld).toArray(flat, i * 3)
+      const mat = m.material as THREE.Material, geo = m.geometry, from = geo.attributes.position, flat = new Float32Array(from.count * 3), e = m.matrixWorld.elements
+      for (let i = 0, k = 0; i < from.count; i++) { const x = from.getX(i), y = from.getY(i), z = from.getZ(i); flat[k++] = e[0] * x + e[4] * y + e[8] * z + e[12]; flat[k++] = e[1] * x + e[5] * y + e[9] * z + e[13]; flat[k++] = e[2] * x + e[6] * y + e[10] * z + e[14] }
       geo.setAttribute('position', new THREE.BufferAttribute(flat, 3))
       if (geo.attributes._paint) { geo.setAttribute('color', geo.attributes._paint); geo.deleteAttribute('_paint') }
       geo.computeBoundingSphere(); geo.computeBoundingBox()
@@ -92,7 +95,10 @@ export class Props {
   /** `probe` gives twelve numbers of light for a prop without a patch: for each colour the mean and which way it leans. `open` says how much of the sky it sees. */
   constructor(private map: GameMap, private mesh: Patches, private light: THREE.Texture | null, private probe: (index: number, p: Prop, info?: PropInfo) => ArrayLike<number>, private open: (index: number) => number) {}
 
-  async load() {
+  /** The shapes of everything that stands in a place. */
+  static fetch(map: GameMap) { return Promise.all([...new Set(map.props.map(p => p.name))].map(shape)) }
+  /** In pieces, so that the page goes on meanwhile. */
+  async load(off: AbortSignal, lies: typeof cover.of) {
     const kinds = new Map<string, number[]>(), here = new Set(this.map.props.map(p => p.name))
     // The last place's shapes and pictures go. Its materials are only forgotten: their programs stay compiled for the next one like them.
     skins.clear(); for (const k of shapes.keys()) if (!here.has(k)) shapes.delete(k)
@@ -107,12 +113,13 @@ export class Props {
     this.round = new Float32Array(many * 4); this.lod = new Uint8Array(many)
     const packs = new Map<string, Pack>(), run = (size: number): Run => ({ from: (listed += size) - size, size, fine: size, simple: 0 })
     for (const { name, mapped, moves, which, src } of all) {
+      await breath(); off.throwIfAborted()
       const info = PROPS[name], list = which.map(i => this.map.props[i]), wide = info ? Math.max(...info.max.map((v, i) => v - info.min[i])) : 1, live = moves || info?.wind === 'tree', seen = run(which.length)
       const kind: Kind = { list, info, first, seen, cast: live ? run(which.length) : seen, simple: src.far.length > 0, from: info?.near ?? 9 + wide * 7, gone: info?.gone ?? Infinity, moves, live }
       this.kinds.push(kind); first += which.length; if (moves) this.moving = first
       const light = mapped ? this.light : null, tinted = list.some(p => p.tint !== undefined)
       for (const [parts, simple] of [[src.near, false], [src.far, true]] as const) for (const p of parts) {
-        const m = skin(p, light ? true : 'own', light, info, true, tinted), draw = { shape: this.heap.add(p.geo), seen, cast: kind.cast, simple }, key = `${m.uuid}${live}`
+        const m = outside(lies, () => skin(p, light ? true : 'own', light, info, true, tinted)), draw = { shape: this.heap.add(p.geo), seen, cast: kind.cast, simple }, key = `${m.uuid}${live}`
         let pack = packs.get(key)
         if (!pack) {
           packs.set(key, (pack = new Pack(this.heap, m))); pack.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? m.map : null)
@@ -128,8 +135,9 @@ export class Props {
         ahead.draws.push(draw)
       }
     }
-    this.heap.close(); this.copies = new Copies(many, listed); this.trash.push(this.heap.geo, this.copies)
-    all.forEach(({ which, src, mapped }, n) => which.forEach((i, k) => this.write(this.kinds[n], this.kinds[n].first + k, i, src, !!mapped)))
+    await this.heap.close(); this.copies = new Copies(many, listed); this.trash.push(this.heap.geo, this.copies)
+    for (const [n, { which, src, mapped }] of all.entries()) { which.forEach((i, k) => this.write(this.kinds[n], this.kinds[n].first + k, i, src, !!mapped)); await breath() }
+    off.throwIfAborted()
   }
   /** Writes down where a copy stands and how it is lit. */
   private write(k: Kind, at: number, i: number, src: Shape, mapped: boolean) {

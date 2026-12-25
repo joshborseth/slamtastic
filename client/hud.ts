@@ -41,7 +41,10 @@ export class Hud {
 
   // ---- The sheet everything is drawn from ----
   /** Behind the loading screen: letters, signs, medals, patches and keys, all sent to the card. */
-  async ready(view: View, who: Who[]) { this.view = view; view.over = r => this.ink.draw(r); this.who = who; await this.make(); if (this.radar.plan) view.renderer.initTexture(this.radar.plan) }
+  async ready(view: View, who: Who[]) { this.ahead(view, who); await this.coming; this.coming = null; if (this.ink.sheet?.em !== this.em) await this.make(); this.people(this.ink.sheet!); view.over = r => this.ink.draw(r); if (this.radar.plan) view.renderer.initTexture(this.radar.plan) }
+  /** The same for any map, so it can be begun while the map still comes. */
+  ahead(view: View, who: Who[]) { this.view = view; this.who = who; this.coming ??= this.make().catch(() => {}) }
+  private coming: Promise<void> | null = null
   /** One step of the HUD in pixels of the canvas: it grows with the screen, so 1080p and 4K look alike. */
   private get em() { const c = this.view!.renderer.domElement; return (Math.max(13, Math.min(this.high * 0.0172, this.wide * 0.0097)) * c.width) / this.wide }
   private async make() {

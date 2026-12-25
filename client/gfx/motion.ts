@@ -1,5 +1,6 @@
 /** What a shutter and a lens do to a moving picture: turning fast smears the world along the way, and what is out of focus goes soft. The gun in the hands stays sharp. */
 import * as THREE from 'three'
+import { retire } from './free.ts'
 import { pass, sheet, type Painter, type Stage } from './passes.ts'
 import type { Shade } from './shade.ts'
 
@@ -66,5 +67,5 @@ export class Motion {
       p.draw(m, to[i], w, h)
     }
   }
-  dispose() { this.mid.dispose(); this.out.dispose(); for (const m of this.all) m.dispose() }
+  dispose() { this.mid.dispose(); this.out.dispose(); retire(this.all) }
 }

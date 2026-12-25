@@ -4,7 +4,9 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { SKY_SUN, skyTurn, type GameMap } from '../../shared/map.ts'
 import { linear } from '../../shared/mesh.ts'
 import { AIR, air } from './air.ts'
-import { again } from '../file.ts'
+import { breath } from './breath.ts'
+import { picture } from '../carrier.ts'
+import { file } from '../file.ts'
 
 export type Sky = {
   dome: THREE.Mesh; env: THREE.Texture
@@ -20,24 +22,24 @@ const strong = (c: number) => c / (1.12 - 0.82 * c)
 
 export async function loadSky(map: GameMap, renderer: THREE.WebGLRenderer): Promise<Sky> {
   const turn = skyTurn(map), whole = ((turn % 1) + 1) % 1
-  const [hdr, pic] = await Promise.all([again(() => new HDRLoader().loadAsync(`/sky/${map.sky}.hdr`)), again(() => new THREE.TextureLoader().loadAsync(`/sky/${map.sky}.webp`))])
-  const im = hdr.image as unknown as { width: number; height: number; data: Uint16Array }, shift = Math.round(whole * im.width), turned = new Uint16Array(im.data.length)
-  for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) {
-    const a = (y * im.width + ((x + shift) % im.width)) * 4, b = (y * im.width + x) * 4
-    turned.set(im.data.subarray(a, a + 4), b)
-  }
+  const [bytes, image] = await Promise.all([file(`/sky/${map.sky}.hdr`), picture(`/sky/${map.sky}.webp`, true)])
+  await breath()
+  const { width, height, data } = new HDRLoader().parse(bytes) as unknown as { width: number; height: number; data: Uint16Array }, row = width * 4, shift = Math.round(whole * width) % width * 4, turned = new Uint16Array(data.length)
+  for (let at = 0; at < data.length; at += row) { turned.set(data.subarray(at + shift, at + row), at); turned.set(data.subarray(at, at + shift), at + row - shift) }
   // The sun is its own light, with shadows. Left in here, walls in the shade would mirror it. 0x4600 is 6 as a half float.
   for (let i = 0; i < turned.length; i++) if (turned[i] > 0x4600) turned[i] = 0x4600
-  im.data = turned
+  const hdr = new THREE.DataTexture(turned, width, height, THREE.RGBAFormat, THREE.HalfFloatType)
+  hdr.colorSpace = THREE.LinearSRGBColorSpace; hdr.minFilter = hdr.magFilter = THREE.LinearFilter; hdr.flipY = true
   hdr.mapping = THREE.EquirectangularReflectionMapping
   hdr.needsUpdate = true
   const pm = new THREE.PMREMGenerator(renderer), mirrored = pm.fromEquirectangular(hdr), env = mirrored.texture
-  pm.dispose(); hdr.dispose()
+  pm.dispose(); hdr.dispose(); await breath()
 
   // Under a storm the sky is darker than what the lightning, the lamps and the gap at the horizon light.
   const power = map.storm ? 0.6 : 1.25, glow = new THREE.Color(map.sunColor[0] / 6, map.sunColor[1] / 6, map.sunColor[2] / 6)
+  const pic = new THREE.Texture(image); pic.flipY = false; pic.needsUpdate = true
   pic.colorSpace = THREE.SRGBColorSpace; pic.wrapS = THREE.RepeatWrapping; pic.minFilter = THREE.LinearFilter; pic.generateMipmaps = false
-  const low = horizon(pic.image as CanvasImageSource, SKY_SUN[map.sky], power, linear(map.haze))
+  const low = horizon(image, SKY_SUN[map.sky], power, linear(map.haze))
   const seen = { ...air, uPic: { value: pic }, uTurn: { value: turn }, uPower: { value: power }, uSunC: { value: glow }, uTime: { value: 0 }, uBolt: { value: new THREE.Vector4(1, 0, 0, 0) }, uStars: { value: map.stars ?? 0 }, uWind: { value: new THREE.Vector2(0.8, 0.6) } }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: seen,
@@ -89,15 +91,15 @@ export async function loadSky(map: GameMap, renderer: THREE.WebGLRenderer): Prom
       if (sky.bolt < 0.004) sky.bolt = seen.uBolt.value.w = 0
       air.uAirFlash.value = sky.bolt * 0.9
     },
-    dispose() { air.uAirFlash.value = 0; mirrored.dispose(); pic.dispose(); dome.geometry.dispose(); (dome.material as THREE.Material).dispose() },
+    dispose() { air.uAirFlash.value = 0; mirrored.dispose(); pic.dispose(); image.close(); dome.geometry.dispose(); (dome.material as THREE.Material).dispose() },
   }
   return sky
 }
 
-/** Averages the picture just above the horizon in three directions. */
-function horizon(image: CanvasImageSource, sunAt: number, power: number, haze: [number, number, number]): Sky['low'] {
+/** Averages the picture just above the horizon in three directions. The picture is upside down, as the card wants it. */
+function horizon(image: ImageBitmap, sunAt: number, power: number, haze: [number, number, number]): Sky['low'] {
   const c = document.createElement('canvas'), W = c.width = 64, H = c.height = 64
-  const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(image, 0, 0, W, H)
+  const g = c.getContext('2d', { willReadFrequently: true })!; g.scale(1, -1); g.drawImage(image, 0, -H, W, H)
   const px = g.getImageData(0, 54, W, 7).data, lin = (v: number) => strong(linear(v << 16)[0])
   return [0, 0.25, 0.5].map(off => {
     const s = [0, 0, 0]; let n = 0

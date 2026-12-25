@@ -21,7 +21,7 @@ const wide = (text: string) => { ruler.font = '800 100px Slam'; return ruler.mea
 /** `team` 0 or 1 puts the team's colour on its edge. It is as wide as its box and 1/4 as high. */
 export function playerCard(p: CardOf, cls = '') {
   const l = p.look, name = p.name || 'Recruit'
-  return h('div', { class: `pcard ${cls} ${p.team === undefined ? '' : `t${p.team}`} ${p.me ? 'me' : ''}`, style: `--art:url(${cardArt(l.card)})` },
+  return h('div', { class: `pcard ${cls} ${p.team === undefined ? '' : `t${p.team}`} ${p.me ? 'me' : ''}`, style: `--art:${cardArt(l.card)}` },
     h('i', { class: 'art' }), patch(l.patch, 160),
     h('div', { class: 'who' }, h('b', { style: `--w:${wide(name) + (l.tag ? wide(l.tag) + 0.34 : 0)}` }, l.tag && h('em', {}, l.tag), name), h('span', {}, p.note ?? TITLES[l.title] ?? TITLES[0])),
     p.host && h('u', {}, 'Host'), p.rating !== undefined && badge(p.rating, 72))

@@ -1,6 +1,7 @@
 /** Side views of everything that takes somebody down, drawn once from the models themselves and handed to the page as `--gun0` and so on. */
 import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
+import { breath } from '../gfx/breath.ts'
 import { gun3D, knife3D } from '../gfx/guns.ts'
 import { Bomb, grenade } from '../gfx/things.ts'
 
@@ -23,17 +24,17 @@ async function draw(renderer: THREE.WebGLRenderer) {
   const c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = W; c.height = H
   scene.overrideMaterial = ink
   for (const [id, thing] of list) {
-    scene.clear(); scene.add(thing); thing.updateMatrixWorld(true); thing.traverse(o => o.layers.set(0)); box.setFromObject(thing); box.getSize(size); box.getCenter(mid)
+    await breath(); scene.clear(); scene.add(thing); thing.updateMatrixWorld(true); thing.traverse(o => o.layers.set(0)); box.setFromObject(thing); box.getSize(size); box.getCenter(mid)
     // As large as fits, seen from its right, so the barrel points the way it is read.
     const k = Math.max(size.z / W, size.y / H) * 1.04; cam.left = (-W * k) / 2; cam.right = (W * k) / 2; cam.top = (H * k) / 2; cam.bottom = (-H * k) / 2; cam.near = 0.01; cam.far = 10
     cam.position.set(mid.x + 5, mid.y, mid.z); cam.lookAt(mid); cam.updateProjectionMatrix()
     const was = renderer.getRenderTarget(), colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha()
     renderer.setRenderTarget(to); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, cam)
-    renderer.readRenderTargetPixels(to, 0, 0, W, H, raw); renderer.setRenderTarget(was); renderer.setClearColor(colour, alpha)
+    renderer.setRenderTarget(was); renderer.setClearColor(colour, alpha); await renderer.readRenderTargetPixelsAsync(to, 0, 0, W, H, raw)
     const pic = g.createImageData(W, H)
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = ((H - 1 - y) * W + x) * 4, b = (y * W + x) * 4; pic.data[b] = pic.data[b + 1] = pic.data[b + 2] = 255; pic.data[b + 3] = raw[a + 3] }
     // `long` is how much of the width it fills, so small ones do not float in an empty box.
-    g.putImageData(pic, 0, 0); const url = c.toDataURL('image/png'), long = size.z / k / W; ARMS.set(id, { url, long })
+    g.putImageData(pic, 0, 0); const url = URL.createObjectURL((await new Promise<Blob | null>(r => c.toBlob(r)))!), long = size.z / k / W; ARMS.set(id, { url, long })
     document.documentElement.style.setProperty(`--gun${id}`, `url(${url})`); document.documentElement.style.setProperty(`--long${id}`, long.toFixed(2))
   }
   to.dispose()

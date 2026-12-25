@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { kept } from '../free.ts'
 import { lit } from '../materials.ts'
 
 export const NOBODY = new THREE.Color(0.75, 0.75, 0.72), FOUGHT = new THREE.Color(1, 0.62, 0.05)
@@ -26,11 +27,14 @@ export class Machine {
   tube(r0: number, r1: number, h: number, color: number, p: Part = {}, sides = 20) { return this.add(new THREE.CylinderGeometry(r1, r0, h, sides), color, p) }
   hoop(r: number, thick: number, color: number, p: Part = {}, arc = 6.2832, sides = 64) { return this.add(new THREE.TorusGeometry(r, thick, 8, sides, arc), color, p) }
   cable(points: [number, number, number][], thick: number, color: number, p: Part = {}) { return this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(q => new THREE.Vector3(...q))), points.length * 6, thick, 6), color, p) }
-  /** Everything added so far, as one thing. `light` colours what shines. */
-  mesh(light: THREE.IUniform<THREE.Color>, layer = 0) {
-    const m = new THREE.Mesh(mergeGeometries(this.list), paint(light)); m.layers.set(layer); m.castShadow = layer === 0; m.receiveShadow = layer === 0; return m
-  }
+  /** Everything added so far, as one shape. */
+  shape() { return mergeGeometries(this.list) }
+  /** The same as one thing. `light` colours what shines. */
+  mesh(light: THREE.IUniform<THREE.Color>, layer = 0) { return whole(this.shape(), light, layer) }
 }
+const whole = (g: THREE.BufferGeometry, light: THREE.IUniform<THREE.Color>, layer: number) => { const m = new THREE.Mesh(g, paint(light)); m.layers.set(layer); m.castShadow = layer === 0; m.receiveShadow = layer === 0; return m }
+/** One that always looks the same, put together only the first time. */
+export const machine = (name: string, light: THREE.IUniform<THREE.Color>, layer: number, fill: (m: Machine) => void) => whole(kept(name, () => { const m = new Machine(); fill(m); return m.shape() }), light, layer)
 const paint = (light: THREE.IUniform<THREE.Color>) => lit(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff }), false, {
   key: 'machine', uniforms: { uLight: light },
   vertex: [['#include <common>', '#include <common>\nattribute vec3 aStuff; varying vec3 vStuff, vHere;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvStuff = aStuff; vHere = position;']],

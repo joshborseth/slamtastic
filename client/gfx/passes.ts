@@ -1,5 +1,7 @@
 /** What the passes over the finished picture share: a way to draw one, and the stage the world is drawn on. */
 import * as THREE from 'three'
+import { breath } from './breath.ts'
+import { press } from './squeeze.ts'
 
 type Uniforms = Record<string, THREE.IUniform>
 const QUAD = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }'
@@ -30,10 +32,44 @@ export class Painter {
   }
 }
 
-/** Compiles a scene and waits for it. Three.js has this too (`compileAsync`), but its wait never ends once something is thrown away meanwhile, by changing clothes for one. */
-export async function compiled(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.Camera) {
-  const props = (r as unknown as { properties: { get(m: THREE.Material): { currentProgram?: { isReady(): boolean } } } }).properties
-  for (let left = [...r.compile(scene, eye)]; left.length; left = left.filter(m => props.get(m).currentProgram?.isReady() === false)) await new Promise(r => setTimeout(r, 10))
+type Program = { program?: WebGLProgram; name: string; isReady(): boolean; getUniforms(): unknown; getAttributes(): unknown }
+type Kept = { get(m: THREE.Material): { programs?: Map<string, Program>; uniforms?: Uniforms } }
+const TURNED = [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide] as const, plain = new Map<string, THREE.MeshDepthMaterial>()
+/** What a thing is for the sun: the same shape in the material that three.js will draw its shadow with. */
+function shadow(o: THREE.Mesh) {
+  const skin = (Array.isArray(o.material) ? o.material[0] : o.material) as THREE.MeshStandardMaterial, { map, alphaMap, alphaToCoverage: soft } = skin, side = skin.shadowSide ?? TURNED[skin.side], alphaTest = soft ? 0.5 : skin.alphaTest, key = `${side} ${alphaTest ? [!!map, !!alphaMap] : ''}`
+  let m = o.customDepthMaterial as THREE.MeshDepthMaterial | undefined ?? plain.get(key); if (!m) plain.set(key, (m = new THREE.MeshDepthMaterial()))
+  if (o.customDepthMaterial || alphaTest) Object.assign(m, { map, alphaMap, alphaTest }); m.side = side
+  return Object.create(o, { material: { value: m } }) as THREE.Object3D
+}
+/** Has the card compile what hangs on `of`, as it will be drawn in `scene`, with its shadows. A few things at a time, so the page goes on meanwhile. `aim` sets what will be drawn on. Says which materials those are, for `compiled`. */
+export async function compile(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.Camera, of: THREE.Object3D = scene, aim = () => {}, off?: AbortSignal) {
+  const things: THREE.Mesh[] = [], made = new Set<THREE.Material>()
+  of.traverse(o => { if ((o as THREE.Mesh).material) things.push(o as THREE.Mesh) })
+  for (let i = 0; i < things.length && !off?.aborted; i += 8) {
+    const few = things.slice(i, i + 8), all = [...few, ...few.filter(o => o.castShadow).map(shadow)]
+    aim(); for (const m of r.compile({ traverse: (f: (o: THREE.Object3D) => void) => all.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D, eye, scene)) made.add(m); r.setRenderTarget(null)
+    await breath()
+  }
+  return made
+}
+/** Waits until these are compiled and all their pictures are on the card.
+ *  Three.js has something like it (`compileAsync`), but its wait never ends once something is thrown away meanwhile, by changing clothes for one. */
+export async function compiled(r: THREE.WebGLRenderer, made: Iterable<THREE.Material>, off?: AbortSignal) {
+  const kept = (r as unknown as { properties: Kept }).properties, list = [...new Set(made)], gl = r.getContext()
+  // Asking a program for its inputs makes the page wait until the card is through with all it was given. So the pictures come first, and nobody asks before the card is idle.
+  await press.settled()
+  const all = new Set(list.flatMap(m => [...(kept.get(m).programs?.values() ?? [])]))
+  for (const p of all) while (p.program && p.isReady() === false) await new Promise(r => setTimeout(r, 10))
+  await press.caught()
+  for (const p of all) if (p.program && !off?.aborted) {
+    if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) console.error(`${p.name} does not compile: ${gl.getProgramInfoLog(p.program)} ${gl.getAttachedShaders(p.program)?.map(s => gl.getShaderInfoLog(s)).join(' ')}`)
+    p.getUniforms(); p.getAttributes(); await breath()
+  }
+  for (const m of list) for (const t of [...Object.values(m), ...Object.values(kept.get(m).uniforms ?? {}).map(u => u?.value)]) {
+    if (off?.aborted) return
+    if (t instanceof THREE.Texture && t.version && t.image && !(t instanceof THREE.ExternalTexture || t instanceof THREE.DepthTexture || t.isRenderTargetTexture)) { r.initTexture(t); await breath() }
+  }
 }
 
 /** Things in the hands are drawn into this nearest sliver of the depth, so they never sink into a wall and every pass can tell them apart. Nothing of the world is ever this near. */

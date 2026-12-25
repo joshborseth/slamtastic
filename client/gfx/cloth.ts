@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Cloth, GameMap } from '../../shared/map.ts'
 import { EMBLEMS, paint, type EmblemId } from '../ui/emblems.ts'
 import { lit, painted, shared, texture } from './materials.ts'
+import { breath } from './breath.ts'
 import { WIND, wind } from './wind.ts'
 import { dice } from '../sums.ts'
 
@@ -79,7 +80,8 @@ const MOVE = /* glsl */ `
 
 const filled = (map: GameMap, p: number[]) => map.solids.some(s => p.every((v, i) => v > s.a[i] && v < s.b[i]))
 
-export function cloths(map: GameMap) {
+/** `out` makes something that knows the weather. */
+export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
   const list = map.cloths ?? []
   if (!list.length) return null
   // The sheet: one painting for each kind of cloth, however often it hangs.
@@ -140,14 +142,15 @@ export function cloths(map: GameMap) {
     }
   })
   const high = 2 ** Math.ceil(Math.log2(y + row)), board = document.createElement('canvas'); board.width = WIDTH; board.height = high
+  // All on the processor: fetching each picture back from the card would make the page wait for it.
   const g = board.getContext('2d', { willReadFrequently: true })!
-  for (const s of paints.values()) { const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; draw(one.getContext('2d')!, s.c, s.w, s.h, s.seed); g.drawImage(one, s.x, s.y) }
+  for (const s of paints.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; draw(one.getContext('2d', { willReadFrequently: true })!, s.c, s.w, s.h, s.seed); g.drawImage(one, s.x, s.y) }
   const map1 = painted(board)
   const weave = texture('/tex/canvas_nor.webp', false, true, { slope: true }).clone(); weave.channel = 2
   const geo = new THREE.BufferGeometry(), put = (n: string, a: number[], size: number) => geo.setAttribute(n, new THREE.Float32BufferAttribute(a, size))
   put('position', pos, 3); put('normal', nor, 3); put('uv', uv.map((u, i) => u / (i % 2 ? high : WIDTH)), 2); put('uv2', span.map(s => s * 2.2), 2); put('aSpan', span, 2); put('aAcross', across, 3); put('aCloth', move, 4); geo.setIndex(idx)
   const uniforms = { uWind: wind, uTime: shared.time }
-  const m = lit(new THREE.MeshStandardMaterial({ map: map1, normalMap: weave, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.86, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true }), false, {
+  const m = out(() => lit(new THREE.MeshStandardMaterial({ map: map1, normalMap: weave, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.86, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true }), false, {
     key: 'cloth', uniforms,
     vertex: [
       ['#include <common>', `#include <common>\n${MOVE}\nuniform vec3 uSun;`],
@@ -165,7 +168,7 @@ export function cloths(map: GameMap) {
           reflectedLight.directDiffuse += max( dot( - normal, directionalLights[ 0 ].direction ), 0.0 ) * 0.62 * directLight.color * diffuseColor.rgb * ( 0.35 + 0.65 * diffuseColor.rgb / max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 0.02 ) ) ) * RECIPROCAL_PI;
         #endif`],
     ],
-  })
+  }))
   const depth = new THREE.MeshDepthMaterial({ map: map1, alphaTest: 0.5, side: THREE.DoubleSide })
   depth.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOVE}`).replace('#include <begin_vertex>', 'vec3 wave = billow( position, normal, aCloth, aSpan ); vec3 transformed = position + normal * wave.x; transformed.y += abs( wave.x ) * aCloth.x * 0.25;') }
   depth.customProgramCacheKey = () => 'cloth'

@@ -12,7 +12,7 @@ import { arsenal } from './arsenal.ts'
 import { handsLab } from './hands.ts'
 import { anyLook, plain } from '../../shared/look.ts'
 const q = new URLSearchParams(location.search), view = new View(document.getElementById('view') as HTMLCanvasElement), w = window as any, map = MAPS[(q.get('map') ?? 'range') as 'range']
-view.world(await loadWorld(map, view.renderer, view.scene, 4096, () => {}))
+view.world(await loadWorld(map, view, new AbortController().signal))
 view.look.exposure = map.exposure; view.handsOn = false; view.setFov(60)
 const men: Soldier[] = []
 Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: number, z: number, yaw: number, pitch: number) { view.camera.position.set(x, y, z); view.camera.rotation.set(pitch, yaw, 0, 'YXZ') },

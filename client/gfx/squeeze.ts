@@ -1,6 +1,6 @@
 /** Pictures the graphics card squeezes itself, sixteen pixels into sixteen bytes: a quarter of the room, nothing extra to download, no copy kept in the page. */
 import * as THREE from 'three'
-import { read } from '../file.ts'
+import { pixels, type Loose } from '../carrier.ts'
 import { spread } from './spread.ts'
 
 export const VERT = '#version 300 es\nvoid main() { gl_Position = vec4( vec2( gl_VertexID % 2, gl_VertexID / 2 ) * 4.0 - 1.0, 0.0, 1.0 ); }'
@@ -48,8 +48,6 @@ void main() {
   for ( int i = 0; i < 16; i ++ ) { vec4 c = read( at + ivec2( i & 3, i >> 2 ) ); r[ i ] = c.r; g[ i ] = c.g; }
   o = uvec4( one( r ), one( g ) );
 }`
-/** A picture off the net. */
-export const picture = async (url: string, flip = false) => createImageBitmap(await read(url, r => r.blob()), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: flip ? 'flipY' : 'none' })
 
 /** `colour` is seen, `data` is read as it is, `slope` is a normal map, of which two numbers are kept. */
 export type Kind = 'colour' | 'data' | 'slope'
@@ -93,8 +91,17 @@ class Press {
   }
   /** One picture is on the card. */
   here(tex: THREE.Texture) { return this.pics.get(tex)?.at }
-  /** Everything asked for so far is on the card. */
-  async settled() { for (let n = -1; n !== this.pics.size;) { n = this.pics.size; await Promise.all([...this.pics.values()].map(p => p.at)) } }
+  /** Everything asked for so far is on the card. `step` hears how much of it is. */
+  async settled(step?: (n: number) => void) {
+    let done = 0; const seen = new Set<Pic>()
+    for (let more: Pic[]; (more = [...this.pics.values()].filter(p => !seen.has(p))).length;) { for (const p of more) { seen.add(p); void p.at!.then(() => step?.(++done / seen.size)) } await Promise.all(more.map(p => p.at)) }
+  }
+  /** The card is through with everything it was given so far. */
+  async caught() {
+    const gl = this.gl, mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!mark) return
+    while (!gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise(r => setTimeout(r, 4))
+    gl.deleteSync(mark)
+  }
   drop(tex: THREE.Texture) {
     const p = this.pics.get(tex); if (!p) return
     this.pics.delete(tex); if (p.on) this.gl.deleteTexture(p.on)
@@ -102,7 +109,7 @@ class Press {
   }
   private async bring(p: Pic) {
     try {
-      const im = await picture(p.url, p.flip); await this.started
+      const im = await pixels(p.url, p.flip); await this.started
       try { await spread.run(this.squeeze(p, im)) } finally { im.close() }
     } catch (e) { console.error(`No picture ${p.url}`, e) }
   }
@@ -117,18 +124,13 @@ class Press {
     return p
   }
   /** Between two steps others draw: each step brings along all it needs. */
-  private *squeeze(p: Pic, im: ImageBitmap) {
+  private *squeeze(p: Pic, im: Loose) {
     if (!this.pics.has(p.shown[0])) return
     const { kind, repeat, whole } = p, gl = this.gl, { width: w, height: h } = im, seen = kind === 'colour', levels = Math.floor(Math.log2(Math.max(w, h))) + 1, plain = !this.able || whole || w % 4 > 0 || h % 4 > 0
     const from = gl.createTexture()!, take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
     take(); gl.texStorage2D(gl.TEXTURE_2D, levels, seen ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h)
     const rows = Math.max(16, Math.floor(BITE / w))
-    for (let y = 0; y < h; y += rows) {
-      if (y) { yield; take() }
-      for (const k of [gl.UNPACK_FLIP_Y_WEBGL, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL]) gl.pixelStorei(k, false)
-      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS]) gl.pixelStorei(k, 0)
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, Math.min(rows, h - y), gl.RGBA, gl.UNSIGNED_BYTE, im); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
-    }
+    for (let y = 0; y < h; y += rows) { if (y) { yield; take() } im.put(gl, y, Math.min(rows, h - y)) }
     gl.generateMipmap(gl.TEXTURE_2D)
     let to = from
     if (!plain) {

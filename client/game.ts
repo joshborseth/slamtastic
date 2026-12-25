@@ -25,6 +25,7 @@ import { Cine } from './hud/cine.ts'
 import { Calls } from './match/calls.ts'
 import { Clock } from './match/clock.ts'
 import { Director } from './match/director.ts'
+import { wayAhead } from './match/entrance.ts'
 import { Eyes } from './match/eyes.ts'
 import { Hits } from './match/hits.ts'
 import { News } from './match/news.ts'
@@ -82,21 +83,22 @@ export class Game {
     hud.start(this.map, MODES[info.mode].name, info.kind, info.mode)
     sound.scene(this.map, this.rules.cast); hud.hints.shown = () => sound.play('hint')
   }
-  private stocked: Promise<() => void> | null = null
+  private stocked: Promise<() => void> | null = null; private begin!: () => void; private begun = new Promise<void>(r => { this.begin = r })
   /** Behind the loading screen: everything the match will show is loaded, compiled and sent to the graphics card, so nothing stops the picture later. */
   async prepare(step: (part: number) => void) {
     const r = this.view.renderer, slug = round(), glass = panes(), spots = this.map.spots.filter(s => s.kind === 1)
     await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
-    this.stocked = Promise.all([stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)]), stockKits()]).then(l => () => { for (const letGo of l) letGo() })
+    this.stocked = Promise.all([stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)], this.begun), stockKits(this.begun)]).then(l => () => { for (const letGo of l) letGo() })
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look, o.who?.kit)])])
     step(0.5)
     this.group.add(slug, glass); slug.visible = true; this.fx.rehearse(this.view.camera.position)
     const shown: THREE.Object3D[] = []; this.group.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o) } })
-    await this.view.warm(); step(0.9)
+    await this.view.warm(); step(0.8); await this.view.rehearse(this.group); step(0.95)
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
     for (const o of shown) o.visible = false; slug.visible = false; glass.removeFromParent(); free(glass); this.fx.clear()
-    this.late = []; this.ready = true; spread.gentle = true
+    if (this.last && this.alive && !this.trainer) await wayAhead(this)
+    this.late = []; this.ready = true; spread.gentle = true; this.begin()
   }
   /** Whether respawn is held past the mode minimum (watching KillCam, picking a class, or paused while dead). */
   holdingSpawn() { return !this.alive && this.mode !== L.M_FUSE && !this.over && (this.picking || !this.input.playing || this.director.holding) }

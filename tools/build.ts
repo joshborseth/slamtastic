@@ -1,6 +1,7 @@
 /** Builds everything the server serves: the rules as WebAssembly, their record layouts for TypeScript, and the page. */
 import { $ } from 'bun'
 import { existsSync } from 'node:fs'
+import { needs } from './needs.ts'
 
 const root = new URL('..', import.meta.url).pathname
 process.chdir(root)
@@ -30,11 +31,11 @@ async function core() {
   await $`blood build slam.drive --target wasm32-unknown-unknown --emit cdylib -o ../public/slam.wasm`.cwd('core').env(env)
 }
 
-/** Bundles for the browser. `files` is what client/files.ts will say in them. */
-async function bundle(entrypoints: string[], files: object = {}) {
+/** Bundles for the browser. `files` and `needs` are what client/files.ts will say in them. */
+async function bundle(entrypoints: string[], files: object = {}, needs: object = {}) {
   const r = await Bun.build({
     entrypoints, outdir: 'dist', minify: !process.env.PLAIN, target: 'browser', sourcemap: 'linked', naming: '[name].js',
-    plugins: [{ name: 'files', setup(b) { b.onLoad({ filter: /client\/files\.ts$/ }, () => ({ loader: 'js', contents: `export const FILES = ${JSON.stringify(files)}` })) } }],
+    plugins: [{ name: 'files', setup(b) { b.onLoad({ filter: /client\/files\.ts$/ }, () => ({ loader: 'js', contents: `export const FILES = ${JSON.stringify(files)}, NEEDS = ${JSON.stringify(needs)}` })) } }],
   })
   if (!r.success) throw new AggregateError(r.logs)
   for (const o of r.outputs) if (o.path.endsWith('.js')) console.log(o.path.split('/').pop(), `${Math.round(o.size / 1024)} KB`)
@@ -44,9 +45,9 @@ async function page(lab = false) {
   for (const f of new Bun.Glob('**/*').scanSync('public')) await count('public', f)
   // Whatever names a file gets its address, so the helper and the style come before the page that asks for them.
   const named = async (from: string, to: string) => Bun.write(`dist/${to}`, (await Bun.file(from).text()).replace(/(["(])(\/[\w./-]+)(?=[")])/g, (all, open, url) => (files[url] ? `${open}${url}?v=${files[url][0]}` : all)))
-  await bundle(['client/helper/work.ts']); await count('dist', 'work.js')
+  await bundle(['client/helper/work.ts', 'client/helper/carry.ts']); for (const f of ['work.js', 'carry.js']) await count('dist', f)
   for (const f of ['style.css', 'hud.css']) { await named(`client/${f}`, f); await count('dist', f) }
-  await bundle(['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts', 'tools/lab/hud.ts'] : [])], files); await count('dist', 'main.js')
+  await bundle(['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts', 'tools/lab/hud.ts'] : [])], files, await needs(Object.keys(files))); await count('dist', 'main.js')
   await named('client/index.html', 'index.html')
   if (lab) await $`cp tools/lab/lab.html tools/lab/place.html tools/lab/fx.html tools/lab/hud.html dist/`
 }
