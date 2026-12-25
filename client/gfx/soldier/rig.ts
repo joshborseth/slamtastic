@@ -36,9 +36,9 @@ export const vec = (x = 0, y = 0, z = 0) => (vecs[lentV++] ??= new V()).set(x, y
 export const afresh = () => { lentV = lentQ = 0 }
 const m1 = new THREE.Matrix4(), a1 = new V(), a2 = new V(), a3 = new V(), a4 = new V(), q1 = new Q(), q2 = new Q(), q3 = new Q(), e1 = new THREE.Euler()
 const euler = (x: number, y: number, z: number, out = quat()) => out.setFromEuler(e1.set(x, y, z, 'YXZ'))
+const basis = (x: V, y: V, q: Q) => { a1.copy(x).normalize(); a3.crossVectors(a1, y).normalize(); a2.crossVectors(a3, a1); return q.setFromRotationMatrix(m1.makeBasis(a1, a2, a3)) }
 /** The turn that brings one pair of directions onto another. The first of each pair is met exactly. */
 export function frame(out: Q, d: V, p: V, D: V, P: V) {
-  const basis = (x: V, y: V, q: Q) => { a1.copy(x).normalize(); a3.crossVectors(a1, y).normalize(); a2.crossVectors(a3, a1); return q.setFromRotationMatrix(m1.makeBasis(a1, a2, a3)) }
   basis(d, p, q1); basis(D, P, q2)
   return out.copy(q2).multiply(q1.invert())
 }

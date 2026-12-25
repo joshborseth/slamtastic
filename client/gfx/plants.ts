@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { groundAt, type GameMap } from '../../shared/map.ts'
 import { LIGHT_WIDTH, type Patches } from '../../shared/mesh.ts'
 import { lit, texture } from './materials.ts'
+import { Runs, type Shape } from './pack.ts'
+import { eye, sees } from './sight.ts'
 import { feet, WIND, wind } from './wind.ts'
 
 /** Each kind: how high and wide a blade is, how far a tuft spreads, blades a tuft, how much they droop, the colour at the root, at the tip and of dry blades (as light), and the ground it wants. */
@@ -20,22 +22,45 @@ const LEVELS = [[5.5, 1, 3], [17, 0.75, 2], [REACH, 0.4, 1]] as const
 /** How much of the grass is left at a distance. The same in the shader. */
 const left = (d: number) => Math.min(1, 1.15 / (1 + (d / 9) ** 1.6)) * (1 - THREE.MathUtils.smoothstep(d, REACH * 0.7, REACH))
 
-/** A tuft: `n` blades of `parts` pieces each, standing around the middle. The place along a blade is in y, which blade it is in the last attribute. */
-function tuft(n: number, parts: number, seed: number) {
-  const pos: number[] = [], blade: number[] = [], idx: number[] = []
-  let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647
-  for (let b = 0; b < n; b++) {
-    const a = (b / n) * Math.PI * 2 + rnd() * 1.4, out = 0.25 + rnd() * 0.75, face = a + (rnd() - 0.5) * 2.2, high = 0.45 + rnd() * 0.65, first = pos.length / 3
-    for (let i = 0; i <= parts; i++) for (const s of i === parts ? [0] : [-1, 1]) { pos.push(s, i / parts, b); blade.push(a, out, face, high) }
-    for (let i = 0; i < parts; i++) { const q = first + i * 2; if (i === parts - 1) idx.push(q, q + 1, q + 2); else idx.push(q, q + 1, q + 3, q, q + 3, q + 2) }
+/** Texels in a row of the picture of all tufts. Each has two: its place and turn, and its looks. */
+const ROW = 1024
+/** Six by six metres of one kind of grass: how many tufts from where in the list, the ball around them, and what is drawn of them now. */
+type Cell = { from: number; many: number; x: number; y: number; z: number; r: number; shown: number; level: number }
+
+/** The tuft at every level in one shape: `n` blades of `parts` pieces each, standing around the middle. The place along a blade is in y, which blade it is in the last attribute. */
+function tufts(blades: number) {
+  const pos: number[] = [], blade: number[] = [], idx: number[] = [], levels: Shape[] = []
+  LEVELS.forEach(([, share, parts], i) => {
+    const n = Math.max(2, Math.round(blades * share)), start = idx.length; let r = 7 + i * 4; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647
+    for (let b = 0; b < n; b++) {
+      const a = (b / n) * Math.PI * 2 + rnd() * 1.4, out = 0.25 + rnd() * 0.75, face = a + (rnd() - 0.5) * 2.2, high = 0.45 + rnd() * 0.65, first = pos.length / 3
+      for (let i = 0; i <= parts; i++) for (const s of i === parts ? [0] : [-1, 1]) { pos.push(s, i / parts, b); blade.push(a, out, face, high) }
+      for (let i = 0; i < parts; i++) { const q = first + i * 2; if (i === parts - 1) idx.push(q, q + 1, q + 2); else idx.push(q, q + 1, q + 3, q, q + 3, q + 2) }
+    }
+    levels.push({ start, count: idx.length - start })
+  })
+  const geo = new THREE.InstancedBufferGeometry(); geo.instanceCount = 0
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(pos.length).fill(127), 3, true)); geo.setAttribute('aBlade', new THREE.Float32BufferAttribute(blade, 4)); geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1))
+  return { geo, levels }
+}
+/** All grass of one kind. */
+class Lawn extends Runs {
+  readonly cells: Cell[] = []
+  constructor(geo: THREE.InstancedBufferGeometry, m: THREE.Material, private levels: Shape[]) { super(geo, m); this.receiveShadow = true }
+  protected runs() { for (const c of this.cells) if (c.shown) this.run(this.levels[c.level], c.from, c.shown) }
+  update() {
+    this.visible = false
+    for (const c of this.cells) {
+      c.shown = 0; if (!sees(c.x, c.y, c.z, c.r)) continue
+      const x = Math.max(0, Math.abs(c.x - eye.x) - CELL / 2), y = c.y - eye.y, z = Math.max(0, Math.abs(c.z - eye.z) - CELL / 2), d = Math.sqrt(x * x + y * y + z * z), k = left(d); if (k < 0.005) continue
+      c.level = d < LEVELS[0][0] ? 0 : d < LEVELS[1][0] ? 1 : 2; c.shown = Math.ceil(c.many * Math.min(1, k / 0.97 + 0.02)); this.visible = true
+    }
   }
-  return { pos: new THREE.Float32BufferAttribute(pos, 3), up: new THREE.BufferAttribute(new Int8Array(pos.length).fill(127), 3, true), blade: new THREE.Float32BufferAttribute(blade, 4), idx }
 }
 
 export function plants(map: GameMap, mesh: Patches, light: THREE.Texture | null) {
-  const group = new THREE.Group(), g = map.ground, trash: { dispose(): void }[] = [], cells: { x: number; z: number; y: number; n: number; levels: THREE.Mesh[] }[] = []
-  const list = (map.plants ?? []).filter(p => isGrass(p.name)), none = { group, update() {}, dispose() {} }
-  if (!g || !list.length) return none
+  const group = new THREE.Group(), g = map.ground, trash: { dispose(): void }[] = [], lawns: Lawn[] = [], list = (map.plants ?? []).filter(p => isGrass(p.name))
+  if (!g || !list.length) return null
   // Where something stands on the ground, on a finer grid.
   const FINE = 4, wide = (g.nx - 1) * g.step * FINE, taken = new Uint8Array(wide * (g.nz - 1) * g.step * FINE)
   for (const s of map.solids) {
@@ -63,17 +88,19 @@ export function plants(map: GameMap, mesh: Patches, light: THREE.Texture | null)
         c.push([x, at.y - 0.02, z, turn * Math.PI * 2, size * (0.55 + 0.45 * Math.min(1, share * 1.2)), rnd(), (rnd() + i / p.many) % 1, lush]); spots.set(key, c)
       }
     }
-    const tufts = LEVELS.map(([, share, parts], i) => tuft(Math.max(2, Math.round(kind.blades * share)), parts, 7 + i * 4))
+    const many = [...spots.values()].reduce((n, c) => n + c.length, 0), data = new Float32Array(ROW * Math.max(1, Math.ceil((many * 2) / ROW)) * 4), pic = new THREE.DataTexture(data, ROW, data.length / ROW / 4, THREE.RGBAFormat, THREE.FloatType)
     const m = lit(new THREE.MeshStandardMaterial({ lightMap: light, roughness: 0.62, metalness: 0, side: THREE.DoubleSide }), !!light, {
       key: 'grass', uniforms: {
-        uWind: wind, uFeet: feet, uSheet: { value: sheet }, uCorner: { value: new THREE.Vector2(g.x0, g.z0) }, uClouds: { value: texture('/tex/clouds.webp') },
+        uWind: wind, uFeet: feet, uSheet: { value: sheet }, uCorner: { value: new THREE.Vector2(g.x0, g.z0) }, uClouds: { value: texture('/tex/clouds.webp') }, uTufts: { value: pic },
         uBlade: { value: new THREE.Vector4(kind.high, kind.wide, kind.spread, kind.droop) }, uRoot: { value: new THREE.Vector3(...kind.root) }, uTip: { value: new THREE.Vector3(...kind.tip) }, uDry: { value: new THREE.Vector3(...kind.dry) }, uReach: { value: REACH },
       },
       vertex: [
         ['#include <common>', /* glsl */ `#include <common>
           ${WIND}
-          attribute vec4 aBlade, aSpot, aLook; uniform vec4 uFeet[ 8 ], uSheet, uBlade; uniform vec2 uCorner; uniform float uReach; uniform vec3 uRoot, uTip, uDry; uniform sampler2D uClouds; varying vec4 vGrass;`],
-        ['#include <uv_vertex>', light ? '#include <uv_vertex>\nvLightMapUv = uSheet.xy + ( aSpot.xz - uCorner ) * uSheet.zw;' : '#include <uv_vertex>'],
+          attribute vec4 aBlade; uniform highp sampler2D uTufts; uniform int uFrom; uniform vec4 uFeet[ 8 ], uSheet, uBlade; uniform vec2 uCorner; uniform float uReach; uniform vec3 uRoot, uTip, uDry; uniform sampler2D uClouds; varying vec4 vGrass;`],
+        ['#include <uv_vertex>', /* glsl */ `#include <uv_vertex>
+          int tuft = ( uFrom + gl_InstanceID ) * 2; ivec2 spot = ivec2( tuft % ${ROW}, tuft / ${ROW} ); vec4 aSpot = texelFetch( uTufts, spot, 0 ), aLook = texelFetch( uTufts, spot + ivec2( 1, 0 ), 0 );
+          ${light ? 'vLightMapUv = uSheet.xy + ( aSpot.xz - uCorner ) * uSheet.zw;' : ''}`],
         // The blade is built first, so its normal is ready for the light.
         ['#include <beginnormal_vertex>', /* glsl */ `
           float t = position.y, away = length( aSpot.xyz - cameraPosition ), size = aLook.x * 2.0, big = size;
@@ -121,35 +148,16 @@ export function plants(map: GameMap, mesh: Patches, light: THREE.Texture | null)
           reflectedLight.directDiffuse *= deepIn; reflectedLight.indirectDiffuse *= deepIn; reflectedLight.directSpecular *= vGrass.a * 0.6; reflectedLight.indirectSpecular *= vGrass.a * 0.5;`],
       ],
     })
-    trash.push(m)
+    const { geo, levels } = tufts(kind.blades), lawn = new Lawn(geo, m, levels); let from = 0
     for (const [key, all] of spots) {
       // In the order in which they sink away, so fewer can be drawn from further off.
       all.sort((a, b) => a[6] - b[6])
-      const spot = new Float32Array(all.length * 4), look = new Uint8Array(all.length * 4), box = new THREE.Box3()
-      all.forEach((v, i) => { spot.set(v.slice(0, 4), i * 4); look.set([Math.min(255, v[4] * 128), v[5] * 255, v[6] * 255, v[7] * 255], i * 4); box.expandByPoint(new THREE.Vector3(v[0], v[1], v[2])) })
-      const S = new THREE.InstancedBufferAttribute(spot, 4), L = new THREE.InstancedBufferAttribute(look, 4, true)
-      const make = (shape: ReturnType<typeof tuft>) => {
-        const geo = new THREE.InstancedBufferGeometry()
-        geo.setAttribute('position', shape.pos); geo.setAttribute('normal', shape.up); geo.setAttribute('aBlade', shape.blade); geo.setAttribute('aSpot', S); geo.setAttribute('aLook', L); geo.setIndex(shape.idx)
-        geo.instanceCount = all.length; geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geo.boundingSphere.radius += 1
-        const mesh = new THREE.Mesh(geo, m)
-        mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.grass = true
-        group.add(mesh); trash.push(geo)
-        return mesh
-      }
+      let lo = Infinity, hi = -Infinity
+      all.forEach((v, i) => { data.set([v[0], v[1], v[2], v[3], Math.min(1, v[4] / 2), v[5], v[6], v[7]], (from + i) * 8); lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]) })
       const [cx, cz] = key.split(',').map(Number)
-      cells.push({ x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, y: (box.min.y + box.max.y) / 2, n: all.length, levels: tufts.map(make) })
+      lawn.cells.push({ from, many: all.length, x: (cx + 0.5) * CELL, y: (lo + hi) / 2, z: (cz + 0.5) * CELL, r: Math.hypot(CELL * 0.71, (hi - lo) / 2) + 1.4, shown: 0, level: 0 }); from += all.length
     }
+    pic.needsUpdate = true; group.add(lawn); lawns.push(lawn); trash.push(m, geo, pic)
   }
-  return {
-    group,
-    update(camera: THREE.Camera) {
-      const e = camera.position
-      for (const c of cells) {
-        const d = Math.hypot(Math.max(0, Math.abs(c.x - e.x) - CELL / 2), Math.max(0, Math.abs(c.z - e.z) - CELL / 2), c.y - e.y), k = left(d), level = k < 0.005 ? -1 : LEVELS.findIndex(l => d < l[0])
-        c.levels.forEach((m, i) => { m.visible = i === level; if (m.visible) (m.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil(c.n * Math.min(1, k / 0.97 + 0.02)) })
-      }
-    },
-    dispose() { for (const t of trash) t.dispose() },
-  }
+  return { group, update() { for (const l of lawns) l.update() }, dispose() { for (const t of trash) t.dispose() } }
 }

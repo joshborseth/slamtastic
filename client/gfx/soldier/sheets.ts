@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { pixels, type Loose } from '../../carrier.ts'
 import { spread } from '../spread.ts'
-import { ETC_LINE, ETC_PAIR, HEAD, LINE, PAIR, VERT, type CompressMode } from '../squeeze.ts'
+import { build, ETC_LINE, ETC_PAIR, LINE, PAIR, type CompressMode } from '../squeeze.ts'
 
 export const LAYERS = 11
 const WIDE = 2048, TILE = 1024, WHOLE = 'vec3 whole( vec3 c ) { return mix( c / 12.92, pow( max( ( c + 0.055 ) / 1.055, vec3( 0.04045 ) ), vec3( 2.4 ) ), step( 0.04045, c ) ); }\n'
@@ -23,7 +23,7 @@ class Sheets {
   /** What the shader reads. They are there from the start, and fill up. */
   readonly colour = new THREE.ExternalTexture(); readonly slope = new THREE.ExternalTexture(); readonly what = new THREE.ExternalTexture()
   private gl!: WebGL2RenderingContext; private mode: CompressMode = 'none'
-  private programs = {} as Record<Kind, WebGLProgram>; private bench: WebGLTexture | null = null; private frame!: WebGLFramebuffer; private pipe: WebGLBuffer | null = null; private tray!: WebGLVertexArrayObject
+  private programs = {} as Record<Kind, Promise<WebGLProgram>>; private bench: WebGLTexture | null = null; private frame!: WebGLFramebuffer; private pipe: WebGLBuffer | null = null; private tray!: WebGLVertexArrayObject
   private tiles = new Map<string, Promise<void>>(); private spots = new Map<string, [number, number]>(); private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r })
 
@@ -42,11 +42,8 @@ class Sheets {
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       if (more) gl.texParameterf(gl.TEXTURE_2D_ARRAY, more.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, tight))
       this[k].sourceTexture = t
-      const p = (this.programs[k] = gl.createProgram()!)
       const enc = small ? PLAIN.replace('read(', k === 'colour' ? 'seen(' : 'read(').replace('out vec4 o;', 'out vec4 o; vec4 seen( ivec2 p ) { vec4 c = read( p ); return vec4( whole( c.rgb ), 1.0 ); }') : this.mode === 'etc' ? (k === 'slope' ? ETC_PAIR : ETC_LINE) : k === 'slope' ? PAIR : LINE
-      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, HEAD + WHOLE + READ[k] + enc]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s) }
-      gl.linkProgram(p)
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`soldier pictures: ${gl.getProgramInfoLog(p)} ${gl.getAttachedShaders(p)!.map(s => gl.getShaderInfoLog(s)).join(' ')}`)
+      this.programs[k] = build(gl, WHOLE + READ[k] + enc)
     }
     this.frame = gl.createFramebuffer()!; this.tray = gl.createVertexArray()!; this.bench = null; this.pipe = null
     if (!small) {
@@ -65,13 +62,13 @@ class Sheets {
   }
   private async fetch(name: string, layer: number, quarter: number) {
     const get = async (k: Kind) => {
-      const im = await pixels(`/soldiers/${name}_${k === 'colour' ? 'c' : k === 'slope' ? 'n' : 'm'}.webp`); await this.started
-      try { await spread.run(this.squeeze(k, im, layer, quarter)) } finally { im.close() }
+      const im = await pixels(`/soldiers/${name}_${k === 'colour' ? 'c' : k === 'slope' ? 'n' : 'm'}.webp`); await this.started; const way = await this.programs[k]
+      try { await spread.run(this.squeeze(k, way, im, layer, quarter)) } finally { im.close() }
     }
     await Promise.all([get('colour'), get('slope'), get('what')])
   }
-  private *squeeze(k: Kind, im: Loose, layer: number, quarter: number) {
-    const gl = this.gl, p = this.programs[k], from = gl.createTexture(), full = k === 'what' ? TILE / 2 : TILE
+  private *squeeze(k: Kind, p: WebGLProgram, im: Loose, layer: number, quarter: number) {
+    const gl = this.gl, from = gl.createTexture(), full = k === 'what' ? TILE / 2 : TILE
     const take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
     take(); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(im.width, im.height))) + 1, gl.RGBA8, im.width, im.height); im.put(gl); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
     yield; take()

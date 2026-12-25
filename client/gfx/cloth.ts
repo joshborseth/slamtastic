@@ -4,6 +4,7 @@ import type { Cloth, GameMap } from '../../shared/map.ts'
 import { EMBLEMS, paint, type EmblemId } from '../ui/emblems.ts'
 import { lit, painted, shared, texture } from './materials.ts'
 import { breath } from './breath.ts'
+import { told } from './sun.ts'
 import { WIND, wind } from './wind.ts'
 import { dice } from '../sums.ts'
 
@@ -103,6 +104,7 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
       pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); across.push(t.x, t.y, t.z); span.push(a * w, b * h); move.push(free(a, b), phase, push, ripple)
       uv.push(s.x + (part[0] + a * (part[2] - part[0])) * s.w, s.y + (part[1] + b * (part[3] - part[1])) * s.h)
     }
+    if (push || ripple) { const ball = new THREE.Sphere().setFromPoints(Array.from({ length: pos.length / 3 - first }, (_, i) => new THREE.Vector3().fromArray(pos, (first + i) * 3))); ball.radius += 0.1 + (Math.abs(push) + ripple) * 2.5; reach.push(ball) }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = first + j * (nx + 1) + i, r = q + nx + 1; idx.push(q, r, r + 1, q, r + 1, q + 1) }
   }
   const wood = place('rod', { kind: 'sail', at: [0, 0, 0], yaw: 0, w: 0.2, h: 0.2, color: 0x4a3524 }, 0.2, 0.2)
@@ -111,6 +113,8 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
     const d = q.clone().sub(p), l = d.length(), up = Math.abs(d.y / l) > 0.9 ? v(1, 0, 0) : v(0, 1, 0), s = d.clone().cross(up).normalize(), t = d.clone().cross(s).normalize()
     sheet(wood, sides, 1, 0.1, 0.1, 0, 0, 0, (a, b) => { const w = -a * Math.PI * 2; return p.clone().addScaledVector(d, b).addScaledVector(s, Math.cos(w) * r).addScaledVector(t, Math.sin(w) * r) }, () => 0, [0.3, 0.3, 0.7, 0.7])
   }
+  /** Around everything the wind moves. */
+  const reach: THREE.Sphere[] = []
   list.forEach((c, k) => {
     const key = `${c.kind}|${c.w}|${c.h}|${c.color}|${c.second}|${c.emblem}|${c.kind === 'banner' ? k % 3 : 0}`, cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), phase = (k * 2.399) % 6.283
     const at = (lx: number, ly: number, lz: number) => v(c.at[0] + lx * cy + lz * sy, c.at[1] + ly, c.at[2] + lz * cy - lx * sy)
@@ -141,11 +145,11 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
       }
     }
   })
-  const high = 2 ** Math.ceil(Math.log2(y + row)), board = document.createElement('canvas'); board.width = WIDTH; board.height = high
+  await breath(); const high = 2 ** Math.ceil(Math.log2(y + row)), board = document.createElement('canvas'); board.width = WIDTH; board.height = high
   // All on the processor: fetching each picture back from the card would make the page wait for it.
   const g = board.getContext('2d', { willReadFrequently: true })!
   for (const s of paints.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; draw(one.getContext('2d', { willReadFrequently: true })!, s.c, s.w, s.h, s.seed); g.drawImage(one, s.x, s.y) }
-  const map1 = painted(board)
+  await breath(); const map1 = painted(board); await breath()
   const weave = texture('/tex/canvas_nor.webp', false, true, { slope: true }).clone(); weave.channel = 2
   const geo = new THREE.BufferGeometry(), put = (n: string, a: number[], size: number) => geo.setAttribute(n, new THREE.Float32BufferAttribute(a, size))
   put('position', pos, 3); put('normal', nor, 3); put('uv', uv.map((u, i) => u / (i % 2 ? high : WIDTH)), 2); put('uv2', span.map(s => s * 2.2), 2); put('aSpan', span, 2); put('aAcross', across, 3); put('aCloth', move, 4); geo.setIndex(idx)
@@ -173,7 +177,7 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
   depth.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOVE}`).replace('#include <begin_vertex>', 'vec3 wave = billow( position, normal, aCloth, aSpan ); vec3 transformed = position + normal * wave.x; transformed.y += abs( wave.x ) * aCloth.x * 0.25;') }
   depth.customProgramCacheKey = () => 'cloth'
   const mesh = new THREE.Mesh(geo, m)
-  mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.cloth = mesh.userData.moves = true
+  mesh.customDepthMaterial = depth; mesh.onBeforeShadow = told; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.cloth = mesh.userData.moves = true
   geo.computeBoundingSphere(); geo.boundingSphere!.radius += 1
-  return { mesh, dispose() { geo.dispose(); m.dispose(); depth.dispose(); map1.dispose(); weave.dispose() } }
+  return { mesh, reach, dispose() { geo.dispose(); m.dispose(); depth.dispose(); map1.dispose(); weave.dispose() } }
 }

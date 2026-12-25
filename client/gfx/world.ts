@@ -16,13 +16,14 @@ import { plants } from './plants.ts'
 import { Props } from './props.ts'
 import { ropes } from './ropes.ts'
 import { press } from './squeeze.ts'
+import { look } from './sight.ts'
 import { Sun } from './sun.ts'
 import { wallsAhead } from './thrift.ts'
 import { loadSky, type Sky } from './sky.ts'
 import { ground, soils } from './terrain.ts'
 import { Halos } from './halos.ts'
 import { outside, wetUniforms } from './roof.ts'
-import { water } from './water.ts'
+import { chart, water } from './water.ts'
 import { QUALITY, type View } from './view.ts'
 import { Falls } from './weather.ts'
 export { model } from './props.ts'
@@ -42,6 +43,16 @@ export type World = {
 let early: { id: string; got: ReturnType<typeof building> } | null = null
 const building = (id: string) => ask('place', id)
 export const placeAhead = (id: string) => { if (early?.id !== id) { early = { id, got: building(id) }; early.got.catch(() => { early = null }) } }
+
+/** One of everything the place asked for ahead is painted with, for `view.learn`. Its pictures come along: they are on the card when somebody goes there. */
+export async function* samples(): AsyncGenerator<THREE.Object3D> {
+  if (!early) return
+  const { map, mesh } = await early.got, lies = liesIn(map), light = new THREE.DataTexture(new Uint8Array(4), 1, 1), dot = new THREE.BufferGeometry(); light.channel = 1
+  for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 3], ['aFace', 4]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n))
+  for (const name of mesh.groups.keys()) { const m = new THREE.Mesh(dot, outside(lies, () => surface(name, light))); m.castShadow = m.receiveShadow = true; yield m }
+  yield* Props.samples(map, mesh, light, lies)
+}
+const liesIn = (map: GameMap) => map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : ''
 
 /** `of` is the name of a place, or a map that has none. `off` ends it at its next stop, and nothing of it stays. `step` hears how much of the work is done, 0 to 1. */
 export async function loadWorld(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void = () => {}): Promise<World> {
@@ -74,7 +85,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   shared.glow.value.setRGB(map.sunColor[0] / 6, map.sunColor[1] / 6, map.sunColor[2] / 6)
 
   step(0.1); newRound()
-  const lies = map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : '', out = <T>(make: () => T) => outside(lies, make); wetUniforms.uPools.value = texture('/tex/clouds.webp')
+  const lies = liesIn(map), out = <T>(make: () => T) => outside(lies, make); wetUniforms.uPools.value = texture('/tex/clouds.webp')
   const still: THREE.Object3D[] = []
   for (const [name, g] of mesh.groups) {
     await live(breath())
@@ -99,11 +110,11 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   group.add(above.dome)
   const shade = new Sun(map, view.shadowSize, renderer), { sun } = shade
   group.add(sun, sun.target); trash.push(shade)
-  const sea = map.water !== undefined ? out(() => water(map)) : null
+  const depths = map.water !== undefined ? await live(chart(map)) : null, sea = depths && out(() => water(map, depths))
   if (sea) { sea.sky(above.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }
   step(0.2); await live(breath())
   const grass = out(() => plants(map, mesh, light))
-  fixed.add(grass.group); trash.push(grass); await live(breath())
+  if (grass) { fixed.add(grass.group); trash.push(grass) } await live(breath())
   const cloth = await cloths(map, out)
   if (cloth) { group.add(cloth.mesh); trash.push(cloth) }
   await live(breath())
@@ -114,7 +125,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   group.add(flat.group); trash.push(flat); await live(breath())
   const alive = life(map)
   group.add(alive.group); trash.push(alive)
-  if (map.ground) { const own = (await live(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.group); still.push(...g.group.children); trash.push(g) }
+  if (map.ground) { const own = (await live(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.mesh); still.push(g.mesh); trash.push(g) }
   scene.add(group); step(0.3)
   const first = await live(view.compile(group, off))
 
@@ -125,7 +136,9 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   // The card compiles while the pictures come. Shadows and roofs are looked at once, and leaves need theirs for that.
   const [made] = await live(Promise.all([view.compile(props.group, off), press.settled(n => step(0.5 + n * 0.3))]))
   await live(view.compiled([...first, ...made], off)); step(0.85)
-  props.whole(); await live(view.rehearse(group, off)); step(0.92); shade.settle(scene, still); step(0.95); await live(breath())
+  props.whole(); await live(view.rehearse(group, off)); step(0.92); shade.settle(scene, still, [...props.swaying, ...(cloth?.reach ?? [])]); step(0.95); await live(breath())
+  // Nothing of these ever moves again, so nobody has to ask each of their parts, every frame, where it is.
+  for (const g of [fixed, lights.group, flat.group]) g.updateMatrixWorld = () => {}
   const falls = new Falls(map, sun, still, scene, renderer, texture('/tex/clouds.webp'))
   const halos = new Halos(map)
   group.add(falls.group, halos.mesh); trash.push(falls, halos)
@@ -134,6 +147,6 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   return {
     map, film: colours, fixed, sun, sky: above, falls, halos,
     splash(at: { x: number; z: number }, power: number) { sea?.splash(at.x, at.z, power, shared.time.value) },
-    update(_dt: number, time: number, camera: THREE.Camera) { above.update(time); props.update(time, camera); grass.update(camera); sea?.update(camera as THREE.PerspectiveCamera, time) },
+    update(_dt: number, time: number, camera: THREE.Camera) { look(camera); above.update(time); props.update(time); grass?.update(); sea?.update(camera as THREE.PerspectiveCamera, time) },
   }
 }

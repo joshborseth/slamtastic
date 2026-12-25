@@ -72,9 +72,9 @@ export class Loading {
     this.fill('stopped', '', h('div', { class: 'name' }, h('h1', {}, again ? 'No picture' : 'One moment'), h('p', { class: 'where' }, again ? 'The graphics card stopped twice. Close other tabs and games that use it, then load the page again.' : 'The graphics card stopped answering. The picture is being built again.')), h('div', { class: 'sides' }, again ? b : ''))
     if (again) b.focus()
   }
-  /** Gone, once it has been up long enough. */
+  /** Gone, and one that says where it goes only once it has been up long enough. */
   async hide() {
     const mine = ++this.turn, r = this.road; if (r?.done === 1) { learn((performance.now() - (r.there || this.since)) / 1000); this.bar(1) } this.stop()
-    const left = this.since + SHORTEST - performance.now(); if (left > 0) await new Promise(r => setTimeout(r, left)); if (mine === this.turn) this.root.classList.add('off')
+    const left = this.since ? this.since + SHORTEST - performance.now() : 0; if (left > 0) await new Promise(r => setTimeout(r, left)); if (mine === this.turn) this.root.classList.add('off')
   }
 }

@@ -4,7 +4,7 @@ import { ask } from '../helper.ts'
 import type { Sheet } from '../helper/glass.ts'
 import { FILM, noFilm } from './film.ts'
 import { retire } from './free.ts'
-import { pass, SLIM, sheet, type Painter } from './passes.ts'
+import { OVER, pass, SLIM, sheet, type Painter } from './passes.ts'
 
 const v2 = () => ({ value: new THREE.Vector2() }), none = () => ({ value: null as THREE.Texture | null }), num = (n = 0) => ({ value: n })
 
@@ -90,12 +90,14 @@ const spread = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uStep
 const soften = () => pass(/* glsl */ `uniform sampler2D uTex; uniform highp sampler2D uNear2; uniform vec2 uPart, uTexel, uSize2; uniform vec3 uFocus; uniform float uTight;
   float off( float z ) { return z < 0.0 ? clamp( ( 0.2 + z ) * 7.0, 0.0, 1.0 ) * uFocus.z : clamp( abs( 1.0 - uFocus.x / z ) - 0.06, 0.0, 1.0 ) * uFocus.y; }
   void main() {
-    float me = off( texelFetch( uNear2, ivec2( gl_FragCoord.xy ), 0 ).r ), n = 0.0; vec3 c = vec3( 0.0 );
+    float me = off( texelFetch( uNear2, ivec2( gl_FragCoord.xy ), 0 ).r ), n = 0.0, wide[ 16 ], any = 0.0; vec3 c = vec3( 0.0 ); vec2 far[ 16 ];
     for ( int i = 0; i < 16; i ++ ) {
-      float a = float( i ) * 2.39996, r = sqrt( ( float( i ) + 0.3 ) / 16.0 ); vec2 o = vec2( cos( a ), sin( a ) ) * r * uTight;
-      vec2 at = clamp( vUv + o * vec2( uSize2.y / uSize2.x, 1.0 ) * 0.022, vec2( 0.0 ), vec2( 1.0 ) );
-      float w = i == 0 ? 0.2 : max( me, off( texelFetch( uNear2, ivec2( min( at * uSize2, uSize2 - 1.0 ) ), 0 ).r ) );
-      at = clamp( vUv + o * w * vec2( uSize2.y / uSize2.x, 1.0 ) * 0.022, vec2( 0.0 ), vec2( 1.0 ) );
+      float a = float( i ) * 2.39996, r = sqrt( ( float( i ) + 0.3 ) / 16.0 ); far[ i ] = vec2( cos( a ), sin( a ) ) * r * uTight * vec2( uSize2.y / uSize2.x, 1.0 ) * 0.022;
+      wide[ i ] = i == 0 ? 0.2 : max( me, off( texelFetch( uNear2, ivec2( min( clamp( vUv + far[ i ], vec2( 0.0 ), vec2( 1.0 ) ) * uSize2, uSize2 - 1.0 ) ), 0 ).r ) ); if ( i > 0 ) any = max( any, wide[ i ] );
+    }
+    // Most of the picture is sharp and has nothing soft near it. There the first look is all there is.
+    for ( int i = 0; i < ( any > 0.0 ? 16 : 1 ); i ++ ) {
+      vec2 at = clamp( vUv + far[ i ] * wide[ i ], vec2( 0.0 ), vec2( 1.0 ) );
       float k = off( texelFetch( uNear2, ivec2( min( at * uSize2, uSize2 - 1.0 ) ), 0 ).r ); k = i == 0 ? 0.3 : smoothstep( 0.0, 0.35, k );
       c += min( textureLod( uTex, min( at * uPart, uPart - uTexel ), 0.0 ).rgb, vec3( 16.0 ) ) * k; n += k;
     }
@@ -109,7 +111,7 @@ const print = () => new THREE.ShaderMaterial({
   uniforms: { uTex: none(), uGlow: none(), uEye: none(), uSoft: none(), uDirt: none(), uDeep: none(), uNear2: none(), uFilm: { value: null as THREE.Data3DTexture | null }, uPart: v2(), uTexel: v2(), uPartG: v2(), uTexelG: v2(), uPart2: v2(), uTexel2: v2(), uSize2: v2(), uSunAt: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFocus: { value: new THREE.Vector3() }, uExposure: num(1), uAspect: num(1), uTime: num(), uAdapt: num(1), uHurt: num(), uNearDeath: num(), uFlash: num(), uDark: num(), uWater: num(), uGone: num(), uSlow: num(), uCine: num(), uBlur: num(), uDrops: num(), uWarp: none(), uBlood: none(), uRain: none(), uWarps: num(), uAround: none(), uPartA: v2(), uEven: { value: new THREE.Vector4(...EVEN) } },
   vertexShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uEye; uniform highp sampler2D uDeep; uniform vec3 uSunAt; uniform vec2 uPart; uniform float uExposure, uAdapt, uAspect;
     void main() {
-      vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 );
+      ${OVER}
       // Eyes open up in the dark and close a little in glare, but never all the way: night stays night.
       vBright = uExposure * mix( 1.0, clamp( pow( 0.3 / max( texelFetch( uEye, ivec2( 0 ), 0 ).r * uExposure, 0.002 ), 0.42 ), 0.72, 3.0 ), uAdapt );
       vSun = 0.0;

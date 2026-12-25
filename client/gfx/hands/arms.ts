@@ -42,7 +42,8 @@ export class Arms {
     this.mesh = new THREE.SkinnedMesh(geometry, this.paint); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.layers.set(1)
     const limb = (s: Side): Limb => {
       const [a, e, h] = [find(`${s}_arm`), find(`${s}_elbow`), find(`${s}_wrist`)], digits = DIGITS.map(d => find(`${s}_${d}`))
-      this.mesh.add(bones[a], bones[e], bones[h])
+      // Nobody draws bones, so nobody has to look through them for something to draw.
+      for (const i of [a, e, h]) { this.mesh.add(bones[i]); bones[i].visible = false }
       for (const d of digits) { const up = head.bones[d].up; bones[up].add(bones[d]); bones[d].position.copy(at[d]).sub(at[up]).applyQuaternion(turn[up].clone().invert()) }
       // The hand's own directions: -z along the fingers, y out of its back.
       const along = at[find(`${s}_middle1`)].clone().sub(at[h]).normalize(), across = at[find(`${s}_point1`)].clone().sub(at[find(`${s}_pink1`)]); across.addScaledVector(along, -across.dot(along)).normalize()

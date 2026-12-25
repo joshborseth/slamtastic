@@ -1,5 +1,6 @@
 /** The strap a gun hangs on while both hands are busy cheering: a band from the stock round the neck to the front of the gun. */
 import * as THREE from 'three'
+import { told } from '../sun.ts'
 import { I, rest, type Rig } from './rig.ts'
 
 const V = THREE.Vector3, STEPS = 40, WIDE = 0.014
@@ -12,7 +13,7 @@ export class Strap {
     const g = new THREE.BufferGeometry(), index: number[] = []
     for (let i = 0; i < STEPS; i++) { const a = i * 2; index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3) }
     g.setAttribute('position', this.at); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((STEPS + 1) * 6), 3)); g.setIndex(index)
-    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.castShadow = true
+    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.onBeforeShadow = told
   }
   /** `stock` and `front` are where it is tied to the gun, seen from the soldier. */
   lay(rig: Rig, stock: THREE.Vector3, front: THREE.Vector3) {

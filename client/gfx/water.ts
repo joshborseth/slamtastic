@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { groundAt, type GameMap, type Sea } from '../../shared/map.ts'
 import { deep, DEEP } from './air.ts'
+import { breath } from './breath.ts'
 import { lit, texture } from './materials.ts'
 
 /** What each kind of water takes out of the light a metre (red, green, blue), the colour it gives back where it is shallow and where it is deep, how high its waves are and how much it foams. */
@@ -21,11 +22,11 @@ const SWELL = /* glsl */ `
   }`
 const REACH = 6, WIDE = 10, SIZE = 320, MARGIN = 46
 
-/** A chart of the water around a map: how deep it is, and how far it is to land. */
-function chart(map: GameMap) {
+/** A chart of the water around a map: how deep it is, and how far it is to land. Made in pieces, so that the page goes on meanwhile. */
+export async function chart(map: GameMap) {
   const level = map.water!, [x0, z0, x1, z1] = map.bounds, ox = x0 - MARGIN, oz = z0 - MARGIN, cx = (x1 - x0 + MARGIN * 2) / SIZE, cz = (z1 - z0 + MARGIN * 2) / SIZE
   const far = new Float32Array(SIZE * SIZE).fill(1e6), under = new Float32Array(SIZE * SIZE).fill(REACH)
-  for (let k = 0; k < SIZE; k++) for (let i = 0; i < SIZE; i++) {
+  for (let k = 0; k < SIZE; k++, k % 32 || await breath()) for (let i = 0; i < SIZE; i++) {
     const g = map.ground && groundAt(map.ground, ox + (i + 0.5) * cx, oz + (k + 0.5) * cz)
     if (!g) continue
     under[k * SIZE + i] = level - g.y
@@ -39,6 +40,7 @@ function chart(map: GameMap) {
       under[k * SIZE + i] = Math.min(under[k * SIZE + i], level - s.b[1])
     }
   }
+  await breath()
   // The distance to the nearest land, exactly, first along the rows and then across them.
   const f = new Float64Array(SIZE), v = new Int32Array(SIZE), z = new Float64Array(SIZE + 1)
   const line = (at: (i: number) => number, step: number) => {
@@ -52,8 +54,8 @@ function chart(map: GameMap) {
     }
     for (let i = 0, k = 0; i < SIZE; i++) { while (z[k + 1] < i) k++; const d = i - v[k]; far[at(i)] = c * d * d + f[v[k]] }
   }
-  for (let k = 0; k < SIZE; k++) line(i => k * SIZE + i, cx)
-  for (let i = 0; i < SIZE; i++) line(k => k * SIZE + i, cz)
+  for (let k = 0; k < SIZE; k++, k % 64 || await breath()) line(i => k * SIZE + i, cx)
+  for (let i = 0; i < SIZE; i++, i % 64 || await breath()) line(k => k * SIZE + i, cz)
   const out = new Uint8Array(SIZE * SIZE * 2)
   for (let i = 0; i < SIZE * SIZE; i++) { out[i * 2] = Math.max(0, Math.min(1, under[i] / REACH)) * 255; out[i * 2 + 1] = Math.min(1, Math.sqrt(far[i]) / WIDE) * 255 }
   const t = new THREE.DataTexture(out, SIZE, SIZE, THREE.RGFormat)
@@ -61,8 +63,8 @@ function chart(map: GameMap) {
   return { t, at: new THREE.Vector4(ox, oz, 1 / (cx * SIZE), 1 / (cz * SIZE)) }
 }
 
-export function water(map: GameMap) {
-  const kind = KINDS[map.sea?.kind ?? 'lagoon'], [x0, z0, x1, z1] = map.bounds, { t: shore, at } = chart(map), g = map.ground
+export function water(map: GameMap, { t: shore, at }: Awaited<ReturnType<typeof chart>>) {
+  const kind = KINDS[map.sea?.kind ?? 'lagoon'], [x0, z0, x1, z1] = map.bounds, g = map.ground
   // Squares of a metre near the map, wider and wider toward the horizon.
   const N = 144, pos = new Float32Array((N + 1) * (N + 1) * 3), idx: number[] = [], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2
   const out = (i: number) => { const t = (i / N) * 2 - 1; return t * 72 + Math.sign(t) * Math.max(0, Math.abs(t) - 0.62) ** 2 * 5400 }

@@ -270,33 +270,35 @@ export function probeMachine(gl: WebGL2RenderingContext, compressed: boolean): M
 }
 
 /** Optional GPU frame timer using EXT_disjoint_timer_query_webgl2 where present (Chrome/Edge); silent no-op in Safari and Firefox.
- *  Never polls inside the render loop: queries are read back once at the end of a quiet menu probe to avoid GPU-process IPC stalls. */
+ *  Only one such question can run at a time, so there is one timer for the page, and it is Pace's. Asking whether an answer is there costs nothing; nobody ever waits for one. */
 export class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
-  private pending: WebGLQuery[] = []; private active: WebGLQuery | null = null; private samples: number[] = []
+  private pending: { q: WebGLQuery; tag: number }[] = []; private active: WebGLQuery | null = null; private tag = 0; private samples: number[] = []
+  /** Hears each time in milliseconds, with what `begin` was told about that frame. */
+  heard: ((ms: number, tag: number) => void) | null = null
   constructor(private gl: WebGL2RenderingContext) {
     this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
   }
   get available() { return !!this.ext }
-  begin() {
+  begin(tag = 0) {
     if (!this.ext || this.active || this.pending.length >= 16) return
     const q = this.gl.createQuery(); if (!q) return
-    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.active = q
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.active = q; this.tag = tag
   }
   end() {
     if (!this.ext || !this.active) return
-    this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.pending.push(this.active); this.active = null
+    this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.pending.push({ q: this.active, tag: this.tag }); this.active = null
   }
   poll() {
     if (!this.ext || !this.pending.length) return
     const gl = this.gl, disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT)
     while (this.pending.length) {
-      const q = this.pending[0]
+      const { q, tag } = this.pending[0]
       if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break
       this.pending.shift()
       if (!disjoint) {
         const ms = Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6
-        if (ms > 0.1 && ms < 200) { this.samples.push(ms); if (this.samples.length > 64) this.samples.shift() }
+        if (ms > 0.1 && ms < 200) { this.samples.push(ms); if (this.samples.length > 64) this.samples.shift(); this.heard?.(ms, tag) }
       }
       gl.deleteQuery(q)
     }
@@ -307,7 +309,7 @@ export class GpuTimer {
   }
   reset() {
     if (this.active) { this.gl.deleteQuery(this.active); this.active = null }
-    for (const q of this.pending) this.gl.deleteQuery(q)
+    for (const { q } of this.pending) this.gl.deleteQuery(q)
     this.pending = []; this.samples = []
     this.ext = this.gl.isContextLost() ? null : (this.gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null)
   }

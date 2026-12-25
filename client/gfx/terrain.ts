@@ -6,7 +6,7 @@ import { anisotropy, lit, texture } from './materials.ts'
 import { breath } from './breath.ts'
 import { picture } from '../carrier.ts'
 
-const CHUNK = 24, SIZE = 1024
+const SIZE = 1024
 
 /** Packs the pictures of four grounds into two stacks: colour with height, and slope with roughness and shade. */
 export async function soils(renderer: THREE.WebGLRenderer, layers: string[]) {
@@ -37,7 +37,6 @@ export async function soils(renderer: THREE.WebGLRenderer, layers: string[]) {
 }
 
 export function ground(map: GameMap, g: Ground, mesh: Patches, light: THREE.Texture | null, { color, slope }: Awaited<ReturnType<typeof soils>>) {
-  const group = new THREE.Group()
   const at = (i: number, k: number) => g.h[Math.max(0, Math.min(g.nz - 1, k)) * g.nx + Math.max(0, Math.min(g.nx - 1, i))]
   const n = g.nx * g.nz, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), patch = mesh.ground
   for (let k = 0, j = 0; k < g.nz; k++) for (let i = 0; i < g.nx; i++, j++) {
@@ -123,21 +122,12 @@ export function ground(map: GameMap, g: Ground, mesh: Patches, light: THREE.Text
     ],
   })
   const under = new THREE.MeshDepthMaterial({ side: THREE.FrontSide })
-  const geos: THREE.BufferGeometry[] = []
-  for (let k0 = 0; k0 < g.nz - 1; k0 += CHUNK) for (let i0 = 0; i0 < g.nx - 1; i0 += CHUNK) {
-    const i1 = Math.min(i0 + CHUNK, g.nx - 1), k1 = Math.min(k0 + CHUNK, g.nz - 1), idx: number[] = []
-    // Cut the same way as the rules cut them: from (x + 1, z) to (x, z + 1).
-    for (let k = k0; k < k1; k++) for (let i = i0; i < i1; i++) { const a = k * g.nx + i, b = a + 1, c = a + g.nx, d = c + 1; idx.push(a, c, b, b, c, d) }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', P); geo.setAttribute('normal', N); geo.setAttribute('aMix', M); geo.setIndex(idx)
-    let lo = Infinity, hi = -Infinity
-    for (const j of idx) { lo = Math.min(lo, g.h[j]); hi = Math.max(hi, g.h[j]) }
-    geo.boundingBox = new THREE.Box3(new THREE.Vector3(g.x0 + i0 * g.step, lo, g.z0 + k0 * g.step), new THREE.Vector3(g.x0 + i1 * g.step, hi, g.z0 + k1 * g.step))
-    geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere())
-    const m = new THREE.Mesh(geo, mat)
-    // Last of all that is solid: most of it lies behind something.
-    m.customDepthMaterial = under; m.renderOrder = 900; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false
-    group.add(m); geos.push(geo)
-  }
-  return { group, dispose() { for (const x of [...geos, mat, under]) x.dispose() } }
+  const idx = new Uint32Array((g.nz - 1) * (g.nx - 1) * 6); let q = 0
+  // Cut the same way as the rules cut them: from (x + 1, z) to (x, z + 1).
+  for (let k = 0; k < g.nz - 1; k++) for (let i = 0; i < g.nx - 1; i++) { const a = k * g.nx + i, b = a + 1, c = a + g.nx, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d }
+  // All in one piece: leaving out what is behind the eye would cost the page more than drawing it costs the card.
+  const geo = new THREE.BufferGeometry().setAttribute('position', P).setAttribute('normal', N).setAttribute('aMix', M).setIndex(new THREE.BufferAttribute(idx, 1)), m = new THREE.Mesh(geo, mat)
+  // Last of all that is solid: most of it lies behind something.
+  m.customDepthMaterial = under; m.renderOrder = 900; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false
+  return { mesh: m, dispose() { for (const x of [geo, mat, under]) x.dispose() } }
 }

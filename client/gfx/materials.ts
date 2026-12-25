@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { about, MATERIALS } from '../../shared/mesh.ts'
 import { AIR, air } from './air.ts'
+import { common } from './numbers.ts'
 import { cover, SNOWY, WET, WET_HEAD, wetUniforms } from './roof.ts'
 import { press } from './squeeze.ts'
 import { once } from './thrift.ts'
@@ -22,11 +23,11 @@ export const shared: Shared = {
   sun: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 },
   flareAt: { value: new Float32Array(FLARE_MAX * 4) }, flareTint: { value: new Float32Array(FLARE_MAX * 4) }, flares: { value: 0 }, lean: { value: null },
 }
-export const uniforms = {
+export const uniforms = common({
   uP0: shared.probes[0], uP1: shared.probes[1], uP2: shared.probes[2], uOrigin: shared.origin, uStep: shared.step, uCount: shared.count,
   uSun: shared.sun, uGlow: shared.glow, uTime: shared.time,
   uFlareAt: shared.flareAt, uFlareTint: shared.flareTint, uFlares: shared.flares, uLean: shared.lean,
-}
+})
 
 export let anisotropy = 8
 export const setAnisotropy = (n: number) => { anisotropy = n }

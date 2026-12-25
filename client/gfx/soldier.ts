@@ -12,6 +12,7 @@ import { camo, HITS, paint } from './soldier/paint.ts'
 import { armpits, COUNT, I, ready, rest, Rig, still } from './soldier/rig.ts'
 import { Strap } from './soldier/strap.ts'
 import { dressed, gather } from './soldier/wardrobe.ts'
+import { threw } from './sun.ts'
 export { still, type Doing } from './soldier/rig.ts'
 export type { Cast } from './soldier/fall.ts'
 
@@ -29,8 +30,11 @@ const bodyDepth = new THREE.MeshDepthMaterial()
 /** Turns the rig's joints into what the card wants, broad or slim. */
 class Frame extends THREE.Skeleton {
   build = 0
+  /** Nothing has moved since the last time: whoever lies dead does not go to the card again. */
+  same = false
   constructor(private rig: Rig) { super(Array.from({ length: COUNT }, () => new THREE.Bone())) }
   override update() {
+    if (this.same) return
     const o = this.boneMatrices as Float32Array, { pos, rot } = this.rig
     armpits(pos, rot)
     for (let i = 0; i < COUNT; i++) {
@@ -67,7 +71,7 @@ export class Soldier {
     this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), ghost ? bodyUnseen : this.paint)
     const m = this.mesh; m.bindMode = THREE.DetachedBindMode; m.bind(this.frame, new THREE.Matrix4()); m.customDepthMaterial = bodyDepth; m.castShadow = true; m.receiveShadow = !ghost; m.visible = false; m.boundingSphere = new THREE.Sphere(new V(0, 0.6, 0), 2.1)
     // Shadows make do with fewer triangles than the eye.
-    m.onBeforeShadow = () => { if (this.ranges.length) m.geometry.setDrawRange(...this.ranges[Math.min(2, this.step + 1)]) }
+    m.onBeforeShadow = () => { threw(m.boundingSphere!, m.matrixWorld); if (this.ranges.length) m.geometry.setDrawRange(...this.ranges[Math.min(2, this.step + 1)]) }
     m.onAfterShadow = () => { if (this.ranges.length) m.geometry.setDrawRange(...this.ranges[this.step]) }
     this.paint.own.uBadge.value = this.badge.texture
     this.root.add(m, this.hold)
@@ -144,6 +148,7 @@ export class Soldier {
     // The lights on their gear go out with them.
     const down = this.fall?.time ?? 0; this.paint.own.uLive.value = down ? Math.max(0, 1 - down / 1.1) * (Math.sin(down * 47) > -0.3 ? 1 : 0.25) : 1
     this.blow = null
+    this.frame.same = !!this.fall?.laid
     if (this.fall) { this.fall.step(dt); this.fall.pose(rig, this.root) }
     else {
       const at = this.root.position; if (this.at.distanceToSquared(at) > 4) rig.reset()

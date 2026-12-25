@@ -2,11 +2,12 @@
 import * as THREE from 'three'
 import { AIR, air, CALM, deep, eyes } from '../air.ts'
 import { FLARES_HEAD, uniforms } from '../materials.ts'
+import { common } from '../numbers.ts'
 
 /** When whatever is born now was born: the time of the next picture. */
 export const spawn = { now: 0 }
 /** The time of the picture, which runs slower in slow motion, and the wind. */
-export const clock = { uNow: { value: 0 }, uWind: { value: new THREE.Vector3(0.5, 0, 0.25) } }
+export const clock = common({ uNow: { value: 0 }, uWind: { value: new THREE.Vector3(0.5, 0, 0.25) } })
 export const airUniforms = { ...uniforms, ...air, ...deep, ...eyes, ...clock }
 
 export const HEAD = /* glsl */ `

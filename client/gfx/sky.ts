@@ -7,6 +7,7 @@ import { AIR, air } from './air.ts'
 import { breath } from './breath.ts'
 import { picture } from '../carrier.ts'
 import { file } from '../file.ts'
+import { linked } from './passes.ts'
 
 export type Sky = {
   dome: THREE.Mesh; env: THREE.Texture
@@ -20,9 +21,19 @@ export type Sky = {
 /** The pictures hold the upper half of the sky, made for screens: bright parts get their strength back. The same in GLSL below. */
 const strong = (c: number) => c / (1.12 - 0.82 * c)
 
+type Inside = { _setSize(cube: number): void; _allocateTargets(): THREE.WebGLRenderTarget; _ggxMaterial: THREE.ShaderMaterial }
+let mirror: { pm: THREE.PMREMGenerator; ready: Promise<void> } | null = null
+/** What makes of a sky how surfaces of every roughness mirror it. The card needs a fifth of a second for its programs. So there is one for all places, and they are built while the first sky is still on its way: all skies are 512 wide. */
+function mirrors(r: THREE.WebGLRenderer) {
+  if (mirror) return mirror
+  const pm = new THREE.PMREMGenerator(r), own = pm as unknown as Inside; own._setSize(512 / 4); const to = own._allocateTargets()
+  r.setRenderTarget(to); pm.compileEquirectangularShader(); r.compile(new THREE.Mesh(new THREE.BufferGeometry(), own._ggxMaterial), new THREE.OrthographicCamera()); r.setRenderTarget(null); to.dispose()
+  return (mirror = { pm, ready: linked(r, [own._ggxMaterial]) })
+}
+
 export async function loadSky(map: GameMap, renderer: THREE.WebGLRenderer): Promise<Sky> {
   const turn = skyTurn(map), whole = ((turn % 1) + 1) % 1
-  const [bytes, image] = await Promise.all([file(`/sky/${map.sky}.hdr`), picture(`/sky/${map.sky}.webp`, true)])
+  const { pm, ready } = mirrors(renderer), [bytes, image] = await Promise.all([file(`/sky/${map.sky}.hdr`), picture(`/sky/${map.sky}.webp`, true)])
   await breath()
   const { width, height, data } = new HDRLoader().parse(bytes) as unknown as { width: number; height: number; data: Uint16Array }, row = width * 4, shift = Math.round(whole * width) % width * 4, turned = new Uint16Array(data.length)
   for (let at = 0; at < data.length; at += row) { turned.set(data.subarray(at + shift, at + row), at); turned.set(data.subarray(at, at + shift), at + row - shift) }
@@ -32,8 +43,9 @@ export async function loadSky(map: GameMap, renderer: THREE.WebGLRenderer): Prom
   hdr.colorSpace = THREE.LinearSRGBColorSpace; hdr.minFilter = hdr.magFilter = THREE.LinearFilter; hdr.flipY = true
   hdr.mapping = THREE.EquirectangularReflectionMapping
   hdr.needsUpdate = true
-  const pm = new THREE.PMREMGenerator(renderer), mirrored = pm.fromEquirectangular(hdr), env = mirrored.texture
-  pm.dispose(); hdr.dispose(); await breath()
+  await ready; await breath()
+  const mirrored = pm.fromEquirectangular(hdr), env = mirrored.texture
+  hdr.dispose(); await breath()
 
   // Under a storm the sky is darker than what the lightning, the lamps and the gap at the horizon light.
   const power = map.storm ? 0.6 : 1.25, glow = new THREE.Color(map.sunColor[0] / 6, map.sunColor[1] / 6, map.sunColor[2] / 6)

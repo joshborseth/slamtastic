@@ -7,8 +7,9 @@ import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
+import { byProgram, mendNumbers } from './numbers.ts'
 import { Pace } from './pace.ts'
-import { compile, compiled, HELD, Painter, probeTargets, Stage } from './passes.ts'
+import { compile, compiled, HELD, linked, Painter, probeTargets, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
 import { sheets } from './soldier/sheets.ts'
 import { press } from './squeeze.ts'
@@ -66,7 +67,7 @@ export class View {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = false
-    this.renderer.autoClear = false
+    this.renderer.autoClear = false; this.renderer.setOpaqueSort(byProgram)
     this.renderer.info.autoReset = false
     // Asked of every program, that would make the page wait for the card each time. `compiled` looks after it.
     this.renderer.debug.checkShaderErrors = false
@@ -74,14 +75,14 @@ export class View {
     probeTargets(this.renderer)
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
     this.near.layers.set(1)
-    press.start(this.renderer); sheets.start(this.renderer)
-    this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth(this.place?.map.water !== undefined)
+    press.start(this.renderer); sheets.start(this.renderer); this.pace.start(this.renderer.getContext() as WebGL2RenderingContext)
+    this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth()
     this.scene.add(this.mark)
     // Somebody who pulls at the window gets the picture stretched until they stop, and then one of the right size.
     let pulled = 0; addEventListener('resize', () => { clearTimeout(pulled); pulled = window.setTimeout(() => this.resize(), 80) })
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
     // Three.js brings itself back first, because it listened first.
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; probeTargets(this.renderer); press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; probeTargets(this.renderer); press.start(this.renderer); sheets.start(this.renderer); this.pace.start(this.renderer.getContext() as WebGL2RenderingContext); this.place = null; this.resize(); this.onBack?.() })
     this.setQuality(this.quality)
   }
   /** Sets quality and picture-size ceiling together, resizing only if something actually changed. */
@@ -115,16 +116,26 @@ export class View {
     if (Math.abs(this.camera.fov - (up * 180) / Math.PI) > 0.01) { this.camera.fov = (up * 180) / Math.PI; this.camera.updateProjectionMatrix() }
   }
   /** Tells the picture where it is: its air, light, weather and colours. Null while there is no place. */
-  world(w: World | null) { this.place = w; this.settle() }
+  world(w: World | null) { this.place = w; this.mark.visible = w?.map.water !== undefined; this.settle() }
   /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
   async warm() {
     await Promise.all([press.settled(), glassReady()])
     const { shade, moving, lens, painter: p } = this
     p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
-    await Promise.all([this.compile(this.scene).then(m => this.compiled(m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
+    let made = new Set<THREE.Material>()
+    await Promise.all([this.compile(this.scene).then(m => this.compiled(made = m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
+    mendNumbers(this.renderer, made)
   }
   /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
   compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }
+  /** Has the card build the programs of things nobody sees yet, one after the other. Drawn later, they are there. A program can hold the picture for a tenth of a second: `rest` ends when that hurts least. */
+  async learn(of: THREE.Object3D, off: AbortSignal, rest: () => Promise<unknown>) {
+    const things: THREE.Object3D[] = []; of.traverse(o => { if ((o as THREE.Mesh).material) things.push(o) })
+    for (const o of things) {
+      await rest(); off.throwIfAborted()
+      await linked(this.renderer, [...await this.compile({ traverse: (f: (o: THREE.Object3D) => void) => f(o) } as THREE.Object3D, off)])
+    }
+  }
   compiled(made: Iterable<THREE.Material>, off?: AbortSignal) { return compiled(this.renderer, made, off) }
   /** Draws what hangs on `of` once, shown or not, a few things at a time. The first time a shape is drawn it goes to the card, and that must not all fall into one frame. Only while nothing else is drawn. */
   async rehearse(of: THREE.Object3D, off?: AbortSignal) {
@@ -146,6 +157,7 @@ export class View {
   draw(time: number) {
     if (this.lost) return
     const r = this.renderer, { stage, shade, moving, lens, painter: p, camera: cam, look: k, place } = this, q = QUALITY[this.quality], dt = Math.min(0.1, Math.max(0, time - this.last)); this.last = time
+    this.pace.begin()
     if (place) { place.fixed.visible = true; place.update(dt, time, cam) }
     stage.part(this.pace.part)
     // Rain hangs in the air in slow motion.
@@ -174,7 +186,7 @@ export class View {
     this.feel(); lens.bright(this.bright)
     const ratio = stage.w / Math.max(1, r.domElement.width), sharp = ratio < 0.98 ? Math.min(0.18, 0.09 + (1 - ratio) * 0.22) : 0.09
     lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, sharp, q.grain)
-    this.over?.(r)
+    this.over?.(r); this.pace.end(performance.now())
   }
   private solid() {
     this.renderer.shadowMap.needsUpdate = true

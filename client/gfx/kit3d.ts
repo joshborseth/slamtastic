@@ -103,9 +103,5 @@ export async function stockKits(begun: Promise<void>, lean: boolean) {
   const rest = async () => { await begun; if (over) return; if (!lean) { held.push(false); stay('kit', false) } await Promise.all([lean ? null : library(false), ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id)))]).catch(() => {}) }
   void rest(); return () => { over = true; for (const far of held) leave('kit', far) }
 }
-/** The glass of all sights, too small to see. It stands in the place while that is made ready, so the first scope of a match compiles nothing. */
-export function panes() {
-  const g = new THREE.PlaneGeometry(0.001, 0.001), all = new THREE.Group(); g.setAttribute('disc', g.attributes.uv); all.add(...[kitGlass.reflex, frontGlass, darkGlass].map(m => new THREE.Mesh(g, m))); return all
-}
 export const kitted = (gun: Gun3D) => fitted.get(gun)?.kit ?? 0
 

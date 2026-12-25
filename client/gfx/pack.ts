@@ -1,10 +1,12 @@
 /** Many copies of many shapes in few calls. All shapes of a place lie in one heap, where each copy stands and how it is lit lies in one picture, and a short list says which copies to draw. So a material is set up once a frame, however many things are made of it. */
 import * as THREE from 'three'
 import { breath } from './breath.ts'
+import { common } from './numbers.ts'
+import { told } from './sun.ts'
 
 /** Copies in a row of the picture, and what each has there: three rows of its place, its tint and how much sky it sees, its patch of the light map, its own light. */
 const ROW = 64, TEXELS = 8, LIST = 1024
-const copies = { uCopies: { value: null as THREE.DataTexture | null }, uList: { value: null as THREE.DataTexture | null } }
+const copies = common({ uCopies: { value: null as THREE.DataTexture | null }, uList: { value: null as THREE.DataTexture | null } })
 const HEAD = /* glsl */ `
   #define USE_INSTANCING
   #define USE_INSTANCING_COLOR
@@ -60,7 +62,6 @@ export class Heap {
     }
     const { geo } = this
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2, true)); geo.setAttribute('color', new THREE.BufferAttribute(color, 4, true)); geo.setIndex(new THREE.BufferAttribute(idx, 1))
-    // Three.js sets everything up and draws nothing. The draws themselves are `Pack`'s.
     geo.instanceCount = 0
   }
 }
@@ -70,23 +71,32 @@ export type Run = { from: number; size: number; fine: number; simple: number }
 export type Draw = { shape: Shape; seen: Run; cast: Run; simple: boolean }
 
 type Located = { currentProgram?: { getUniforms(): { map: Record<string, { setValue(gl: WebGL2RenderingContext, v: number): void } | undefined> } } }
-/** Everything one material draws. */
-export class Pack extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> {
-  readonly draws: Draw[] = []
-  constructor(heap: Heap, m: THREE.Material) {
-    super(heap.geo, m)
-    this.frustumCulled = false; this.matrixAutoUpdate = false; this.castShadow = this.receiveShadow = true
+/** A mesh that is set up once and then draws several shapes, each from its own place in a list: `uFrom` tells the shader where. The geometry's `instanceCount` is 0, so that Three.js sets everything up and draws nothing. */
+export abstract class Runs extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> {
+  private gl!: WebGL2RenderingContext; private info!: THREE.WebGLInfo; private from!: { setValue(gl: WebGL2RenderingContext, v: number): void }
+  constructor(geo: THREE.InstancedBufferGeometry, m: THREE.Material) {
+    super(geo, m); this.frustumCulled = this.matrixAutoUpdate = false; this.onBeforeShadow = told
     this.onAfterRender = (r, _s, _c, _g, m) => this.go(r, m, false); this.onAfterShadow = (r, _o, _c, _l, _g, m) => this.go(r, m, true)
   }
-  /** Everything is set for this material: draws one shape after the other. */
   private go(r: THREE.WebGLRenderer, m: THREE.Material, shadow: boolean) {
-    const gl = r.getContext() as WebGL2RenderingContext, from = (r.properties.get(m) as Located).currentProgram?.getUniforms().map.uFrom; if (!from) return
-    for (const d of this.draws) {
-      const run = shadow ? d.cast : d.seen, n = d.simple ? run.simple : run.fine; if (!n) continue
-      from.setValue(gl, d.simple ? run.from + run.size - n : run.from)
-      gl.drawElementsInstanced(gl.TRIANGLES, d.shape.count, gl.UNSIGNED_INT, d.shape.start * 4, n)
-      r.info.update(d.shape.count, gl.TRIANGLES, n)
-    }
+    const from = (r.properties.get(m) as Located).currentProgram?.getUniforms().map.uFrom; if (!from) return
+    this.gl = r.getContext() as WebGL2RenderingContext; this.info = r.info; this.from = from; this.runs(shadow)
+  }
+  /** Calls `run` for everything there is to draw. */
+  protected abstract runs(shadow: boolean): void
+  protected run(s: Shape, from: number, many: number) {
+    const { gl } = this; this.from.setValue(gl, from)
+    gl.drawElementsInstanced(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, s.start * 4, many); this.info.update(s.count, gl.TRIANGLES, many)
+  }
+}
+/** Everything one material draws. */
+export class Pack extends Runs {
+  readonly draws: Draw[] = []
+  constructor(heap: Heap, m: THREE.Material) { super(heap.geo, m); this.castShadow = this.receiveShadow = true }
+  /** Nothing is set up for a material nothing in sight is made of. */
+  look(all = false) { this.visible = all || this.draws.some(d => (d.simple ? d.seen.simple + d.cast.simple : d.seen.fine + d.cast.fine) > 0) }
+  protected runs(shadow: boolean) {
+    for (const d of this.draws) { const run = shadow ? d.cast : d.seen, n = d.simple ? run.simple : run.fine; if (n) this.run(d.shape, d.simple ? run.from + run.size - n : run.from, n) }
   }
 }
 
@@ -102,6 +112,7 @@ export class Copies {
     copies.uCopies.value = this.pic; copies.uList.value = this.order
   }
   place(i: number, m: THREE.Matrix4) { const e = m.elements, o = i * TEXELS * 4, a = this.at; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) a[o + r * 4 + c] = e[c * 4 + r] }
+  where(i: number, to: THREE.Matrix4) { const o = i * TEXELS * 4, a = this.at, e = to.elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = a[o + r * 4 + c]; return to }
   /** Numbers from the fourth texel on. */
   put(i: number, texel: number, v: ArrayLike<number>, from = 0) { for (let k = 0; k < v.length; k++) this.at[(i * TEXELS + texel) * 4 + from + k] = v[k] }
   /** The first so many copies have moved. */

@@ -1,6 +1,7 @@
 /** Wind, for everything that bends in it: crowns, bushes, grass. One gust field, so neighbours move together. */
 import * as THREE from 'three'
 import { shared } from './materials.ts'
+import { common } from './numbers.ts'
 import { packed } from './pack.ts'
 import type { PropInfo } from '../../shared/props.ts'
 
@@ -51,7 +52,7 @@ const BEND = (kind: NonNullable<PropInfo['wind']>, leaf: boolean) => /* glsl */ 
     transformed += transpose( turn ) * push / dot( turn[ 0 ], turn[ 0 ] );
   }`
 const HEAD = (kind: NonNullable<PropInfo['wind']>) => `#include <common>\n${WIND}\n${kind === 'plant' ? 'uniform vec4 uFeet[ 8 ];' : ''}`
-const uniforms = { uWind: wind, uTime: shared.time, uFeet: feet }
+const uniforms = common({ uWind: wind, uTime: shared.time, uFeet: feet })
 
 /** Light that shines through a leaf from behind, and leaves that stay whole far away. */
 const LEAF: [string, string][] = [
