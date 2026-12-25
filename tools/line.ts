@@ -36,8 +36,8 @@ const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / Math.max(1, l.lengt
 type Frame = { now: number; me: number[]; them: number[][] }
 /** What one player went through. */
 export class Told {
-  /** Metres the server moved us by, each time; milliseconds others are behind; ms since we were last in the killer's sight; ms a shot looked back. */
-  pulls: number[] = []; behind: number[] = []; cover: number[] = []; back: number[] = []
+  /** Metres the server moved us by, each time, and how often that was a blast, which no page can know ahead; milliseconds others are behind; ms since we were last in the killer's sight; ms a shot looked back. */
+  pulls: number[] = []; blown = 0; behind: number[] = []; cover: number[] = []; back: number[] = []
   /** Bodies hit on the shooter's screen, those the server did not count, and why; hits the screen did not show. */
   hits = 0; lost = 0; dead = 0; far = 0; gift = 0
   /** Frames in which somebody ran, and those in which they went at another speed than their legs; leaps of more than a hand; frames without news. */
@@ -94,7 +94,7 @@ export class Page {
       if (this.clock.heard(s, now / 1000)) this.snaps = []
       this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
       if (this.self.take(s, first)) this.self.back()
-      else if (lived && this.rules.own.u[P.alive]) { const by = Math.hypot(f[P.x] - was[0], f[P.y] - was[1], f[P.z] - was[2]); if (by > 0.01) this.told.pulls.push(by) }
+      else if (lived && this.rules.own.u[P.alive]) { const by = Math.hypot(f[P.x] - was[0], f[P.y] - was[1], f[P.z] - was[2]); if (by > 0.01) { if (s.events.some(e => e.kind === L.E_BLAST)) this.told.blown++; else this.told.pulls.push(by) } }
       this.news.push(...s.events)
       for (const e of s.events) if (e.kind === L.E_KILL && e.b === this.seat && e.a !== e.b && e.v < 7) this.told.cover.push(this.hidden(now, e.a))
     }
@@ -172,7 +172,7 @@ export function rows(kinds: readonly Kind[], told: Told[][], seconds: number) {
     const l = told[n], all = (k: (t: Told) => number[]) => l.flatMap(k), sum = (k: (t: Told) => number) => l.reduce((n, t) => n + k(t), 0), mins = (l.length * seconds) / 60, r = (x: number, n = 0) => +x.toFixed(n)
     const cover = all(t => t.cover), pulls = all(t => t.pulls), hits = sum(t => t.hits), far = (ms: number) => r((cover.filter(x => x > ms).length / cover.length) * 100)
     return {
-      line: `${kind.trip} ms`, 'pulls/min': r(pulls.length / mins, 1), 'half under cm': r(upTo(pulls, 0.5) * 100, 1), '95 % under cm': r(upTo(pulls, 0.95) * 100), '>25 cm/min': r(pulls.filter(x => x > 0.25).length / mins, 2),
+      line: `${kind.trip} ms`, 'pulls/min': r(pulls.length / mins, 1), 'half under cm': r(upTo(pulls, 0.5) * 100, 1), '95 % under cm': r(upTo(pulls, 0.95) * 100), '>25 cm/min': r(pulls.filter(x => x > 0.25).length / mins, 2), 'blown/min': r(sum(t => t.blown) / mins, 1),
       hits, 'lost %': r((sum(t => t.lost) / hits) * 100, 1), 'too old %': r((sum(t => t.far) / hits) * 100, 1), 'was dead %': r((sum(t => t.dead) / hits) * 100, 1), 'unseen %': r((sum(t => t.gift) / hits) * 100, 1),
       'behind ms': r(mean(all(t => t.behind))), 'behind 95 %': r(upTo(all(t => t.behind), 0.95)), 'rewind ms': r(upTo(all(t => t.back), 0.5)), 'rewind 95 %': r(upTo(all(t => t.back), 0.95)),
       'slid %': r((sum(t => t.slid) / sum(t => t.run)) * 100, 1), 'leaps/min': r(sum(t => t.leaps) / mins), 'no news %': r((sum(t => t.dry) / sum(t => t.frames)) * 100, 1),
