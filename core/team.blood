@@ -69,8 +69,8 @@ fn change_ends(mut m: Match, ps: [Player], spots: [Spot]) {
     m.zone_t = 12.0
 }
 
-/// Where to come back: at the own end or behind the own front, near somebody of ours, where no enemy sees it or will in a moment,
-/// and neither in anybody's back nor where we have just been shot.
+/// Where to come back: at the own end or behind the own front, near somebody of ours, where no enemy sees it or will in a moment, nor the first steps
+/// away from it, and neither in anybody's back nor where we have just been shot.
 pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
     let me = ps[i]
     let side = half(m, me.team)
@@ -81,6 +81,9 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
         if q.kind != 1 && q.kind != 8 { continue }
         let v = dice(m.tick * 31 + s.to_u32() * 7 + m.seed) * 4.0
         if q.kind == 8 { v += 4.0 }
+        // Where one is a second later: seven metres on, often in the air.
+        let ax = q.x - std.f32.sin(q.yaw) * 7.0
+        let az = q.z - std.f32.cos(q.yaw) * 7.0
         v += if q.team == side { 26.0 } else if q.team > 1 { 8.0 } else { 0.0 }
         if len2(me.x - q.x, me.z - q.z) < 14.0 { v -= 10.0 }
         let near: f32 = 99.0
@@ -100,7 +103,7 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
                 continue
             }
             near = lo(near, d)
-            v -= 200.0 / hi(d, 4.0) + hi(24.0 - d, 0.0) * 3.0
+            v -= 200.0 / hi(d, 4.0) + hi(32.0 - d, 0.0) * 2.5
             if d > 75.0 { continue }
             let eye = o.y + o.height - 0.18
             if sees(w, o.x, eye, o.z, q.x, q.y + 1.6, q.z) || sees(w, o.x, eye, o.z, q.x, q.y + 0.9, q.z) { v -= 90.0 }
@@ -108,6 +111,11 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
                 // Nor where they are on their way to.
                 if sees(w, o.x + o.vx * 0.8, eye, o.z + o.vz * 0.8, q.x, q.y + 1.5, q.z) { v -= 14.0 }
                 if sees(w, o.x + o.vx * 1.8, eye, o.z + o.vz * 1.8, q.x, q.y + 1.5, q.z) { v -= 10.0 }
+            }
+            // Nor where the first jump goes over the wall into his sights.
+            if d < 45.0 {
+                if sees(w, o.x, eye, o.z, ax, q.y + 3.8, az) { v -= 20.0 }
+                if sees(w, o.x, eye, o.z, q.x, q.y + 4.2, q.z) { v -= 10.0 }
             }
             // Nor right in the way of somebody who runs at it.
             let comes = (o.vx * (q.x - o.x) + o.vz * (q.z - o.z)) / hi(d, 0.1)
@@ -118,7 +126,7 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
         }
         v += if mate < 24.0 { 9.0 } else if mate < 36.0 { 4.0 } else { 0.0 }
         // Not across the whole map from the fight either.
-        if near < 90.0 { v -= std.f32.abs(near - 33.0) * 0.4 }
+        if near < 90.0 { v -= std.f32.abs(near - 37.0) * 0.6 }
         if v > best {
             best = v
             pick = s

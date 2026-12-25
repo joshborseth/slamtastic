@@ -448,6 +448,29 @@ test "nobody comes back before the eyes of an enemy, and everybody on their own 
     assert behind(m, ps, spots, w, 0) == 2
 }
 
+test "nobody comes back where the first steps lead into the open" {
+    let world = yard()
+    let w = open(world)
+    let ps = eight()
+    for i in 0..SEATS {
+        ps[i].active = 1
+        ps[i].alive = 0
+        ps[i].x = -30.0
+        ps[i].z = 45.0
+    }
+    // Both places are behind the wall. From the first one goes round its end into the sight of seat 1, from the second along it.
+    ps[1].alive = 1
+    ps[1].x = 0.0
+    ps[1].z = -38.0
+    let spots: [Spot; 2] = [come(1, 0, 8.0, -38.0), come(1, 0, 8.0, -38.0)]
+    spots[1].yaw = 3.1416
+    for i in 0..64 {
+        let m = deaths(50)
+        m.tick = 100 + i.to_u32()
+        assert behind(m, ps, spots, w, 0) == 1
+    }
+}
+
 test "a win against someone better is worth more" {
     assert rate(1000.0, 1200.0, 1.0, 20) - 1000.0 > rate(1000.0, 800.0, 1.0, 20) - 1000.0
 }
