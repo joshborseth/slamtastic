@@ -10,7 +10,7 @@ const P = L.Player, M = L.Match, TAU = 2 * Math.PI
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), round = (a: number) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI
 type P3 = readonly [number, number, number]
 /** How each gun likes to fight: the distance it wants, from where on it aims, and the steps between two pulls (0 holds the trigger). */
-const STYLE = [[13, 7, 0], [8, 9, 0], [30, 5, 24], [22, 6, 15], [9, 8, 9], [4, 6, 10], [18, 7, 0]] as const
+const STYLE = [[13, 7, 0], [8, 4, 0], [30, 5, 24], [22, 6, 15], [9, 8, 9], [4, 4, 10], [18, 7, 0]] as const
 
 const PUMP = 5
 /** The map as the test players know it. */
@@ -51,9 +51,10 @@ export class Brain {
     const quiet = this.last ? now - this.last.tick : 1e9, slot = u[P.slot], id = slot ? L.SIDEARM : u[P.main], ammo = slot ? u[P.ammo_b] : u[P.ammo_a], [likes, aims, pulls] = STYLE[id], fight = prey && !carry && !use
 
     // With a shotgun nobody walks across a square at somebody: out of sight, behind the corner they have to come around, and then all at once.
+    // From 16 metres on in it pays to run at them, from 10 on to stop running, aim and shoot.
     const pump = u[P.main] === PUMP
     if (this.lurk > now + 900) this.lurk = this.restless = 0
-    if (pump && prey && near > 10 && !use && !flight && !carry && now > this.restless) { this.nook = this.hide([prey.x, prey.y + 1.62, prey.z], me); this.restless = now + (this.nook ? 330 : 40); this.lurk = now + 200 }
+    if (pump && prey && near > 18 && !use && !flight && !carry && now > this.restless) { this.nook = this.hide([prey.x, prey.y + 1.62, prey.z], me); this.restless = now + (this.nook ? 330 : 40); this.lurk = now + 200 }
     if (this.nook && (now > this.lurk || use || flight || carry || (prey && near < 9))) this.nook = null
     const goal = this.nook ?? aim
 
@@ -89,16 +90,16 @@ export class Brain {
       const size = Math.atan2(0.3, near) + 0.012
       if (near > aims) keys |= L.ADS
       if (near < 1.9 && off < 0.4) keys |= L.MELEE
-      else if (off < size && Math.abs(tilt - this.pitch) < size * 1.6 && now - this.since > 12 + this.nerve * 12 + near * 0.3 && ammo && (id !== 2 || f[P.ads] > 0.9 || near < 6) && (id !== 5 || near < 17)) {
+      else if (off < size && Math.abs(tilt - this.pitch) < size * 1.6 && now - this.since > 12 + this.nerve * 12 + near * 0.3 && ammo && (id !== 2 || f[P.ads] > 0.9 || near < 6) && (id !== 5 || near < 11)) {
         if (pulls ? this.seq % pulls < 2 : near < 24 || now % 42 < 26) keys |= L.FIRE
       }
       // Too far for the shotgun and nowhere to hide: the pistol. Close again: back to the pump.
-      if (pump && f[P.swap_t] <= 0 && now % 12 === 0 && (slot ? near < 8 && u[P.ammo_a] : near > 13 && !this.nook)) keys |= L.SWAP
+      if (pump && f[P.swap_t] <= 0 && now % 12 === 0 && (slot ? near < 14 && u[P.ammo_a] : near > 17 && !this.nook)) keys |= L.SWAP
       if ((slot ? !u[P.ammo_b] : !u[P.ammo_a] && near < 15 && u[P.ammo_b]) && f[P.swap_t] <= 0) keys |= L.SWAP
     } else if (!carry && !use) {
       if (slot && quiet > 80 && f[P.swap_t] <= 0 && now % 30 === 0) keys |= L.SWAP
       if (!slot && quiet > 45 && ammo < g.mag(id) * 0.5 && f[P.reload_t] <= 0 && now % 20 === 0) keys |= L.RELOAD
-      if (quiet > 8 && quiet < 60 && off < 0.2 && Math.random() < 0.012) keys |= L.NADE
+      if (quiet > 8 && quiet < 60 && off < 0.2 && Math.random() < 0.012 && this.free(eye, this.yaw) > 7) keys |= L.NADE
     }
 
     // What the feet do.
@@ -109,8 +110,8 @@ export class Brain {
     if (fight && !busy && near < 26) { const close = near > likes + 3 ? 0.8 : near < likes - 3 ? -0.7 : 0.1; mx = this.strafe; my = close + (there ? 0 : my * 0.35) }
     else if (fight && near < 16 && !there) mx += this.strafe * 0.5
     // The last metres with the shotgun go straight in, on a slide.
-    const rush = fight && pump && !slot && !busy && near > 4.5 && near < 11 && ammo > 0
-    if (rush) { const a = Math.atan2(-(prey!.x - me[0]), -(prey!.z - me[2])) - this.yaw; mx = -Math.sin(a) + this.strafe * 0.25; my = Math.cos(a); if (near > 6.5 && f[P.slide_t] <= 0) { keys = (keys & ~(L.ADS | L.FIRE)) | L.SPRINT; if (Math.hypot(f[P.vx], f[P.vz]) > 6.2 && this.slide <= 0) this.slide = 40 } }
+    const rush = fight && pump && !slot && !busy && near > 4.5 && near < 16 && ammo > 0
+    if (rush) { const a = Math.atan2(-(prey!.x - me[0]), -(prey!.z - me[2])) - this.yaw; mx = -Math.sin(a) + this.strafe * 0.25; my = Math.cos(a); if (near > 10 && f[P.slide_t] <= 0) { keys = (keys & ~(L.ADS | L.FIRE)) | L.SPRINT; if (Math.hypot(f[P.vx], f[P.vz]) > 6.2 && this.slide <= 0) this.slide = 40 } }
     if (!fight && !there && !use && facing) { keys |= L.SPRINT; this.run++ } else this.run = 0
     const moved = Math.hypot(me[0] - this.was[0], me[1] - this.was[1], me[2] - this.was[2]); this.was = me
     this.stuck = moved < 0.02 && !there && !use && !zip ? this.stuck + 1 : Math.max(0, this.stuck - 2)

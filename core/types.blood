@@ -41,6 +41,7 @@ pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, vi
 /// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
 /// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.
 /// `wall_y` is how high up the wall was that one ran along last. `jam_t` grows while someone is wedged between slopes too steep to stand on.
+/// `jolt_p` and `jolt_y` are what is left of the flinch from a wound, on its way into the kick. `rest_t` is how long the gun stays up after a shot before one runs on.
 @repr(C) @derive(Copy)
 pub struct Player {
     x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, yaw: f32, pitch: f32
@@ -54,6 +55,7 @@ pub struct Player {
     kills: u32, deaths: u32, assists: u32, score: u32, damage: u32, run: u32, dummy: u32, mantle_t: f32, jet: u32
     want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32
     zip: u32, zip_near: u32, zip_at: f32, zip_v: f32, zip_lock: f32, jam_t: f32, wall_y: f32
+    jolt_p: f32, jolt_y: f32, rest_t: f32
 }
 
 @repr(C) @derive(Copy)

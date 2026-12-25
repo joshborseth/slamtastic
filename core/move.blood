@@ -241,7 +241,7 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
     if p.ground == 1 { p.boost = lo(p.boost + DT * 1.5, 1.0) }
     else if p.wall != 0 { p.boost = lo(p.boost + DT * 0.7, 1.0) }
 
-    let running = c.keys & SPRINT != 0 && my > 0.4 && !low && (c.keys | p.want) & (ADS | FIRE) == 0 && p.slide_t <= 0.0
+    let running = c.keys & SPRINT != 0 && my > 0.4 && !low && (c.keys | p.want) & (ADS | FIRE) == 0 && p.rest_t <= 0.0 && p.slide_t <= 0.0
     p.sprint = if running { lo(p.sprint + DT / 0.12, 1.0) } else { hi(p.sprint - DT / g.out, 0.0) }
 
     // Slide: from a run, or on landing with crouch held.
@@ -275,7 +275,7 @@ pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut 
     let base: f32 = if p.height < 1.4 { 2.9 } else { 5.3 + p.sprint * 2.3 }
     let wading = 1.0 - 0.45 * cap((p.wet - WADE) / 0.9, 0.0, 1.0)
     // Backing off is slower than coming on.
-    let top = base * quick * (1.0 - p.ads * 0.38) * wading * (1.0 + 0.14 * lo(my, 0.0))
+    let top = base * quick * (1.0 - p.ads * (1.0 - g.aim_by)) * wading * (1.0 + 0.14 * lo(my, 0.0))
 
     if p.ground == 1 {
         if p.slide_t > 0.0 {

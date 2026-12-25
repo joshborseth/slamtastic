@@ -3,7 +3,7 @@ import * as L from './layout.ts'
 import type { Look } from './look.ts'
 
 /** Goes up when an old page can no longer talk to the server. */
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 export const TICK = 1 / 60
 
 export type Input = 'pad' | 'mouse'

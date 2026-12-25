@@ -352,3 +352,36 @@ test "what only stops bullets lets a body through" {
     assert p.x > 5.0 && q.x < 3.0
     assert std.f32.abs(cast(open(w), 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 20.0, THIN | CLIP).t - 3.0) < 0.001
 }
+
+/// What a hit from the right does to the aim of whoever is hit, once it has run in.
+fn flinch(much: f32, dummy: u32) -> (f32, f32) {
+    let m = stage()
+    let ps: Vec<Player> = [nobody() for i in 0..8]
+    ps[1].x = 10.0
+    ps[0].dummy = dummy
+    let ev: Vec<Event> = [none() for i in 0..8]
+    let log: Vec<u32> = [0]
+    hurt(mut m, mut ps, 1, 0, much, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
+    let p = ps[0]
+    let most: f32 = 0.0
+    let side: f32 = 0.0
+    for i in 0..12 {
+        let _ = hands(mut p, cmd(0, 0.0), 0, mut ev, mut log)
+        most = hi(most, p.kick_p)
+        if std.f32.abs(p.kick_y) > std.f32.abs(side) { side = p.kick_y }
+    }
+    (most, side)
+}
+
+test "a wound lifts the aim a little, away from where it came from, and the same every time" {
+    let (up, side) = flinch(24.0, 0)
+    let (again, _) = flinch(24.0, 0)
+    assert up == again
+    // About a third of the width of a body at 20 m, never more than half a degree.
+    assert up > 0.002 && up < 0.0087
+    assert side > 0.0 && side < up
+    let (hard, _) = flinch(90.0, 0)
+    assert hard > up && hard < 0.0087
+    let (none_, _) = flinch(24.0, 1)
+    assert none_ == 0.0
+}
