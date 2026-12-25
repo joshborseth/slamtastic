@@ -63,7 +63,7 @@ export class App {
   private coming: 'range' | 'match' | null = null
   private loading: Promise<void> = Promise.resolve(); private task = new AbortController(); private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
   private hz = 0; private rawDts: number[] = []; private activeUntil = 0; private menuBusy = false; private pinned = false
-  private probe: { dts: number[]; quietMs: number; collecting: boolean; since: number } | null = null
+  private probe: { dts: number[]; quietMs: number; quietSince: number; collecting: boolean; since: number } | null = null
   private matchRun: { dts: number[]; partSum: number; partN: number; seconds: number; frames: number; warmup: number } | null = null
 
   constructor(readonly core: () => Promise<Core>, canvas: HTMLCanvasElement) {
@@ -167,7 +167,7 @@ export class App {
       if (off.aborted) return
       document.body.classList.remove('still')
       this.menuBusy = true
-      if (!this.pinned && settings.auto && !settings.auto.probed && !this.game) { this.view.pace.forget(); this.probe = { dts: [], quietMs: 0, collecting: false, since: performance.now() } }
+      if (!this.pinned && settings.auto && !settings.auto.probed && !this.game) { this.view.pace.forget(); this.probe = { dts: [], quietMs: 0, quietSince: 0, collecting: false, since: performance.now() } }
       void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {}).finally(() => { this.menuBusy = false })
     }).catch(e => { if (off.aborted) return; console.error(e); setTimeout(() => { if (!off.aborted) void this.home() }, 8000) })
   }
@@ -301,13 +301,15 @@ export class App {
     const p = this.probe; if (!p || this.pinned || document.hidden || this.game) { this.probe = null; return }
     const ms = dt * 1000, busy = this.menuBusy || press.busy || isCompiling()
     if (!p.collecting) {
-      if (busy || ms > 33) { p.quietMs = 0; return }
-      p.quietMs += ms
-      if (p.quietMs >= 1000) { p.collecting = true; p.since = now; p.dts = []; this.view.pace.forget() }
+      if (busy) { p.quietMs = 0; p.quietSince = 0; return }
+      if (!p.quietSince) p.quietSince = now
+      // A single dropped 60 Hz vblank (33 ms) is not a loading stall; wait for 1 s without a >55 ms stall, or 3.5 s of quiet loading on genuinely slow laptops.
+      if (ms > 55) p.quietMs = 0; else p.quietMs += ms
+      if (p.quietMs >= 1000 || now - p.quietSince >= 3500) { p.collecting = true; p.since = now; p.dts = []; this.view.pace.forget() }
       return
     }
     // If background loading or compilation starts mid-probe, reset rather than letting a stall brand a fast laptop slow.
-    if (busy) { p.collecting = false; p.quietMs = 0; p.dts = []; this.view.pace.forget(); return }
+    if (busy) { p.collecting = false; p.quietMs = 0; p.quietSince = 0; p.dts = []; this.view.pace.forget(); return }
     if (ms > 2 && ms < 120) p.dts.push(ms)
     if (p.dts.length < 28 && now - p.since < 2000) return
     this.probe = null
