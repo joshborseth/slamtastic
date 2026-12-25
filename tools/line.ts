@@ -13,6 +13,7 @@ import { wholeMap } from '../shared/maps/index.ts'
 import { MAINS } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, TICK, type Command, type Happening, type Seen, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
+import { Builder, type GameMap } from '../shared/map.ts'
 import { Brain, Ground } from './brain.ts'
 
 const P = L.Player, M = L.Match, NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable']
@@ -38,8 +39,9 @@ const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / Math.max(1, l.lengt
 type Frame = { now: number; me: number[]; them: number[][] }
 /** What one player went through. */
 export class Told {
-  /** Metres the server moved us by, each time, and how often that was a blast, which no page can know ahead; milliseconds others are behind; ms since we were last in the killer's sight; ms a shot looked back. */
-  pulls: number[] = []; blown = 0; behind: number[] = []; cover: number[] = []; back: number[] = []
+  /** Metres the server moved us by, each time, and how often that was a blast, which no page can know ahead; milliseconds others are behind; ms since we were last in the killer's sight; ms a shot looked back;
+   *  ms between standing somewhere on our own screen and hearing there that we were hit just then. */
+  pulls: number[] = []; blown = 0; behind: number[] = []; cover: number[] = []; back: number[] = []; late: number[] = []
   /** Bodies hit on the shooter's screen, those the server did not count, and why; hits the screen did not show. */
   hits = 0; lost = 0; dead = 0; far = 0; gift = 0
   /** Frames in which somebody ran, and those in which they went at another speed than their legs; leaps of more than a hand; frames without news. */
@@ -66,17 +68,17 @@ export class Page {
   /** Where the others stand in the picture right now. */
   readonly shown = new Map<number, { x: number; y: number; z: number; h: number; s: Seen }>(); private walks = new Map<number, Walk>(); private film: Frame[] = []; private news: Happening[] = []
   /** Whom each of our shots met on our screen, by command. */
-  readonly met = new Map<number, Set<number>>(); next = 0; then = 0; private brain; private cmd: Command | null = null; private seq = 0
-  constructor(readonly seat: number, readonly kind: Kind, readonly fps: number, core: Core, ground: Ground, readonly mode: number, private rnd: () => number) {
-    this.up = new Way(kind, rnd); this.down = new Way(kind, rnd); this.rules = new Rules(core, ground.map); this.brain = new Brain(NAMES[seat], ground)
+  readonly met = new Map<number, Set<number>>(); /** When we made each move, and when we stood where we were hit. */ readonly made = new Map<number, number>(); readonly struck: { tick: number; at: number }[] = []; next = 0; then = 0; brain: { think(s: Snapshot, i: { mode: number; map: string; seat: number; warm: boolean }): Command }; private cmd: Command | null = null; private seq = 0
+  constructor(readonly seat: number, readonly kind: Kind, readonly fps: number, core: Core, readonly map: GameMap, brain: Page['brain'], readonly mode: number, private rnd: () => number) {
+    this.up = new Way(kind, rnd); this.down = new Way(kind, rnd); this.rules = new Rules(core, map); this.brain = brain
     const page = this, input = { keys: () => page.think().keys, get mx() { return page.cmd!.mx }, get my() { return page.cmd!.my }, get yaw() { return page.cmd!.yaw }, get pitch() { return page.cmd!.pitch } }
-    const link = { commands: (list: Command[]) => { const b = packCommands(list); this.told.up += b.byteLength; this.up.put(page.then, b) } }
+    const link = { stuck: false, commands: (list: Command[]) => { const b = packCommands(list); this.told.up += b.byteLength; for (const c of list) this.made.set(c.seq, page.then); this.up.put(page.then, b) } }
     const game = { rules: this.rules, input, link, me: seat, hits: { aim: () => false }, get tick() { return page.clock.tick }, get last() { return page.last }, held: (seq: number) => page.clock.held(seq), get over() { return page.last?.match[M.phase] === 3 } }
     this.self = new Self(game as never); (this.self as unknown as { did(o: number): void }).did = o => this.did(o)
   }
   private think() {
     const s = this.last!, seen = s.seen.map(x => { const v = this.shown.get(x.seat); return v && x.seat !== this.seat ? { ...x, x: v.x, y: v.y, z: v.z } : x }), events = this.news.splice(0)
-    return (this.cmd = this.brain.think({ ...s, own: this.rules.own.u.slice(), seen, events, ack: this.seq++ }, { mode: this.mode, map: this.brain.g.map.id, seat: this.seat, warm: false }))
+    return (this.cmd = this.brain.think({ ...s, own: this.rules.own.u.slice(), seen, events, ack: this.seq++ }, { mode: this.mode, map: this.map.id, seat: this.seat, warm: false }))
   }
   private did(o: number) {
     const u = this.rules.ev.u, f = this.rules.ev.f, own = this.rules.own.f
@@ -93,14 +95,17 @@ export class Page {
     for (const d of this.down.out(now)) {
       this.told.down += d.length
       const s = readSnapshot(this.heard.read(d)), first = !this.last, f = this.rules.own.f, was = [f[P.x], f[P.y], f[P.z]], lived = this.rules.own.u[P.alive]
-      if (this.clock.heard(s, now / 1000)) this.snaps = []
+      this.clock.heard(s, now / 1000)
       this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
       if (this.self.take(s, first)) this.self.back()
       else if (lived && this.rules.own.u[P.alive]) { const by = Math.hypot(f[P.x] - was[0], f[P.y] - was[1], f[P.z] - was[2]); if (by > 0.01) { if (s.events.some(e => e.kind === L.E_BLAST)) this.told.blown++; else this.told.pulls.push(by) } }
       this.news.push(...s.events)
+      for (const e of s.events) if (e.kind === L.E_HIT && e.b === this.seat && e.a !== e.b) { this.hit?.(this.hidden(now, e.a)); while (this.struck.length && this.struck[0].tick < s.tick) this.struck.shift(); if (this.struck[0]?.tick === s.tick) this.told.late.push(now - this.struck.shift()!.at) }
       for (const e of s.events) if (e.kind === L.E_KILL && e.b === this.seat && e.a !== e.b && e.v < 7) this.told.cover.push(this.hidden(now, e.a))
     }
   }
+  /** Told of each hit we take, and how long our screen had shown us safe from it. */
+  hit?: (ms: number) => void
   /** For how many ms our own screen had shown us out of the killer's sight when it told us that we were dead. */
   private hidden(now: number, by: number) {
     for (const x of [...this.film].reverse()) {
@@ -115,11 +120,11 @@ export class Page {
     if (!this.last) return
     const was = this.clock.tick; this.clock.frame(now / 1000, dt); if (this.clock.tick < was - 1e-6) t.leaps += 100
     t.frames++; t.behind.push(now - (this.clock.tick - 1) * TICK * 1000)
-    const [a, b, k] = around(this.snaps, this.clock.tick), over = b === this.snaps.at(-1) ? Math.max(0, this.clock.tick - b.tick) : 0; if (over) t.dry++
+    const [a, b, k, over] = around(this.snaps, this.clock.tick); if (over) t.dry++
     for (const s of b.seen) {
       if (s.seat === this.seat) continue
       const p = a.seen.find(x => x.seat === s.seat) ?? s; let w = this.walks.get(s.seat); if (!w) this.walks.set(s.seat, (w = new Walk()))
-      const old = this.shown.get(s.seat), at = w.go(p, s, k, over, dt), x = { x: at.x, y: at.y, z: at.z, h: p.h + (s.h - p.h) * k, s }
+      const old = this.shown.get(s.seat), at = w.go(p, s, k, over, dt, this.rules.cast), x = { x: at.x, y: at.y, z: at.z, h: p.h + (s.h - p.h) * k, s }
       // Whether the body goes the way its legs do. Who has just come back or fallen is somewhere else.
       if (old && old.s.alive && s.alive && p.alive && Math.abs(old.x - x.x) + Math.abs(old.z - x.z) < 4) {
         const vx = (p.vx + s.vx) / 2, vz = (p.vz + s.vz) / 2, off = Math.hypot(x.x - old.x - vx * dt, x.z - old.z - vz * dt)
@@ -135,16 +140,16 @@ export class Page {
 
 export type Table = { sim: Sim; pages: Page[]; now: number; run(ms: number): void }
 /** Eight pages at one match. `kinds` are dealt out in pairs, one for each side. */
-export function table(rules: WebAssembly.Module, ground: Ground, mode: number, kinds: readonly Kind[] = KINDS, seed = 1): Table {
+export function table(rules: WebAssembly.Module, ground: { map: GameMap }, mode: number, kinds: readonly Kind[] = KINDS, seed = 1, brains = NAMES.map((n): Page['brain'] => new Brain(n, ground as Ground))): Table {
   let dice = seed * 7919 + 1; const rnd = () => (dice = (dice * 48271) % 2147483647) / 2147483647
-  const sim = new Sim(Core.now(rules), ground.map), FPS = [144, 60, 90, 120], pages = NAMES.map((_, i) => new Page(i, kinds[(i >> 1) % kinds.length], FPS[(i * 3) % 4], Core.now(rules), ground, mode, rnd))
-  NAMES.forEach((_, i) => { const gun = MAINS[(i * 5 + (i >> 1)) % 6]; sim.sit(i, i & 1, gun, false, anyKit(gun, rnd)) }); sim.start(mode, 1e6, 6000, 7 + seed)
+  const sim = new Sim(Core.now(rules), ground.map), FPS = [144, 60, 90, 120], pages = brains.map((b, i) => new Page(i, kinds[(i >> 1) % kinds.length], FPS[(i * 3) % 4], Core.now(rules), ground.map, b, mode, rnd))
+  brains.forEach((_, i) => { const gun = MAINS[(i * 5 + (i >> 1)) % 6]; sim.sit(i, i & 1, gun, false, anyKit(gun, rnd)) }); sim.start(mode, 1e6, 6000, 7 + seed)
   // Every command as the server runs it, with what came of it.
-  const inner = sim as unknown as { drive(seat: number, c: Command): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive.bind(sim), done = new Set<string>()
+  const inner = sim as unknown as { drive(seat: number, c: Command): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive.bind(sim), done = new Set<string>(), stood: number[][] = []
   inner.drive = (seat, c) => {
     const n = inner.log.u[0], alive = Array.from({ length: 8 }, (_, i) => sim.player(i, 'alive')), t = pages[seat].told, fire = sim.player(seat, 'ammo_a') + sim.player(seat, 'ammo_b'); drive(seat, c)
     const hit = new Set<number>(), screen = pages[seat].met.get(c.seq), u = inner.ev.u
-    for (let k = n; k < inner.log.u[0]; k++) { const o = k * L.EventWords; if (u[o] === L.E_HIT && u[o + 1] === seat) hit.add(u[o + 2]); if (u[o] === L.E_KILL && u[o + 1] === seat) t.kills++ }
+    for (let k = n; k < inner.log.u[0]; k++) { const o = k * L.EventWords; if (u[o] === L.E_HIT && u[o + 1] === seat) { hit.add(u[o + 2]); pages[u[o + 2]].struck.push({ tick: sim.get('tick') + 1, at: stood[Math.max(Math.floor(c.view), sim.get('tick') - 26) % 512]?.[u[o + 2]] ?? me.now }) } if (u[o] === L.E_KILL && u[o + 1] === seat) t.kills++ }
     if (done.has(`${seat} ${c.seq}`)) return
     if (fire !== sim.player(seat, 'ammo_a') + sim.player(seat, 'ammo_b')) t.back.push((sim.get('tick') + 1 - c.view) * TICK * 1000)
     if (!screen && !hit.size) return
@@ -160,12 +165,31 @@ export function table(rules: WebAssembly.Module, ground: Ground, mode: number, k
         const { now } = me
         for (const p of pages) { for (const b of p.up.out(now)) sim.input(p.seat, readCommands(b)!); p.listen(now) }
         // The server wakes up a little late now and then.
-        if (now >= due + (due % 7 < 1 ? 2 : 0)) { due += 1000 / 60; sim.tick(); for (const [i, d] of sim.news()) { pages[i].told.queue.push((sim.seats[i]?.cmds.length ?? 0)); pages[i].down.put(now, pages[i].sent.pack(d)) } }
+        if (now >= due + (due % 7 < 1 ? 2 : 0)) { due += 1000 / 60; sim.tick(); stood[sim.get('tick') % 512] = pages.map((p, i) => { const s = sim.seats[i]!; return (p.made.get(s.last.seq) ?? now) + (s.owed * 1000) / 60 }); for (const [i, d] of sim.news()) { pages[i].told.queue.push((sim.seats[i]?.cmds.length ?? 0)); pages[i].down.put(now, pages[i].sent.pack(d)) } }
         for (const p of pages) if (now >= p.next) p.frame(now)
       }
     },
   }
   return me
+}
+
+/** Somebody runs out from behind a wall and back again and again, and somebody else shoots at whatever of them is on the screen. For each hit: for how many ms
+ *  the runner's own screen had shown them safe behind the wall. And how many of the hits on the shooter's screen the server did not count. */
+export function peek(rules: WebAssembly.Module, shooter: Kind, runner: Kind, seconds = 40, seed = 1) {
+  const b = new Builder(); b.box('concrete', -20, -1, -20, 20, 0, 20).box('concrete', 0, 0, -2, 9, 3, -1.6).spawn(0, 0, 12, 0).spawn(1, 1.5, -4, 0).spot(2, 0, [15, 1, 15], [1, 1, 1])
+  const map: GameMap = { id: 'peek', name: '', place: '', sky: 'dawn', sun: [0.5, 0.5, 0.5], sunColor: [1, 1, 1], skyPower: 1, haze: 0, hazeFar: 300, exposure: 1, bounds: [-20, -20, 20, 20], zones: [''], sites: ['A', 'B'], solids: b.solids, props: [], lights: [], spots: b.spots, signs: [] }
+  const safe: number[] = []; let out = false, turn = 0
+  const own = (s: Snapshot) => new Float32Array(s.own.buffer), move = (s: Snapshot, keys: number, mx: number, yaw: number, pitch: number): Command => ({ seq: s.ack + 1, keys, mx, my: 0, yaw, pitch, view: s.tick })
+  const t = table(rules, { map }, L.M_ZONE, [shooter], seed, [
+    { think(s) { const f = own(s), o = s.seen.find(x => x.seat === 1), eye = f[P.y] + f[P.height] - 0.14; if (!o) return move(s, 0, 0, 0, 0); const dx = o.x - f[P.x], dy = o.y + 1.15 - eye, dz = o.z - f[P.z]; return move(s, L.ADS | (o.x < 0.6 ? L.FIRE : 0), 0, Math.atan2(-dx, -dz) - f[P.kick_y], Math.atan2(dy, Math.hypot(dx, dz)) - f[P.kick_p]) } },
+    // In cover for somewhat over half a second, out for as long as it takes to be seen.
+    { think(s) { const x = own(s)[P.x]; if (out && x < -1.8) out = false; else if (!out && x > 1.8 && ++turn > 45) { out = true; turn = 0 } return move(s, 0, out ? -1 : x < 2 ? 1 : 0, 0, 0) } },
+  ])
+  const [a, r] = t.pages, inner = t.sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }; (r as { kind: Kind }).kind = runner; (r as { up: unknown }).up = new Way(runner, Math.random); (r as { down: unknown }).down = new Way(runner, Math.random)
+  r.hit = ms => safe.push(ms)
+  // Nobody dies of it, and nobody runs dry.
+  for (let n = 0; n < seconds * 20; n++) { t.run(50); for (const i of [0, 1]) { inner.ps.f[i * L.PlayerWords + P.hp] = 5000; inner.ps.u[i * L.PlayerWords + P.ammo_a] = 30 } }
+  return { safe, hits: a.told.hits, lost: a.told.lost + a.told.far }
 }
 
 /** One row for each kind of line. `told` holds what the players of each kind went through. */
@@ -178,6 +202,7 @@ export function rows(kinds: readonly Kind[], told: Told[][], seconds: number) {
       hits, 'lost %': r((sum(t => t.lost) / hits) * 100, 1), 'too old %': r((sum(t => t.far) / hits) * 100, 1), 'was dead %': r((sum(t => t.dead) / hits) * 100, 1), 'unseen %': r((sum(t => t.gift) / hits) * 100, 1),
       'behind ms': r(mean(all(t => t.behind))), 'behind 95 %': r(upTo(all(t => t.behind), 0.95)), 'rewind ms': r(upTo(all(t => t.back), 0.5)), 'rewind 95 %': r(upTo(all(t => t.back), 0.95)),
       'slid %': r((sum(t => t.slid) / sum(t => t.run)) * 100, 1), 'leaps/min': r(sum(t => t.leaps) / mins), 'no news %': r((sum(t => t.dry) / sum(t => t.frames)) * 100, 1),
+      'hit late ms': r(upTo(all(t => t.late), 0.5)), 'late 95 %': r(upTo(all(t => t.late), 0.95)), 'late 99 %': r(upTo(all(t => t.late), 0.99)),
       deaths: cover.length, 'cover >100': far(100), '>200 ms %': far(200), '>300 ms %': far(300), '98 % under': r(upTo(cover, 0.98)),
       queue: r(mean(all(t => t.queue)), 2), 'KB/s down': r(sum(t => t.down) / l.length / seconds / 1024, 1), 'KB/s up': r(sum(t => t.up) / l.length / seconds / 1024, 1),
     }

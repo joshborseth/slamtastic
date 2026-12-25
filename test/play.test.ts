@@ -5,7 +5,7 @@ import { Core } from '../shared/core.ts'
 import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { MAPS, wholeMap } from '../shared/maps/index.ts'
-import { MAINS, setupFor } from '../shared/modes.ts'
+import { MAINS, setupFor, stakeOf } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Hits } from '../client/match/hits.ts'
@@ -62,9 +62,63 @@ for (const id of FIELDS) for (const mode of [L.M_TEAM, L.M_ZONE, L.M_FUSE, L.M_D
   expect(kills).toBeGreaterThan(10)
   const a = sim.get('score_a'), b = sim.get('score_b'), won = sim.get('winner')
   expect(won).toBe(a > b ? 0 : b > a ? 1 : 2)
-  if (mode !== L.M_FUSE) expect(over / 60).toBeLessThan(s.minutes * 60 + 135)
+  if (mode !== L.M_FUSE) expect(over / 60).toBeLessThan(s.minutes * 60 + (mode === L.M_ZONE ? s.limit * 2 : 0) + 135)
   if (mode === L.M_FUSE) expect(Math.max(a, b)).toBe(s.limit)
 }, 60000)
+
+test('objective numbers travel over the wire for Lockdown, Fuse and Dunk, and match point is known before the round', () => {
+  expect(stakeOf(L.M_FUSE, 5, 3, 6)).toBe('ours')
+  expect(stakeOf(L.M_FUSE, 3, 5, 6)).toBe('theirs')
+  expect(stakeOf(L.M_FUSE, 5, 5, 6)).toBe('final')
+  expect(stakeOf(L.M_FUSE, 4, 4, 6)).toBe('')
+  expect(stakeOf(L.M_ZONE, 185, 120, 200)).toBe('ours')
+  expect(stakeOf(L.M_DUNK, 18, 18, 20)).toBe('final')
+  expect(stakeOf(L.M_ZONE, 100, 100, 200, true)).toBe('final')
+
+  // Lockdown: zone seconds arrive in Seen.objA.
+  const map = wholeMap('foundry'), sim = new Sim(Core.now(rules), map)
+  sim.sit(0, 0, 0, false); sim.start(L.M_ZONE, 200, 300, 7)
+  for (let n = 0; n < 370; n++) sim.tick()
+  const z = map.spots.filter(s => s.kind === 2)[sim.get('zone')]
+  const inner = sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }
+  inner.ps.f[P.x] = z.at[0]; inner.ps.f[P.y] = z.at[1]; inner.ps.f[P.z] = z.at[2]
+  for (let n = 0; n < 185; n++) sim.tick()
+  const zSnap = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer)
+  expect(zSnap.seen[0].objA).toBeGreaterThanOrEqual(3)
+
+  // Fuse: plant and defuse counts arrive in Seen.objA and Seen.objB.
+  const fSim = new Sim(Core.now(rules), map), brains = NAMES.slice(0, 2).map(n => new Brain(n, grounds.get('foundry')!))
+  brains.forEach((_, i) => fSim.sit(i, i, 0, false)); fSim.start(L.M_FUSE, 6, 100, 5)
+  let done = false
+  for (let n = 0; n < 60 * 120 && !done; n++) {
+    fSim.tick()
+    for (const e of fSim.events) if (e.kind === L.E_DEFUSE) done = true
+    for (const [i, d] of fSim.news()) { const snap = readSnapshot(d.buffer as ArrayBuffer); snap.seen = []; snap.events = []; fSim.input(i, wire(brains[i].think(snap, { mode: L.M_FUSE, map: 'foundry', seat: i, warm: false }))) }
+  }
+  const fSnap = readSnapshot([...fSim.news()][0][1].buffer as ArrayBuffer)
+  const att = fSim.get('attack')
+  expect(fSnap.seen.find(s => s.seat === att)!.objA).toBe(1)
+  expect(fSnap.seen.find(s => s.seat === 1 - att)!.objB).toBe(1)
+
+  // Dunk: dunks arrive in Seen.objA, throws in Seen.objB.
+  const dSim = new Sim(Core.now(rules), map), dIn = dSim as unknown as { ps: { f: Float32Array; u: Uint32Array }; m: { f: Float32Array; u: Uint32Array } }
+  dSim.sit(0, 0, 0, false); dSim.start(L.M_DUNK, 20, 300, 7)
+  for (let n = 0; n < 370; n++) dSim.tick()
+  const ring = map.spots.find(s => s.kind === 4 && s.team === 1)!
+  // Dunk through enemy ring.
+  dIn.ps.u[P.carry] = 1; dIn.m.u[L.Match.thing] = 1; dIn.m.u[L.Match.thing_by] = 0
+  dIn.m.f[L.Match.thing_x] = ring.at[0] - 0.5; dIn.m.f[L.Match.thing_y] = ring.at[1]; dIn.m.f[L.Match.thing_z] = ring.at[2]
+  dIn.ps.f[P.x] = ring.at[0] + 0.5; dIn.ps.f[P.y] = ring.at[1] - 1.08; dIn.ps.f[P.z] = ring.at[2]
+  dSim.tick()
+  // Throw through enemy ring.
+  dIn.m.u[L.Match.thing] = 2; dIn.m.u[L.Match.worker] = 0; dIn.m.f[L.Match.thing_t] = 0.1
+  dIn.m.f[L.Match.thing_x] = ring.at[0] - 0.5; dIn.m.f[L.Match.thing_y] = ring.at[1]; dIn.m.f[L.Match.thing_z] = ring.at[2]
+  dIn.m.f[L.Match.thing_vx] = 60; dIn.m.f[L.Match.thing_vy] = 0; dIn.m.f[L.Match.thing_vz] = 0
+  dSim.tick()
+  const dSnap = readSnapshot([...dSim.news()][0][1].buffer as ArrayBuffer)
+  expect(dSnap.seen[0].objA).toBe(1)
+  expect(dSnap.seen[0].objB).toBe(1)
+})
 
 for (const id of FIELDS) for (const saved of [false, true]) test(`the core on ${id} is planted and ${saved ? 'defused' : 'goes off'}`, () => {
   // One against one, and nobody sees the other, so both only do their work.
@@ -125,14 +179,14 @@ function hitting(id: string, wait: number, steps: number) {
       // Whoever was down already, on either end, could not hit or be hit: that is the line's doing, not the page's.
       for (const [q, b] of p.sent) if (q <= s.ack) { p.sent.delete(q); if (s.own[P.alive] && s.seen.find(x => x.seat === b)?.alive) said.wrong++ }
       const c = p.brain.think(s, { mode: L.M_ZONE, map: id, seat: i, warm: false }); c.seq = ++p.seq; c.view = Math.fround(g.tick); c.mx = roundStick(c.mx); c.my = roundStick(c.my); p.pending.push(c); p.up.push(c)
-      for (let k = 0, m = g.rules.step(c, i, held, p.hits.aim()); k < m; k++) { const o = k * L.EventWords, u = g.rules.ev.u, f = g.rules.ev.f; if (u[o] === L.E_HIT) { p.sent.set(c.seq, u[o + 2]); p.hits.guess(c.seq, u[o + 2], u[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7]) } }
+      for (let k = 0, m = g.rules.step(c, i, held, p.hits.aim(c.seq)); k < m; k++) { const o = k * L.EventWords, u = g.rules.ev.u, f = g.rules.ev.f; if (u[o] === L.E_HIT) { p.sent.set(c.seq, u[o + 2]); p.hits.guess(c.seq, u[o + 2], u[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7]) } }
       if (p.up.length > wait) sim.input(i, wire(p.up.shift()!))
     }
   }
   return said
 }
-for (const wait of [0, 3]) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
-  const said = hitting(FIELDS[0], wait, 60 * 150); if (process.env.TELL) console.log(wait, said)
+for (const wait of [0, 3, 7]) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
+  const said = hitting(FIELDS[0], wait, 60 * (150 + wait * 20)); if (process.env.TELL) console.log(wait, said)
   expect(said.right).toBeGreaterThan(200); expect(said.right / said.shown).toBeGreaterThan(wait ? 0.88 : 0.97)
   expect(said.wrong / said.shown).toBeLessThan(0.012); expect(said.late / said.right).toBeLessThan(0.03)
 }, 60000)

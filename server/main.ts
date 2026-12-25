@@ -173,7 +173,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     who.account = account; dress(who, m); who.gun = mainOr(m.gun); who.kit = tidyKit(m.gun, m.kit)
     const old = who.line, sent = new Sent()
     d.person = who; who.gone = 0; hall.people.set(who.key, who)
-    d.line = who.line = { send: x => void ws.send(typeof x === 'string' ? x : sent.pack(x)), full: () => ws.getBufferedAmount() > 96 * 1024, close: () => ws.close() }
+    d.line = who.line = { send: x => void ws.send(typeof x === 'string' ? x : sent.pack(x)), full: () => ws.getBufferedAmount() > 24 * 1024, close: () => ws.close() }
     old?.close()
     who.tell({ t: 'welcome', key: who.key, name: who.name, account: !!account })
     if (who.arena) who.arena.again(who); else if (who.lobby) who.lobby.spread(); else if (who.wait) hall.tellQueue(who.wait.queue, who.wait.input)

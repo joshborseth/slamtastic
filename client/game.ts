@@ -40,7 +40,7 @@ import { mix } from './match/util.ts'
 import { settings } from './settings.ts'
 
 const P = L.Player, M = L.Match, G = L.Gun
-export type GameInfo = { map: string; mode: number; kind: string; seat: number; warm: boolean; who: Who[] }
+export type GameInfo = { map: string; mode: number; kind: string; seat: number; warm: boolean; who: Who[]; /** Which match of the server's it is. */ run?: number }
 
 export class Game {
   readonly map; who: Who[]; me: number; mode: number; kind: string; warm: boolean
@@ -106,7 +106,7 @@ export class Game {
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {
-    const first = !this.last; if (this.clock.heard(s, performance.now() / 1000)) this.snaps = []
+    const first = !this.last; this.clock.heard(s, performance.now() / 1000)
     this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
     if (this.self.take(s, first)) this.back()
     if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); this.phase = s.match[M.phase] }
@@ -168,7 +168,7 @@ export class Game {
   /** Everyone's numbers, best first. */
   table() {
     const s = this.last?.seen ?? []
-    return this.who.map(w => { const x = s.find(p => p.seat === w.seat); return { seat: w.seat, name: w.name, team: w.team, ours: w.team === this.team, me: w.seat === this.me, away: w.away, pad: w.pad, kills: x?.kills ?? 0, deaths: x?.deaths ?? 0, assists: x?.assists ?? 0, score: x?.score ?? 0, alive: x?.alive ?? false } }).sort((a, b) => b.score - a.score || b.kills - a.kills)
+    return this.who.map(w => { const x = s.find(p => p.seat === w.seat); return { seat: w.seat, name: w.name, team: w.team, ours: w.team === this.team, me: w.seat === this.me, away: w.away, pad: w.pad, kills: x?.kills ?? 0, deaths: x?.deaths ?? 0, assists: x?.assists ?? 0, score: x?.score ?? 0, objA: x?.objA ?? 0, objB: x?.objB ?? 0, alive: x?.alive ?? false } }).sort((a, b) => b.score - a.score || b.kills - a.kills)
   }
   /** The next team mate to watch. */
   next() { this.eyes.next() }

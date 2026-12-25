@@ -1,6 +1,6 @@
 /** After the match: who won, how you did, what it did to your rating, and what comes next. */
 import type { App } from '../../app.ts'
-import { mapOf, MODES } from '../../../shared/modes.ts'
+import { mapOf, modeCols, MODES } from '../../../shared/modes.ts'
 import { MEDALS, medalArt, type Medal } from '../../hud/icons.ts'
 import { button, h } from '../kit.ts'
 import { badge, progress } from '../ranks.ts'
@@ -41,9 +41,9 @@ export function results(app: App): Page {
     body: [
       h('header', { class: 'cap' }, h('div', { class: `outcome ${even ? 'even' : won ? '' : 'bad'}` }, h('h2', {}, even ? 'Draw' : won ? 'Victory' : 'Defeat'), h('div', { class: 'tally' }, `${tally[mine]}`, h('span', {}, ':'), `${tally[1 - mine]}`)), h('div', { class: 'aside' }, h('p', { style: 'border:0' }, `${MODES[g.mode].name}, ${g.map.name}`))),
       h('div', { class: 'results-page' },
-        h('section', { class: 'panel up' }, scores(rows.map(x => ({ ...x, best: x.seat === best, look: g.who.find(w => w.seat === x.seat)?.look })), mine, null)),
+        h('section', { class: 'panel up' }, scores(rows.map(x => ({ ...x, best: x.seat === best, look: g.who.find(w => w.seat === x.seat)?.look })), mine, null, g.mode)),
         inTurn(h('section', { class: 'yours' }, r?.box ?? null,
-          me ? h('div', { class: 'numbers' }, n(me.kills, 'Kills'), n(me.deaths, 'Deaths'), n(me.assists, 'Assists'), n(me.score, 'Score'), ...(story?.shots ? [n(part(story.hits, story.shots), 'Hit'), n(part(story.heads, story.hits), 'To the head'), n(story.streak, 'Best streak'), n(`${Math.round(story.longest)} m`, 'Longest kill')] : [])) : null,
+          me ? h('div', { class: 'numbers' }, n(me.kills, 'Kills'), n(me.deaths, 'Deaths'), n(me.assists, 'Assists'), n(me.score, 'Score'), ...modeCols(g.mode).map(c => n(c.value(me.objA, me.objB), c.label)), ...(story?.shots ? [n(part(story.hits, story.shots), 'Hit'), n(part(story.heads, story.hits), 'To the head'), n(story.streak, 'Best streak'), n(`${Math.round(story.longest)} m`, 'Longest kill')] : [])) : null,
           medals.length ? h('div', { class: 'medal-row' }, ...medals.map(medal)) : h('p', { class: 'fine' }, 'No medals this time.')))),
       h('div', { class: 'under next up' }, then ? h('div', { class: 'then', style: picture(`map/${e.then!.map}-s`) }, h('span', {}, 'Next'), h('b', {}, `${MODES[e.then!.mode].name}, ${then.name}`)) : null, h('p', { class: 'when' }, clock, say), h('div', { class: 'pair' }, go, button('Leave', () => app.quit())), bar(app, [], false)),
     ],

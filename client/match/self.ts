@@ -45,6 +45,8 @@ export class Self {
     return !!o.u[P.alive] && (!was || first)
   }
   back() { this.before.set(this.own.u) }
+  /** On a new line: what the old one did not deliver will never be heard of. */
+  resume() { this.pending = []; this.outbox = [] }
 
   /** Every frame: as many steps of the rules as have come due. */
   frame(dt: number) {
@@ -57,10 +59,11 @@ export class Self {
     const inp = this.g.input
     this.before.set(this.own.u)
     // Whoever is down steers nothing, also not for the moment in which the server has them back in play and they do not know it yet.
-    const keys = inp.keys(this.alive) | (this.alive ? 0 : IDLE), c: Command = { seq: ++this.seq, keys, mx: roundStick(inp.mx), my: roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
+    // And whoever plays on while nothing gets through would only be put back to where the line broke.
+    const deaf = this.g.link.stuck, keys = deaf ? 0 : inp.keys(this.alive) | (this.alive ? 0 : IDLE), c: Command = { seq: ++this.seq, keys, mx: deaf ? 0 : roundStick(inp.mx), my: deaf ? 0 : roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift()
     this.outbox.push(c)
-    for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim()); i < n; i++) this.did(i * L.EventWords)
+    for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim(c.seq)); i < n; i++) this.did(i * L.EventWords)
   }
   private did(o: number) {
     const { rules, sound: s, eyes, fx, input } = this.g, u = rules.ev.u, f = rules.ev.f, at = new V(f[o + 4], f[o + 5], f[o + 6]), v = u[o + 3], hands = eyes.hands, hints = this.g.hud.hints

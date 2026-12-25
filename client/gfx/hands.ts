@@ -24,6 +24,8 @@ export type HandsState = {
   reload: number; empty: boolean; melee: number; nade: number; swap: number; shot: number; bolt: number; turnX: number; turnY: number; low: number; up: number
   /** Speed to the right and ahead, how deep in water (0 to 1), how far through pulling up onto a ledge. */
   side?: number; ahead?: number; wet?: number; mantle?: number
+  /** How many seconds a grenade has been held with its pin out. */
+  cook?: number
   /** Where the body is in its stride, in radians: a foot comes down at every whole half turn. Without it the gun counts for itself. */
   beat?: number
   /** On a rope: how much, which way it runs as seen from the eye, and its point nearest to the eye (x to the right, y up, z behind). `ropeFrom` tells both. */
@@ -51,9 +53,9 @@ export class Hands {
   readonly sway = new Sway()
   arms: Arms | null = null
   private held: Held | null = null; private guns = new Map<string, Held>(); private wanted = new Set<string>(); private from: Held | null = null
-  private play = new Play(); private poses: Poses | null = null; private blade: Blade | null = null; private watch = new Watch(); private ride = new Ride(); private box = device(); private reach = { R: new Reach('R'), L: new Reach('L') }; private l = { zip: 0, carry: 0, work: 0 }; private tap = { n: -1, from: new V(), to: new V() }; cuts = 0; private lastMelee = -1; private side = -1
+  private play = new Play(); private poses: Poses | null = null; private blade: Blade | null = null; private watch = new Watch(); private ride = new Ride(); private box = device(); private reach = { R: new Reach('R'), L: new Reach('L') }; private l = { zip: 0, carry: 0, work: 0, cook: 0 }; private tap = { n: -1, from: new V(), to: new V() }; cuts = 0; private lastMelee = -1; private side = -1
   readonly over = new Inspect(); private idle = false
-  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rack = 9; private playing: SetName = 'carbine'
+  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rise = 0; private rack = 9; private playing: SetName = 'carbine'
 
   constructor(private look: Look) {
     this.ball.scale.setScalar(0.74); this.root.add(this.hold, this.ball, this.nade, this.ride.root, this.box.root); this.ball.visible = this.nade.visible = false
@@ -86,10 +88,12 @@ export class Hands {
   fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed, this.held.gun.id) }
   landed(hard: number) { this.sway.landed(hard) }
   hop() { this.sway.hop() }
+  /** We were hit from one side, -1 left to 1 right. */
+  struck(side: number, k: number) { this.sway.struck(side, k) }
   /** Looks the gun over. Asked again meanwhile, the knife comes out. Anything else that happens ends it. Says which of them it is, if there is time for it. */
   inspect() { if (this.idle) this.over.start(); return this.idle ? this.over.what : null }
-  /** Back in play: the gun comes up with a flourish, unless there is something to do. */
-  begin() { this.fresh = 0; this.play.cut() }
+  /** Back in play: the gun comes up, and at the start of a round it is made ready with a flourish, unless there is something to do. */
+  begin(flourish = true) { this.rise = 1; this.fresh = flourish ? 0 : 9; this.play.cut() }
 
   update(dt: number, s: HandsState, look: Look & Paint, camera: THREE.Camera) {
     this.root.position.copy(camera.position); this.root.quaternion.copy(camera.quaternion); this.time += dt
@@ -101,15 +105,15 @@ export class Hands {
     }
     const h = this.held, arms = this.arms
     if (!h) return
-    const { gun, hold } = h, set = h.laid[hold.set].set, { sway, play } = this, busy = s.reload >= 0 || s.nade >= 0 || s.melee >= 0 ? 0.85 : 0
+    const { gun, hold } = h, set = h.laid[hold.set].set, { sway, play } = this, cooks = (s.cook ?? -1) >= 0, busy = s.reload >= 0 || s.nade >= 0 || s.melee >= 0 || cooks ? 0.85 : 0
 
     // What the hands play.
     if (s.reload >= 0 && s.reload < this.lastReload - 0.3 || this.lastReload < 0) this.shells++
-    this.lastReload = s.reload; this.fresh += dt
-    const idle = set.moves.idle, act = (cuts: readonly Cut[], t: number, key: string, over?: number) => { const [m, f] = due(cuts, t), name = setOf(m, hold); this.playing = name; play.show(dt, h.laid[name], key + m, m.slice(m.indexOf('/') + 1), f, over) }, still = s.ads < 0.05 && s.sprint < 0.1 && s.melee < 0 && s.nade < 0 && s.shot > 0.3 && s.reload < 0
+    this.lastReload = s.reload; this.fresh += dt; this.rise = Math.max(0, this.rise - dt / 0.2)
+    const idle = set.moves.idle, act = (cuts: readonly Cut[], t: number, key: string, over?: number) => { const [m, f] = due(cuts, t), name = setOf(m, hold); this.playing = name; play.show(dt, h.laid[name], key + m, m.slice(m.indexOf('/') + 1), f, over) }, still = s.ads < 0.05 && s.sprint < 0.1 && s.melee < 0 && s.nade < 0 && !cooks && s.shot > 0.3 && s.reload < 0
     // A shotgun that was shot dry is pumped once its shells are in.
     if (hold.set !== 'shotgun' || s.shot < 0.3 || s.swap >= 0) this.rack = 9; else if (s.reload >= 0) { if (s.empty) this.rack = 0 } else if (this.rack < 9) this.rack += dt / 0.6
-    const cycle = hold.acts.cycle, turn = cycle ? Math.min((s.shot - 0.09) / (hold.set === 'sniper' ? 0.98 : 0.64), s.reload < 0 ? this.rack : 9) : 9
+    const cycle = hold.acts.cycle, turn = cycle ? Math.min((s.shot - 0.09) / (hold.set === 'sniper' ? 0.98 : 0.58), s.reload < 0 ? this.rack : 9) : 9
     if (!still || this.fresh > 1.25) this.fresh = 9
     const { over } = this; this.idle = still && !s.carry && s.work <= 0 && s.swap < 0 && !s.slide && !((s.zip ?? 0) > 0) && !((s.mantle ?? -1) >= 0); if (!this.idle) over.stop(); over.step(dt, hold); const seen = over.pose(hold), pull = over.pull
     const working = turn >= 0 && turn < 1; sway.step(dt, s, hold, gun.at.eye, busy, seen ?? (s.reload >= 0 && s.reload < 0.86 ? hold.show : working && turn < 0.8 ? hold.turned ?? null : this.fresh > 0.2 && this.fresh < 1.05 ? hold.racked ?? null : null))
@@ -123,19 +127,19 @@ export class Hands {
 
     // Places away from the gun.
     const l = this.l, to = (k: keyof typeof l, v: number, rate: number) => (l[k] += (v - l[k]) * (1 - Math.exp(-dt * rate))), { R, L } = this.reach; R.rest(); L.rest()
-    to('zip', s.zip ?? 0, 16); to('carry', s.carry ? 1 : 0, 15); to('work', s.work > 0 ? 1 : 0, 11)
-    const cutting = s.melee >= 0 ? hump(s.melee, 0, 0.1, 0.52, 0.84) : 0, throws = s.nade >= 0 ? hump(s.nade, 0, 0.14, 0.55, 0.9) : 0, climbs = (s.mantle ?? -1) >= 0 ? hump(s.mantle!, 0, 0.18, 0.7, 1) : 0, knife = over.knife, one = Math.max(cutting, throws, climbs, l.zip, knife), gone = Math.max(l.carry, l.work)
+    to('zip', s.zip ?? 0, 16); to('carry', s.carry ? 1 : 0, 15); to('work', s.work > 0 ? 1 : 0, 11); to('cook', cooks ? 1 : 0, 24)
+    const cutting = s.melee >= 0 ? hump(s.melee, 0, 0.1, 0.52, 0.84) : 0, throws = Math.max(l.cook, s.nade >= 0 ? hump(s.nade, -l.cook, 0.14, 0.55, 0.9) : 0), climbs = (s.mantle ?? -1) >= 0 ? hump(s.mantle!, 0, 0.18, 0.7, 1) : 0, knife = over.knife, one = Math.max(cutting, throws, climbs, l.zip, knife), gone = Math.max(l.carry, l.work)
     if (over.free > 0) L.go(over.free, -0.2, -0.34, -0.3, [0.3, 0.2, -1], [-0.6, 0.8, 0], [0.2, 0.7, -0.8], 'open')
-    if (throws > 0) throwing(L, s.nade)
+    if (throws > 0.01) throwing(L, s.nade, l.cook, s.cook ?? 0)
     if (climbs > 0) climbing(L, s.mantle!)
     if (l.zip > 0.01) this.ride.hang(L, clamp(l.zip), s, Math.tan((camera as THREE.PerspectiveCamera).fov * HALF), Math.tan(mix(LENS[0], LENS[1], s.ads) * HALF), dt); else this.ride.root.visible = false
     if (l.carry > 0.01) this.cradle(R, L)
     if (l.work > 0.01) this.toil(R, L, s)
     this.box.root.visible = l.work > 0.05; this.ball.visible = l.carry > 0.05
-    this.nade.visible = s.nade >= 0 && s.nade < 0.17
+    this.nade.visible = cooks || s.nade >= 0 && s.nade < 0.17
 
     // The gun.
-    const g = this.hold, down = Math.max(s.swap >= 0 ? (this.from ? (s.swap / SWAP) ** 2 : (1 - ramp(s.swap, SWAP - 0.26, 0.86)) ** 1.5) : 0, gone * 1.4)
+    const g = this.hold, down = Math.max(s.swap >= 0 ? (this.from ? (s.swap / SWAP) ** 2 : (1 - ramp(s.swap, 0, 0.86)) ** 1.5) : 0, gone * 1.4, this.rise ** 2)
     p1.fromArray(r, AT.gun).multiplyScalar(calm).applyQuaternion(sway.turn); q1.fromArray(r, AT.gun + 3); if (calm < 1) q1.slerp(q2.identity(), 1 - calm)
     g.position.copy(sway.at).add(p1); g.quaternion.copy(sway.turn).multiply(q1); g.visible = gone < 0.97
     // With one hand the gun hangs a little lower and further out, and out of the way of what the other one does.
@@ -148,7 +152,7 @@ export class Hands {
     this.lastMelee = s.melee; const blade = this.blade
     let loose = 0
     if (blade) {
-      blade.root.visible = Math.max(cutting, knife) > 0.02
+      blade.root.visible = Math.max(cutting, knife) > 0.02 && !(s.melee > 0.5 && cutting < 0.5)
       if (cutting > 0) blade.cut(CUTS[this.cuts % CUTS.length], through(s.melee), hump(s.melee, 0.08, 0.18, 0.4, 0.66)); else if (knife > 0) { loose = blade.spin(over.t); if (arms) arms.bent('L', blade.turn, SPUN, blade.bend) } else blade.trail.mesh.visible = false
     }
 
@@ -164,7 +168,9 @@ export class Hands {
       const arm = side === 'R' ? hold.arm : hold.rest?.arm; if (arm) bend.slerp(arms.bent(side, hand, along.set(...arm).normalize().applyQuaternion(g.quaternion), qa), side === 'R' ? 1 : play.home)
       if (way.k > 0) { wrist.lerp(way.wrist, way.k); way.aim(arms); bend.slerp(arms.bent(side, way.turn, way.fore, qa), way.k); hand.slerp(way.turn, way.k); shoulder.lerp(way.from, way.k) }
       const armed = side === 'L' && blade ? Math.max(cutting, knife) : 0
-      if (armed > 0) { wrist.lerp(blade!.wrist, armed); hand.slerp(blade!.turn, armed); bend.slerp(blade!.bend, armed); shoulder.lerp(p3.set(-0.17, -0.21, 0.1), armed) }
+      if (armed > 0) { wrist.lerp(blade!.wrist, armed); hand.slerp(blade!.turn, armed); bend.slerp(blade!.bend, armed); shoulder.lerp(p3.set(-0.17, -0.21, 0.1), armed)
+        // The knife is put away below the picture, and the hand comes back to the gun without it.
+        if (s.melee > 0.5) wrist.y -= Math.sin(cutting * Math.PI) * 0.26 }
       arms.place(side, wrist, hand, bend, shoulder, qv.copy(BODY[side]).add(p3.set(0, hold.set === 'pistol' ? -0.22 : 0, 0)).lerp(way.body, way.k))
       if (armed > 0) blade!.held(wrist, hand)
       if (side === 'L' && this.nade.visible) { const f = p3.copy(BACK).applyQuaternion(qa.copy(hand).multiply(qb.copy(arms.limbs.L.frame).invert())), u = p2.set(0, 1, 0).applyQuaternion(qa); this.nade.quaternion.copy(qa); this.nade.position.copy(wrist).addScaledVector(f, 0.085).addScaledVector(u, -0.045) }

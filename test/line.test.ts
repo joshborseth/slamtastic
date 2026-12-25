@@ -1,9 +1,15 @@
 /** Play over a real line: moves that come late, in lumps or not at all, and what that does to both ends. */
 import { beforeEach, expect, test } from 'bun:test'
+import { Clock } from '../client/match/clock.ts'
+import { Hits } from '../client/match/hits.ts'
+import { Rules } from '../client/match/rules.ts'
+import { V } from '../client/match/util.ts'
+import { around, Walk } from '../client/match/walk.ts'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
+import { Builder, type GameMap } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { readSnapshot, type Command, type Snapshot } from '../shared/net.ts'
+import { readSnapshot, TICK, type Command, type Seen, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Ground } from '../tools/brain.ts'
 import { table } from '../tools/line.ts'
@@ -14,12 +20,12 @@ Math.random = () => (dice = (dice * 48271) % 2147483647) / 2147483647
 beforeEach(() => { dice = Number(process.env.SEED ?? 7) * 7919 })
 
 /** Two at a match that has begun. The first runs in bends, and `line` says which of their moves arrive in each step. The other only looks. */
-function runner(steps: number, line: (n: number, made: Command[]) => Command[]) {
+function runner(steps: number, line: (n: number, made: Command[]) => Command[], bend = (n: number) => Math.sin(n * 0.04) * 0.5) {
   const sim = new Sim(Core.now(rules), wholeMap('foundry')); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
   for (let n = 0; n < 400; n++) sim.tick()
   const turn = sim.player(0, 'yaw'), seen: Snapshot[] = [], own: Snapshot[] = [], made: Command[] = []
   for (let n = 1; n <= steps; n++) {
-    made.push({ seq: n, keys: L.SPRINT, mx: 0, my: 1, yaw: turn + Math.sin(n * 0.04) * 0.5, pitch: 0, view: 0 }); sim.input(0, line(n, made.splice(0)).filter(c => (c.seq > n ? made.push(c) : 1)))
+    made.push({ seq: n, keys: L.SPRINT, mx: 0, my: 1, yaw: turn + bend(n), pitch: 0, view: 0 }); sim.input(0, line(n, made.splice(0)).filter(c => (c.seq > n ? made.push(c) : 1)))
     sim.tick(); for (const [i, d] of sim.news()) (i ? seen : own).push(readSnapshot(d.buffer as ArrayBuffer))
   }
   return { sim, own, steps: seen.slice(1).map((s, i) => { const a = seen[i].seen[0], b = s.seen[0]; return Math.hypot(b.x - a.x, b.z - a.z) }) }
@@ -51,3 +57,71 @@ test('nobody is moved by the server but by a blast, at the start, back in play o
   const pulls = t.pages.flatMap(p => p.told.pulls); expect(t.pages.reduce((n, p) => n + p.told.cover.length, 0)).toBeGreaterThan(5)
   expect(pulls.length).toBeLessThan(6); expect(Math.max(0, ...pulls)).toBeLessThan(0.4)
 }, 60000)
+
+test('whoever turns round while their moves are late comes over to the right place, but does not leap there', () => {
+  const back = (n: number) => (n > 62 ? Math.PI : 0), good = runner(120, (_, m) => m, back), bad = runner(120, held(60, 72), back), run = good.steps[55]
+  for (const d of bad.steps.slice(50, 110)) expect(d).toBeLessThan(run * 3.5)
+  const at = (r: typeof good) => { const s = readSnapshot([...r.sim.news()][1][1].buffer as ArrayBuffer).seen[0]; return [s.x, s.z] }, a = at(good), b = at(bad)
+  expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(0.03)
+})
+
+/** What a page shows in the frames of `secs` seconds when the piece of news for step n comes in at `when(n)` seconds. */
+function clock(secs: number, when: (n: number) => number) {
+  const c = new Clock(), out: { t: number; tick: number }[] = []
+  for (let f = 0, n = 0, last = 0; f < secs * 144; f++) { const t = f / 144; for (; Math.max(last, when(n)) <= t; n++) { last = Math.max(last, when(n)); c.heard({ tick: n, match: new Uint32Array(L.MatchWords) } as Snapshot, t) } c.frame(t, 1 / 144); out.push({ t, tick: c.tick }) }
+  return out
+}
+test('the picture stays close behind the news, goes on evenly over a line that wavers, and never backwards', () => {
+  let s = 9; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, come = Array.from({ length: 1300 }, (_, n) => n * TICK + 0.05 + rnd() ** 2 * 0.012 + (rnd() < 0.01 ? 0.15 : 0))
+  const l = clock(20, n => come[n]).filter(x => x.t > 4), speed = l.slice(1).map((x, i) => (x.tick - l[i].tick) * TICK * 144)
+  expect(Math.min(...speed)).toBeGreaterThan(0.8); expect(Math.max(...speed)).toBeLessThan(1.2)
+  // Two steps and what the line itself takes.
+  for (const x of l) expect(x.t - x.tick * TICK).toBeWithin(0.055, 0.115)
+})
+test('a second after a stall the picture is where it was before', () => {
+  for (const gap of [0.5, 1, 3]) for (const skip of [false, true]) {
+    // What was held back comes in a lump, or the server has left it out.
+    const l = clock(16, n => { const t = n * TICK + 0.05; return t < 6 || t > 6 + gap ? t : skip ? 1e9 : 6 + gap }), late = (t: number) => { const x = l[Math.round(t * 144)]; return x.t - x.tick * TICK }
+    expect(Math.abs(late(7 + gap) - late(5.9))).toBeLessThan(0.02)
+    for (let i = 1; i < l.length; i++) expect(l[i].tick).toBeGreaterThanOrEqual(l[i - 1].tick)
+  }
+})
+
+/** Somebody who runs at 6 m/s along z and at `turn` goes off along x, as a page shows them that hears nothing between two steps. */
+function walk(from: number, to: number, turn: number, cast?: (o: V, d: V, max: number, n: V) => number) {
+  const w = new Walk(), out: V[] = [], all = Array.from({ length: 120 }, (_, tick) => ({ tick, seen: { x: Math.max(0, tick - turn) * 0.1, y: 0, z: Math.min(tick, turn) * 0.1, vx: tick >= turn ? 6 : 0, vy: 0, vz: tick >= turn ? 0 : 6, h: 1.76, alive: true, ground: true } as Seen }))
+  for (let f = 0; f < 240; f++) { const t = 4 + f * 0.4, [a, b, k, over] = around(all.filter(s => s.tick <= t + 2 && (s.tick <= from || t + 2 >= to)).slice(-50), t); out.push(w.go(a.seen, b.seen, k, over, TICK * 0.4, cast).clone()) }
+  return out
+}
+test('nobody stands still while the news is late, or leaps when it comes', () => {
+  for (const turn of [999, 46]) {
+    const l = walk(40, 52, turn), step = l.slice(1).map((v, i) => v.distanceTo(l[i]))
+    expect(Math.min(...step)).toBeGreaterThan(0.015); expect(Math.max(...step)).toBeLessThan(0.1); expect(l.at(-1)!.distanceTo(walk(999, 0, turn).at(-1)!)).toBeLessThan(0.01)
+  }
+})
+test('a guess does not lead through a wall', () => {
+  const l = walk(40, 60, 42, (o, d) => (d.z > 0.9 ? 4.3 - o.z : 1e9)); expect(Math.max(...l.map(v => v.z))).toBeLessThan(4.31)
+})
+
+test('whoever has been behind cover for a sixth of a second is safe there, however long the line, and the page of whoever shoots knows it', () => {
+  const b = new Builder(); b.box('concrete', -20, -1, -20, 20, 0, 20).box('concrete', 0, 0, -2, 9, 3, -1.6).spawn(0, 0, 8, 0).spawn(1, -1, -4, 0).spot(2, 0, [15, 1, 15], [1, 1, 1])
+  const map: GameMap = { id: 'cover', name: '', place: '', sky: 'dawn', sun: [0.5, 0.5, 0.5], sunColor: [1, 1, 1], skyPower: 1, haze: 0, hazeFar: 300, exposure: 1, bounds: [-20, -20, 20, 20], zones: [''], sites: ['A', 'B'], solids: b.solids, props: [], lights: [], spots: b.spots, signs: [] }
+  const counted: number[] = [], shown: number[] = []
+  for (let line = 2; line <= 20; line++) {
+    const sim = new Sim(Core.now(rules), map); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
+    const inner = sim as unknown as { ps: { f: Float32Array } }, snaps: Snapshot[] = [], page = new Rules(Core.now(rules), map), there = 520, look = { mx: 0, my: 0, yaw: Math.atan2(1, 12), pitch: Math.atan2(-0.4, 12) }
+    // They step behind the wall at once. The shot leaves the gun when the picture still shows them outside, and gets to the server as many steps later as the line is long.
+    const shot = there + 2 + line
+    for (let n = 1; n <= shot; n++) {
+      for (const [x, z, at] of [[0, 8, 0], [n >= there ? 1.5 : -1, -4, 1]]) { const f = inner.ps.f, o = at * L.PlayerWords; f[o + P.x] = x; f[o + P.y] = 0; f[o + P.z] = z; f[o + P.vx] = f[o + P.vy] = f[o + P.vz] = 0 }
+      const c: Command = { seq: n, keys: L.ADS | (n === shot ? L.FIRE : 0), ...look, view: n === shot ? there - 1 : n }
+      if (n === shot) {
+        const g = { me: 0, team: 0, tick: there - 1, snaps: snaps.filter(s => s.tick <= there + 1), rules: page, alive: true } as Record<string, unknown> & { snaps: Snapshot[] }; g.last = g.snaps.at(-1); page.own.u.set(g.snaps.at(-1)!.own)
+        for (let k = 0, m = page.step(c, 0, false, new Hits(g as never).aim(n)); k < m; k++) if (page.ev.u[k * L.EventWords] === L.E_HIT) shown.push(line)
+      }
+      sim.input(0, [c]); sim.input(1, [{ ...c, keys: 0 }]); sim.tick(); snaps.push(readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer))
+      if (n === shot && sim.events.some(e => e.kind === L.E_HIT)) counted.push(line)
+    }
+  }
+    expect(counted.length).toBeGreaterThan(5); expect(counted.at(-1)).toBeLessThan(10); expect(shown).toEqual(counted)
+})

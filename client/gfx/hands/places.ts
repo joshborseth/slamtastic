@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { BODY, type Arms, type Side } from './arms.ts'
 import { AT, row, type MoveSet, type SetName } from './moves.ts'
-import { mix, ramp } from '../../sums.ts'
+import { clamp, mix, ramp } from '../../sums.ts'
 
 const V = THREE.Vector3, Q = THREE.Quaternion
 /** Fingers of a left hand, 16 turns. The right hand has the same ones in a mirror. */
@@ -43,9 +43,12 @@ const THROW = [
   [0.42, [-0.1, -0.09, -0.54], [0.4, 0.6, -0.7], [0.25, -0.8, -0.55], [0.1, 0.72, -0.7]],
   [0.62, [-0.14, -0.36, -0.42], [0.4, 0.2, -0.9], [0.1, -1, -0.1], [0.3, 0.6, -0.7]],
 ] as const
-export function throwing(r: Reach, t: number) {
-  const i = Math.max(0, THROW.findLastIndex(k => k[0] <= t)), a = THROW[i], b = THROW[Math.min(i + 1, THROW.length - 1)], k = ramp(t, a[0], b[0] + 1e-4), at = line(a[1], b[1], k)
-  r.go(ramp(t, -0.12, 0.04) * (1 - ramp(t, 0.56, 0.86)), at[0], at[1], at[2], line(a[2], b[2], k), line(a[3], b[3], k), line(a[4], b[4], k), 'hold', 'open', ramp(t, 0.1, 0.18))
+/** Held with the pin out: in the fist beside the gun. */
+const COOK = [[-0.2, -0.185, -0.45], [0.12, 0.72, -0.69], [-0.2, -0.68, -0.7], [0.2, 0.62, -0.75]] as const
+/** `t` is how far through the throw, below 0 before it. `held` is how much it is only held yet, for `secs` seconds: the longer, the more the fist shakes. */
+export function throwing(r: Reach, t: number, held: number, secs: number) {
+  const i = Math.max(0, THROW.findLastIndex(k => k[0] <= t)), a = THROW[i], b = THROW[Math.min(i + 1, THROW.length - 1)], k = ramp(t, a[0], b[0] + 1e-4), way = (n: 1 | 2 | 3 | 4) => line(line(a[n], b[n], k), COOK[n - 1], held), at = way(1), burn = held * clamp(secs / 2.5) * 0.0016
+  r.go(Math.max(held, t < 0 ? 0 : ramp(t, -0.12, 0.04) * (1 - ramp(t, 0.56, 0.86))), at[0] + Math.sin(secs * 71) * burn, at[1] + Math.sin(secs * 83) * burn, at[2], way(2), way(3), way(4), 'hold', 'open', t < 0 ? 0 : ramp(t, 0.1, 0.18))
   r.from.set(-0.2, -0.5, 0.02); r.body.set(-0.2, -0.5, 0.1)
 }
 /** Up onto a ledge: the hand slaps down on it, and it goes by as we rise. */

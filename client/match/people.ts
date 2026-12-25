@@ -68,15 +68,13 @@ export class People {
   /** Shows everyone as they were at `tick`. `hide` is the one whose eyes we look through. `live` is the match itself, where news can be late. */
   show(snaps: readonly Snapshot[], tick: number, dt: number, hide: number, live: boolean) {
     this.glints.clear(); if (!snaps.length) return
-    const [a, b, k] = around(snaps, tick), g = this.g, eye = g.view.camera.position
-    // News is late: everyone keeps going the way they went, for a moment, instead of freezing.
-    const late = live && b === snaps[snaps.length - 1] ? Math.max(0, tick - b.tick) : 0
+    const [a, b, k, late] = around(snaps, tick), g = this.g, eye = g.view.camera.position
     for (const o of this.all.values()) if (!b.seen.some(s => s.seat === o.seat)) { o.man.root.visible = false; this.quiet(o) }
     for (const s of b.seen) {
       if (s.dummy) { g.trainer?.targets.show(s, a.seen.find(x => x.seat === s.seat) ?? s, k, dt); continue }
       const o = this.all.get(s.seat) ?? this.add(s.seat, s.x, s.y, s.z, s.team), p = a.seen.find(x => x.seat === s.seat) ?? s, man = o.man
       o.seen = s; o.shot += dt
-      const q = leapt(p, s) ? s : p, yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); on.copy(o.at.copy(o.walk.go(p, s, k, late, dt)))
+      const q = leapt(p, s) ? s : p, yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); on.copy(o.at.copy(o.walk.go(p, s, k, live ? late : 0, dt, g.cast)))
       if (s.alive && !(man.dead && b.tick < o.fell)) { o.gone = false; if (man.dead) man.rise() }
       else if (!man.dead && !o.gone && s.seat !== hide) man.die(UP, way.set(s.vx, s.vy, s.vz), g.cast)
       if (o.gone) { man.root.visible = false; this.quiet(o); continue }
@@ -141,10 +139,10 @@ export class People {
   /** What the ground at a place sounds like. */
   floor(at: { x: number; y: number; z: number }, mat = this.g.rules.under(foot.set(at.x, at.y, at.z))) { const w = this.g.map.water; return w !== undefined && at.y < w - 0.06 ? 'water' : surfaceOf(mat) }
   /** Our own body, taken over from its shadow at the moment it falls. */
-  fall(seat: number, push: V, speed: V, wet: number, struck: V | null = null) {
+  fall(seat: number, push: V, speed: V, wet: number) {
     const o = this.all.get(seat)
     if (!o || o.man.dead) return
-    o.down = 0; o.man.die(push, speed, this.g.cast, struck); o.man.root.visible = true
+    o.down = 0; o.man.die(push, speed, this.g.cast); o.man.root.visible = true
     o.man.paint.own.uWet.value = Math.max(o.man.paint.own.uWet.value, wet)
     const man = o.man; this.g.fx.kit.later(1.1, () => { if (man.dead && man.root.parent) this.g.fx.pool(man.root.position) })
     this.g.fx.kit.later(0.52, () => { if (man.dead && man.root.parent) this.g.sound.fall(this.floor(man.root.position), man.root.position) })

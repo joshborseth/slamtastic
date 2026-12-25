@@ -2,7 +2,8 @@
 import { expect, test } from 'bun:test'
 import { Hall, Person, type Line } from '../server/arena.ts'
 import { Store } from '../server/store.ts'
-import type { ToClient } from '../shared/net.ts'
+import * as L from '../shared/layout.ts'
+import { readSnapshot, type ToClient } from '../shared/net.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 /** A hall with its own clock, and people who remember what they were told. */
@@ -68,4 +69,18 @@ test('who comes in while the results are up holds nobody back, and every map sta
   h.quick(a, 0); h.quick(b, 0); const m = a.arena!, core = m.sim.core; expect(b.arena).toBe(m); run(1)
   ;(m as unknown as { finish(now: number): void }).finish(Date.now()); h.quick(c, 0); expect(c.arena).toBe(m)
   m.done(a); m.done(b); run(0.1); expect(c.last('match')!.map).toBe(m.place); expect(m.sim.core).not.toBe(core)
+})
+
+test('whoever loses the line comes back into the same match, also when it has ended meanwhile, and hears what still matters', async () => {
+  const { h, who: [a, b], run } = await hall('A', 'B')
+  h.rank(a, 'duel', 'pad'); h.rank(b, 'duel', 'pad'); run(1.1); const m = a.last('match')!, line = a.line!, got: Uint8Array[] = []
+  const inner = a.arena!.sim as unknown as { seats: { pending: Uint8Array[] }[] }, note = (kind: number) => inner.seats[a.seat].pending.push(new Uint8Array([kind, ...Array(16).fill(0)]))
+  // For a while nothing goes out. Afterwards nobody wants to hear old shots, but who has fallen.
+  a.line = { ...line, full: () => true }; run(0.1); note(L.E_SHOT); note(L.E_KILL); run(1)
+  a.line = { ...line, send: x => { if (typeof x !== 'string') got.push(x) } }; run(0.1)
+  const events = got.flatMap(d => readSnapshot(d.slice().buffer as ArrayBuffer).events.map(e => e.kind)); expect(events).toContain(L.E_KILL); expect(events).not.toContain(L.E_SHOT)
+  h.dropped(a); run(1); a.line = line; a.gone = 0; a.arena!.again(a); expect(a.last('match')).toMatchObject({ run: m.run, seat: m.seat })
+  // The other one leaves, which ends it, and the line is gone again just then.
+  h.dropped(a); h.free(b); run(5); expect(a.last('result')).toBeUndefined(); a.line = line; a.gone = 0; a.arena!.again(a)
+  expect(a.last('match')!.run).toBe(m.run); expect(a.last('result')!.winner).toBe(a.seat & 1); expect(a.last('result')!.next).toBeWithin(15, 26)
 })

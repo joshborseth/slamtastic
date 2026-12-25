@@ -10,7 +10,7 @@ import { START, type Account, type Store } from './store.ts'
 
 export type Line = { send(data: string | Uint8Array): void; full(): boolean; close(): void }
 export type Kind = 'casual' | 'ranked' | 'private'
-let made = 0
+let made = 0, runs = 0
 
 /** Somebody who is here, whether or not their connection is up right now. */
 export class Person {
@@ -44,16 +44,18 @@ export class Arena {
   warm = false
   /** Who has seen enough of the last match. */
   private ready = new Set<Person>()
-  private alone = 0; private over = 0; private began = 0
+  private alone = 0; private over = 0; private began = 0; private run = 0
+  /** What everybody was told at the end. */
+  private ends = new Map<Person, Extract<ToClient, { t: 'result' }>>()
   constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null) { this.place = anHour(setup); this.sim = new Sim(hall.core(), wholeMap(this.place)) }
 
   who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, gun: p.gun, kit: p.kit, pad: p.pad, away: p.gone > 0, guest: !p.account })) }
   count(team: number) { let n = 0; for (const [s] of this.people) if (this.sim.player(s, 'team') === team) n++; return n }
   spread(m: ToClient) { for (const p of this.people.values()) p.tell(m) }
   tellWho() { this.spread({ t: 'who', who: this.who() }) }
-  private greet(p: Person) { p.told = Date.now(); p.there = false; p.tell({ t: 'match', key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, kind: this.kind, input: this.ranked?.input ?? null, warm: this.warm, who: this.who() }) }
+  private greet(p: Person) { p.told = Date.now(); p.there = false; p.tell({ t: 'match', run: this.run, key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, kind: this.kind, input: this.ranked?.input ?? null, warm: this.warm, who: this.who() }) }
   /** Sends someone who came back everything they need. */
-  again(p: Person) { this.greet(p); this.tellWho() }
+  again(p: Person) { this.greet(p); this.tellWho(); const end = this.ends.get(p); if (end) p.tell({ ...end, next: Math.max(0, (this.over - Date.now()) / 1000) }) }
 
   enter(p: Person, team = -1) {
     let seat = 0
@@ -89,7 +91,7 @@ export class Arena {
       this.sim.team(last, 1 - big)
     }
     this.warm = this.kind === 'casual' && (!this.count(0) || !this.count(1))
-    this.over = 0; this.ready.clear(); this.began = Date.now()
+    this.over = 0; this.ready.clear(); this.ends.clear(); this.began = Date.now(); this.run = ++runs
     const { mode, limit, minutes } = this.setup
     if (this.warm) this.sim.start(mode === L.M_FUSE ? L.M_ZONE : mode, 1e6, 5999, Math.random() * 2 ** 31)
     else this.sim.start(mode, limit, minutes * 60, Math.random() * 2 ** 31)
@@ -129,7 +131,7 @@ export class Arena {
       if (e.kind === L.E_KILL && e.nx === 2) { const p = this.people.get(e.a), t = p && this.all.get(p.id); if (t) t.heads++ }
       if (e.kind === L.E_OVER) this.finish(now)
     }
-    for (const [seat, data] of this.sim.news()) { const p = this.people.get(seat); if (p?.line && !p.line.full()) p.line.send(data) }
+    for (const [seat, data] of this.sim.news(seat => { const l = this.people.get(seat)?.line; return !!l && !l.full() })) this.people.get(seat)!.line!.send(data)
     if (this.over) { if (now > this.over || (this.ready.size && [...this.people.values()].every(p => p.gone || this.ready.has(p)))) this.next(); return }
     if (this.warm || this.kind !== 'casual') return
     this.alone = this.count(0) && this.count(1) ? 0 : this.alone + 1
@@ -147,7 +149,7 @@ export class Arena {
     let results = new Map<Tracked, Result>()
     // All of it is written down or none of it, and everybody hears that it is over either way.
     try { results = this.hall.store.once(() => this.tally(now, winner)) } catch (e) { console.error(e) }
-    for (const t of this.all.values()) if (t.person.arena === this) t.person.tell({ t: 'result', winner, result: results.get(t) ?? null, next: 26, then: this.then() })
+    for (const t of this.all.values()) if (t.person.arena === this) { const end = { t: 'result' as const, winner, result: results.get(t) ?? null, next: 26, then: this.then() }; this.ends.set(t.person, end); t.person.tell(end) }
   }
   /** Writes down what the match means for everybody with an account. */
   private tally(now: number, winner: number) {

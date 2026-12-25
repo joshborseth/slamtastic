@@ -1,6 +1,6 @@
 /** What the player is told: hits, kills, medals, the big words and the voice. Runs the moment the server says so, before the picture catches up. */
 import * as L from '../../shared/layout.ts'
-import { MODES } from '../../shared/modes.ts'
+import { MODES, stakeOf } from '../../shared/modes.ts'
 import type { Happening } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { OURS, THEIRS } from '../gfx/things.ts'
@@ -21,10 +21,16 @@ export class Calls {
 
   /** A round, or the match, is about to start. The way in shows the words, this says them. */
   intro() {
-    const g = this.g, m = MODES[g.mode], round = g.last!.match[M.round], attack = this.ours(g.last!.match[M.attack])
+    const g = this.g, m = MODES[g.mode], match = g.last!.match, round = match[M.round], attack = this.ours(match[M.attack])
+    const score = [match[M.score_a], match[M.score_b]], us = score[g.team], them = score[1 - g.team], stake = g.warm ? '' : stakeOf(g.mode, us, them, match[M.limit], !!match[M.overtime])
     this.alone = 0; this.few = false; this.medals.round(); g.fx.clear()
     if (g.mode === L.M_RANGE) return
-    if (g.mode === L.M_FUSE) g.sound.say(round ? (attack ? 'attack' : 'defend') : 'fuse', 3); else g.sound.say(g.warm ? 'warm' : g.mode === L.M_TEAM ? 'team' : m.name.toLowerCase(), 3)
+    if (g.mode === L.M_FUSE) {
+      if (stake === 'final') { g.sound.say('match_ours', 4); this.points = [true, true] }
+      else if (stake === 'ours') { g.sound.say('match_ours', 4); this.points[0] = true }
+      else if (stake === 'theirs') { g.sound.say('match_theirs', 4); this.points[1] = true }
+      g.sound.say(round ? (attack ? 'attack' : 'defend') : 'fuse', 3)
+    } else g.sound.say(g.warm ? 'warm' : g.mode === L.M_TEAM ? 'team' : m.name.toLowerCase(), 3)
   }
 
   heard(e: Happening) {
@@ -39,7 +45,15 @@ export class Calls {
     if (g.warm && e.kind !== L.E_LIVE) return
     switch (e.kind) {
       case L.E_LIVE: if (g.mode !== L.M_RANGE) { sound.play('go'); say('go', 2); hud.banner(g.mode === L.M_FUSE ? (this.ours(g.last!.match[M.attack]) ? 'Attack' : 'Defend') : 'Go', '', 1000) } break
-      case L.E_HOLD: { const n = e.a === 2 ? 'zone_fight' : e.a === 3 ? '' : this.ours(e.a) ? 'zone_ours' : 'zone_theirs'; if (n) { say(n); sound.play(e.a === 2 ? 'contest' : this.ours(e.a) ? 'zone' : 'enemypoint') } break }
+      case L.E_HOLD: {
+        const n = e.a === 2 ? 'zone_fight' : e.a === 3 ? '' : this.ours(e.a) ? 'zone_ours' : 'zone_theirs'
+        if (n) { say(n); sound.play(e.a === 2 ? 'contest' : this.ours(e.a) ? 'zone' : 'enemypoint') }
+        if (e.v === 1 && this.ours(e.a) && g.alive) {
+          const z = g.map.spots.filter(s => s.kind === 2)[e.b], f = g.rules.own.f
+          if (z && Math.abs(f[P.x] - z.at[0]) < z.size[0] && Math.abs(f[P.z] - z.at[2]) < z.size[2] && f[P.y] > z.at[1] - 0.6 && f[P.y] < z.at[1] + z.size[1]) hud.points(50, 'Zone captured')
+        }
+        break
+      }
       case L.E_ZONE: say('zone_new', 2); sound.play('zone'); hud.banner('New zone', g.map.zones[e.a] ?? '', 1800); break
       case L.E_GRAB:
         sound.play('grab')
@@ -88,10 +102,10 @@ export class Calls {
 
   /** How hot it is: the music follows. It keeps quiet until something is at stake, so steps can be heard. */
   private heat(us: number, them: number, limit: number, clock: number, m: Uint32Array) {
-    const g = this.g, phase = m[M.phase], fuse = g.mode === L.M_FUSE, planted = fuse && m[M.thing] === 3, near = (n: number) => (us >= limit - n || them >= limit - n ? 0.3 : 0); let k = 0
+    const g = this.g, phase = m[M.phase], fuse = g.mode === L.M_FUSE, planted = fuse && m[M.thing] === 3, stake = stakeOf(g.mode, us, them, limit, !!m[M.overtime]); let k = 0
     if (!g.warm && g.mode !== L.M_RANGE && !g.over) {
-      if (phase === 0) k = 0.42
-      else if (phase === 1) k = Math.max(planted ? 0.45 + 0.55 * (1 - clamp(floats(m)[M.thing_t] / 40)) : clock < 30 ? 0.35 + 0.65 * (1 - clamp(clock / 30)) : 0, m[M.overtime] ? 0.85 : 0, this.alone ? 0.4 : 0, fuse ? 0 : g.mode === L.M_TEAM ? clamp((Math.max(us, them) - limit + 11) / 10) * 0.7 : near(g.mode === L.M_ZONE ? 15 : 2))
+      if (phase === 0) k = stake === 'final' ? 0.8 : stake ? 0.62 : 0.42
+      else if (phase === 1) k = Math.max(planted ? 0.45 + 0.55 * (1 - clamp(floats(m)[M.thing_t] / 40)) : clock < 30 ? 0.35 + 0.65 * (1 - clamp(clock / 30)) : 0, m[M.overtime] ? 0.85 : 0, this.alone ? 0.4 : 0, g.mode === L.M_TEAM ? clamp((Math.max(us, them) - limit + 11) / 10) * 0.7 : stake === 'final' ? 0.55 : stake ? (fuse ? 0.35 : 0.3) : 0)
     }
     if (Math.abs(k - this.hot) > 0.02 || (k === 0) !== (this.hot === 0)) { this.hot = k; g.sound.heat(k) }
   }

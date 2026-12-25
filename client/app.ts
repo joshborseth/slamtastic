@@ -169,6 +169,12 @@ export class App {
       if (link instanceof Alone) link.commands([])
     }).catch(e => { console.error(e); if (mine !== this.ticket) return; this.load.hide(); this.toast('That match could not be loaded. Check your connection.'); this.net.say({ t: 'leave' }); this.leave() })
   }
+  /** Back on a new line, and the match on the screen, or behind the loading screen, is still the same: it just goes on. */
+  private goesOn(m: GameInfo) {
+    const was = this.entry?.[0], g = this.game
+    if (!was || !m.run || was.run !== m.run || was.seat !== m.seat || !(g ? g.link === this.net : this.coming === 'match')) return false
+    was.who = m.who; g?.setWho(m.who); g?.self.resume(); return true
+  }
   /** Hands the controls to the match. */
   play() { this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock() }
   private pause() { this.paused = true; this.input.playing = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.show('pause') }
@@ -208,11 +214,11 @@ export class App {
         if (this.screen !== 'lobby') { this.stack = ['home']; this.show('lobby', false) } else this.fresh()
         return
       }
-      case 'match': { if (this.queue) { this.sound.say('found', 4); this.sound.play('found') } this.queue = null; this.lobby = null; this.stage.lobby(null); this.begin(m, m.input); return }
+      case 'match': { if (this.goesOn(m)) return; if (this.queue) { this.sound.say('found', 4); this.sound.play('found') } this.queue = null; this.lobby = null; this.stage.lobby(null); this.begin(m, m.input); return }
       case 'who': this.game?.setWho(m.who); return
       case 'ready': if (this.ended) this.ended.ready = [m.ready, m.of]; return
       case 'result': {
-        const g = this.game; if (!g) return
+        const g = this.game; if (!g || (this.ended && g.winner >= 0)) return
         g.winner = m.winner; this.ended = { winner: m.winner, result: m.result, until: performance.now() + m.next * 1000, then: m.then, ready: [0, 0], alone: false }
         if (this.paused) this.play()
         if (m.result) void api<Me>('me').then(x => { this.me = x }).catch(() => {})
@@ -308,7 +314,7 @@ export class App {
   private status() {
     const s = this.ui.querySelector<HTMLElement>('.net'), up = this.net.state === 'open'
     if (s) { s.textContent = up ? `${Math.round(this.net.ping)} ms` : 'Connecting'; s.classList.toggle('off', !up) }
-    document.body.classList.toggle('offline', !up && !!this.game && this.game.link === this.net)
+    document.body.classList.toggle('offline', !!this.game?.link.stuck)
   }
 
   // ---- Pages ----

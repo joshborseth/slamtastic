@@ -10,6 +10,8 @@ import { BREAKER, clamp, V } from './util.ts'
 const UP = new V(0, 1, 0)
 
 export class News {
+  /** Where something last blew up. */
+  private burst = new V()
   constructor(private g: Game) {}
   private colour(seat: number) { return this.g.people.get(seat)?.seen?.team === this.g.team ? OURS : THEIRS }
 
@@ -36,10 +38,10 @@ export class News {
         if (g.trainer?.targets.get(e.b)) break
         // A shot through the head leaves no time for it.
         if (e.nx !== 2) g.people.cry(e.b, 'die', eyes)
-        const loud = e.v === 21 || e.v === 22, from = mine ? g.view.camera.position : o?.man.root.position, push = at.clone().sub(from ?? at).setY(0).normalize().multiplyScalar(loud ? 6 : e.v === 2 ? 5 : 3); push.y = loud ? 4 : 1
+        const loud = e.v === 21 || e.v === 22, from = loud ? this.burst : mine ? g.view.camera.position : o?.man.root.position, push = at.clone().sub(from ?? at).setY(0).normalize().multiplyScalar(loud ? 6 : e.v === 2 ? 5 : 3); push.y = loud ? 4 : 1
         if (e.b !== eyes) fx.kill(at.clone().setY(at.y + 1.15), push.clone().normalize(), this.colour(e.b), mine)
         if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : { kind: 'kill', tick: g.tick, by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z] })
-        else { const v = g.people.get(e.b); if (v) g.people.fall(e.b, push, new V(v.seen?.vx, v.seen?.vy, v.seen?.vz), 0, at) }
+        else { const v = g.people.get(e.b); if (v) g.people.fall(e.b, push, new V(v.seen?.vx, v.seen?.vy, v.seen?.vz), 0) }
         const v = g.people.get(e.b); if (v && !g.replay.on) v.fell = g.last!.tick
         break
       }
@@ -51,8 +53,8 @@ export class News {
       case L.E_MELEE: if (!mine) s.play('knifeswing', { at }); g.people.cry(e.a, 'effort', eyes); break
       case L.E_THROW: if (!mine) { s.play('pin', { at }); s.play('throw', { at }) } break
       case L.E_BOUNCE: s.bounce(g.people.floor(at), at, clamp(e.v / 9, 0.15, 1), e.a === 90); break
-      case L.E_BLAST: { fx.explosion(at, 1, g.rules.under(at) || undefined); s.blast(at); const d = at.distanceTo(g.view.camera.position); if (d < 9) s.daze((9 - d) / 9); if (d < 14) g.input.shake(1 - d / 14, 0.6, 260); break }
-      case L.E_BOOM: fx.boom(at, g.rules.under(at) || undefined); s.blast(at, true); s.daze(0.7); g.input.shake(1, 1, 600); break
+      case L.E_BLAST: { this.burst.copy(at); fx.explosion(at, 1, g.rules.under(at) || undefined); s.blast(at); const d = at.distanceTo(g.view.camera.position); if (d < 9) s.daze((9 - d) / 9); if (d < 14) g.input.shake(1 - d / 14, 0.6, 260); break }
+      case L.E_BOOM: this.burst.copy(at); fx.boom(at, g.rules.under(at) || undefined); s.blast(at, true); s.daze(0.7); g.input.shake(1, 1, 600); break
       case L.E_ZIP: if (!mine) s.play(e.v ? 'zipon' : 'zipoff', { at }); break
       case L.E_TOSS: s.play('toss', { at }); break
       case L.E_SPAWN: { const v = g.people.get(e.a); if (v) { v.man.rise(); v.gone = false; v.last.copy(at) } break }

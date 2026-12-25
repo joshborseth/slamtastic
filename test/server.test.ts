@@ -2,9 +2,10 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { rmSync } from 'node:fs'
-import { connect } from 'node:net'
+import { connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { brotliDecompressSync } from 'node:zlib'
+import { Net } from '../client/link.ts'
 import { credits } from '../client/ui/credits.ts'
 import { easy, Gate, place, Turns } from '../server/guard.ts'
 import { classesOf, Store } from '../server/store.ts'
@@ -303,6 +304,21 @@ test('a dropped line comes back to the same seat', async () => {
   const m = await a.until('match', x => !x.warm); a.close(); await b.until('who', x => x.who.some(w => w.away))
   const again = new Guest('Ben', '', m.key), back = await again.until('match'); expect(back.seat).toBe(m.seat); await b.until('who', x => x.who.every(w => !w.away))
   again.close(); b.close()
+})
+
+test('a page on a line that goes dark says so within a second or so, and is back in its seat of the same match a few seconds later', async () => {
+  // Everything the page says and hears goes through here, until a line goes dark: then it stands, and nothing gets through.
+  const dark = new Set<Socket>(), all: Socket[] = [], way = createServer(a => { const b = connect(PORT, '127.0.0.1'); all.push(a); a.on('data', d => { if (!dark.has(a)) b.write(d) }); b.on('data', d => { if (!dark.has(a)) a.write(d) }); for (const x of [a, b]) x.on('error', () => {}) })
+  await new Promise<void>(r => way.listen(0, '127.0.0.1', r)); Object.assign(globalThis, { location: { protocol: 'http:', host: `127.0.0.1:${(way.address() as { port: number }).port}` } })
+  const net = new Net(), told: ToClient[] = [], news: number[] = [], states: [number, boolean][] = []; let since = 0
+  net.onMessage = m => told.push(m); net.onSnapshot = s => news.push(s.tick); net.onState = () => { if (since) states.push([performance.now() - since, net.stuck]) }
+  const until = async (ok: () => boolean) => { for (const end = Date.now() + 25000; !ok(); await Bun.sleep(10)) if (Date.now() > end) throw new Error('never') }, match = () => told.filter(m => m.t === 'match')
+  net.open(); net.say({ t: 'quick', mode: 1 }); await until(() => news.length > 60); expect(net.stuck).toBe(false)
+  const last = news.at(-1)!; since = performance.now(); for (const a of all) dark.add(a)
+  await until(() => net.stuck); expect(performance.now() - since).toBeWithin(700, 2500)
+  await until(() => !net.stuck && news.at(-1)! > last + 60); expect(performance.now() - since).toBeLessThan(8000)
+  expect(match().length).toBeGreaterThan(1); expect(match().at(-1)!.run).toBe(match()[0].run); expect(match().at(-1)!.seat).toBe(match()[0].seat)
+  expect(states.some(s => s[1])).toBe(true); net.onState = () => {}; net.say({ t: 'leave' }); await until(() => told.at(-1)!.t === 'home'); way.close()
 })
 
 test('a private lobby: code, sides, settings, only the host starts', async () => {

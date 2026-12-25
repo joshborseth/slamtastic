@@ -39,7 +39,7 @@ export class Sway {
   /** What the head feels of it, for the camera: pitch, roll and height. */
   readonly head = { pitch: 0, roll: 0, y: 0 }
   private x = new Spring(110, 15); private y = new Spring(110, 15); private roll = new Spring(80, 11); private lean = new Spring(75, 11); private ahead = new Spring(75, 11); private air = new Spring(80, 13)
-  private back = new Snap(); private up = new Snap(); private side = new Snap(); private twist = new Snap(); private shove = new Spring(110, 14); private swing = new Spring(150, 13); private dip = new Spring(130, 13); private nod = new Spring(150, 17); private tip = new Spring(170, 17)
+  private back = new Snap(); private up = new Snap(); private side = new Snap(); private twist = new Snap(); private jar = new Snap(90); private reel = new Snap(70); private shove = new Spring(110, 14); private swing = new Spring(150, 13); private dip = new Spring(130, 13); private nod = new Spring(150, 17); private tip = new Spring(170, 17)
   private phase = 0; private time = 0; private streak = 0; private rest = 9; private sights = 0
   private s = { run: 0, slide: 0, wall: 0, jet: 0, low: 0, wet: 0, move: 0, busy: 0, fall: 0 }
   private out = [0, 0, 0, 0, 0, 0]; private lag = [0, 0, 0, 0, 0, 0]
@@ -55,6 +55,8 @@ export class Sway {
   /** The body goes with the arm that cuts, to one side or the other. */
   swung(way: number) { this.tip.v += way * 0.42; this.nod.v -= 0.16; this.swing.v += way * 1.2 }
   hop() { this.dip.v += 0.42; this.nod.v += 0.05 }
+  /** A wound jerks the hands, from one side or the other. On the sights the gun rolls about them, so it still points where the rules say. */
+  struck(side: number, k: number) { this.jar.hit(k); this.reel.hit(k * (Math.abs(side) > 0.2 ? Math.sign(side) : Math.random() < 0.5 ? -1 : 1)) }
 
   step(dt: number, s: HandsState, h: Hold, sight: THREE.Vector3, busy: number, show: Pose | null) {
     this.time += dt; const t = this.time, l = this.s, { at, e, eye } = this
@@ -91,6 +93,9 @@ export class Sway {
     e.z += (roll * 0.13 - late * 0.022 * m - lean * 0.075 + drift(t, 6) * 0.004 * free) * loose - lean * 0.022 * a + swing * 0.35 * mix(1, 0.35, a)
     // The shot: on the sights it comes straight back at the eye and hardly climbs, for the view itself climbs with the rules.
     at.z += back * mix(1, 0.44, a) + shove; at.y += up * a * h.kick.calm * 0.1; e.x += up * mix(1, h.kick.calm, a) + shove * 1.6 * free; e.y += side * mix(1, 0.12, a); e.z += twist * mix(1, 0.55, a)
+
+    const jar = this.jar.step(dt, 0.26), reel = this.reel.step(dt, 0.34)
+    at.z += jar * 0.02; at.y -= jar * mix(0.012, 0.0035, a); at.x += reel * 0.012 * free; e.z += reel * mix(0.12, 0.075, a); e.x -= jar * 0.05 * free; e.y += reel * 0.04 * free
 
     if (l.jet > 0.01) { const k = l.jet * loose; at.x += drift(t * 29, 1) * 0.0022 * k; at.y += drift(t * 33, 3) * 0.0028 * k + l.jet * 0.006 * free; e.z += drift(t * 25, 5) * 0.012 * k; e.x += (drift(t * 31, 7) * 0.007 + 0.03) * k }
     if (l.wet > 0.01) { at.y += l.wet * free * (0.034 + Math.sin(t * 2.1) * 0.005); e.x += l.wet * free * 0.12; e.z += l.wet * free * Math.sin(t * 1.4) * 0.03 }

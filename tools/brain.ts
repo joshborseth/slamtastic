@@ -88,6 +88,16 @@ export class Brain {
     const off = Math.abs(round(look - this.yaw)), facing = Math.abs(round(way - this.yaw)) < 0.9
 
     // What the hands do.
+    if (carry && prey && near < 2.2) {
+      const toFoe = Math.abs(round(Math.atan2(-(prey.x - me[0]), -(prey.z - me[2])) - this.yaw))
+      if (toFoe < 0.6) keys |= L.MELEE
+    }
+    if (carry && f[P.hp] < 45 && !toss && f[P.swap_t] <= 0) {
+      const ring = g.map.spots.find(x => x.kind === 4 && x.team !== u[P.team])
+      const myFar = ring ? Math.hypot(ring.at[0] - me[0], ring.at[2] - me[2]) : 99
+      const mate = s.seen.find(o => o.alive && o.team === u[P.team] && o.seat !== i.seat && Math.hypot(o.x - me[0], o.z - me[2]) > 3 && Math.hypot(o.x - me[0], o.z - me[2]) < 22 && (!ring || Math.hypot(ring.at[0] - o.x, ring.at[2] - o.z) < myFar + 3) && Math.abs(round(Math.atan2(-(o.x - me[0]), -(o.z - me[2])) - this.yaw)) < 0.45 && g.see(eye, [o.x, o.y + o.h * 0.6, o.z]))
+      if (mate) keys |= L.ADS
+    }
     if (fight) {
       const size = Math.atan2(0.3, near) + 0.012
       if (near > aims) keys |= L.ADS

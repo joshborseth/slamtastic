@@ -3,7 +3,7 @@
 import { Core } from '../shared/core.ts'
 import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
-import { MAINS, mapOf, PLAY_MAPS, setupFor } from '../shared/modes.ts'
+import { MAINS, PLAY_MAPS, setupFor } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Brain, Ground } from './brain.ts'

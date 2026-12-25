@@ -228,7 +228,7 @@ fn stage() -> Match {
     Match {
         mode: 0, phase: 1, tick: 1, clock: 100.0, phase_t: 0.0, score_a: 0, score_b: 0, limit: 200, round: 0, attack: 0, zone: 0, zone_t: 60.0
         zone_team: 3, zone_acc: 0.0, winner: 0, seed: 1, thing: 0, thing_by: 99, thing_x: 0.0, thing_y: 0.0, thing_z: 0.0, thing_vx: 0.0, thing_vy: 0.0
-        thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0
+        thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0, zone_last: 3
     }
 }
 
