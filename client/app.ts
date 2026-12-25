@@ -352,9 +352,10 @@ export class App {
         return
       }
       case 'match': { if (this.goesOn(m)) return; if (this.queue) { this.sound.say('found', 4); this.sound.play('found') } this.queue = null; this.lobby = null; this.stage.lobby(null); this.begin(m, m.input); return }
-      case 'who': this.game?.setWho(m.who); return
-      case 'mark': this.game?.onMark(m); return
+      // Whoever comes in while the match is still loading is part of it too.
+      case 'who': if (this.entry) this.entry[0].who = m.who; this.game?.setWho(m.who); return
       case 'ready': if (this.ended) this.ended.ready = [m.ready, m.of]; return
+      case 'mark': this.game?.onMark(m); return
       case 'result': {
         const g = this.game; if (!g || (this.ended && g.winner >= 0)) return
         g.winner = m.winner; this.ended = { winner: m.winner, result: m.result, until: performance.now() + m.next * 1000, then: m.then, ready: [0, 0], alone: false }; this.look()
