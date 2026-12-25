@@ -126,11 +126,11 @@ export class Soldier {
     if (!this.fall) this.blow = { at: at.clone(), way: way.clone(), push: 0, head: p.y > this.doing.h - 0.36 }
     if (!this.fall) this.rig.flinch(p, way.clone().applyQuaternion(this.root.quaternion.clone().invert()).normalize(), force)
     const g = this.mesh.geometry.attributes.position; if (!g) return
-    // Which spot of the cloth that is: the nearest corner of the body as it stands now.
+    // Which spot of the cloth that is: the nearest corner of the body as it stands now. One in seven is looked at, which leaves some two centimetres between them: a shotgun asks eight times at once.
     this.frame.update()
     const bones = this.mesh.geometry.attributes.skinIndex.array, spots = g.array, m = this.frame.boneMatrices as Float32Array
     let best = 9, which = -1
-    for (let i = 0; i < g.count; i += 2) {
+    for (let i = 0; i < g.count; i += 7) {
       const o = bones[i * 4] * 16, x = spots[i * 3], y = spots[i * 3 + 1], z = spots[i * 3 + 2], dx = m[o] * x + m[o + 4] * y + m[o + 8] * z + m[o + 12] - p.x, dy = m[o + 1] * x + m[o + 5] * y + m[o + 9] * z + m[o + 13] - p.y, dz = m[o + 2] * x + m[o + 6] * y + m[o + 10] * z + m[o + 14] - p.z, d = dx * dx + dy * dy + dz * dz
       if (d < best) { best = d; which = i }
     }

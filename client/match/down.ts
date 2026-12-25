@@ -16,6 +16,9 @@ const CONE: readonly (readonly [number, number])[] = [[0, 0], [0.28, 0], [-0.28,
 const SIDES = [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]
 /** Ignores grass, flat trims and thin decals so only real visual obstacles steer the camera. */
 const solidProp = ([a, b]: Box) => Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.35 && b[1] - a[1] > 0.35
+const known = new WeakMap<object, Box[]>()
+/** What stands about on a map, without whole buildings. It takes a while to list, so that is done once, before anybody dies. */
+export function standing(map: Game['map']) { let all = known.get(map); if (!all) known.set(map, (all = clutter(map, false).filter(solidProp))); return all }
 
 export class Down {
   time = 0
@@ -35,8 +38,8 @@ export class Down {
     if (this.pushDir.lengthSq() > 1e-4) this.pushDir.normalize(); else this.pushDir.set(Math.sin(yaw), 0, Math.cos(yaw))
     this.roll = clamp((push.x * Math.cos(yaw) - push.z * Math.sin(yaw)) * -0.06, -0.1, 0.1)
     this.look.copy(g.view.camera.quaternion)
-    // Leave out whole-building shells (like skybox hills) and any prop already touching our eye.
-    this.things = clutter(g.map, false).filter(b => solidProp(b) && !within(b, at, 0.15))
+    // Any prop already touching our eye is left out.
+    this.things = standing(g.map).filter(b => !within(b, at, 0.15))
     const fl = this.floorBelow(at.x, at.y, at.z)
     this.feet.set(at.x, fl > -900 ? Math.max(fl, at.y - 1.66) : at.y - 1.5, at.z)
     const killer = by >= 0 && by !== g.me ? g.people.get(by) : undefined
