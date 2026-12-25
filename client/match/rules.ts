@@ -2,9 +2,10 @@
 import type { Core, Room } from '../../shared/core.ts'
 import * as L from '../../shared/layout.ts'
 import { solidsOf, type GameMap } from '../../shared/map.ts'
-import { handOver, type Command } from '../../shared/net.ts'
+import { handOver, type Command, type Seen } from '../../shared/net.ts'
 import type { Cast } from '../gfx/soldier.ts'
 import { V } from './util.ts'
+import { place } from './walk.ts'
 
 const H = L.Hit
 /** So many things of ours can be in the air at once. */
@@ -24,10 +25,10 @@ export class Rules {
   readonly guns: Float32Array[] = []
   /** The paint on each solid. */
   private tints: number[]; private feet = new V(); private down = new V(0, -1, 0); private none = new V()
-  private w; private cmd: Room; private log: Room; private hit: Room; /** The bodies one could hit, one `Pose` for each seat. */ readonly them: Room; /** The same bodies at a later moment, for `hide`. */ readonly later: Room; private foes: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
+  private w; private cmd: Room; private log: Room; private hit: Room; /** The bodies one could hit, one `Pose` for each seat. */ readonly them: Room; /** The same bodies at a later moment, for `hide`. */ readonly later: Room; private all: Room; private foes: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
 
   constructor(readonly core: Core, private map: GameMap) {
-    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.later = core.room(8 * L.PoseWords); this.air = core.room(OWN * L.ProjWords); this.foes = core.room(64); this.aid = core.room(3)
+    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.later = core.room(8 * L.PoseWords); this.all = core.room(8 * L.PlayerWords); this.air = core.room(OWN * L.ProjWords); this.foes = core.room(64); this.aid = core.room(3)
     for (let i = 0; i < L.GUNS; i++) { const r = core.room(L.GunWords); core.call.slam_gun(i, r.at, 1); this.guns.push(Float32Array.from(r.u, (n, k) => (L.GunFloats.includes(k) ? r.f[k] : n))) }
     const solids = solidsOf(map); this.mats = solids.map(s => s.mat); this.tints = solids.map(s => s.tint)
     this.cast = (o, d, max, n) => { core.call.slam_cast(this.w.at, this.w.count, o.x, o.y, o.z, d.x, d.y, d.z, max, L.THIN | L.CLIP, this.hit.at, 1); const f = this.hit.f; n.set(f[H.nx], f[H.ny], f[H.nz]); this.end.copy(d).multiplyScalar(f[H.t]).add(o); return this.hit.u[H.hit] ? f[H.t] : 1e9 }
@@ -49,6 +50,13 @@ export class Rules {
   throw(cook: number) { this.log.u[0] = 0; this.core.call.slam_throw(this.own.at, 1, cook, this.air.at, OWN, this.ev.at, 32, this.log.at, 1); return this.log.u[0] ? this.ev.u[2] : -1 }
   /** The core leaves our hands. Returns its place in `air`. */
   toss() { return this.core.call.slam_toss(this.own.at, 1, this.air.at, OWN) }
+  /** The same for a pass of ours. `seen` is everybody by the last news, and `late` how many steps that lies back when the server makes this one. */
+  pass(seat: number, seen: readonly Seen[], late: number) {
+    const { f, u } = this.all, P = L.Player; u.fill(0)
+    for (const s of seen) { const o = s.seat * L.PlayerWords, at = place(this.feet, s, s, 1, late); f.set([at.x, at.y, at.z, s.vx, s.vy, s.vz], o); f[o + P.height] = s.h; u[o + P.alive] = +s.alive; u[o + P.active] = 1; u[o + P.dummy] = +s.dummy; u[o + P.team] = s.team }
+    u.set(this.own.u, seat * L.PlayerWords)
+    return this.core.call.slam_pass(this.all.at, 8, seat, this.w.at, this.w.count, this.air.at, OWN)
+  }
   /** One step for all that are in the air. Returns how many things happened, which are then in `ev`. */
   roll() { this.log.u[0] = 0; this.core.call.slam_roll(this.air.at, OWN, this.w.at, this.w.count, this.ev.at, 32, this.log.at, 1); return this.log.u[0] }
   /** Takes everyone out of `them` who could not be seen from our eyes any more at that later moment. */

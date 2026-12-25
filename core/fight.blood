@@ -247,7 +247,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
         if by != j { say(mut ev, mut log, at(E_SAFE, by.to_u32(), j.to_u32(), 0, x, y, z)) }
         return
     }
-    let dmg = if ps[j].carry == 1 && how != 23 { much * 0.65 } else { much }
+    let dmg = if ps[j].carry == 1 && how != 23 { much * HARDY } else { much }
     let took = lo(ps[j].hp, dmg)
     ps[j].hp -= dmg
     ps[j].regen_t = 4.0

@@ -1,10 +1,12 @@
 /** What we throw ourselves. It leaves the hand when we throw it and flies by the server's own rules, so what the server tells of later is only how it ends. */
 import * as L from '../../shared/layout.ts'
-import { TICK, type Snapshot } from '../../shared/net.ts'
+import { due, TICK, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { OWN } from './rules.ts'
 import type { V } from './util.ts'
 
+/** How the core leaves the hands. */
+export type Leaves = '' | 'toss' | 'pass'
 const Q = L.Proj, W = L.ProjWords, M = L.Match
 /** For so many steps we wait to hear of it from the server. */
 const HEAR = 90
@@ -12,9 +14,9 @@ export class Own {
   /** For each thing of ours in the air the place the server has given it, or -1 while we do not know, and the steps it has been away. */
   private slot = Array<number>(OWN).fill(-1); private age = Array<number>(OWN).fill(0)
   constructor(private g: Game) {}
-  /** With each of our steps. `cook` is what is left of the fuse of a grenade that leaves the hand now, or -1, and `ball` is whether the core does. */
-  step(cook: number, ball: boolean) {
-    const { rules, news } = this.g, k = ball ? rules.toss() : cook >= 0 ? rules.throw(cook) : -1
+  /** With each of our steps. `cook` is what is left of the fuse of a grenade that leaves the hand now, or -1, and `core` is whether that does. */
+  step(cook: number, core: Leaves) {
+    const { rules, news, last } = this.g, k = core === 'toss' ? rules.toss() : core && last ? rules.pass(this.g.me, last.seen, Math.max(0, due(last, rules.own.u[L.Player.seq]) - last.tick)) : cook >= 0 ? rules.throw(cook) : -1
     if (k >= 0 && k < OWN) { this.slot[k] = -1; this.age[k] = 0 }
     const { f, u } = rules.ev
     for (let i = 0, n = rules.roll(); i < n; i++) { const o = i * L.EventWords; news.shown({ kind: L.E_BOUNCE, a: this.ball(u[o + 1]) ? 90 : -1, b: 0, v: u[o + 3], x: f[o + 4], y: f[o + 5], z: f[o + 6], nx: 0, ny: 0, nz: 0 }, this.g.me) }
@@ -27,6 +29,8 @@ export class Own {
   heard(s: Snapshot) {
     const free = s.match[M.thing] === 2 && s.match[M.worker] === this.g.me
     for (const e of s.events) {
+      // Whom a pass goes to is for the server to say. Where that is somebody else than we believed, its core is the one to show.
+      if (e.kind === L.E_TOSS && e.a === this.g.me) for (let i = 0; i < OWN; i++) if (this.on(i) && this.ball(i) && this.slot[i] < 0 && this.g.rules.air.u[i * W + Q.by] !== (e.b ? e.v : 99)) this.end(i)
       if (e.kind !== L.E_THROW) continue
       const was = this.slot.findIndex((n, i) => n === e.b && !this.ball(i)); if (was >= 0) this.end(was)
       if (e.a !== this.g.me) continue

@@ -55,6 +55,7 @@ export const E_DRY = 29
 export const E_ZIP = 30
 export const E_PELLET = 31
 export const E_SAFE = 32
+export const HARDY = 0.65
 export const ON_BODY = 60000
 export const M_ZONE = 0
 export const M_FUSE = 1

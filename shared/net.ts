@@ -117,9 +117,9 @@ export function packNade(f: Float32Array, o: number, k: number) {
   for (let i = 0; i < 3; i++) { d.setInt16(1 + i * 2, q(f[o + L.Proj.x + i]), true); d.setInt8(7 + i, Math.max(-127, Math.min(127, Math.round(f[o + L.Proj.vx + i] * 4)))) }
   return new Uint8Array(d.buffer)
 }
-/** `own` is copied as it is. */
 /** The step in which the server makes our move `seq`, as far as `s` tells: there is one move for each step. */
 export const due = (s: Snapshot, seq: number) => s.tick - s.owed + seq - s.ack
+/** `own` is copied as it is. */
 export function packSnapshot(tick: number, ack: number, queued: number, owed: number, own: Uint8Array, { all, n }: ReturnType<typeof packAll>, events: Uint8Array[], nades: Uint8Array[]) {
   const head = 16, out = new Uint8Array(head + own.length + all.length + events.length * HAPPENING + nades.length * NADE), d = new DataView(out.buffer)
   d.setUint8(0, 2); d.setUint8(1, n); d.setUint8(2, events.length); d.setUint8(3, nades.length); d.setUint32(4, tick, true); d.setUint32(8, ack, true); d.setUint8(12, Math.min(255, queued)); d.setUint8(13, owed)

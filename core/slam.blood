@@ -76,10 +76,10 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
         recoil(mut p)
     }
     if did == 3 && still == 0 { say(mut ev, mut log, at(E_THROW, who, 0, 0, p.x, p.y, p.z)) }
-    if did == 4 && still == 0 {
+    if did >= 4 && still == 0 {
         p.carry = 0
         p.swap_t = 0.35
-        say(mut ev, mut log, at(E_TOSS, who, 0, 0, p.x, p.y, p.z))
+        say(mut ev, mut log, at(E_TOSS, who, did - 4, 0, p.x, p.y, p.z))
     }
     if did == 2 && still == 0 {
         let j = knifed(p, who.to_u64(), them, w)
@@ -101,11 +101,21 @@ pub fn throw_out(ps: [Player], cook: f32, mut pr: [Proj], mut ev: [Event], mut l
 /// The same for the core. Returns the place it has among `pr`.
 @export("slam_toss")
 pub fn toss_out(ps: [Player], mut pr: [Proj]) -> u32 {
-    let p = ps[0]
-    let (vx, vy, vz) = toss(p)
+    let (vx, vy, vz) = toss(ps[0])
+    away(ps[0], 99, vx, vy, vz, mut pr)
+}
+
+/// And for a pass of `who`, with everybody where the page believes them to be. Whom it goes to is then in `by`.
+@export("slam_pass")
+pub fn pass_out(ps: [Player], who: u32, world: [u32], mut pr: [Proj]) -> u32 {
+    let (vx, vy, vz, to) = pass(ps, open(world), who.to_u64())
+    away(ps[who.to_u64()], to, vx, vy, vz, mut pr)
+}
+
+fn away(p: Player, to: u32, vx: f32, vy: f32, vz: f32, mut pr: [Proj]) -> u32 {
     for k in 0..pr.len() {
         if pr[k].on == 1 { continue }
-        pr[k] = Proj { on: 1, by: 0, t: 14.0, x: p.x, y: p.y + p.height * 0.75, z: p.z, vx, vy, vz, ball: 1 }
+        pr[k] = Proj { on: 1, by: to, t: 14.0, x: p.x, y: p.y + p.height * 0.75, z: p.z, vx, vy, vz, ball: 1 }
         return k.to_u32()
     }
     99
