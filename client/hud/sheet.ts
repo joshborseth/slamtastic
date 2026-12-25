@@ -91,7 +91,7 @@ export class Sheet {
   private ink(p: Piece, pen: Pen) {
     const g = this.g, r = this.rim, em = this.em, far = 3 * W; g.save(); g.beginPath(); g.rect(p.x, p.y, p.w, p.h); g.clip(); g.fillStyle = '#000'; g.fillRect(p.x, p.y, p.w, p.h)
     g.shadowColor = GREEN; g.shadowOffsetX = far; g.fillStyle = RED
-    for (const [blur, down] of [[em * 0.2, em * 0.05], [em * 0.05, em * 0.02]]) { g.shadowBlur = blur; g.shadowOffsetY = down; pen(g, p.x + r - far, p.y + r) }
+    for (const [blur, down] of [[em * 0.22, em * 0.05], [em * 0.1, em * 0.03], [em * 0.05, em * 0.02]]) { g.shadowBlur = blur; g.shadowOffsetY = down; pen(g, p.x + r - far, p.y + r) }
     g.shadowColor = 'transparent'; g.globalCompositeOperation = 'lighter'; pen(g, p.x + r, p.y + r); g.restore()
   }
   /** Draws something with colours of its own. */

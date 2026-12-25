@@ -33,8 +33,8 @@ export class Body {
     const { E, px } = d, x = Math.round(d.W / 2), y = Math.round(d.H / 2), wish = f.scope || f.ads > 0.6 || f.carry ? 0 : Math.max(0, 1 - f.sprint * 0.75 - f.ads * 1.4)
     this.cross = part(this.cross, wish, dt, wish < this.cross ? 40 : 22); this.gap = part(this.gap, Math.min(5.8 * E, (f.spread * d.H) / 2 + f.sprint * 0.6 * E), dt, 45)
     if (this.cross > 0.02) {
-      const c = f.target ? 0xff6a55 : WHITE, a = this.cross, l = Math.round(0.62 * E), g = Math.round(this.gap), t = Math.max(2, Math.round(E / 9)), s = Math.floor(t / 2)
-      for (const [w, col, k] of [[px, 0, 0.5 * a], [0, c, a]] as const) {
+      const c = f.target ? 0xff6a55 : WHITE, a = this.cross, l = Math.round(0.62 * E), g = Math.round(this.gap), t = Math.max(2, Math.round(E / 7.4)), s = Math.floor(t / 2)
+      for (const [w, col, k] of [[px, 0, 0.6 * a], [0, c, a]] as const) {
         d.slab(x + g - w, y - s - w, l + 2 * w, t + 2 * w, col, k); d.slab(x - g - l - w + (t & 1), y - s - w, l + 2 * w, t + 2 * w, col, k)
         d.slab(x - s - w, y + g - w, t + 2 * w, l + 2 * w, col, k); d.slab(x - s - w, y - g - l - w + (t & 1), t + 2 * w, l + 2 * w, col, k)
         if (dot) d.slab(x - s - w, y - s - w, t + 2 * w, t + 2 * w, col, k)
@@ -42,7 +42,7 @@ export class Body {
     }
     // A hit is four ticks: white, yellow for the head, red and larger when they went down.
     const long = this.dead ? 0.42 : 0.24, age = this.hitAge; if (age > long) return
-    const k = age / long, a = k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45, s = E * (1 + 0.4 * (1 - ease(k / 0.3))) * (this.dead ? 1.12 : 1), thick = Math.max(2, (this.dead ? 0.19 : this.head ? 0.17 : 0.13) * E), c = this.dead ? RED : this.head ? HOT : WHITE
+    const k = age / long, a = k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45, s = E * (1 + 0.4 * (1 - ease(k / 0.3))) * (this.dead ? 1.12 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : WHITE
     for (const [w, col, m] of [[2 * px, 0, 0.55 * a], [0, c, a]] as const) for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) { const p = 0.44 * s - w * 0.35, q = 0.98 * s + w * 0.35; d.line(x + i * p, y + j * p, x + i * q, y + j * q, thick + w, col, m) }
     if (this.dead && this.head) d.arc(x, y, (0.7 + 1.1 * ease(k)) * E, (0.82 + 1.1 * ease(k)) * E, 0, 4, RED, 1 - k)
   }
@@ -83,7 +83,7 @@ export class Body {
     if (f.ammo !== this.ammo) { if (f.ammo > this.ammo) this.filled = 0; this.ammo = f.ammo }
     if (f.carry) { d.text('lead', 'Core', r, base - 0.9 * E, INK, 1, 1); this.few = 0; return }
     const low = f.ammo <= Math.max(1, f.mag * 0.25), c = low ? 0xff6552 : INK, mid = base - h - 1.95 * E, m = say(f.mag); this.few = part(this.few, low && !busy ? 1 : 0, dt, 14)
-    const mw = d.text('lead', m, r, mid + 0.6 * E, SOFT, 1, 1, 0.92); d.line(r - mw - 0.22 * E, mid + 1.15 * E, r - mw - 0.52 * E, mid + 0.05 * E, 0.13 * E, SOFT, 0.7)
+    const mw = d.text('lead', m, r, mid + 0.6 * E, SOFT, 1, 1, 0.92); d.line(r - mw - 0.52 * E, mid + 1.15 * E, r - mw - 0.24 * E, mid + 0.05 * E, 0.13 * E, SOFT, 0.7)
     const n = say(f.ammo), x = r - mw - 0.75 * E, aw = d.wide('big', '00'); d.text('big', n, x, mid, c, busy ? 0.4 : 1, 1, 1 + 0.16 * (1 - ease(this.filled / 0.2)))
     for (let i = 0; i < Math.max(1, f.nades); i++) d.sign('arm21', x - Math.max(aw, d.wide('big', n)) - (1 + i * 1.15) * E, mid + 0.1 * E, 1.9 * E, WHITE, f.nades ? 1 : 0.28)
     // One stroke for each round, or for each few.
@@ -100,8 +100,8 @@ export class Body {
   private middle(d: Ink, f: Frame, dt: number, cap: (a: 'use' | 'jump' | 'reload') => string) {
     const { E } = d, x = d.W / 2, p = f.prompt
     if (this.few > 0.02 && !f.carry) {
-      const dry = f.ammo === 0, y = d.H / 2 + 6.6 * E, a = this.few * (dry ? 0.72 + 0.28 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
-      if (pic) d.own(pic, x - w / 2 + (kw - 0.45 * E) / 2, y, 1.45 * E, a); d.text('bold', 'Reload', x - w / 2 + kw, y, c, a, 0, 1.08)
+      const dry = f.ammo === 0, y = d.H / 2 + 7 * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
+      d.slab(x - w / 2 - 0.7 * E, y - 1.05 * E, w + 1.4 * E, 2.1 * E, NIGHT, (dry ? 0.7 : 0.5) * a, LEAN); if (pic) d.own(pic, x - w / 2 + (kw - 0.45 * E) / 2, y, 1.45 * E, a); d.text('bold', 'Reload', x - w / 2 + kw, y, c, a, 0, 1.08)
     }
     this.asked = part(this.asked, p ? 1 : 0, dt, p ? 24 : 16); if (p) this.last = p; const l = this.last; if (!l || this.asked < 0.02) return
     const y = d.H * 0.675 + (1 - this.asked) * 0.5 * E, pic = cap(l.action as 'use'), kw = pic ? d.across(pic, 1.6 * E) + 0.6 * E : 0, w = kw + d.wide('lead', l.text, 0.9), h = 2.5 * E, a = this.asked

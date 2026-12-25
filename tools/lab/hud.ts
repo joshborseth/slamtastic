@@ -27,7 +27,7 @@ const base = (): Frame => ({
 let training: Training | null = null, f = base()
 const run = (secs: number) => { for (let t = 0; t < secs; t += 1 / 60) hud.frame(f, 1 / 60, training, seat => who[seat].look, 0) }
 const MOMENTS: Record<string, () => void> = {
-  calm: () => { run(3); f.calm = true; run(9.2) },
+  calm: () => { run(3); f.calm = true; run(4) },
   fight: () => { run(3); f.hp = 64; f.streak = 5; f.ammo = 19; f.target = 'Marrow'; f.targetAt = at(0.02, 0.1, 18); f.fuel = 0.5; f.burning = true; hud.fell({ by: 'Teller', byOurs: true, who: 'Bishop', whoOurs: false, how: 1, mine: false, alone: false, signs: [] }); hud.fell({ by: 'Marrow', byOurs: false, who: 'Okafor', whoOurs: true, how: 21, mine: false, alone: false, signs: [] }); run(0.5); hud.fell({ by: names[0], byOurs: true, who: 'Pike', whoOurs: false, how: 0, mine: true, alone: false, signs: ['skull', 'flame'] }); hud.points(100, 'Headshot'); hud.points(25, 'Assist'); hud.medal('double'); hud.medal('head'); hud.medal('clutch'); run(0.7); hud.hurt(1.4, 0.5); hud.hurt(-1.7, 0.2); hud.hit(false, false); run(0.08) },
   kill: () => { run(3); f.ads = 1; f.ammo = 6; f.target = 'Marrow'; f.targetAt = at(0.005, 0.07, 26); run(0.4); hud.hit(true, true); hud.points(100, 'Headshot'); hud.medal('head'); run(0.12) },
   dry: () => { run(3); f.ammo = 0; f.hp = 22; f.nades = 0; f.prompt = { action: 'use', text: 'Plant the bomb', hold: 0.6 }; hud.hurt(3.1, 1); run(0.4) },

@@ -80,7 +80,7 @@ export class Screen {
     if (g.input.scores) hud.hints.did('scores'); if (f[P.mantle_t] > 0) hud.hints.did('mantle')
     hud.frame({
       on: g.input.playing, calm, camera: g.view.camera, marks, tags: tags.list, dots: dots.list, me: { x: f[P.x], z: f[P.z], yaw: g.input.yaw }, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted, status, ours, theirs,
-      alive: self.alive, spawn: self.alive || mode === L.M_FUSE ? 0 : f[P.spawn_t], count: range ? (train?.run ? -train.run.time : 0) : phase === 0 ? mf[M.phase_t] : 0, hp, streak: u[P.run], ammo: self.ammo, mag: gun[G.mag], reload, gun: self.gun, spare: u[P.slot] ? u[P.main] : L.SIDEARM,
+      alive: self.alive, spawn: self.alive || mode === L.M_FUSE ? 0 : f[P.spawn_t], count: range ? (train?.run ? -train.run.time : 0) : phase === 0 ? mf[M.phase_t] : 0, hp, streak: range ? 0 : u[P.run], ammo: self.ammo, mag: gun[G.mag], reload, gun: self.gun, spare: u[P.slot] ? u[P.main] : L.SIDEARM,
       nades: u[P.nades], fuel: f[P.boost], burning: !!u[P.jet], carry: !!u[P.carry], prompt: this.prompt(planted, attack, phase),
       spread: (gun[G.hip] * (1 - ads) * (1 + Math.hypot(f[P.vx], f[P.vz]) * 0.05) + gun[G.aimed]) / Math.tan((g.view.camera.fov * Math.PI) / 360), ads, scope: g.eyes.scoped, over: g.over, sprint: f[P.sprint], board: g.input.scores ? g.table() : null, pad: g.input.using === 'pad',
     }, dt, train?.readout() ?? null, seat => g.who.find(w => w.seat === seat)?.look, team)
