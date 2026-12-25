@@ -46,8 +46,6 @@ export type Hold = {
   arm?: N3
   /** Turns on the joints of the right thumb, so that it lies along the frame and hides less. */
   thumb?: readonly N3[]
-  /** Where the gun is carried in a run, for guns that need another place than the rest. */
-  run?: readonly [N3, N3]
   /** `check` is a pull at the bolt to look into the chamber. */
   acts: { reload: readonly Cut[]; empty: readonly Cut[]; raise: readonly Cut[]; cycle?: readonly Cut[]; check: readonly Cut[] }
   /** Where the gun is brought while it is loaded, away from the hip, so one can see what is done to it: place and turn. */

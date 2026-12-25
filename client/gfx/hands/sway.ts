@@ -70,8 +70,9 @@ export class Sway {
     // The gun follows the eye a little late, leans into where we go, and swings on when we stop.
     const w = dt > 0 ? 1 / dt : 0
     this.x.to = clamp(s.turnX * w, -7, 7) * 0.075; this.y.to = clamp(s.turnY * w, -6, 6) * 0.07; this.roll.to = clamp(s.turnX * w, -7, 7) * 0.09; this.lean.to = clamp((s.side ?? 0) / 6, -1, 1); this.ahead.to = clamp((s.ahead ?? 0) / 7, -1, 1); this.air.to = s.ground || s.wall ? 0 : clamp(-s.up / 9, -0.8, 1.2)
-    const x = this.x.step(dt), y = this.y.step(dt), roll = this.roll.step(dt), lean = this.lean.step(dt), air = this.air.step(dt), pull = (this.ahead.step(dt), clamp(this.ahead.v, -4, 4)), veer = clamp(this.lean.v, -4, 4)
+    const x = this.x.step(dt), y = this.y.step(dt), roll = this.roll.step(dt), lean = this.lean.step(dt), air = this.air.step(dt)
     const dip = this.dip.step(dt), nod = this.nod.step(dt), tip = this.tip.step(dt), swing = this.swing.step(dt), shove = this.shove.step(dt)
+    this.ahead.step(dt); const pull = clamp(this.ahead.v, -4, 4), veer = clamp(this.lean.v, -4, 4)
     if ((this.rest += dt) > h.kick.home * 1.6) this.streak = 0
     const back = this.back.step(dt, h.kick.home), up = this.up.step(dt, h.kick.home), side = this.side.step(dt, h.kick.home), twist = this.twist.step(dt, h.kick.home * 1.15)
 
@@ -103,7 +104,7 @@ export class Sway {
     for (let i = 0; i < 6; i++) { this.lag[i] += ((show ? show[i < 3 ? 0 : 1][i % 3] : 0) - this.lag[i]) * slow; o[i] += (this.lag[i] - o[i]) * (1 - Math.exp(-dt * 24)) }
     at.x += o[0] * k; at.y += o[1] * k; at.z += o[2] * k; e.x += o[3] * k; e.y += o[4] * k; e.z += o[5] * k
     if (this.run > 0.001) {
-      const [q, f] = h.run ?? (h.set === 'pistol' ? PISTOL_RUN : ACROSS), k = this.run
+      const [q, f] = h.set === 'pistol' ? PISTOL_RUN : ACROSS, k = this.run
       at.x = mix(at.x, q[0] + step * 0.04 * m, k); at.y = mix(at.y, q[1] + rise * 0.036 * m + dip * 0.09, k); at.z = mix(at.z, q[2] + late * 0.014 * m, k)
       e.x = mix(e.x, f[0] + two * 0.05 * m + dip * 0.4, k); e.y = mix(e.y, f[1] + late * 0.075 * m - x * 0.1, k); e.z = mix(e.z, f[2] - step * 0.08 * m + roll * 0.12, k)
     }

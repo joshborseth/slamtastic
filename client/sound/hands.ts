@@ -42,7 +42,7 @@ export class HandSounds {
     }
     if (w) {
       if (h.ads > 0.12 && w.ads <= 0.12) s.play('aim'); if (h.ads < 0.8 && w.ads >= 0.8) s.play('aimoff')
-      if (h.nade >= 0) { if (w.nade < 0) { s.play('pin'); s.play('spoon', { delay: 0.24 }) } if (w.nade < 0.42 && h.nade >= 0.42) s.play('throw') }
+      if (h.nade >= 0) { if (w.nade < 0) { s.play('pin'); s.play('spoon', { delay: 0.1 }) } if (w.nade < 0.12 && h.nade >= 0.12) s.play('throw') }
       if (h.melee >= 0 && w.melee < 0) { s.play('knifeout'); s.play('knifeswing', { delay: 0.03 }) }
       if ((h.mantle ?? -1) >= 0 && (w.mantle ?? -1) < 0) s.play('mantle')
       if (h.wall && !w.wall) s.play('wallrun')
