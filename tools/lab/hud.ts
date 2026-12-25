@@ -1,6 +1,7 @@
 /** The HUD alone, over a still, in moments made up for it: `await moment('fight')`. It needs no match and no fast graphics card, so every size and state can be looked at. `/hud.html?bg=/some.jpg` */
 import * as THREE from 'three'
 import type { View } from '../../client/gfx/view.ts'
+import { press } from '../../client/gfx/squeeze.ts'
 import { Hud } from '../../client/hud.ts'
 import { drawArms } from '../../client/hud/arms.ts'
 import type { Frame } from '../../client/hud/types.ts'
@@ -10,7 +11,7 @@ import type { Who } from '../../shared/net.ts'
 import { plain } from '../../shared/look.ts'
 
 const canvas = document.querySelector('canvas')!, r = new THREE.WebGLRenderer({ canvas, antialias: false }), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.06, 900), view = { renderer: r, over: null, camera } as unknown as View
-r.setPixelRatio(1); r.autoClear = false; r.setSize(innerWidth, innerHeight, false); addEventListener('resize', () => { r.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() })
+press.start(r); r.setPixelRatio(1); r.autoClear = false; r.setSize(innerWidth, innerHeight, false); addEventListener('resize', () => { r.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() })
 const bg = new URLSearchParams(location.search).get('bg'), back = new THREE.Scene(); if (bg) { back.background = await new THREE.TextureLoader().loadAsync(bg); (back.background as THREE.Texture).colorSpace = THREE.SRGBColorSpace }
 const names = ['Recruit 1001', 'Vasquez', 'Teller', 'Okafor', 'Marrow', 'Bishop', 'Lind', 'Pike'], who = names.map((name, seat) => ({ seat, name, team: seat > 3 ? 1 : 0, look: { ...plain(), patch: seat }, gun: 0, away: false, pad: false }) as unknown as Who)
 const hud = new Hud(document.body), map = mapOf('drydock'); await drawArms(r); hud.start(map, 'Lockdown', 'quick', 0); await hud.ready(view, who)

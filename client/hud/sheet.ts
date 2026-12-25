@@ -45,7 +45,7 @@ async function picture(url: string) { const i = new Image(); i.src = url; await 
 export class Sheet {
   readonly canvas = document.createElement('canvas'); readonly texture = new THREE.CanvasTexture(this.canvas)
   readonly faces = {} as Record<FaceName, Face>
-  private g = this.canvas.getContext('2d', { willReadFrequently: true })!; private at = { x: 1, y: 1, row: 0 }; private pieces = new Map<string, Piece>(); private words = new Map<string, Piece>(); private temp = document.createElement('canvas').getContext('2d')!
+  private g = this.canvas.getContext('2d', { willReadFrequently: true })!; private at = { x: 1, y: 1, row: 0 }; private floor = 4096; private pieces = new Map<string, Piece>(); private words = new Map<string, Piece>(); private temp = document.createElement('canvas').getContext('2d')!
   /** `em` is how many pixels of the canvas one step of the HUD takes. */
   private constructor(readonly em: number) {
     Object.assign(this.texture, { flipY: false, premultiplyAlpha: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
@@ -68,21 +68,21 @@ export class Sheet {
     for (const n of Object.keys(SHAPES) as Shape[]) { const px = Math.ceil(em * 2.6), p = s.room(px, px, -px / 2, -px / 2); s.pieces.set(n, p); const way = new Path2D(SHAPES[n]); jobs.push(() => s.ink(p, (g, x, y) => { g.save(); g.translate(x, y); g.scale(px / 27, px / 27); g.translate(1.5, 1.5); g.fill(way); g.restore() })) }
     for (const [n, i] of signs) { const pic = await i, p = s.room(pic.width, pic.height, -pic.width / 2, -pic.height / 2); s.pieces.set(n, p); jobs.push(() => s.ink(p, (g, x, y) => g.drawImage(pic, x, y))) }
     for (const [n, i] of medals) { const pic = await i, p = s.room(pic.width, pic.height, -pic.width / 2, -pic.height / 2); s.pieces.set(n, p); jobs.push(() => s.paint(p, (g, x, y) => g.drawImage(pic, x, y))) }
-    // Guns twice: large for the one in hand, small for the lines of the feed, mirrored never.
+    // Guns twice: large for the one in hand, small for the lines of the feed.
     for (const [id, long, i] of arms) { const pic = await i; for (const [n, wide] of [['held', 13], ['arm', 5]] as const) {
       const all = Math.ceil(em * wide), w = Math.ceil(all * long), h = Math.ceil((all * pic.height) / pic.width), p = s.room(w, h, -w / 2, -h / 2), red = document.createElement('canvas').getContext('2d')!
       red.canvas.width = all; red.canvas.height = h; red.imageSmoothingQuality = 'high'; red.drawImage(pic, 0, 0, all, h); red.globalCompositeOperation = 'source-in'; red.fillStyle = RED; red.fillRect(0, 0, all, h)
       s.pieces.set(`${n}${id}`, p); jobs.push(() => s.ink(p, (g, x, y) => g.drawImage(red.canvas, (w - all) / 2 + x, y)))
     } }
     // Room for what comes later: patches, keys, and names in other letters.
-    s.canvas.width = W; s.canvas.height = Math.min(4096, s.at.y + s.at.row + Math.ceil(em * 22)); g.fillStyle = '#000'; for (const j of jobs) j()
+    s.canvas.width = W; s.canvas.height = s.floor = Math.min(4096, s.at.y + s.at.row + Math.ceil(em * 22)); g.fillStyle = '#000'; for (const j of jobs) j()
     s.texture.needsUpdate = true
     return s
   }
   /** Finds a free place of that size, with a rim for the shade. Null when the sheet is full. */
   private find(w: number, h: number) {
     const a = this.at; if (a.x + w > W) { a.x = 1; a.y += a.row + 1; a.row = 0 }
-    if (a.y + h > 4096) return null
+    if (a.y + h > this.floor) return null
     const spot = { x: a.x, y: a.y }; a.x += w + 1; a.row = Math.max(a.row, h); return spot
   }
   private get rim() { return Math.ceil(this.em * 0.2) + 1 }

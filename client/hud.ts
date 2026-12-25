@@ -50,7 +50,7 @@ export class Hud {
     r.initTexture(sheet.texture); this.ink.sheet?.dispose(); this.ink.sheet = sheet
   }
   /** Patches of everyone, and names in letters the sheet does not have. */
-  private people(sheet: Sheet) { const r = this.view!.renderer; for (const w of this.who) { const name = patchPiece(w.look.patch); if (!sheet.piece(name)) sheet.add(name, 5.4, 1, (g, x, y, size) => paint(g, patchId(w.look.patch), x, y, size), r); if (sheet.strange(w.name)) sheet.addWord(w.name, r) } }
+  private people(sheet: Sheet) { const r = this.view!.renderer; for (const w of this.who) { const name = patchPiece(w.look.patch); if (!sheet.piece(name)) sheet.add(name, 5.4, 1, (g, x, y, size) => { g.shadowColor = 'transparent'; paint(g, patchId(w.look.patch), x, y, size) }, r); if (sheet.strange(w.name)) sheet.addWord(w.name, r) } }
   /** Somebody came or went. */
   setWho(who: Who[]) { this.who = who; if (this.ink.sheet) this.people(this.ink.sheet) }
 
