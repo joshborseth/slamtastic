@@ -17,6 +17,8 @@ pub fn spawn_wait(mode: u32, dummy: u32) -> f32 {
     else if mode == M_FUSE { 9999.0 }
     else if mode == M_ZONE { 1.5 }
     else if mode == M_DUNK { 2.5 }
+    // A kill has to leave a gap in their line for a moment.
+    else if mode == M_TEAM { 2.0 }
     else { 1.0 }
 }
 

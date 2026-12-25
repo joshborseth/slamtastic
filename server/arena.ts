@@ -53,7 +53,7 @@ export class Arena {
   count(team: number) { let n = 0; for (const [s] of this.people) if (this.sim.player(s, 'team') === team) n++; return n }
   spread(m: ToClient) { for (const p of this.people.values()) p.tell(m) }
   tellWho() { this.spread({ t: 'who', who: this.who() }) }
-  private greet(p: Person) { p.told = Date.now(); p.there = false; p.tell({ t: 'match', run: this.run, key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, kind: this.kind, input: this.ranked?.input ?? null, warm: this.warm, who: this.who() }) }
+  private greet(p: Person) { p.told = Date.now(); p.there = false; p.tell({ t: 'match', run: this.run, key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, limit: this.setup.limit, kind: this.kind, input: this.ranked?.input ?? null, warm: this.warm, who: this.who() }) }
   /** Sends someone who came back everything they need. */
   again(p: Person) { this.greet(p); this.tellWho(); const end = this.ends.get(p); if (end) p.tell({ ...end, next: Math.max(0, (this.over - Date.now()) / 1000) }) }
 

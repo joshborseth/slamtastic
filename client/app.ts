@@ -194,7 +194,7 @@ export class App {
   }
   queueUp(queue: Queue) { this.full(); this.catchUp(); this.net.say({ t: 'ranked', queue, input: this.input.using }) }
   host() { this.full(); this.catchUp(); this.net.say({ t: 'host' }) }
-  range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, away: false, guest: true }] }, null, true) }
+  range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, limit: 0, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, away: false, guest: true }] }, null, true) }
   full() { if (settings.full && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
   /** Looking around with the settings as they are now. */
   tryOut() { this.range() }

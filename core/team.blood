@@ -103,19 +103,22 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
             v -= 200.0 / hi(d, 4.0) + hi(24.0 - d, 0.0) * 3.0
             if d > 75.0 { continue }
             let eye = o.y + o.height - 0.18
-            if sees(w, o.x, eye, o.z, q.x, q.y + 1.6, q.z) || sees(w, o.x, eye, o.z, q.x, q.y + 0.9, q.z) { v -= 60.0 }
+            if sees(w, o.x, eye, o.z, q.x, q.y + 1.6, q.z) || sees(w, o.x, eye, o.z, q.x, q.y + 0.9, q.z) { v -= 90.0 }
             else {
                 // Nor where they are on their way to.
                 if sees(w, o.x + o.vx * 0.8, eye, o.z + o.vz * 0.8, q.x, q.y + 1.5, q.z) { v -= 14.0 }
                 if sees(w, o.x + o.vx * 1.8, eye, o.z + o.vz * 1.8, q.x, q.y + 1.5, q.z) { v -= 10.0 }
             }
+            // Nor right in the way of somebody who runs at it.
+            let comes = (o.vx * (q.x - o.x) + o.vz * (q.z - o.z)) / hi(d, 0.1)
+            if d < 45.0 && comes > 2.0 { v -= comes * 2.0 }
             // Behind somebody's back is a gift nobody has earned.
             let ahead = ((q.x - o.x) * (0.0 - std.f32.sin(o.yaw)) + (q.z - o.z) * (0.0 - std.f32.cos(o.yaw))) / hi(d, 0.1)
             if d < 26.0 && ahead < -0.2 { v -= 14.0 }
         }
         v += if mate < 24.0 { 9.0 } else if mate < 36.0 { 4.0 } else { 0.0 }
         // Not across the whole map from the fight either.
-        if near < 90.0 { v -= std.f32.abs(near - 28.0) * 0.4 }
+        if near < 90.0 { v -= std.f32.abs(near - 33.0) * 0.4 }
         if v > best {
             best = v
             pick = s
