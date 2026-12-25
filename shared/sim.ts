@@ -13,13 +13,16 @@ const LATE = 15
 const WAIT = 6, BEATS = 12, SPARE = 10, GONE = 60, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
 /** What is left after each step of the way between where the others saw somebody and where they are, and how many metres of it nobody sees. */
 const EASE = 0.8, SMALL = 0.02
+/** Nobody aims at a match older than their line can show: what it takes there and back, half as much again because it wavers, these steps for the picture behind it, and what the move itself came late. */
+const LOOSE = 5
 /** What is worth telling a second or more after it happened. */
 const LASTS = new Set([L.E_KILL, L.E_ZONE, L.E_HOLD, L.E_PLANT, L.E_DEFUSE, L.E_BOOM, L.E_ROUND, L.E_LIVE, L.E_GRAB, L.E_DROP, L.E_SCORE, L.E_OVER, L.E_HOME])
 type Mine = { u: Uint32Array; f: Float32Array }
 const mine = (): Mine => { const u = new Uint32Array(W); return { u, f: new Float32Array(u.buffer) } }
 /** `owed` are the steps the others have seen without a move of ours, `spare` those we may take beyond one for each step of the match.
+ *  `far` is how many steps back they can have seen the match, as far as we know their line.
  *  `real` is our record without the owed steps, as our own page knows it, and `guess` the one with them, as they left it. */
-type Seat = { cmds: Command[]; last: Command; owed: number; least: number; most: number; beats: number; spare: number; quiet: number; ahead: boolean; loose: boolean; stood: Float32Array; real: Mine; guess: Mine; pending: Uint8Array[] }
+type Seat = { cmds: Command[]; last: Command; owed: number; least: number; most: number; beats: number; spare: number; quiet: number; ahead: boolean; loose: boolean; far: number; stood: Float32Array; real: Mine; guess: Mine; pending: Uint8Array[] }
 
 export class Sim {
   private m: Room; private ps: Room; private past: Room; private pr: Room; private cmd: Room; private keys: Room; private ev: Room; private log: Room; private w: Room & { count: number }; private spots: Room & { count: number }; private gunRoom: Room
@@ -56,17 +59,18 @@ export class Sim {
     this.m.u.fill(0); this.pr.u.fill(0); this.past.u.fill(0)
     this.m.u[L.Match.mode] = mode; this.m.u[L.Match.limit] = limit; this.m.f[L.Match.clock] = seconds; this.m.u[L.Match.seed] = seed >>> 0 || 1; this.m.u[L.Match.attack] = seed & 1
     for (let i = 0; i < 8; i++) {
-      const o = i * W, team = this.ps.u[o + P.team], main = this.ps.u[o + P.main], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
+      const o = i * W, team = this.ps.u[o + P.team], main = this.later.get(i) ?? this.ps.u[o + P.main], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
       this.ps.u.fill(0, o, o + W)
       this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = main; this.ps.u[o + P.seq] = seq; this.ps.u[o + P.active] = on
     }
     for (const s of this.seats) if (s) { s.ahead = false; s.owed = 0 }
+    this.later.clear()
     this.live = 0; this.log.u[0] = 0
     this.core.call.slam_start(this.m.at, 1, this.ps.at, 8, this.pr.at, NADES, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
     this.spread()
   }
   sit(seat: number, team: number, gun: number, late: boolean) {
-    this.seats[seat] = { cmds: [], last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, owed: 0, least: 99, most: 99, beats: 0, spare: SPARE, quiet: 0, ahead: false, loose: false, stood: new Float32Array(3), real: mine(), guess: mine(), pending: [] }
+    this.seats[seat] = { cmds: [], last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, owed: 0, least: 99, most: 99, beats: 0, spare: SPARE, quiet: 0, ahead: false, loose: false, far: 99, stood: new Float32Array(3), real: mine(), guess: mine(), pending: [] }
     const o = seat * W
     this.ps.u.fill(0, o, o + W)
     this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = gun; this.ps.u[o + P.active] = 1
@@ -85,7 +89,7 @@ export class Sim {
     }
     this.ps.u.fill(0, o, o + W)
   }
-  /** Another gun: at once if nothing has started, otherwise the next time they come back. */
+  /** Another gun: at once if nothing has started, otherwise the next time they come back or a round begins. */
   gun(seat: number, id: number) {
     const o = seat * W, s = this.seats[seat]
     if (!s || !MAINS.includes(id)) return
@@ -100,6 +104,8 @@ export class Sim {
   /** Keeps the first countdown at its beginning. */
   hold() { if (this.m.u[L.Match.phase] === 0 && this.m.u[L.Match.round] === 0) this.m.f[L.Match.phase_t] = 6 }
   private later = new Map<number, number>()
+  /** How long the line of a player takes there and back, in ms. */
+  line(seat: number, ms: number) { const s = this.seats[seat]; if (s) s.far = Math.ceil((ms / 1000 / L.DT) * 1.5) + LOOSE }
   team(seat: number, team: number) { this.ps.u[seat * W + P.team] = team }
   input(seat: number, list: readonly Command[]) {
     const s = this.seats[seat]
@@ -108,7 +114,8 @@ export class Sim {
   }
   /** A guess moves only this body. What it would do to others waits for the real move. */
   private drive(seat: number, c: Command, guess = false) {
-    handOver(this.cmd, c, this.ps.f, seat * W); this.cmd.u[L.Cmd.guess] = guess ? 1 : 0
+    const s = this.seats[seat]!; handOver(this.cmd, c, this.ps.f, seat * W); this.cmd.u[L.Cmd.guess] = guess ? 1 : 0
+    this.cmd.f[L.Cmd.view] = Math.max(c.view, this.m.u[L.Match.tick] - s.far - s.owed)
     this.core.call.slam_drive(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.w.at, this.w.count, this.cmd.at, 1, seat, this.ev.at, EVENTS, this.log.at, 1)
   }
   /** Takes the steps that have become due for one player. Moves come in lumps, or late: the body goes on as it went until they are here, so nobody sees it stop and leap,
@@ -170,7 +177,8 @@ export class Sim {
     }
     this.core.call.slam_tick(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.keys.at, 8, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
     for (let i = 0; i < 8; i++) if (this.seats[i]?.ahead) this.part(i, this.seats[i]!)
-    for (const [seat, id] of this.later) if (!this.ps.u[seat * W + P.alive]) { this.ps.u[seat * W + P.main] = id; this.later.delete(seat) }
+    // Whoever lives through a round never comes back, so the next one counts as well.
+    for (const [seat, id] of this.later) if (!this.ps.u[seat * W + P.alive] || this.m.u[L.Match.phase] === 0) { this.later.delete(seat); this.gun(seat, id) }
     this.spread()
   }
   private spread() {

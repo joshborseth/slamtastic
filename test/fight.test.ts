@@ -3,8 +3,10 @@ import { beforeEach, expect, test } from 'bun:test'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { Builder } from '../shared/map.ts'
+import { wholeMap } from '../shared/maps/index.ts'
 import { Sim } from '../shared/sim.ts'
 import { Settle } from '../client/match/settle.ts'
+import { V } from '../client/match/util.ts'
 import { Feet, floor, handling } from '../tools/feel.ts'
 
 const P = L.Player, G = L.Gun, { SPRINT, FIRE, ADS, RELOAD, SWAP } = L, GUNS = [0, 1, 2, 3, 4, 5, 6]
@@ -153,4 +155,24 @@ test('a sight held down against the kick stays where it was held, and one left a
 test('a blow that met somebody lets go of the hands sooner than one into the air', () => {
   const again = (z: number) => { const { put, step } = pair(); put(0); put(1, 0, z); for (let n = 0; n < 3; n++) step(); let first = -1; for (let n = 0; n < 80; n++) { if (step([n % 4 < 2 ? L.MELEE : 0, 0]).some(e => e.kind === L.E_MELEE)) { if (first >= 0) return n - first; first = n } } return -1 }
   expect(again(3.4)).toBeWithin(27, 31); expect(again(-5)).toBeWithin(37, 41)
+})
+test('a gun picked while alive is there with the next round, and when the match begins after the warm-up', () => {
+  const sim = new Sim(Core.now(rules), wholeMap('foundry')), run = (n: number) => { for (let i = 0; i < n; i++) sim.tick() }
+  sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_FUSE, 4, 90, 7); run(420); sim.gun(0, 5); run(10); expect(sim.player(0, 'main')).toBe(0)
+  for (let n = 0; n < 6600 && sim.get('round') < 1; n++) sim.tick(); run(1); expect(sim.player(0, 'main')).toBe(5)
+  sim.start(L.M_ZONE, 1e6, 5999, 7); run(420); sim.gun(0, 1); run(10); expect(sim.player(0, 'main')).toBe(5); sim.start(L.M_ZONE, 200, 480, 8); expect(sim.player(0, 'main')).toBe(1)
+})
+test('nobody can say they see a match that is older than their line makes it', () => {
+  // Somebody runs past at 7 m/s. The shot goes where they were `back` steps ago, and says that this is what the picture shows.
+  const hit = (back: number, trip: number) => {
+    const sim = new Sim(Core.now(rules), wholeMap('foundry')), { f } = (sim as unknown as { ps: { f: Float32Array } }).ps, W = L.PlayerWords; sim.sit(0, 0, 2, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7); sim.line(0, trip); for (let n = 0; n < 400; n++) sim.tick()
+    const y = f[P.yaw], at: V[] = []; f[P.safe_t] = f[W + P.safe_t] = 0; f[W + P.hp] = 1000; let got = false
+    for (let n = 1; n <= 80; n++) {
+      const s = ((n - 60 + back) / 60) * 7; at[n] = new V(f[P.x] - Math.sin(y) * 6 + Math.cos(y) * s, f[P.y], f[P.z] - Math.cos(y) * 6 - Math.sin(y) * s); f[W + P.x] = at[n].x; f[W + P.y] = at[n].y; f[W + P.z] = at[n].z; f[W + P.vx] = f[W + P.vz] = 0
+      const o = at[Math.max(1, n - back)]; sim.input(0, [{ seq: n, keys: L.ADS | (n === 60 ? L.FIRE : 0), mx: 0, my: 0, yaw: Math.atan2(f[P.x] - o.x, f[P.z] - o.z), pitch: -0.02, view: sim.get('tick') - back }]); sim.tick()
+      got ||= sim.events.some(e => e.kind === L.E_HIT && e.a === 0)
+    }
+    return got
+  }
+  expect(hit(3, 0)).toBe(true); expect(hit(14, 100)).toBe(true); expect(hit(25, 0)).toBe(false); expect(hit(25, 60)).toBe(false)
 })

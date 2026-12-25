@@ -312,6 +312,8 @@ export class Hall {
     if (now - p.told > 400) p.there = true
     p.arena.sim.input(p.seat, list)
   }
+  /** How long the line of somebody takes there and back, in ms. */
+  line(p: Person, ms: number) { p.arena?.sim.line(p.seat, ms) }
   dropped(p: Person) { p.line = null; p.gone = Date.now(); p.arena?.tellWho() }
   /** Who a new line belongs to, if they were here before: by the key they were given, or, for a seat in a ranked match, by their account. Nobody gets out of ranked by coming back as somebody else. */
   back(key: unknown, account: Account | null) {
