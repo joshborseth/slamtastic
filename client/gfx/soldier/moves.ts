@@ -43,11 +43,13 @@ export function mixed(a: Track, b: Track, k: number) {
 const now = track()
 /** How far one full stride of each loop goes, in metres. */
 const reach = (name: string) => { const c = clips[name]; return c ? c.speed! * c.time! : 2 }
-/** Walking and running at any speed. Returns how long the stride is, so that the feet keep to the ground. `phase` runs from 0 to 1 for a left and a right step. */
+const mixedOf = { a: 'stroll' as string, b: 'stride' as string, k: 0, long: 2 }
+/** Walking and running at any speed. Returns the two loops it lies between, how far from one to the other, and how long the stride is. `phase` runs from 0 to 1 for a left and a right step. */
 export function going(speed: number, phase: number, out: Track) {
   let i = 0
   while (i < LOOPS.length - 2 && speed > (clips[LOOPS[i + 1]]?.speed ?? 9)) i++
   const a = LOOPS[i], b = LOOPS[i + 1], sa = clips[a]?.speed ?? 1, sb = clips[b]?.speed ?? 2, k = Math.min(1, Math.max(0, (speed - sa) / (sb - sa)))
   read(a, phase * 32, true, out); mixed(out, read(b, phase * 32, true, now), k)
-  return reach(a) * (1 - k) + reach(b) * k
+  mixedOf.a = a; mixedOf.b = b; mixedOf.k = k; mixedOf.long = reach(a) * (1 - k) + reach(b) * k
+  return mixedOf
 }

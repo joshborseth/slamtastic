@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
-import { mapOf, MODES } from '../shared/modes.ts'
+import { MODES } from '../shared/modes.ts'
 import type { Happening, Snapshot, Who } from '../shared/net.ts'
 import type { Story } from './app.ts'
 import type { Sound } from './audio.ts'
@@ -66,7 +66,7 @@ export class Game {
   snaps: Snapshot[] = []; private late: { tick: number; e: Happening }[] = []; private phase = -1
 
   constructor(readonly view: View, readonly world: World, core: Core, readonly input: Input, readonly sound: Sound, readonly hud: Hud, public link: Link, info: GameInfo) {
-    this.map = mapOf(info.map); this.who = info.who; this.me = info.seat; this.mode = info.mode; this.kind = info.kind; this.warm = info.warm
+    this.map = world.map; this.who = info.who; this.me = info.seat; this.mode = info.mode; this.kind = info.kind; this.warm = info.warm
     this.rules = new Rules(core, this.map); this.cast = this.rules.cast
     this.fx = new Effects(this.cast, view.camera); view.warps = this.fx.warps; this.fx.onWater = (at, power) => world.splash(at, power)
     this.fx.kit.brass.heard = (what, at, hard) => sound.litter(what, this.people.floor(at), at, hard)
@@ -81,7 +81,7 @@ export class Game {
   /** Behind the loading screen: everything the match will show is loaded, compiled and sent to the graphics card, so nothing stops the picture later. */
   async prepare(step: (part: number) => void) {
     const r = this.view.renderer, slug = round(), spots = this.map.spots.filter(s => s.kind === 1)
-    await drawArms(r); step(0.2)
+    await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
     this.stocked = stock([settings.look, ...this.who.map(w => w.look)])
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look)])])
@@ -100,7 +100,7 @@ export class Game {
   get team() { return this.who.find(w => w.seat === this.me)?.team ?? this.rules.own.u[P.team] }
   side(seat: number) { return this.who.find(w => w.seat === seat)?.team ?? this.people.get(seat)?.seen?.team ?? (this.trainer ? 1 : 0) }
   name(seat: number) { return this.who.find(w => w.seat === seat)?.name ?? 'Someone' }
-  setWho(who: Who[]) { this.who = who; this.people.setWho(who) }
+  setWho(who: Who[]) { this.who = who; this.people.setWho(who); this.hud.setWho(who) }
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {

@@ -31,6 +31,8 @@ const SCENES: Record<string, (m: GameMap) => Scene> = {
   }),
   range: () => ({ packs: ['field'], out: [['meadow', 0]], in: [['meadow', -9]], strays: [{ name: 'bird', every: [4, 12], far: [14, 45], up: [3, 12] }] }),
 }
+/** The packs of sound a place is made of. */
+export const packsOf = (m: GameMap) => [...(SCENES[m.of ?? m.id]?.(m).packs ?? []), ...(m.weather === 'rain' || m.storm ? ['storm'] : [])]
 /** Things on a map that sound, by the name of what stands there, so many metres above its foot. With `every` it is heard now and then, else all the time. */
 const THINGS: [what: RegExp, name: string, up: number, every?: readonly [number, number]][] = [
   [/^(genset|generator|compressor)$/, 'genset', 0.6], [/^(furnace|ladle|pool|runner4)$/, 'furnace', 0.5], [/^(furnace|ladle|pool)$/, 'spit', 0.8, [1.5, 6]], [/^palm_/, 'palms', 5], [/highbay|striplight/, 'lamp', 0], [/^(vending|cooler)$/, 'lamp', 1.2], [/^fan$/, 'fan', 1], [/^chains$/, 'chain', 1.5, [12, 34]], [/^welder$/, 'weld', 0.6, [3, 10]], [/^welder$/, 'grind', 1, [14, 34]],
@@ -57,8 +59,7 @@ export class Places {
       scene.out = [['rain', 0], ...(scene.out ?? [])]; scene.in = [['roof', 0], ...(scene.in ?? [])]
       scene.strays.push({ name: 'drip', every: [0.15, 0.8], far: [1.5, 9], up: [-1.4, 0.4] }, { name: 'gust', every: [10, 26], far: [10, 20], up: [2, 6] })
     }
-    if (map.weather === 'rain' || map.storm) scene.packs.push('storm')
-    this.bank.keep([...scene.packs, 'score']); await Promise.all(scene.packs.map(p => this.bank.load(p)))
+    const packs = packsOf(map); this.bank.keep([...packs, 'score']); await Promise.all(packs.map(p => this.bank.load(p)))
     if (this.map === map) this.scene = scene
   }
   private leave() {

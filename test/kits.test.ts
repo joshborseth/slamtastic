@@ -6,7 +6,8 @@ import { Arsenal } from '../shared/arsenal.ts'
 import { Core } from '../shared/core.ts'
 import { anyKit, kitsFor, partInfo, partOf, partsFor, SLOTS, tidyKit, withPart } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
-import { MAINS, mapOf } from '../shared/modes.ts'
+import { wholeMap } from '../shared/maps/index.ts'
+import { MAINS } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, type Command, type ToClient } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 
@@ -37,7 +38,7 @@ test('every part a gun takes changes something about it, for better and for wors
 })
 
 test('a changed class counts from the next life, and everybody hears what is really in the hands', () => {
-  const sim = new Sim(Core.now(rules), mapOf('foundry')), look = () => { const s = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer); return { own: s.own, him: s.seen.find(x => x.seat === 1)! } }
+  const sim = new Sim(Core.now(rules), wholeMap('foundry')), look = () => { const s = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer); return { own: s.own, him: s.seen.find(x => x.seat === 1)! } }
   let seq = 0; const step = (n: number, keys = 0) => { for (let i = 0; i < n; i++) { sim.input(0, idle(++seq)); sim.input(1, idle(seq, keys)); sim.tick() } }
   sim.sit(0, 0, 0, false, kit(1, 1, 1, 1)); sim.sit(1, 1, 0, false, kit(0, 1, 0, 1)); sim.start(L.M_FUSE, 6, 100, 7); step(2)
   expect(look().own[P.kit]).toBe(kit(1, 1, 1, 1)); expect(look().own[P.ammo_a]).toBe(sim.arsenal.of(0, kit(0, 0, 0, 1))[G.mag]); expect(look().him.kit).toBe(kit(0, 1, 0, 1))
@@ -68,7 +69,7 @@ test('with every kind of kit the page plays ahead to the very same body and the 
   // What only the server knows: what others did, and the clocks of the match.
   const theirs = new Set<number>([P.hp, P.regen_t, P.alive, P.spawn_t, P.safe_t, P.hurt_by, P.kills, P.deaths, P.assists, P.score, P.damage, P.run, P.carry, P.work, P.zip_near])
   for (const gun of MAINS) for (let turn = 0; turn < 6; turn++) {
-    const k = anyKit(gun, rnd), map = mapOf('foundry'), sim = new Sim(Core.now(rules), map), core = Core.now(rules), w = core.world(map), own = core.room(L.PlayerWords), cmd = core.room(L.CmdWords), ev = core.room(L.EventWords * 32), log = core.room(1), told: string[] = []
+    const k = anyKit(gun, rnd), map = wholeMap('foundry'), sim = new Sim(Core.now(rules), map), core = Core.now(rules), w = core.world(map), own = core.room(L.PlayerWords), cmd = core.room(L.CmdWords), ev = core.room(L.EventWords * 32), log = core.room(1), told: string[] = []
     sim.sit(0, 0, gun, false, k); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 1e6, 6000, 7); while (sim.get('phase') === 0) sim.tick()
     let keys = 0, mx = 0, yaw = 0
     for (let n = 0; n < 420; n++) {

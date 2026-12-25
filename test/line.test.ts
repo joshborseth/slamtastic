@@ -2,7 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
-import { mapOf } from '../shared/modes.ts'
+import { wholeMap } from '../shared/maps/index.ts'
 import { readSnapshot, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Ground } from '../tools/brain.ts'
@@ -15,7 +15,7 @@ beforeEach(() => { dice = Number(process.env.SEED ?? 7) * 7919 })
 
 /** Two at a match that has begun. The first runs in bends, and `line` says which of their moves arrive in each step. The other only looks. */
 function runner(steps: number, line: (n: number, made: Command[]) => Command[]) {
-  const sim = new Sim(Core.now(rules), mapOf('foundry')); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
+  const sim = new Sim(Core.now(rules), wholeMap('foundry')); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
   for (let n = 0; n < 400; n++) sim.tick()
   const turn = sim.player(0, 'yaw'), seen: Snapshot[] = [], own: Snapshot[] = [], made: Command[] = []
   for (let n = 1; n <= steps; n++) {

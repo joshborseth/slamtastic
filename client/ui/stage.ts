@@ -2,7 +2,6 @@
 import * as THREE from 'three'
 import { camoOf, plain, type Look } from '../../shared/look.ts'
 import { MAINS } from '../../shared/modes.ts'
-import type { GameMap } from '../../shared/map.ts'
 import type { LobbyState } from '../../shared/net.ts'
 import { free } from '../gfx/free.ts'
 import { gun3D, type Gun3D, type PartName } from '../gfx/guns.ts'
@@ -54,7 +53,7 @@ export class Stage {
   private shot = 'home'; private eye = new THREE.Vector3(...SHOTS.home.eye); private at = new THREE.Vector3(...SHOTS.home.at); private fov = SHOTS.home.fov
   private heard = new MoveSounds(what => this.play(`${what}_${voiceOf(settings.look.face)}`), () => this.play('clap'))
   private spin = 0; private want = 0; private turn = 0.18; private speed = 0; private zoom = 0; private drag = false; private lean = new THREE.Vector2(); private pointer = new THREE.Vector2(); private time = 0; private pose = { move: -1, until: 0 }
-  private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private map: GameMap | null = null; private cloth: THREE.BufferGeometry | null = null; private red = false
+  private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private place: World | null = null; private cloth: THREE.BufferGeometry | null = null; private red = false
   on = false
   constructor(private view: View, canvas: HTMLElement, private play: (name: string) => void) {
     this.studio = new Studio(view)
@@ -66,7 +65,7 @@ export class Stage {
   closer(d: number) { this.zoom = Math.max(0, Math.min(1, this.zoom + d)) }
   /** Sets it up in the gun room, which has just been loaded. */
   async open(world: World) {
-    this.map = world.map; this.red = false
+    this.place = world; this.red = false
     world.group.traverse(o => { if (o.userData.cloth) this.cloth = (o as THREE.Mesh).geometry }); this.cloth?.setDrawRange(0, (this.cloth.index!.count / 3) * 2)
     if (!this.hero) {
       this.hero = this.hire(settings.look, settings.gun)
@@ -116,18 +115,18 @@ export class Stage {
   /** This gun in every camouflage, close up and alive, one in each canvas. */
   swatches(id: number, list: HTMLCanvasElement[]) {
     this.clear()
-    if (!this.map) return
+    if (!this.place) return
     const samples: Gun3D[] = (this.samples = [])
     void this.studio.open(list.map((canvas, i) => ({ canvas, make: async () => {
       const g = await gun3D(id, { gun: settings.look.gun, gunCamo: i }, 1, 1), at = g.at.well.clone().lerp(g.at.bolt, 0.35).add(BENCH)
       g.root.position.copy(BENCH); samples.push(g)
       return { thing: g.root, at, eye: at.clone().add(new THREE.Vector3(-0.9, 0.2, -0.3)), fov: 14.5, bright: 3.4, live: alive(i), gone: () => g.dispose() }
-    } })), this.map)
+    } })), this.place)
   }
   /** Your soldier once more, changed in one thing for each canvas. */
   fittings(key: Fit, list: HTMLCanvasElement[]) {
     this.clear()
-    if (!this.map) return
+    if (!this.place) return
     if (!this.dummy) { const d = (this.dummy = new Soldier(settings.look, false, true)); d.root.position.copy(BOOTH); d.doing.win = 0; d.doing.calm = 1 }
     const man = this.dummy, [high, far, fov, side] = FIT[key], at = new THREE.Vector3(0, high, 0).add(BOOTH), eye = new THREE.Vector3(Math.sin(side) * far, 0.05, -Math.cos(side) * far).add(at), bare = key === 'face' || key === 'mask' ? { head: 0 } : {}
     void this.studio.open(list.map((canvas, i) => ({ canvas, make: async () => {
@@ -137,7 +136,7 @@ export class Stage {
       for (let k = 0; k < 12; k++) man.update(0.1, eye)
       man.root.traverse(o => o.layers.set(1))
       return { thing: man.root, eye, at, fov, once: true }
-    } })), this.map)
+    } })), this.place)
   }
   /** Nobody looks at the small pictures any more. */
   clear() { this.studio.close(); this.samples = [] }

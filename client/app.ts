@@ -3,8 +3,6 @@ import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { tidyKit } from '../shared/kits.ts'
 import { tidyLook } from '../shared/look.ts'
-import { PLACES } from '../shared/maps/index.ts'
-import { mapOf } from '../shared/modes.ts'
 import type { Input as InputKind, LobbyState, Queue, Result, ToClient } from '../shared/net.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
@@ -118,7 +116,7 @@ export class App {
     // Nothing is drawn until the new place is whole: a first frame of half of it would stop the page to compile.
     this.drawing = false
     this.view.world(null); this.world?.dispose(); this.world = null
-    this.world = await loadWorld(id === 'front' ? PLACES.front : mapOf(id), this.view.renderer, this.view.scene, QUALITY[this.view.quality].shadow, step)
+    this.world = await loadWorld(id, this.view.renderer, this.view.scene, QUALITY[this.view.quality].shadow, step)
     this.view.world(this.world); this.world.sky.onBolt = (far, dir) => this.sound.thunder(far, dir)
   }
 
@@ -156,7 +154,7 @@ export class App {
       if (mine !== this.ticket) return
       this.stage.close(); document.body.classList.remove('still')
       let link: Net | Alone = this.net
-      if (alone) link = new Alone(core, settings.gun, settings.kit)
+      if (alone) link = new Alone(core, this.world!.map, settings.gun, settings.kit)
       const game = new Game(this.view, this.world!, core, this.input, this.sound, this.hud, link, info)
       if (link instanceof Alone) link.onSnapshot = (s, raw) => game.onSnapshot(s, raw)
       this.input.only = only; this.game = game; this.ended = null; this.paused = false

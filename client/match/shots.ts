@@ -54,7 +54,7 @@ function vantage(g: Game, at: V, from: V, far: number, turns: readonly number[],
 }
 
 /** Flies beside the bullet from the muzzle to whoever it is meant for, then stays to watch them fall. */
-export function ride(g: Game, d: Deed, steps: number): Shot {
+export function ride(g: Game, d: Deed, steps: number, short = false): Shot {
   const r = g.replay, cam = g.view.camera, slug = round(), from = new V(), to = new V(), way = new V(), side = new V(), off = new V(), end = new V(), near = new V()
   let along = 0, far = 1, time = 0, set = false, aimed = false, after = 0, room = 1, sees = false, left = 1
   r.seek(7, -1); r.speed = 0.22; g.group.add(slug); r.quiet = true
@@ -101,18 +101,18 @@ export function ride(g: Game, d: Deed, steps: number): Shot {
     if (along > 0.7) aside(g, d, cam.position, to)
     // Sharp on the shooter, the round, and then on whoever it met.
     g.view.look.focus = Math.max(0.3, cam.position.distanceTo(flying ? slug.position : along >= 1 ? aim : from)); g.view.setFov(mix(76, 62, ease(along)))
-    if (after < 2.6) return true
+    if (after < (short ? 1.75 : 2.6)) return true
     slug.visible = false; r.quiet = false
     return false
   }
 }
 
 /** Turns slowly around the two of them, or around the ring, while it happens. */
-export function orbit(g: Game, d: Deed): Shot {
+export function orbit(g: Game, d: Deed, short = false): Shot {
   const r = g.replay, cam = g.view.camera, mid = new V(), a = new V(), b = new V(), way = new V(0, 0, 1), at = new V(...d.at)
   let time = 0, after = 0, side = 1, set = false, wide = 3, near = 9
   const score = d.kind === 'score'
-  r.seek(score ? 46 : 26, -1); r.speed = score ? 0.42 : 0.25
+  r.seek(score ? 46 : short ? 18 : 26, -1); r.speed = score ? 0.42 : 0.25
   const spot = (turnBy: number, out: V) => out.copy(way).applyAxisAngle(UP as V, turnBy * side)
   return dt => {
     time += dt
@@ -132,6 +132,6 @@ export function orbit(g: Game, d: Deed): Shot {
     aside(g, d, cam.position, mid); g.view.setFov(score ? 78 : 66); g.view.look.slow = 1; g.view.look.focus = cam.position.distanceTo(mid)
     // Long enough to see them fall, also from high up, and to read who did it.
     if (r.since > 4) after += dt
-    return score ? r.since < 44 && time < 5.5 : after < 2.9
+    return score ? r.since < 44 && time < 5.5 : after < (short ? 1.85 : 2.9)
   }
 }

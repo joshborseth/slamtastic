@@ -49,6 +49,9 @@ export type MapMesh = {
   key: number
 }
 
+/** Where light and props lie, without the triangles. */
+export type Patches = Omit<MapMesh, 'groups'>
+
 const srgb = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 export const linear = (hex: number): V3 => [srgb(((hex >> 16) & 255) / 255), srgb(((hex >> 8) & 255) / 255), srgb((hex & 255) / 255)]
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]

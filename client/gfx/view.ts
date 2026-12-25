@@ -1,10 +1,10 @@
 /** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
 import * as THREE from 'three'
 import { AIRY, deep, eyes } from './air.ts'
-import { filmOf } from './film.ts'
-import { compose, Lens } from './lens.ts'
+import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
+import { asset } from '../file.ts'
 import { Pace } from './pace.ts'
 import { compiled, HELD, Painter, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
@@ -20,6 +20,8 @@ export const QUALITY = {
   cinematic: { samples: 4, scale: 1.25, shadow: 4096, glow: 7, turns: 3, steps: 4, shafts: 18, mirror: 28, motion: 1.25, slim: false, props: true, grain: 0.02, falls: 1.5, frames: 60 },
 } as const
 
+THREE.DefaultLoadingManager.setURLModifier(asset)
+
 export class View {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
@@ -33,6 +35,8 @@ export class View {
   cut = false
   /** Draws a small picture of how far heat and shock push the picture aside, red across and green up, as parts of its size. */
   warps: { draw(r: THREE.WebGLRenderer, eye: THREE.Camera, w: number, h: number): THREE.Texture | null; warm(r: THREE.WebGLRenderer, eye: THREE.Camera): Promise<unknown> } | null = null
+  /** Draws what lies over the finished picture, straight to the screen. */
+  over: ((r: THREE.WebGLRenderer) => void) | null = null
   private warp: THREE.Texture | null = null
   quality: Quality = 'balanced'
   readonly pace = new Pace()
@@ -93,7 +97,7 @@ export class View {
   world(w: World | null) { this.place = w; this.settle() }
   /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
   async warm() {
-    await press.settled()
+    await Promise.all([press.settled(), glassReady()])
     const { stage, shade, moving, lens, painter: p } = this
     p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
     stage.aimAt()
@@ -101,7 +105,7 @@ export class View {
     this.renderer.setRenderTarget(null)
     await done.catch(() => {})
   }
-  private settle() { this.shade.world(this.place, shared.probes, shared); this.lens.grade(filmOf(this.place?.map ?? null)) }
+  private settle() { this.shade.world(this.place, shared.probes, shared); this.lens.grade(this.place?.film) }
 
   draw(time: number) {
     if (this.lost) return
@@ -133,6 +137,7 @@ export class View {
     if (this.focus.y + this.focus.z > 0.01) lens.focus(p, stage.w, stage.h, shade.near2.texture, this.focus); else this.focus.setScalar(0)
     this.feel(); lens.bright(this.bright)
     lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, this.pace.part < 0.99 ? 0.16 : 0.09, q.grain)
+    this.over?.(r)
   }
   private solid() {
     this.renderer.shadowMap.needsUpdate = true

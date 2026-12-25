@@ -31,10 +31,10 @@ export class KillCam implements Scene {
 }
 
 export class FinalKill implements Scene {
-  private part: 'eyes' | 'shot' = 'eyes'; private shot: Shot | null = null; private time = 0; private slow = false; private over = false
+  private part: 'eyes' | 'shot' = 'eyes'; private shot: Shot | null = null; private time = 0; private slow = false; private over = false; private short: boolean
   constructor(private g: Game, private c: Clip, private room: number) {
-    const o = g.people.get(c.deed.by), short = room < 9
-    if (!o || !g.replay.start(c, c.deed.by, (short ? 1.9 : 2.9) * RATE)) { this.over = true; return }
+    const o = g.people.get(c.deed.by); this.short = room < 7
+    if (!o || !g.replay.start(c, c.deed.by, (this.short ? 1.4 : 2.9) * RATE)) { this.over = true; return }
     g.pov.enter(o); g.sound.play('final'); g.sound.music('last_kill', true); g.sound.say('final_kill', 6); g.cine.open('final', c.deed)
   }
   frame(dt: number) {
@@ -60,7 +60,7 @@ export class FinalKill implements Scene {
   private turn() {
     const g = this.g, d = this.c.deed, gun = d.how < L.GUNS
     g.pov.leave(); g.view.cut = true; g.view.handsOn = false; this.part = 'shot'; g.things.bare = true; g.view.look.flash = 0.35
-    this.shot = d.kind === 'kill' && gun && d.far > 8 ? ride(g, d, flight(d.far)) : orbit(g, d)
+    this.shot = d.kind === 'kill' && gun && d.far > 8 ? ride(g, d, flight(d.far), this.short) : orbit(g, d, this.short)
   }
   skip() { this.over = true }
   end() { const k = this.g.view.look; k.slow = 0; k.focus = 0; this.g.things.bare = false; this.g.replay.stop(); this.g.cine.close(); this.g.view.look.dark = 1 }

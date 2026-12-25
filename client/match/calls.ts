@@ -61,7 +61,7 @@ export class Calls {
     if (e.b === me) {
       const from = g.people.get(e.a)?.at, f = g.rules.own.f
       const yaw = from && e.a !== me ? Math.atan2(-(from.x - f[P.x]), -(from.z - f[P.z])) : undefined
-      if (yaw !== undefined) hud.hurt(yaw)
+      if (yaw !== undefined) hud.hurt(yaw, clamp(e.v / 70, 0.15, 1))
       g.eyes.hit(e.v, yaw === undefined ? 0 : yaw - g.input.yaw); sound.play('hurt', { gain: clamp(0.6 + e.v / 90, 0.6, 1.4) }); g.input.shake(0.5, 0.6, 90)
     }
   }
@@ -114,7 +114,7 @@ export class Calls {
     const point = mode === L.M_ZONE ? limit - 15 : limit - (mode === L.M_DUNK ? 2 : 1)
     if (us >= point && !this.points[0]) { this.points[0] = true; sound.say('match_ours', 2) }
     if (them >= point && !this.points[1]) { this.points[1] = true; sound.say('match_theirs', 2) }
-    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say('overtime', 4); hud.banner('Overtime', 'Next point wins', 3000) }
+    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say('overtime', 4); hud.banner('Overtime', mode === L.M_ZONE ? 'First to 10 points' : 'Next score wins', 3000) }
     const left = mode === L.M_FUSE && m[M.thing] === 3 ? 0 : Math.ceil(clock)
     if (left !== this.left) { this.left = left; if (left === 60) sound.say('minute', 2); if (left === 10) sound.say('ten', 3); if (left <= 10 && left > 0) sound.play('tick', { gain: 1.2 - left / 16 }) }
     if ((clock < 30 || us >= point || them >= point) && mode !== L.M_FUSE && !this.soon) { this.soon = true; if (clock < 30) sound.say('soon', 2) }

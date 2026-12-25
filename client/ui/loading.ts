@@ -1,4 +1,5 @@
 /** The screen between pressing Play and standing in the match. It says where, what, with whom, and one thing worth knowing. */
+import { asset } from '../file.ts'
 import type { GameInfo } from '../game.ts'
 import { mapOf, MODES, PLAY_MAPS } from '../../shared/modes.ts'
 import { playerCard } from './card.ts'
@@ -37,7 +38,7 @@ export class Loading {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)]
     this.fill('', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div', { class: 'name' }, h('h1', {}, 'Finding a match'), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div', { class: 'sides' }), this.foot(tip))
   }
-  private fill(cls: string, pic: string, ...parts: HTMLElement[]) { this.turn++; this.now = this.since = 0; this.root.className = `load ${cls}`; this.root.replaceChildren(h('i', { class: 'pic', style: `--pic:url(${pic})` }), ...parts) }
+  private fill(cls: string, pic: string, ...parts: HTMLElement[]) { this.turn++; this.now = this.since = 0; this.root.className = `load ${cls}`; this.root.replaceChildren(h('i', { class: 'pic', style: `--pic:url(${asset(pic)})` }), ...parts) }
   /** Only ever goes forward, so it never seems to lose what it had. */
   step(n: number, what = '') {
     if (!this.up || n < this.now) return

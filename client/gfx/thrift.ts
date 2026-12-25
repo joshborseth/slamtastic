@@ -38,10 +38,10 @@ const veil = new THREE.ShaderMaterial({
 })
 const first = <T extends THREE.Mesh>(m: T) => { m.renderOrder = -1000; m.castShadow = m.receiveShadow = false; m.name = 'ahead'; return m }
 /** All walls of a map in one go, before everything else. */
-export function wallsAhead(groups: Iterable<{ pos: number[] | Float32Array; idx: number[] | Uint32Array }>) {
-  const pos: number[] = [], idx: number[] = []
-  for (const g of groups) { const from = pos.length / 3; for (const x of g.pos) pos.push(x); for (const i of g.idx) idx.push(from + i) }
-  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(idx), m = first(new THREE.Mesh(geo, veil))
+export function wallsAhead(groups: { pos: Float32Array; idx: Uint16Array | Uint32Array }[]) {
+  const size = (k: 'pos' | 'idx') => groups.reduce((n, g) => n + g[k].length, 0), pos = new Float32Array(size('pos')), idx = new Uint32Array(size('idx')); let p = 0, q = 0
+  for (const g of groups) { pos.set(g.pos, p); for (const i of g.idx) idx[q++] = p / 3 + i; p += g.pos.length }
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setIndex(new THREE.BufferAttribute(idx, 1)), m = first(new THREE.Mesh(geo, veil))
   m.matrixAutoUpdate = false
   return m
 }

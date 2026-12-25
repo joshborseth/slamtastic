@@ -1,53 +1,109 @@
-/** What lies over the picture during a match. The parts are in client/hud. */
+/** What lies over the picture during a match. The parts are in client/hud; they draw with the game's own renderer (hud/ink.ts), so the browser paints nothing while people fight. Only the scoreboard and the films at the start and the end are parts of the page. */
+import type { Vector3 } from 'three'
+import type { Look } from '../shared/look.ts'
 import type { GameMap } from '../shared/map.ts'
-import { Body } from './hud/body.ts'
-import { again, Cell, el } from './hud/dom.ts'
+import type { Who } from '../shared/net.ts'
+import type { View } from './gfx/view.ts'
+import { Body, inset } from './hud/body.ts'
+import { Caps } from './hud/caps.ts'
+import { again, el } from './hud/dom.ts'
 import type { Medal } from './hud/icons.ts'
-import { Hints } from './hud/hints.ts'
+import { Hints, LESSONS } from './hud/hints.ts'
+import { dye, HOT, Ink, INK, LEAN, NIGHT, OURS, SOFT, WHITE } from './hud/ink.ts'
+import { KillShow } from './hud/killcard.ts'
 import { Marks } from './hud/marks.ts'
 import { Radar } from './hud/radar.ts'
+import { ease, part, say } from './hud/say.ts'
+import { patchPiece, Sheet } from './hud/sheet.ts'
 import { Ticker, type Fell } from './hud/ticker.ts'
 import { Top } from './hud/top.ts'
 import { TrainerHud, type Training } from './hud/trainer.ts'
 import type { Frame } from './hud/types.ts'
-import { settings } from './settings.ts'
+import { onSettings, settings, sides, type Action } from './settings.ts'
+import { paint, patchId } from './ui/emblems.ts'
 import { scores } from './ui/pages/pause.ts'
-import type { Vector3 } from 'three'
-import type { Look } from '../shared/look.ts'
 
+const ACTIONS: Action[] = [...new Set<Action>(['use', 'jump', 'reload', ...Object.values(LESSONS).map(l => l.action)])]
 export class Hud {
-  readonly root = el('div', 'hud'); readonly body = new Body(); readonly top = new Top(); readonly trainer = new TrainerHud(); readonly hints: Hints
-  private marks: Marks; private radar: Radar; private ticker: Ticker; private box: Record<string, HTMLElement> = {}; private count: Cell; private wait: Cell; private watch: Cell; private stats: Cell; private frames = 0; private boarded = false; private mode = 0
-  constructor(parent: HTMLElement) {
-    for (const k of ['marks', 'radar', 'feed', 'points', 'medals', 'banner', 'count', 'wait', 'watch', 'hint', 'board', 'stats']) this.root.append(this.box[k] = el('div', k))
-    const map = el('canvas'); this.box.radar.append(map); this.radar = new Radar(map); this.marks = new Marks(this.box.marks); this.ticker = new Ticker(this.box.feed, this.box.points, this.box.medals, this.box.banner); this.hints = new Hints(this.box.hint)
-    this.count = new Cell(this.box.count); this.wait = new Cell(this.box.wait); this.watch = new Cell(this.box.watch); this.stats = new Cell(this.box.stats)
-    this.box.radar.after(this.top.root, this.trainer.root, this.body.root); this.box.marks.after(this.trainer.numbers); this.root.hidden = true; parent.append(this.root)
+  readonly root = el('div', 'hud'); readonly hints = new Hints(); readonly kill = new KillShow()
+  /** Whether a film has the screen, and how fast the rest makes way for it. */
+  filmed: '' | 'soon' | 'at once' = ''
+  private ink = new Ink(); private body = new Body(); private top = new Top(); private trainer = new TrainerHud(); private marks = new Marks(); private radar = new Radar(); private ticker = new Ticker(); private caps = new Caps(); private view: View | null = null
+  private board = el('div', 'board'); private rows = ''; private frames = 0; private mode = 0; private who: Who[] = []; private pad = false
+  private free = 1; private live = 1; private counted = 0; private countAge = 9; private stats = ''; private mate = ''; private mateHp = 0
+  private wide = innerWidth; private high = innerHeight; private making = 0; private cap = (a: Action) => (this.ink.sheet ? this.caps.now(this.ink.sheet, this.view!.renderer, a, this.pad) : '')
+  constructor(parent: HTMLElement) { this.root.append(this.board); this.root.hidden = true; parent.append(this.root); addEventListener('resize', () => { this.wide = innerWidth; this.high = innerHeight }); dye(...sides()); onSettings(() => dye(...sides())) }
+
+  start(map: GameMap, mode: string, _kind: string, id: number) {
+    this.root.hidden = false; this.mode = id; this.radar.draw(map); this.marks.clear(); this.ticker.clear(); this.body.start(); this.top.start(mode); this.trainer.clear(); this.kill.clear(); this.filmed = ''; this.free = this.live = 1; this.counted = 0; this.mate = ''; this.board.className = 'board'
   }
-  start(map: GameMap, mode: string, kind: string, id: number) {
-    this.root.hidden = false; this.root.dataset.kind = kind; this.mode = id; this.radar.draw(map); this.marks.clear(); this.ticker.clear(); this.body.start(); this.top.start(mode); this.trainer.clear(); this.box.board.className = 'board'
+  stop() { this.root.hidden = true; this.hints.stop(); this.ink.begin(1, 1, 1) }
+
+  // ---- The sheet everything is drawn from ----
+  /** Behind the loading screen: letters, signs, medals, patches and keys, all sent to the card. */
+  async ready(view: View, who: Who[]) { this.view = view; view.over = r => this.ink.draw(r); this.who = who; await this.make(); if (this.radar.plan) view.renderer.initTexture(this.radar.plan) }
+  /** One step of the HUD in pixels of the canvas: it grows with the screen, so 1080p and 4K look alike. */
+  private get em() { const c = this.view!.renderer.domElement; return (Math.max(13, Math.min(this.high * 0.0172, this.wide * 0.0097)) * c.width) / this.wide }
+  private async make() {
+    const r = this.view!.renderer, em = this.em, sheet = await Sheet.make(em); this.people(sheet); await this.caps.ready(sheet, r, ACTIONS, this.pad)
+    if (sheet.em !== em) return
+    r.initTexture(sheet.texture); this.ink.sheet?.dispose(); this.ink.sheet = sheet
   }
-  stop() { this.root.hidden = true; this.hints.stop() }
+  /** Patches of everyone, and names in letters the sheet does not have. */
+  private people(sheet: Sheet) { const r = this.view!.renderer; for (const w of this.who) { const name = patchPiece(w.look.patch); if (!sheet.piece(name)) sheet.add(name, 5.4, 1, (g, x, y, size) => { g.shadowColor = 'transparent'; paint(g, patchId(w.look.patch), x, y, size) }, r); if (sheet.strange(w.name)) sheet.addWord(w.name, r) } }
+  /** Somebody came or went. */
+  setWho(who: Who[]) { this.who = who; if (this.ink.sheet) this.people(this.ink.sheet) }
+
+  // ---- What happens ----
   hit(head: boolean, dead: boolean) { this.body.hit(head, dead) }
-  hurt(yaw: number) { this.body.hurt(yaw) }
+  /** From where, and how hard from 0 to 1. */
+  hurt(yaw: number, power: number) { this.body.hurt(yaw, power) }
   fell(f: Fell) { this.ticker.fell(f) }
   points(n: number, what: string) { this.ticker.points(n, what) }
   /** On the range: how much a hit took. */
   number(at: Vector3, n: number, zone: number, dead: boolean) { this.trainer.number(at, n, zone, dead) }
   medal(m: Medal) { this.ticker.medal(m) }
   banner(a: string, b = '', ms = 3000, tone = '') { this.ticker.banner(a, b, ms, tone) }
-  numbers(s: string) { this.stats.text(s) }
+  numbers(s: string) { this.stats = s }
   /** Whose shoulder we look over while we wait for the next round. */
-  watching(name: string, hp: number) { this.watch.cls('on', !!name); if (!name) return; this.watch.put(name, () => [el('span', '', 'Watching'), el('b', '', name), el('s')]); this.watch.css('--hp', (hp / 100).toFixed(2)) }
+  watching(name: string, hp: number) { this.mate = name; this.mateHp = hp }
 
+  // ---- Every frame ----
   frame(f: Frame, dt: number, training: Training | null, looks: (seat: number) => Look | undefined, team: number) {
-    this.frames++; this.root.classList.toggle('over', f.over); this.root.classList.toggle('range', this.mode === 3)
-    this.top.frame(f, dt); this.body.frame(f, dt, settings.dot); this.marks.frame(f); this.trainer.frame(f.over ? null : training, dt, f.camera)
-    if (!f.over && this.frames % 2 === 0) this.radar.frame(f, dt * 2)
-    const n = f.count > 0 ? `${Math.ceil(f.count)}` : ''; if (this.count.text(n) && n) { this.count.cls('on', false); again(this.count.e, 'on'); this.count.cls('last', f.count <= 3) }
-    this.wait.text(!f.alive && f.spawn > 0 && !f.over ? `Back in ${f.spawn.toFixed(1)}` : ''); if (f.alive || f.over) this.watching('', 0)
-    const b = f.board && !f.over ? f.board : null; this.box.board.classList.toggle('on', !!b)
-    if (b && (!this.boarded || this.frames % 15 === 0)) this.box.board.replaceChildren(scores(b.map(r => ({ ...r, look: looks(r.seat) })), team, team ? [f.them, f.us] : [f.us, f.them]))
-    this.boarded = !!b; this.hints.frame(dt, f.pad, f.alive && !f.over && !b)
+    const d = this.ink, c = this.view!.renderer.domElement, em = this.em; d.begin(c.width, c.height, em); if (!d.sheet) return
+    // Another size of the screen wants other letters. Until they are made the old ones are stretched.
+    if (Math.abs(em / d.sheet.em - 1) > 0.02) { if (!this.making) this.making = window.setTimeout(() => void this.make().finally(() => { this.making = 0 }), 400) }
+    this.frames++; this.pad = f.pad; this.table(f, looks, team); if (!f.on) return
+    const range = this.mode === 3, board = !!f.board && !f.over
+    this.free = this.filmed === 'at once' ? 0 : part(this.free, this.filmed ? 0 : 1, dt, this.filmed ? 20 : 14); this.live = part(this.live, f.over ? 0 : 1, dt, 9)
+    const all = this.free, play = all * this.live, open = board ? 0 : 1
+    if (play > 0.01) {
+      d.fade = play * open; this.marks.frame(d, f, dt); this.body.frame(d, f, dt, settings.dot, this.cap)
+      d.fade = play; this.radar.frame(d, f, dt); if (range) this.trainer.frame(d, training, dt, f.camera); else this.top.frame(d, f, dt)
+      d.fade = play * open; this.hints.frame(d, dt, f.calm && !board, this.cap); this.waiting(d, f)
+      d.fade = play; if (this.stats) d.text('tiny', this.stats, inset(d), d.H * 0.985, SOFT, 0.75)
+    }
+    d.fade = all * open; this.count(d, f, dt); this.ticker.frame(d, dt, f.scope ? 1 : f.ads); d.fade = 1; this.kill.frame(d, dt, this.cap)
+  }
+  /** Three, two, one. */
+  private count(d: Ink, f: Frame, dt: number) {
+    const n = f.count > 0 ? Math.ceil(f.count) : 0; if (n !== this.counted) { this.counted = n; this.countAge = 0 } this.countAge += dt; if (!n) return
+    const k = this.countAge, a = k < 0.16 ? k / 0.16 : k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1; if (a > 0) d.text('huge', say(n), d.W / 2, d.H * 0.4, n <= 3 ? HOT : INK, a, 0.5, (n <= 3 ? 1.25 : 0.88) * (1.5 - 0.5 * ease(k / 0.16)))
+  }
+  /** Down: how long until we are back, or whom we watch. */
+  private waiting(d: Ink, f: Frame) {
+    const { E } = d; if (f.alive || f.over) { this.mate = ''; return }
+    if (f.spawn > 0) d.text('lead', `Back in ${f.spawn.toFixed(1)}`, d.W / 2 - d.wide('lead', 'Back in 0.0') / 2, d.H * 0.84, INK)
+    if (!this.mate) return
+    const a = d.wide('body', 'Watching') + 0.6 * E, w = a + d.wide('word', this.mate, 0.7) + 2.8 * E, h = 2.9 * E, x = d.W / 2 - w / 2, y = d.H * 0.87
+    d.slab(x, y, w, h, NIGHT, 0.64, LEAN); d.slab(x - LEAN * (h / 2 - 0.14 * E), y + h - 0.28 * E, (w * this.mateHp) / 100, 0.28 * E, OURS, 1, LEAN); d.text('body', 'Watching', x + 1.3 * E, y + h / 2, SOFT); d.text('word', this.mate, x + 1.3 * E + a, y + h / 2, WHITE, 1, 0, 0.7)
+  }
+  /** Everyone's numbers, as long as the button is held. The page draws them, and only when one has changed. */
+  private table(f: Frame, looks: (seat: number) => Look | undefined, team: number) {
+    const b = f.board && !f.over && f.on ? f.board : null
+    if (!b) { if (this.rows) { this.rows = ''; this.board.classList.remove('on') } return }
+    if (this.rows && this.frames % 12) return
+    const s = JSON.stringify([b, f.us, f.them]); if (s === this.rows) return
+    const fresh = !this.rows; this.rows = s; this.board.replaceChildren(scores(b.map(r => ({ ...r, look: looks(r.seat) })), team, team ? [f.them, f.us] : [f.us, f.them])); if (fresh) again(this.board, 'on')
   }
 }

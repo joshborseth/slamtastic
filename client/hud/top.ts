@@ -1,31 +1,41 @@
 /** The score, the clock, who is up, and what the match is about right now. */
-import { cells, el, type Cell } from './dom.ts'
-import { icon } from './icons.ts'
-import { TONES, type Frame, type Mate } from './types.ts'
+import { BLACK, FIGHT, HOT, INK, LEAN, NIGHT, OURS, SOFT, THEIRS, WHITE, type Ink } from './ink.ts'
+import { ease, part, say } from './say.ts'
+import type { Frame, Mate, Tone } from './types.ts'
 
+export const toneOf = (t: Tone) => (t === 'ours' ? OURS : t === 'theirs' ? THEIRS : t === 'fight' ? FIGHT : INK)
 export class Top {
-  readonly root = el('div', 'top'); private c: Record<string, Cell>; private up = [0, 0]; private was = [-1, -1]; private bumps: [number, number] = [0, 0]
-  constructor(private mode = '') {
-    this.root.innerHTML = `<div class="crew ours" data-c="ours"></div><div class="side ours" data-c="us"><i></i><b data-c="usN"></b></div><div class="clock" data-c="clock"><b data-c="time"></b><span data-c="mode"></span></div><div class="side theirs" data-c="them"><i></i><b data-c="themN"></b></div><div class="crew theirs" data-c="theirs"></div><div class="state" data-c="state"><i data-c="sign"></i><b data-c="what"></b><em data-c="left"></em></div>`
-    this.c = cells(this.root)
-  }
-  start(mode: string) { this.mode = mode; this.was = [-1, -1] }
-  frame(f: Frame, dt: number) {
-    const c = this.c, s = Math.max(0, Math.ceil(f.clock))
-    for (const [i, n, box, num] of [[0, f.us, c.us, c.usN], [1, f.them, c.them, c.themN]] as const) {
-      if (num.text(`${n}`) && this.was[i] >= 0) this.bumps[i] = 0.35
-      this.was[i] = n; this.bumps[i] = Math.max(0, this.bumps[i] - dt); box.cls('bump', this.bumps[i] > 0); box.cls('lead', n > (i ? f.us : f.them)); if (f.limit) box.css('--at', (n / f.limit).toFixed(3))
+  private mode = ''; private was = [-1, -1]; private bump = [9, 9]; private hp = new Map<number, number>(); private clock = -1; private clockText = ''
+  start(mode: string) { this.mode = mode; this.was = [-1, -1]; this.bump = [9, 9]; this.hp.clear() }
+  frame(d: Ink, f: Frame, dt: number) {
+    const { E } = d, x = d.W / 2, y = d.H * 0.017, h = 2.75 * E, cw = 6.9 * E, sw = 4.2 * E, gap = 0.3 * E, warm = !f.limit && !f.bomb
+    // The clock.
+    const s = Math.max(0, Math.ceil(f.clock)); if (s !== this.clock) { this.clock = s; this.clockText = `${Math.floor(s / 60)}:${s % 60 < 10 ? '0' : ''}${s % 60}` }
+    const flash = f.bomb && performance.now() % 1000 < 500; d.slab(x - cw / 2, y, cw, h, f.bomb ? (flash ? 0xbe1e0a : 0x780e04) : NIGHT, f.bomb ? 0.86 : 0.64)
+    d.text('lead', warm ? 'Warm-up' : this.clockText, x, y + 1.02 * E, f.bomb ? WHITE : f.urgent ? HOT : INK, 1, 0.5, warm ? 0.8 : 1.06); d.text('tiny', f.bomb ? 'Bomb' : this.mode, x, y + 2.12 * E, SOFT, 1, 0.5, 0.92)
+    // Both sides.
+    for (let i = 0; i < 2; i++) {
+      const n = i ? f.them : f.us, c = i ? THEIRS : OURS, dir = i ? 1 : -1, lean = i ? -LEAN : LEAN, l = i ? x + cw / 2 + gap : x - cw / 2 - gap - sw
+      if (n !== this.was[i]) { if (this.was[i] >= 0) this.bump[i] = 0; this.was[i] = n } this.bump[i] += dt; const k = 1 - ease(this.bump[i] / 0.35)
+      d.slab(l, y, sw, h, NIGHT, 0.72, lean); d.slab(l, y, sw, h, c, 0.5 + 0.4 * k, lean); d.text('score', say(n), l + sw / 2, y + h / 2, WHITE, 1, 0.5, 1 + 0.4 * k)
+      // How far each is on its way to the end.
+      if (f.limit) { const w = Math.min(1, n / f.limit) * sw; d.slab(l - dir * 0.24 * E, y + h + 0.14 * E, sw, 0.2 * E, NIGHT, 0.66); d.slab(l - dir * 0.24 * E + (i ? 0 : sw - w), y + h + 0.14 * E, w, 0.2 * E, c) }
+      this.crew(d, i ? f.theirs : f.ours, l + (i ? sw + gap : -gap), y + h / 2, dir, c, lean, i === 1, dt)
     }
-    c.time.text(f.limit || f.bomb ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Warm-up'); c.clock.cls('urgent', f.urgent); c.clock.cls('bomb', f.bomb); c.clock.cls('warm', !f.limit && !f.bomb); c.mode.text(f.bomb ? 'Bomb' : this.mode)
-    this.crew(c.ours, f.ours, 0); this.crew(c.theirs, f.theirs, 1)
-    c.state.cls('off', !f.status); if (!f.status) return
-    c.state.tone(f.status.tone, TONES); c.sign.html(icon(f.status.icon)); c.what.text(f.status.text); c.left.text(f.status.time); c.state.css('--part', Math.max(0, Math.min(1, f.status.part)).toFixed(3))
+    // What it is about.
+    const t = f.status; if (!t) return
+    const c = toneOf(t.tone), tw = d.wide('body', t.text), nw = t.time ? Math.max(1.3 * E, d.wide('bold', t.time)) + 0.6 * E : 0, w = 2.5 * E + tw + nw + 0.8 * E, sy = y + h + 0.72 * E, sh = 1.86 * E, l = x - w / 2
+    d.slab(l, sy, w, sh, NIGHT, 0.64, LEAN); d.sign(t.icon, l + 1.35 * E, sy + sh / 2, 1.24 * E, c); d.text('body', t.text, l + 2.35 * E, sy + sh / 2, INK); if (t.time) d.text('bold', t.time, l + w - 0.75 * E, sy + sh / 2, c, 1, 1)
+    if (t.part > 0) d.slab(l - 0.12 * E, sy + sh - 0.15 * E, w * Math.min(1, t.part), 0.15 * E, c, 1, LEAN)
   }
   /** One bar for each: how much is left of our own, up or down for the others. */
-  private crew(box: Cell, list: Mate[], side: 0 | 1) {
-    box.put(list.map(m => `${m.seat}${m.me ? 'm' : ''}${m.carry ? 'c' : ''}`).join(), () => list.map(m => { const i = el('i', m.me ? 'me' : ''); i.append(el('s')); if (m.carry) i.classList.add('carry'); return i }))
-    let n = 0
-    list.forEach((m, i) => { const e = box.e.children[i] as HTMLElement, hp = `${m.up ? Math.round(side ? 100 : m.hp) : 0}`; if (m.up) n++; if (e.dataset.hp !== hp) { e.dataset.hp = hp; e.style.setProperty('--hp', `${+hp / 100}`); e.classList.toggle('down', !m.up); e.classList.toggle('low', m.up && +hp < 40) } })
-    this.up[side] = n
+  private crew(d: Ink, list: Mate[], x: number, mid: number, dir: number, c: number, lean: number, theirs: boolean, dt: number) {
+    const { E } = d, w = 1.36 * E, h = 1.05 * E
+    for (const [i, m] of list.entries()) {
+      const l = x + dir * (i * (w + 0.24 * E)) - (dir < 0 ? w : 0), hp = m.up ? (theirs ? 1 : m.hp / 100) : 0, k = part(this.hp.get(m.seat) ?? hp, hp, dt, 12); this.hp.set(m.seat, k)
+      if (!m.up) { d.slab(l, mid - 0.14 * E, w, 0.28 * E, BLACK, 0.5, lean); d.slab(l, mid - 0.09 * E, w, 0.18 * E, c, 0.55, lean); continue }
+      d.slab(l, mid - h / 2, w, h, NIGHT, 0.66, lean); d.slab(l, mid - h / 2, w * k, h, !theirs && m.hp < 40 ? WHITE : c, 1, lean)
+      if (m.me) d.slab(l - 0.1 * E, mid + h / 2 + 0.12 * E, w, 0.16 * E, WHITE, 0.95); if (m.carry) d.sign('diamond', l + w / 2, mid + h / 2 + (m.me ? 0.75 : 0.5) * E, 0.8 * E, HOT)
+    }
   }
 }

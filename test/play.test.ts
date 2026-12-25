@@ -4,8 +4,8 @@ import { Heard, Sent } from '../shared/changes.ts'
 import { Core } from '../shared/core.ts'
 import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
-import { MAPS } from '../shared/maps/index.ts'
-import { MAINS, mapOf, setupFor } from '../shared/modes.ts'
+import { MAPS, wholeMap } from '../shared/maps/index.ts'
+import { MAINS, setupFor } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Hits } from '../client/match/hits.ts'
@@ -15,7 +15,7 @@ import { solidsOf, type GameMap } from '../shared/map.ts'
 import { proof } from './proof.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
-const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable'], P = L.Player, PLACES = Object.keys(MAPS), FIELDS = PLACES.filter(id => id !== 'range' && !mapOf(id).of)
+const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable'], P = L.Player, PLACES = Object.keys(MAPS), FIELDS = PLACES.filter(id => id !== 'range' && !wholeMap(id).of)
 const grounds = new Map(PLACES.map(id => [id, new Ground(Core.now(rules), id)]))
 // Test players throw dice. Here they throw the same ones every time (SEED=n for others).
 let dice = 1
@@ -25,7 +25,7 @@ beforeEach(() => { dice = Number(process.env.SEED ?? 7) * 7919 })
 const wire = (c: Command) => readCommands(packCommands([c]))!
 
 test('what goes over a line is small, and whole again at the other end', () => {
-  const id = FIELDS[0], sim = new Sim(Core.now(rules), mapOf(id)), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), ends = NAMES.map(() => ({ sent: new Sent(), heard: new Heard() }))
+  const id = FIELDS[0], sim = new Sim(Core.now(rules), wholeMap(id)), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), ends = NAMES.map(() => ({ sent: new Sent(), heard: new Heard() }))
   NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(L.M_ZONE, 200, 300, 3)
   let whole = 0, small = 0
   for (let n = 0; n < 3600; n++) {
@@ -44,7 +44,7 @@ test('what goes over a line is small, and whole again at the other end', () => {
 })
 
 for (const id of FIELDS) for (const mode of [L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
-  const map = mapOf(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), s = { ...setupFor(mode, id), ...(mode !== L.M_FUSE && { minutes: 4 }) }
+  const map = wholeMap(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), s = { ...setupFor(mode, id), ...(mode !== L.M_FUSE && { minutes: 4 }) }
   NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
   let over = 0, kills = 0
   for (let n = 0; n < 60 * 60 * 20 && !over; n++) {
@@ -68,7 +68,7 @@ for (const id of FIELDS) for (const mode of [L.M_ZONE, L.M_FUSE, L.M_DUNK]) test
 
 for (const id of FIELDS) for (const saved of [false, true]) test(`the core on ${id} is planted and ${saved ? 'defused' : 'goes off'}`, () => {
   // One against one, and nobody sees the other, so both only do their work.
-  const map = mapOf(id), sim = new Sim(Core.now(rules), map), brains = NAMES.slice(0, 2).map(n => new Brain(n, grounds.get(id)!)), kinds = new Set<number>()
+  const map = wholeMap(id), sim = new Sim(Core.now(rules), map), brains = NAMES.slice(0, 2).map(n => new Brain(n, grounds.get(id)!)), kinds = new Set<number>()
   let result = -1
   brains.forEach((_, i) => sim.sit(i, i, 0, false)); sim.start(L.M_FUSE, 6, 100, 5)
   for (let n = 0; n < 60 * 170 && result < 0; n++) {
@@ -103,12 +103,12 @@ function ahead(map: GameMap, steps: number, move: (s: Snapshot, n: number) => Co
 
 for (const id of PLACES) test(`the page plays ahead exactly as the server does on ${id}`, () => {
   const brain = new Brain('Marrow', grounds.get(id)!)
-  ahead(mapOf(id), 60 * 45, s => brain.think(s, { mode: id === 'range' ? L.M_RANGE : L.M_ZONE, map: id, seat: 0, warm: false }))
+  ahead(wholeMap(id), 60 * 45, s => brain.think(s, { mode: id === 'range' ? L.M_RANGE : L.M_ZONE, map: id, seat: 0, warm: false }))
 }, 60000)
 
 /** Eight pages on a line of `wait` steps each way, each playing ahead as the real one does. Counts the hits they showed at once, and what the server then said. */
 function hitting(id: string, wait: number, steps: number) {
-  const map = mapOf(id), sim = new Sim(Core.now(rules), map), said = { shown: 0, right: 0, wrong: 0, late: 0 }
+  const map = wholeMap(id), sim = new Sim(Core.now(rules), map), said = { shown: 0, right: 0, wrong: 0, late: 0 }
   const pages = NAMES.map((n, me) => {
     const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ } }, news: { struck() {} } }
     return { g, hits: new Hits(g as never), sent: new Map<number, number>(), brain: new Brain(n, grounds.get(id)!), pending: [] as Command[], up: [] as Command[], down: [] as Snapshot[], seq: 0 }
@@ -166,7 +166,7 @@ test('a broken or hostile packet is refused', () => {
 
 test('nobody can move faster by sending more', () => {
   const run = (each: number) => {
-    const sim = new Sim(Core.now(rules), mapOf('foundry')); sim.sit(0, 0, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
+    const sim = new Sim(Core.now(rules), wholeMap('foundry')); sim.sit(0, 0, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
     for (let n = 0; n < 370; n++) sim.tick()
     const x = sim.player(0, 'x'), z = sim.player(0, 'z'), yaw = sim.player(0, 'yaw'); let seq = 0
     for (let n = 0; n < 60; n++) { sim.input(0, Array.from({ length: each }, () => ({ seq: ++seq, keys: 0, mx: 0, my: 1, yaw, pitch: 0, view: 0 }))); sim.tick() }

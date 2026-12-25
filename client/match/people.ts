@@ -10,7 +10,7 @@ import { OURS, THEIRS } from '../gfx/things.ts'
 import { settings } from '../settings.ts'
 import type { Cry } from '../sound/moves.ts'
 import { SHED, shed } from './magazines.ts'
-import { clamp, mix, turnTo, UP, V } from './util.ts'
+import { clamp, DOWN, mix, turnTo, UP, V } from './util.ts'
 import { around, leapt, Walk } from './walk.ts'
 
 export type Other = {
@@ -24,11 +24,17 @@ export type Other = {
   gone: boolean
   /** Where they are in the picture, also when we look out of their eyes and their body is hidden. */
   at: V; yaw: number
+  /** The edge they pull themselves onto, how high it is and for how many more seconds. */
+  edge: number; climb: number
 }
 /** The Verdict, the only gun with a long scope. */
 const SCOPED = 2
 const BLUE = new THREE.Color(0.35, 1.6, 4), RED = new THREE.Color(5, 0.55, 0.16)
 const on = new V(), way = new V(), go = new V(), side = new V(), foot = new V(), none = new V()
+/** How far something is between two messages, or -1 when it is not done. */
+const part = (a: number, b: number, k: number) => (a < 0 || b < a ? b : mix(a, b, k))
+/** Nobody pulls up onto a ledge for longer than this, seconds. */
+const CLIMB = 0.4
 
 export class People {
   /** By seat. Ours is among them, but only seen from outside. */
@@ -53,7 +59,8 @@ export class People {
   /** Somebody new gets a body. */
   add(seat: number, x: number, y: number, z: number, team: number) {
     const who = this.g.who.find(w => w.seat === seat) ?? null, look: Look = who?.look ?? { ...settings.look, cloth: '#b5532a', vest: '#2a2d30', gear: '#1c1e20', camo: 0, head: 8, mask: 2, kit: 2, tag: '' }
-    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, fell: 0, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, walk: new Walk(), gone: false, at: new V(x, y, z), yaw: 0 }
+    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, fell: 0, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, walk: new Walk(), gone: false, at: new V(x, y, z), yaw: 0, edge: 0, climb: 0 }
+    o.man.rig.feet.floor = this.floorAt
     this.all.set(seat, o); this.g.group.add(o.man.root); this.tint(o, team); this.sort()
     return o
   }
@@ -78,12 +85,13 @@ export class People {
         if (d.reload >= 0 && d.reload < SHED && s.reload >= SHED && s.seat !== hide && man.gun?.id === s.gun) shed(g.fx, man.gun, s)
         if (s.wall && !d.wall) g.sound.play('wallrun', { at: on }); if (s.work && Math.random() < dt * 4) g.sound.play('key', { at: on })
         d.forward = -s.vx * sin - s.vz * cos; d.side = s.vx * cos - s.vz * sin; d.up = s.vy; d.h = mix(q.h, s.h, k); d.pitch = mix(q.pitch, s.pitch, k); d.ground = s.ground; d.wall = s.wall; d.slide = s.slide; d.zip = s.zip ? 1 : 0
-        d.ads = mix(q.ads, s.ads, k); d.sprint = mix(q.sprint, s.sprint, k); d.reload = s.reload; d.melee = s.melee; d.nade = s.nade; d.swap = s.swap; d.jet = s.jet; d.carry = s.carry; d.work = s.work; d.gun = s.gun; d.shot = o.shot
+        d.ads = mix(q.ads, s.ads, k); d.sprint = mix(q.sprint, s.sprint, k); d.reload = part(q.reload, s.reload, k); d.melee = part(q.melee, s.melee, k); d.nade = part(q.nade, s.nade, k); d.swap = part(q.swap, s.swap, k); d.jet = s.jet; d.carry = s.carry; d.work = s.work; d.gun = s.gun; d.shot = o.shot
+        d.gap = s.wall ? this.reach(on, s.wall === 1 ? -cos : cos, s.wall === 1 ? sin : -sin) : 0.42; d.ledge = this.ledge(o, s, on, dt)
         if (s.seat === hide) { man.root.visible = false; man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
         o.last.copy(man.root.position); if (o.last.distanceToSquared(on) > 9) o.last.copy(on)
         g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
         if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
-        const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; if ((s.ground || s.wall) && s.h > 1.5) this.step(man.root.position, Math.hypot(s.vx, s.vz), s.team !== g.team) }
+        const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; const v = Math.hypot(s.vx, s.vz); if ((s.ground || s.wall) && s.h > 1.5 && v > 0.7) this.step(man.root.position, v, s.team !== g.team) }
         o.flame.set(s.jet ? 0.8 : 0, { x: on.x, y: on.y + 1, z: on.z })
         if (s.jet) for (const i of [0, 1]) g.fx.thrust(man.nozzle(i, foot), way.set(sin * 0.25, -1, cos * 0.25).normalize(), s.team === g.team ? OURS : THEIRS, dt)
         this.stir(s, on, sin, cos, dt)
@@ -96,6 +104,19 @@ export class People {
       // Whoever aims at us through a scope gives themselves away.
       if (s.gun === SCOPED && s.team !== g.team && !man.dead && man.root.visible && man.doing.ads > 0.5) this.glints.add(man.glass(on), glare(on, yaw, man.doing.pitch, eye) * clamp(man.doing.ads * 2 - 1))
     }
+  }
+  /** How high the ground is where a foot comes down, and which way it faces. Nothing inside walls and crates. */
+  private floorAt = (x: number, y: number, z: number, n: V) => { const t = this.g.cast(foot.set(x, y + 0.5, z), DOWN as V, 1, n); return t < 1 && t > 0.02 ? y + 0.5 - t : null }
+  /** How far it is to a wall beside somebody. */
+  private reach(at: V, x: number, z: number) { const t = this.g.cast(foot.set(at.x, at.y + 0.5, at.z), side.set(x, 0, z), 1, none); return t < 1 ? t : 0.42 }
+  /** How high above their feet the edge is that somebody is pulling up onto, or -1. The rules do not tell, but they do it whenever there is one in reach. */
+  private ledge(o: Other, s: Seen, at: V, dt: number) {
+    o.climb = Math.max(0, o.climb - dt); if (s.ground || s.wall || s.zip) o.climb = 0
+    else if (!o.climb && s.vy > 0.5 && s.vy < 7) {
+      const v = Math.hypot(s.vx, s.vz), x = v > 0.8 ? s.vx / v : -Math.sin(s.yaw), z = v > 0.8 ? s.vz / v : -Math.cos(s.yaw), t = this.g.cast(foot.set(at.x + x * 0.45, at.y + 1.6, at.z + z * 0.45), DOWN as V, 1.3, none)
+      if (t > 0.05 && t < 1.3 && none.y > 0.7) { o.climb = CLIMB; o.edge = at.y + 1.6 - t }
+    }
+    return o.climb && o.edge > at.y - 0.05 ? o.edge - at.y : -1
   }
   /** What a body stirs up as it slides, runs along a wall or hangs on a rope. */
   stir(s: { vx: number; vy: number; vz: number; slide: boolean; wall: number; zip: number; h: number }, at: V, sin: number, cos: number, dt: number) {

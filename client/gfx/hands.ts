@@ -96,7 +96,7 @@ export class Hands {
     // The old gun goes down before the new one comes up.
     const want = this.guns.get(keyOf(s.gun, look))
     if (want && want !== this.held) {
-      if (this.held && s.swap >= 0 && s.swap < 0.36) this.from = this.held
+      if (this.held && s.swap >= 0 && s.swap < SWAP) this.from = this.held
       else { this.hold.clear(); this.hold.add(want.gun.root); this.held = want; this.from = null; this.play.cut(); this.tidy() }
     }
     const h = this.held, arms = this.arms
@@ -135,7 +135,7 @@ export class Hands {
     this.nade.visible = s.nade >= 0 && s.nade < 0.17
 
     // The gun.
-    const g = this.hold, down = Math.max(s.swap >= 0 ? (this.from ? ramp(s.swap, 0, 0.34) : 1 - ramp(s.swap, 0.34, 0.95)) : 0, gone * 1.4)
+    const g = this.hold, down = Math.max(s.swap >= 0 ? (this.from ? (s.swap / SWAP) ** 2 : (1 - ramp(s.swap, SWAP - 0.26, 0.86)) ** 1.5) : 0, gone * 1.4)
     p1.fromArray(r, AT.gun).multiplyScalar(calm).applyQuaternion(sway.turn); q1.fromArray(r, AT.gun + 3); if (calm < 1) q1.slerp(q2.identity(), 1 - calm)
     g.position.copy(sway.at).add(p1); g.quaternion.copy(sway.turn).multiply(q1); g.visible = gone < 0.97
     // With one hand the gun hangs a little lower and further out, and out of the way of what the other one does.
@@ -232,6 +232,8 @@ function take(gun: Gun3D, sets: Record<SetName, MoveSet>): Held {
 const spare = row(), tilt = new THREE.Euler(0, 0, 0, 'YXZ'), CUTS = ['slash', 'stab'] as const, SPUN = new V(0.42, 0.62, -0.75).normalize(), f1 = new Float32Array(64), qv = new V(), along = new V(), qa = new Q(), qb = new Q()
 /** Brings 16 finger turns toward others. */
 function mingle(out: Float32Array, to: Float32Array, k: number) { for (let i = 0; i < 64; i += 4) qa.fromArray(out, i).slerp(qb.fromArray(to, i), k).toArray(out, i) }
+/** How far through a swap one gun makes way for the other. The hands are empty for less than a tenth of a second. */
+const SWAP = 0.26
 /** The moves rest a while after the cut. In a fight nobody does, so that part goes by faster. */
 const through = (t: number) => (t < 0.3 ? t : Math.min(1, 0.3 + (t - 0.3) * 2))
 const setOf = (move: string, hold: Hold) => (move.includes('/') ? move.slice(0, move.indexOf('/')) : hold.set) as SetName

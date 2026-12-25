@@ -110,8 +110,8 @@ async function file(q: Request, path: string) {
     const stamp = `${f.size} ${f.lastModified}`
     let known = files.get(name)
     if (known?.stamp !== stamp) files.set(name, (known = { stamp, tag: `W/"${Bun.hash(await f.bytes()).toString(36)}"` }))
-    // Rules, maps and models only fit the page they were made with. So the browser keeps everything, and asks each time whether it still holds.
-    const headers: Record<string, string> = { etag: known.tag, 'cache-control': 'no-cache', 'content-type': clean.endsWith('.glb') ? 'model/gltf-binary' : f.type, 'x-content-type-options': 'nosniff', 'cross-origin-opener-policy': 'same-origin' }
+    // Rules, maps and models only fit the page they were made with. So a page asks for them by what is in them, and may keep what it gets for good. Whatever is asked for by its name alone is kept too, but the browser asks each time whether it still holds.
+    const v = /[?&]v=(\w{7})/.exec(q.url)?.[1], headers: Record<string, string> = { etag: known.tag, 'cache-control': v && known.tag.startsWith(`W/"${v}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'content-type': clean.endsWith('.glb') ? 'model/gltf-binary' : f.type, 'x-content-type-options': 'nosniff', 'cross-origin-opener-policy': 'same-origin' }
     if (clean.endsWith('.html')) headers['content-security-policy'] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'self'"
     if (q.headers.get('if-none-match')?.includes(known.tag.slice(2))) return new Response(null, { status: 304, headers })
     // Pictures, sound and baked light are as small as they get.

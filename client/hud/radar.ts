@@ -1,11 +1,14 @@
-/** The small map: the place from above, turning with the player, with friends, noise and what the match is about. */
+/** The small map: the place from above, turning with the player, with friends, noise and what the match is about. The place is drawn once, before the match; from then on it is only turned. */
+import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { GameMap, Ground } from '../../shared/map.ts'
-import { ICONS } from './icons.ts'
-import type { Dot, Frame, Marker, Tone } from './types.ts'
+import { inset } from './body.ts'
+import { FIGHT, HOT, INK, NIGHT, OURS, THEIRS, WHITE, type Ink } from './ink.ts'
+import { toneOf } from './top.ts'
+import type { Dot, Frame } from './types.ts'
 
-const K = 8, W = 416, H = 304, OURS = '#4db8ff', THEIRS = '#ff4a33'
-const TONE: Record<Tone, string> = { open: '#f4f1ea', ours: OURS, theirs: THEIRS, fight: '#ffb02e' }
+/** Pixels of the plan for a metre, and how large the map is in ems. */
+const K = 8, WIDE = 16.4, HIGH = 12
 /** How high the ground is, or null where there is none. */
 function height(g: Ground | undefined, x: number, z: number): number | null {
   if (!g) return 0
@@ -15,13 +18,13 @@ function height(g: Ground | undefined, x: number, z: number): number | null {
   return Number.isNaN(y) ? null : y
 }
 export class Radar {
-  private plan: HTMLCanvasElement | null = null; private map: GameMap | null = null; private g: CanvasRenderingContext2D; private far = 1; private signs = new Map<string, HTMLImageElement>(); private cones = new Map<string, CanvasGradient>(); private time = 0
-  constructor(readonly canvas: HTMLCanvasElement) { canvas.width = W; canvas.height = H; this.g = canvas.getContext('2d')! }
+  plan: THREE.CanvasTexture | null = null
+  private map: GameMap | null = null; private far = 1
 
   /** The place from above, drawn once: water, ground, what one can stand on and what stands in the way. */
   draw(map: GameMap) {
     this.map = map
-    const [x0, z0, x1, z1] = map.bounds, c = (this.plan = document.createElement('canvas')), g = c.getContext('2d')!; c.width = (x1 - x0) * K; c.height = (z1 - z0) * K
+    const [x0, z0, x1, z1] = map.bounds, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; c.width = (x1 - x0) * K; c.height = (z1 - z0) * K
     if (map.ground) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
       const h = height(map.ground, x + 0.5, z + 0.5); if (h === null) continue
       const deep = map.water !== undefined && h < map.water
@@ -45,49 +48,35 @@ export class Radar {
     g.fillStyle = 'rgba(232,238,242,.92)'; for (const s of walls) at(s, 1.2)
     g.fillStyle = 'rgba(70,82,92,1)'; for (const s of walls) at(s, -0.7)
     g.fillStyle = 'rgba(200,210,216,.5)'; for (const s of walls) if (s.kind > 0 && s.kind < 5) at(s, -0.7)
+    this.plan?.dispose(); const t = (this.plan = new THREE.CanvasTexture(c)); t.flipY = false; t.premultiplyAlpha = true; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false
   }
-  private sign(n: Marker['icon'], tone: Tone) {
-    const key = n + tone; let i = this.signs.get(key)
-    if (!i) { i = new Image(); i.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28" width="56" height="56" style="color:${TONE[tone]}"><g stroke="#0a0e13" stroke-width="3" paint-order="stroke">${ICONS[n]}</g></svg>`)}`; this.signs.set(key, i) }
-    return i
-  }
-  frame(f: Frame, dt: number) {
-    const g = this.g, map = this.map; if (!map) return
-    this.time += dt; this.far += ((f.sprint > 0.5 || f.burning ? 0.84 : 1) - this.far) * (1 - Math.exp(-dt * 3))
-    const k = 8.6 * this.far, [x0, z0] = map.bounds, cx = W / 2, cy = H * 0.6, cos = Math.cos(f.me.yaw), sin = Math.sin(f.me.yaw)
-    const put = (x: number, z: number) => { const dx = (x - f.me.x) * k, dz = (z - f.me.z) * k; return [cx + dx * cos - dz * sin, cy + dx * sin + dz * cos] as const }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H)
-    g.save(); g.translate(cx, cy); g.rotate(f.me.yaw); g.scale(k / K, k / K); g.translate(-(f.me.x - x0) * K, -(f.me.z - z0) * K); if (this.plan) g.drawImage(this.plan, 0, 0); g.restore()
-    for (const z of map.zips ?? []) { const [ax, ay] = put(z.a[0], z.a[2]), [bx, by] = put(z.b[0], z.b[2]); g.strokeStyle = 'rgba(255,225,26,.75)'; g.lineWidth = 2.4; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]) }
-    const cone = (x: number, y: number, a: number, colour: string, far: number) => {
-      let s = this.cones.get(colour); if (!s) { s = g.createRadialGradient(0, 0, 4, 0, 0, far); s.addColorStop(0, colour); s.addColorStop(1, 'rgba(0,0,0,0)'); this.cones.set(colour, s) }
-      g.translate(x, y); g.fillStyle = s; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, a - 0.62, a + 0.62); g.fill(); g.translate(-x, -y)
-    }
-    for (const d of f.dots) if (d.ours && !d.dead) { const [x, y] = put(d.x, d.z); cone(x, y, f.me.yaw - d.yaw - Math.PI / 2, 'rgba(77,184,255,.42)', 74) }
-    cone(cx, cy, -Math.PI / 2, 'rgba(244,241,234,.4)', 130)
+  frame(d: Ink, f: Frame, dt: number) {
+    const map = this.map; if (!map || !this.plan) return
+    this.far += ((f.sprint > 0.5 || f.burning ? 0.84 : 1) - this.far) * (1 - Math.exp(-dt * 3))
+    // `m` is how many pixels a metre takes.
+    const { E } = d, x0 = Math.round(inset(d)), y0 = Math.round(d.H * 0.022), w = Math.round(WIDE * E), h = Math.round(HIGH * E), cx = x0 + w / 2, cy = y0 + h * 0.6, m = 0.34 * E * this.far, yaw = f.me.yaw, cos = Math.cos(yaw) * m, sin = Math.sin(yaw) * m, left = x0 + 1.05 * E, right = x0 + w - 1.05 * E, top = y0 + 1.05 * E, low = y0 + h - 1.05 * E
+    d.plan(this.plan, x0, y0, w, h, cx, cy, (f.me.x - map.bounds[0]) * K, (f.me.z - map.bounds[1]) * K, yaw, K / m, 1.1 * E, 0.62); d.within(true)
+    for (const z of map.zips ?? []) { const ax = (z.a[0] - f.me.x) * cos - (z.a[2] - f.me.z) * sin, ay = (z.a[0] - f.me.x) * sin + (z.a[2] - f.me.z) * cos, bx = (z.b[0] - f.me.x) * cos - (z.b[2] - f.me.z) * sin, by = (z.b[0] - f.me.x) * sin + (z.b[2] - f.me.z) * cos; d.line(cx + ax, cy + ay, cx + bx, cy + by, 0.09 * E, HOT, 0.6) }
+    for (const p of f.dots) if (p.ours && !p.dead) { const dx = p.x - f.me.x, dz = p.z - f.me.z; d.cone(cx + dx * cos - dz * sin, cy + dx * sin + dz * cos, 2.9 * E, yaw - p.yaw - Math.PI / 2, 0.62, OURS, 0.42) }
+    d.cone(cx, cy, 5 * E, -Math.PI / 2, 0.62, INK, 0.36)
     // Places, held at the edge when they are farther away.
-    for (const m of f.marks) {
-      let [x, y] = put(m.at.x, m.at.z); const far = Math.max(Math.abs(x - cx) / (W / 2 - 26), (y < cy ? cy - y : y - cy) / (y < cy ? cy - 26 : H - cy - 26)); if (far > 1) { x = cx + (x - cx) / far; y = cy + (y - cy) / far }
-      if (m.letter) { g.font = '800 34px Slam'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = '#0a0e13'; g.strokeText(m.letter, x, y + 1); g.fillStyle = TONE[m.tone]; g.fillText(m.letter, x, y + 1) } else { const i = this.sign(m.icon, m.tone); if (i.complete) g.drawImage(i, x - 21, y - 21, 42, 42) }
+    for (const q of f.marks) {
+      const dx = q.at.x - f.me.x, dz = q.at.z - f.me.z; let x = cx + dx * cos - dz * sin, y = cy + dx * sin + dz * cos; const far = Math.max(Math.abs(x - cx) / (right - cx), y < cy ? (cy - y) / (cy - top) : (y - cy) / (low - cy)); if (far > 1) { x = cx + (x - cx) / far; y = cy + (y - cy) / far }
+      if (q.letter) d.text('lead', q.letter, x, y, toneOf(q.tone), 1, 0.5, 0.85, 1); else d.sign(q.icon, x, y, 1.55 * E, toneOf(q.tone), 1, 1)
     }
-    for (const d of f.dots) if (d.ours || d.loud > 0) this.dot(d, ...put(d.x, d.z), f.me.yaw)
-    g.fillStyle = '#fff'; g.strokeStyle = '#0a0e13'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx, cy - 15); g.lineTo(cx + 11, cy + 11); g.lineTo(cx, cy + 5); g.lineTo(cx - 11, cy + 11); g.closePath(); g.stroke(); g.fill()
-    // Which way is north.
-    const a = f.me.yaw, r = 1 / Math.max(Math.abs(Math.sin(a)) / (W / 2 - 15), Math.cos(a) > 0 ? Math.cos(a) / (cy - 15) : -Math.cos(a) / (H - cy - 15)), nx = cx + Math.sin(a) * r, ny = cy - Math.cos(a) * r
-    g.font = '800 20px Slam'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.strokeText('N', nx, ny); g.fillStyle = '#ffe11a'; g.fillText('N', nx, ny)
+    for (const p of f.dots) if (p.ours || p.loud > 0) { const dx = p.x - f.me.x, dz = p.z - f.me.z; this.dot(d, p, cx + dx * cos - dz * sin, cy + dx * sin + dz * cos, yaw, x0, y0, w, h) }
+    d.sign('dart', cx, cy, 1.05 * E, WHITE, 1, 1); d.within(false)
+    // Which way is north, and four corners.
+    const sn = Math.sin(yaw), cs = Math.cos(yaw), r = 1 / Math.max(Math.abs(sn) / (w / 2 - 0.7 * E), cs > 0 ? cs / (cy - y0 - 0.7 * E) : -cs / (y0 + h - cy - 0.7 * E)); d.text('tiny', 'N', cx + sn * r, cy - cs * r, HOT, 1, 0.5, 1, 1)
+    const l = 1.4 * E, t = Math.max(1, Math.round(0.11 * E)); d.slab(x0, y0, l, t, INK, 0.7); d.slab(x0, y0, t, l, INK, 0.7); d.slab(x0 + w - l, y0 + h - t, l, t, INK, 0.7); d.slab(x0 + w - t, y0 + h - l, t, l, INK, 0.7)
   }
-  private dot(d: Dot, x: number, y: number, yaw: number) {
-    const g = this.g; if (x < -12 || y < -12 || x > W + 12 || y > H + 12) return
-    g.save(); g.translate(x, y); g.strokeStyle = '#0a0e13'; g.lineWidth = 4
-    if (d.dead) { if (d.ours) { g.globalAlpha = 0.7; g.lineWidth = 7; const cross = () => { g.beginPath(); g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(6, -6); g.lineTo(-6, 6); g.stroke() }; cross(); g.lineWidth = 3; g.strokeStyle = OURS; cross() } }
-    else if (d.ours) { g.rotate(yaw - d.yaw); g.fillStyle = OURS; g.beginPath(); g.moveTo(0, -12); g.lineTo(9, 9); g.lineTo(0, 4); g.lineTo(-9, 9); g.closePath(); g.stroke(); g.fill() }
-    else {
-      // Enemies are diamonds, so they never depend on the colour alone. The ring is the noise they made.
-      g.globalAlpha = Math.min(1, d.loud * 1.6); g.strokeStyle = THEIRS; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 10 + (1 - d.loud) * 26, 0, 7); g.globalAlpha *= d.loud; g.stroke(); g.globalAlpha = Math.min(1, d.loud * 1.6)
-      g.strokeStyle = '#0a0e13'; g.lineWidth = 4; g.fillStyle = THEIRS; g.beginPath(); g.moveTo(0, -11); g.lineTo(9.5, 0); g.lineTo(0, 11); g.lineTo(-9.5, 0); g.closePath(); g.stroke(); g.fill()
-      // Higher or lower than we are.
-      if (Math.abs(d.up) > 2) { g.fillStyle = '#fff'; g.beginPath(); const s = d.up > 0 ? -1 : 1; g.moveTo(0, 22 * s); g.lineTo(6, 15 * s); g.lineTo(-6, 15 * s); g.fill() }
-    }
-    g.restore()
+  private dot(d: Ink, p: Dot, x: number, y: number, yaw: number, x0: number, y0: number, w: number, h: number) {
+    const { E } = d, r = 0.45 * E; if (x < x0 - r || y < y0 - r || x > x0 + w + r || y > y0 + h + r) return
+    if (p.dead) { if (p.ours) { d.line(x - 0.26 * E, y - 0.26 * E, x + 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x + 0.26 * E, y - 0.26 * E, x - 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x - 0.24 * E, y - 0.24 * E, x + 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8); d.line(x + 0.24 * E, y - 0.24 * E, x - 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8) } return }
+    if (p.ours) { d.sign('dart', x, y, 0.86 * E, p.carry ? FIGHT : OURS, 1, 1, yaw - p.yaw); return }
+    // Enemies are diamonds, so they never depend on the colour alone. The ring is the noise they made.
+    const a = Math.min(1, p.loud * 1.6), o = (0.4 + (1 - p.loud) * 1.05) * E; d.arc(x, y, o - 0.05 * E, o + 0.05 * E, 0, 4, THEIRS, a * p.loud); d.sign('diamond', x, y, 0.96 * E, THEIRS, a, 1)
+    // Higher or lower than we are.
+    if (Math.abs(p.up) > 2) d.sign('down', x, y + (p.up > 0 ? -0.8 : 0.8) * E, 0.42 * E, WHITE, a, 1, p.up > 0 ? Math.PI : 0)
   }
 }

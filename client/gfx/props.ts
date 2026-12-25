@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { GameMap, Move, Prop } from '../../shared/map.ts'
-import { LIGHT_WIDTH, linear, MATERIALS, type MapMesh } from '../../shared/mesh.ts'
+import { LIGHT_WIDTH, linear, MATERIALS, type Patches } from '../../shared/mesh.ts'
 import { PROPS, type PropInfo } from '../../shared/props.ts'
 import { grained, lit, surface, texture, type From } from './materials.ts'
 import { propsAhead } from './thrift.ts'
@@ -85,7 +85,7 @@ export class Props {
   private o = new THREE.Object3D(); private off = new THREE.Vector3()
 
   /** `probe` gives twelve numbers of light for a prop without a patch: for each colour the mean and which way it leans. `open` says how much of the sky it sees. */
-  constructor(private map: GameMap, private mesh: MapMesh, private light: THREE.Texture | null, private probe: (index: number, p: Prop, info?: PropInfo) => ArrayLike<number>, private open: (index: number) => number) {}
+  constructor(private map: GameMap, private mesh: Patches, private light: THREE.Texture | null, private probe: (index: number, p: Prop, info?: PropInfo) => ArrayLike<number>, private open: (index: number) => number) {}
 
   async load() {
     const kinds = new Map<string, number[]>(), here = new Set(this.map.props.map(p => p.name))
