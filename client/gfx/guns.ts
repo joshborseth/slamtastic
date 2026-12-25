@@ -69,7 +69,9 @@ function round(g: THREE.BufferGeometry) {
 async function tidy() {
   const idle = [...kits.keys()].filter(k => !k.endsWith('_far') && !users.get(k))
   for (const key of idle.slice(0, Math.max(0, idle.length - SPARE))) {
-    const p = kits.get(key)!; kits.delete(key)
+    // While one was taken apart, another may have gone already or be in somebody's hands again.
+    const p = kits.get(key); if (!p || users.get(key)) continue
+    kits.delete(key)
     const k = await p
     for (const g of k.parts.values()) g.dispose()
     for (const t of Object.values(k.sheets)) press.drop(t)
