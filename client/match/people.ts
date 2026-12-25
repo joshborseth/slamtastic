@@ -16,8 +16,8 @@ export type Other = {
   seat: number; man: Soldier; who: Who | null; seen: Seen | null
   /** Seconds since their last shot, when they last made noise and when they were last hit. */
   shot: number; loud: number; hitAt: number
-  /** Seconds since they fell in front of us. */
-  down: number
+  /** Seconds since they fell in front of us, and the step of the match in which they did, when that was shown ahead of the picture. */
+  down: number; fell: number
   steps: number; flame: ReturnType<Sound['hum']>; rope: ReturnType<Sound['hum']>; last: V; late: boolean; slip: V
   /** Fell before we were looking, so there is no body to show. */
   gone: boolean
@@ -52,7 +52,7 @@ export class People {
   /** Somebody new gets a body. */
   add(seat: number, x: number, y: number, z: number, team: number) {
     const who = this.g.who.find(w => w.seat === seat) ?? null, look: Look = who?.look ?? { ...settings.look, cloth: '#b5532a', vest: '#2a2d30', gear: '#1c1e20', camo: 0, head: 8, mask: 2, kit: 2, tag: '' }
-    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, late: false, slip: new V(), gone: false, at: new V(x, y, z), yaw: 0 }
+    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, fell: 0, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, late: false, slip: new V(), gone: false, at: new V(x, y, z), yaw: 0 }
     this.all.set(seat, o); this.g.group.add(o.man.root); this.tint(o, team); this.sort()
     return o
   }
@@ -76,7 +76,7 @@ export class People {
       if (!late && o.late) { o.slip.copy(man.root.position).addScaledVector(way, dt).sub(on); if (o.slip.length() > 1.5) o.slip.set(0, 0, 0) }
       o.late = late > 0; o.slip.multiplyScalar(Math.exp(-dt * 16)); on.add(o.slip)
       const yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); o.at.copy(on)
-      if (s.alive) { o.gone = false; if (man.dead) man.rise() }
+      if (s.alive && !(man.dead && b.tick < o.fell)) { o.gone = false; if (man.dead) man.rise() }
       else if (!man.dead && !o.gone && s.seat !== hide) man.die(UP, way.set(s.vx, s.vy, s.vz), g.cast)
       if (o.gone) { man.root.visible = false; this.quiet(o); continue }
       if (!man.dead) {
@@ -135,7 +135,7 @@ export class People {
     this.g.fx.kit.later(0.52, () => { if (man.dead && man.root.parent) this.g.sound.fall(this.floor(man.root.position), man.root.position) })
   }
   /** After a jump in time: whoever is down now went down unseen, everyone else stands. */
-  cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.slip.set(0, 0, 0); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
+  cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.fell = 0; o.slip.set(0, 0, 0); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
   private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
   mates() { return this.rest.filter(o => o.seen?.alive && o.seen.team === this.g.team) }
   dispose() { for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }

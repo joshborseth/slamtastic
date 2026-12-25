@@ -20,10 +20,10 @@ export class Rules {
   readonly guns: Float32Array[] = []
   /** The paint on each solid. */
   private tints: number[]; private feet = new V(); private down = new V(0, -1, 0); private none = new V()
-  private w; private cmd: Room; private log: Room; private hit: Room; private them: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
+  private w; private cmd: Room; private log: Room; private hit: Room; /** The bodies one could hit, one `Pose` for each seat. */ readonly them: Room; private foes: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
 
   constructor(readonly core: Core, private map: GameMap) {
-    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(64); this.aid = core.room(3)
+    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.foes = core.room(64); this.aid = core.room(3)
     for (let i = 0; i < L.GUNS; i++) { const r = core.room(L.GunWords); core.call.slam_gun(i, r.at, 1); this.guns.push(Float32Array.from(r.u, (n, k) => (L.GunFloats.includes(k) ? r.f[k] : n))) }
     const solids = solidsOf(map); this.mats = solids.map(s => s.mat); this.tints = solids.map(s => s.tint)
     this.cast = (o, d, max, n) => { core.call.slam_cast(this.w.at, this.w.count, o.x, o.y, o.z, d.x, d.y, d.z, max, L.THIN | L.CLIP, this.hit.at, 1); const f = this.hit.f; n.set(f[H.nx], f[H.ny], f[H.nz]); this.end.copy(d).multiplyScalar(f[H.t]).add(o); return this.hit.u[H.hit] ? f[H.t] : 1e9 }
@@ -35,18 +35,18 @@ export class Rules {
   tintOf(v: number) { return this.tints[v] ?? 0xffffff }
   /** What somebody at a place stands on, or nothing. */
   under(at: V) { return this.cast(this.feet.copy(at).setY(at.y + 0.4), this.down, 1, this.none) < 1 ? this.met : '' }
-  /** Plays one command ahead. Returns how many things happened, which are then in `ev`. */
-  step(c: Command, seat: number, held: boolean) {
+  /** Plays one command ahead. Returns how many things happened, which are then in `ev`. With `aim` it also tells whom of `them` a shot or the blade meets. */
+  step(c: Command, seat: number, held: boolean, aim = false) {
     const u = this.cmd.u, f = this.cmd.f
     u[0] = c.seq; u[1] = c.keys; f[2] = c.mx; f[3] = c.my; f[4] = c.yaw; f[5] = c.pitch; f[6] = c.view; this.log.u[0] = 0
-    this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, seat, held ? 1 : 0, this.ev.at, 32, this.log.at, 1)
+    this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, seat, held ? 1 : 0, this.them.at, aim ? 8 : 0, this.ev.at, 32, this.log.at, 1)
     return this.log.u[0]
   }
   /** Tells the rules about one enemy the stick may lean toward. */
-  foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number) { const t = this.them.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = 0 }
+  foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number) { const t = this.foes.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = 0 }
   /** How much slower the stick turns, and how far it is pulled along. */
   aim(n: number, eye: V, yaw: number, pitch: number, ads: number, busy: number, dt: number): readonly [number, number, number] {
-    this.core.call.slam_assist(this.w.at, this.w.count, eye.x, eye.y, eye.z, yaw, pitch, ads, busy, dt, this.them.at, n * 8, this.aid.at, 3)
+    this.core.call.slam_assist(this.w.at, this.w.count, eye.x, eye.y, eye.z, yaw, pitch, ads, busy, dt, this.foes.at, n * 8, this.aid.at, 3)
     const a = this.aid.f, o = this.out; o[0] = a[0]; o[1] = a[1]; o[2] = a[2]
     return o
   }

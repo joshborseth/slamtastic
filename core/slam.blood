@@ -52,20 +52,33 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
     }
 }
 
-/// The same command, played ahead by the page for its own player. Shots are reported but hurt nobody.
+/// The same command, played ahead by the page for its own player. `them` holds the bodies one could hit, one for each seat, or nothing.
+/// Whom a shot would hit is told, but nobody is hurt: that is for the server to say.
 @export("slam_predict")
-pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32, mut ev: [Event], mut log: [u32]) {
+pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32, them: [Pose], mut ev: [Event], mut log: [u32]) {
     let w = open(world)
     let p = ps[0]
     if p.alive == 0 { return }
     let did = act(mut p, cmd[0], w, who, still == 1 || p.work > 0.0 && cmd[0].keys & USE != 0, mut ev, mut log)
     if did == 1 && still == 0 {
-        let g = gun(p.gun_id())
-        for k in 0..g.pellets {
-            let (dx, dy, dz) = aim(p, g, k)
-            say(mut ev, mut log, shot(p, who, k, cast(w, p.x, p.y + p.height - EYE, p.z, dx, dy, dz, FAR, THIN | CLIP), dx, dy, dz))
+        let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
+        volley(p, who.to_u64(), them, w, mut got, mut ev, mut log)
+        for j in 0..them.len() {
+            let b = got[j]
+            if b.n == 0 { continue }
+            let e = at(E_HIT, who, j.to_u32(), b.much.to_u32(), b.x, b.y, b.z)
+            e.nx = part_of(b).to_f32()
+            say(mut ev, mut log, e)
         }
         recoil(mut p)
+    }
+    if did == 2 && still == 0 {
+        let j = knifed(p, who.to_u64(), them, w)
+        if j < them.len() {
+            let e = at(E_HIT, who, j.to_u32(), CUT.to_u32(), them[j].x, them[j].y + 1.2, them[j].z)
+            e.nx = 1.0
+            say(mut ev, mut log, e)
+        }
     }
     ps[0] = p
 }

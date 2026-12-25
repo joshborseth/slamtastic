@@ -1,0 +1,46 @@
+/** Our own hits. By the server's own rules the page knows whom a shot meets as it leaves the gun, and shows it in that very frame. The server's word settles it.
+ *  Only a kill waits for that word: a hit it does not confirm was a tick too many, a kill would be a lie. */
+import * as L from '../../shared/layout.ts'
+import type { Seen, Snapshot } from '../../shared/net.ts'
+import type { Game } from '../game.ts'
+import { clamp } from './util.ts'
+
+const P = L.Pose, SEATS = 8
+/** Everyone of the other side as they stood at `tick`, one body for each seat, the way the rules remember it. Who is not there has no height. */
+export function stood(out: Float32Array, snaps: readonly Snapshot[], tick: number, team: number, free: (s: Seen) => boolean) {
+  out.fill(0, 0, SEATS * L.PoseWords)
+  let a = snaps[0], b = a; for (const s of snaps) { if (s.tick <= tick) a = b = s; else { b = s; break } }
+  if (!a) return
+  const k = b.tick > a.tick ? clamp((tick - a.tick) / (b.tick - a.tick)) : 0
+  for (const s of b.seen) {
+    if (s.team === team || !s.alive || !free(s)) continue
+    const p = a.seen.find(x => x.seat === s.seat) ?? s, q = Math.abs(p.x - s.x) + Math.abs(p.y - s.y) + Math.abs(p.z - s.z) > 3 ? s : p, o = s.seat * L.PoseWords
+    out[o + P.x] = q.x + (s.x - q.x) * k; out[o + P.y] = q.y + (s.y - q.y) * k; out[o + P.z] = q.z + (s.z - q.z) * k; out[o + P.h] = q.h + (s.h - q.h) * k
+  }
+}
+
+export class Hits {
+  /** Hits the server has not answered yet. */
+  private open: { seq: number; seat: number; much: number }[] = []
+  constructor(private g: Game) {}
+  /** Tells the rules who can be hit just now. False when nobody can. */
+  aim() {
+    const g = this.g, s = g.last; if (!s || s.match[L.Match.phase] !== 1 || !g.alive) return false
+    // Whoever is down by the last word, or will be by what is still on its way, only stands in the picture any more.
+    stood(g.rules.them.f, g.snaps, g.tick, g.team, x => { const now = s.seen.find(y => y.seat === x.seat); return !!now?.alive && now.hp > this.dealt(x.seat) })
+    return true
+  }
+  private dealt(seat: number) { let n = 0; for (const o of this.open) if (o.seat === seat) n += o.much; return n }
+  /** A shot of ours, or the blade, met somebody. */
+  guess(seq: number, seat: number, much: number, x: number, y: number, z: number, zone: number) {
+    const g = this.g; if (g.last!.seen.find(s => s.seat === seat)?.safe) return
+    this.open.push({ seq, seat, much })
+    const e = { kind: L.E_HIT, a: g.me, b: seat, v: much, x, y, z, nx: zone, ny: 0, nz: 0 }; g.calls.struck(e); g.news.struck(e, g.me)
+  }
+  /** The server's word on all our shots up to `s.ack`: marks what has been shown already, and forgets what it did not confirm. */
+  settle(s: Snapshot) {
+    if (!this.open.length) return
+    for (const e of s.events) if (e.kind === L.E_HIT && e.a === this.g.me && e.b !== e.a) { const i = this.open.findIndex(o => o.seat === e.b && o.seq <= s.ack); if (i >= 0) { this.open.splice(i, 1); e.told = true } }
+    this.open = this.open.filter(o => o.seq > s.ack)
+  }
+}

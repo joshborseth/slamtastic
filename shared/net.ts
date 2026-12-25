@@ -65,7 +65,7 @@ export type Seen = {
   ads: number; sprint: number; reload: number; melee: number; nade: number; swap: number; gun: number; hp: number
   kills: number; deaths: number; assists: number; score: number; team: number; spawn: number
 }
-export type Happening = { kind: number; a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number; nz: number }
+export type Happening = { kind: number; a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; /** The page has shown this hit of ours already. */ told?: boolean }
 export type Snapshot = {
   tick: number; ack: number; queued: number
   /** The player's own record and the match, word for word. */

@@ -56,8 +56,7 @@ export class Calls {
     this.medals.hit(e)
     if (e.a === me && e.b !== me) {
       g.story.hits++; if (head) g.story.heads++
-      hud.hit(head, dead); sound.play(dead ? (head ? 'headkill' : 'kill') : head ? 'head' : 'hit'); if (e.nx === 1 && !dead) sound.play('armour', { gain: 0.45 }); if (g.rules.own.f[P.melee_t] > 0) sound.play('knifehit')
-      const o = g.people.get(e.b); if (o) o.hitAt = g.time
+      if (dead) { hud.hit(head, true); sound.play(head ? 'headkill' : 'kill') } else if (!e.told) this.struck(e)
     }
     if (e.b === me) {
       const from = g.people.get(e.a)?.at, f = g.rules.own.f
@@ -65,6 +64,12 @@ export class Calls {
       if (yaw !== undefined) hud.hurt(yaw)
       g.eyes.hit(e.v, yaw === undefined ? 0 : yaw - g.input.yaw); sound.play('hurt', { gain: clamp(0.6 + e.v / 90, 0.6, 1.4) }); g.input.shake(0.5, 0.6, 90)
     }
+  }
+  /** We hit somebody: a tick in the sights and in the ears. As a rule the page knows it as the shot leaves the gun, long before the server says so. */
+  struck(e: Happening) {
+    const g = this.g, head = e.nx === 2, o = g.people.get(e.b)
+    g.hud.hit(head, false); g.sound.play(head ? 'head' : 'hit'); if (g.rules.own.f[P.melee_t] > 0) g.sound.play('knifehit')
+    if (o) o.hitAt = g.time
   }
   private scored(e: Happening) {
     const g = this.g, good = this.ours(e.a), { hud, sound } = g

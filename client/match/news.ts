@@ -30,15 +30,7 @@ export class News {
         break
       }
       case L.E_PELLET: if (!mine) { const from = o ? o.man.muzzle(new V()) : at; fx.tracer(from, at, BREAKER, o?.seen?.team !== g.team); this.landed(e.v, at, new V(e.nx, e.ny, e.nz), at.clone().sub(from).normalize(), BREAKER, false) } break
-      case L.E_HIT: {
-        if (g.trainer?.targets.hit(e, g.self.gun)) break
-        const m = g.people.get(e.b), from = mine ? g.view.camera.position : (o?.man.root.position ?? at), dir = at.clone().sub(from).normalize(), head = e.nx === 2
-        if (mine && eyes !== g.me && e.b !== eyes) { g.hud.hit(e.nx === 2, e.ny === 1); s.play(e.ny === 1 ? 'kill' : 'hit') }
-        if (e.b !== eyes) { fx.blood(at, dir, e.v, head, e.ny === 1); if (!head) fx.armour(at, dir, this.colour(e.b), e.v, e.ny === 1); s.play(e.ny === 1 && head ? 'gore' : 'flesh', { at }) } else if (e.ny === 1) fx.blood(at, dir, e.v, head, true)
-        if (e.ny !== 1) g.people.cry(e.b, 'hurt', eyes, clamp(0.55 + e.v / 80, 0.6, 1.2))
-        if (m) { m.man.hit(at, dir, clamp(e.v / 40, 0.4, 1.6)); m.man.paint.own.uWet.value = clamp(m.man.paint.own.uWet.value + e.v / 400) }
-        break
-      }
+      case L.E_HIT: this.struck(e, eyes); break
       case L.E_KILL: {
         if (g.trainer?.targets.get(e.b)) break
         // A shot through the head leaves no time for it.
@@ -47,6 +39,7 @@ export class News {
         if (e.b !== eyes) fx.kill(at.clone().setY(at.y + 1.15), push.clone().normalize(), this.colour(e.b), mine)
         if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : { kind: 'kill', tick: g.tick, by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z] })
         else { const v = g.people.get(e.b); if (v) g.people.fall(e.b, push, new V(v.seen?.vx, v.seen?.vy, v.seen?.vz), 0, at) }
+        const v = g.people.get(e.b); if (v && !g.replay.on) v.fell = g.last!.tick
         break
       }
       case L.E_JUMP: if (!mine) s.play('jump', { at }); break
@@ -63,6 +56,16 @@ export class News {
       case L.E_TOSS: s.play('toss', { at }); break
       case L.E_SPAWN: { const v = g.people.get(e.a); if (v) { v.man.rise(); v.gone = false; v.last.copy(at) } break }
     }
+  }
+  /** Somebody is hit: the body gives way, and what flies from it. */
+  struck(e: Happening, eyes: number) {
+    const g = this.g, s = g.sound, fx = g.fx, mine = e.a === eyes, dead = e.ny === 1, head = e.nx === 2, at = new V(e.x, e.y, e.z)
+    if (g.trainer?.targets.hit(e, g.self.gun) || (e.told && !dead)) return
+    const m = g.people.get(e.b), from = mine ? g.view.camera.position : (g.people.get(e.a)?.man.root.position ?? at), dir = at.clone().sub(from).normalize()
+    if (mine && eyes !== g.me && e.b !== eyes) { g.hud.hit(head, dead); s.play(dead ? 'kill' : 'hit') }
+    if (e.b !== eyes) { fx.blood(at, dir, e.v, head, dead); if (!head) fx.armour(at, dir, this.colour(e.b), e.v, dead); s.play(dead && head ? 'gore' : 'flesh', { at }) } else if (dead) fx.blood(at, dir, e.v, head, true)
+    if (!dead) g.people.cry(e.b, 'hurt', eyes, clamp(0.55 + e.v / 80, 0.6, 1.2))
+    if (m) { m.man.hit(at, dir, clamp(e.v / 40, 0.4, 1.6)); m.man.paint.own.uWet.value = clamp(m.man.paint.own.uWet.value + e.v / 400) }
   }
   /** A bullet meets something solid. `v` is what the rules say it hit, `way` how it flew. */
   landed(v: number, at: V, n: V, way: V, gun: number, loud = true) {

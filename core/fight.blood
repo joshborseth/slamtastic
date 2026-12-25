@@ -169,6 +169,12 @@ fn where_was(m: Match, ps: [Player], past: [Pose], j: u64, view: f32) -> Pose {
     if m.tick > 30 { seen(past, j, view) } else { Pose { x: ps[j].x, y: ps[j].y, z: ps[j].z, h: ps[j].height } }
 }
 
+/// Everyone player `i` may hit, where they stood on that player's screen.
+fn aimed_at(m: Match, ps: [Player], past: [Pose], i: u64, view: f32, mut them: [Pose]) {
+    let when = cap(view, m.tick.to_f32() - 26.0, m.tick.to_f32())
+    for j in 0..SEATS { if j != i && ps[j].active == 1 && ps[j].alive == 1 && ps[j].team != ps[i].team { them[j] = where_was(m, ps, past, j, when) } }
+}
+
 pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32, zone: u32, x: f32, y: f32, z: f32, mut ev: [Event], mut log: [u32]) {
     if ps[j].alive == 0 || ps[j].safe_t > 0.0 || m.phase != 1 { return }
     let took = lo(ps[j].hp, much)
@@ -209,27 +215,29 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
     say(mut ev, mut log, n)
 }
 
-/// Fires one shot and hurts whoever is first in the way of each pellet.
-pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
-    let p = ps[i]
+/// Nobody to hit: a body without height is not there.
+pub const NOBODY: Pose = Pose { x: 0.0, y: 0.0, z: 0.0, h: 0.0 }
+/// What one shot did to one body, and where its last pellet went in.
+@derive(Copy)
+pub struct Wound { much: f32, n: u32, heads: u32, trunks: u32, x: f32, y: f32, z: f32 }
+pub const NO_WOUND: Wound = Wound { much: 0.0, n: 0, heads: 0, trunks: 0, x: 0.0, y: 0.0, z: 0.0 }
+/// The part that is told: the head (2), the trunk (1) or the legs (0).
+pub fn part_of(b: Wound) -> u32 { if b.heads * 2 >= b.n { 2 } else if b.trunks > 0 { 1 } else { 0 } }
+
+/// Follows each pellet of a shot to the first thing in its way and adds up what it does to the bodies in `them`, one for each seat.
+/// One blast is one wound, however many pellets it takes. The server and the page both ask this, so they agree on who is hit.
+pub fn volley(p: Player, i: u64, them: [Pose], w: World, mut got: [Wound], mut ev: [Event], mut log: [u32]) {
     let g = gun(p.gun_id())
     let oy = p.y + p.height - EYE
-    let when = cap(view, m.tick.to_f32() - 26.0, m.tick.to_f32())
-    // One blast is one wound, however many pellets it takes.
-    let sum: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    let heads: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
-    let trunks: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
-    let hits: [Hit; 8] = [NO_HIT, NO_HIT, NO_HIT, NO_HIT, NO_HIT, NO_HIT, NO_HIT, NO_HIT]
     for k in 0..g.pellets {
         let (dx, dy, dz) = aim(p, g, k)
         let wall = cast(w, p.x, oy, p.z, dx, dy, dz, FAR, THIN | CLIP)
         let best = wall.t
         let who: u64 = 99
         let zone: u32 = 0
-        for j in 0..SEATS {
-            if j == i || ps[j].active == 0 || ps[j].alive == 0 || ps[j].team == p.team { continue }
-            let b = where_was(m, ps, past, j, when)
-            let (t, part) = ray_body(b, p.x, oy, p.z, dx, dy, dz)
+        for j in 0..them.len() {
+            if j == i || them[j].h <= 0.0 { continue }
+            let (t, part) = ray_body(them[j], p.x, oy, p.z, dx, dy, dz)
             if t < best {
                 best = t
                 who = j
@@ -239,22 +247,31 @@ pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, vie
         let e = shot(p, i.to_u32(), k, wall, dx, dy, dz)
         if who < SEATS {
             e = at(e.kind, e.a, e.b, ON_BODY + who.to_u32(), p.x + dx * best, oy + dy * best, p.z + dz * best)
-            sum[who] = sum[who] + damage_at(g, best) * (if zone == 2 { g.head } else if zone == 0 { g.legs } else { 1.0 })
-            if zone == 2 { heads[who] = heads[who] + 1 }
-            if zone == 1 { trunks[who] = trunks[who] + 1 }
-            hits[who] = Hit { t: best, nx: e.x, ny: e.y, nz: e.z, brush: hits[who].brush + 1, hit: 1 }
+            let b = got[who]
+            b.much += damage_at(g, best) * (if zone == 2 { g.head } else if zone == 0 { g.legs } else { 1.0 })
+            b.n += 1
+            if zone == 2 { b.heads += 1 }
+            if zone == 1 { b.trunks += 1 }
+            b.x = e.x
+            b.y = e.y
+            b.z = e.z
+            got[who] = b
         }
         say(mut ev, mut log, e)
     }
-    for j in 0..SEATS {
-        let n = hits[j].brush
-        if n == 0 { continue }
-        let zone: u32 = if heads[j] * 2 >= n { 2 } else if trunks[j] > 0 { 1 } else { 0 }
-        hurt(mut m, mut ps, i, j, sum[j], p.gun_id(), zone, hits[j].nx, hits[j].ny, hits[j].nz, mut ev, mut log)
-    }
 }
 
-const NO_HIT: Hit = Hit { t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0, brush: 0, hit: 0 }
+/// Fires one shot and hurts whoever is first in the way of each pellet.
+pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
+    let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
+    aimed_at(m, ps, past, i, view, mut them)
+    let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
+    volley(ps[i], i, them, w, mut got, mut ev, mut log)
+    for j in 0..SEATS {
+        let b = got[j]
+        if b.n > 0 { hurt(mut m, mut ps, i, j, b.much, ps[i].gun_id(), part_of(b), b.x, b.y, b.z, mut ev, mut log) }
+    }
+}
 
 /// What is told about pellet `k` of a shot that ended at `h`.
 pub fn shot(p: Player, id: u32, k: u32, h: Hit, dx: f32, dy: f32, dz: f32) -> Event {
@@ -265,28 +282,35 @@ pub fn shot(p: Player, id: u32, k: u32, h: Hit, dx: f32, dy: f32, dz: f32) -> Ev
     e
 }
 
-/// The knife. It reaches whoever stood in front of it on the attacker's screen, like a shot does.
-pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
-    let p = ps[i]
-    let when = cap(view, m.tick.to_f32() - 26.0, m.tick.to_f32())
+/// Whom the knife reaches: whoever of `them` stands nearest in front. SEATS or more is nobody.
+pub fn knifed(p: Player, i: u64, them: [Pose], w: World) -> u64 {
     let fx = 0.0 - std.f32.sin(p.yaw)
     let fz = 0.0 - std.f32.cos(p.yaw)
     let best: f32 = 2.3
     let who: u64 = 99
-    for j in 0..SEATS {
-        if j == i || ps[j].active == 0 || ps[j].alive == 0 || ps[j].team == p.team { continue }
-        let o = where_was(m, ps, past, j, when)
-        if std.f32.abs(o.y - p.y) > 1.5 { continue }
+    for j in 0..them.len() {
+        let o = them[j]
+        if j == i || o.h <= 0.0 || std.f32.abs(o.y - p.y) > 1.5 { continue }
         let d = len2(o.x - p.x, o.z - p.z)
         if d < best && ((o.x - p.x) * fx + (o.z - p.z) * fz) / hi(d, 0.01) > 0.72 && sees(w, p.x, p.y + 1.2, p.z, o.x, o.y + 1.0, o.z) {
             best = d
             who = j
         }
     }
-    if who > SEATS { return }
+    who
+}
+const CUT: f32 = 65.0
+
+/// The knife. It reaches whoever stood in front of it on the attacker's screen, like a shot does.
+pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
+    let p = ps[i]
+    let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
+    aimed_at(m, ps, past, i, view, mut them)
+    let who = knifed(p, i, them, w)
+    if who >= SEATS { return }
     let o = ps[who]
-    let behind = fx * (0.0 - std.f32.sin(o.yaw)) + fz * (0.0 - std.f32.cos(o.yaw)) > 0.5
-    hurt(mut m, mut ps, i, who, if behind { 150.0 } else { 65.0 }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
+    let behind = std.f32.sin(p.yaw) * std.f32.sin(o.yaw) + std.f32.cos(p.yaw) * std.f32.cos(o.yaw) > 0.5
+    hurt(mut m, mut ps, i, who, if behind { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
 }
 
 pub fn lob(ps: [Player], mut pr: [Proj], i: u64, mut ev: [Event], mut log: [u32]) {
