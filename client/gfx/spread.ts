@@ -6,20 +6,27 @@ type Job = Generator<void, void>
 class Spread {
   /** Whether a match is on the screen. */
   gentle = false
-  private jobs: { job: Job; done(): void; bad(e: unknown): void }[] = []; private running = false; private r!: WebGLRenderer
+  /** Whether a loading screen is up, where nobody waits for a frame. */
+  haste = false
+  private jobs: { job: Job; done(): void; bad(e: unknown): void }[] = []; private running = false; private r!: WebGLRenderer; private under: WebGLSync[] = []
   start(r: WebGLRenderer) { this.r = r }
   /** Done when all of the job is. */
   run(job: Job) { return new Promise<void>((done, bad) => { this.jobs.push({ job, done, bad }); if (!this.running) { this.running = true; setTimeout(this.some, 0) } }) }
-  /** The card has lost everything, and with it what the jobs were made of. */
-  drop() { this.jobs = [] }
+  /** The card has lost everything, and with it what the jobs were made of. Nobody shall wait for them. */
+  drop() { for (const j of this.jobs) j.done(); this.jobs = [] }
   private step() {
     const j = this.jobs[0]
     try { if (j.job.next().done) { this.jobs.shift(); j.done() } } catch (e) { this.jobs.shift(); j.bad(e) }
   }
   private some = () => {
-    const { gentle } = this, end = performance.now() + 5
-    if (this.jobs.length) { do this.step(); while (!gentle && this.jobs.length && performance.now() < end); this.r.resetState() }
-    if (!this.jobs.length) this.running = false; else if (gentle) requestAnimationFrame(this.some); else setTimeout(this.some, 3)
+    const { gentle, haste, under } = this, gl = this.r.getContext() as WebGL2RenderingContext, end = performance.now() + (haste ? 12 : 5)
+    while (under.length && (gl.isContextLost() || gl.getSyncParameter(under[0], gl.SYNC_STATUS) === gl.SIGNALED)) gl.deleteSync(under.shift()!)
+    if (!this.jobs.length) { for (const u of under.splice(0)) gl.deleteSync(u); this.running = false; return }
+    // The card never has more than two lots before it: given more, it would make the page wait instead.
+    if (under.length > 1) return void setTimeout(this.some, 2)
+    do this.step(); while (!gentle && this.jobs.length && performance.now() < end)
+    this.r.resetState(); const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (mark) under.push(mark); gl.flush()
+    if (gentle) requestAnimationFrame(this.some); else setTimeout(this.some, haste ? 0 : 3)
   }
 }
 export const spread = new Spread()

@@ -1,6 +1,7 @@
 /** Two things light does that no wall can bake: it is lost where things meet, and it shows in the air. Both are worked out at half the size, together, and laid over the picture. */
 import * as THREE from 'three'
 import { air, NO_SUN } from './air.ts'
+import { retire } from './free.ts'
 import { mirror } from './mirror.ts'
 import { HELD, pass, sheet, type Painter, type Stage } from './passes.ts'
 import type { World } from './world.ts'
@@ -139,5 +140,5 @@ export class Shade {
     s.uTex.value = this.raw.texture; s.uNear2.value = this.near2.texture; s.uSize2.value.set(hw, hh)
     p.draw(this.soft, this.out, hw, hh)
   }
-  dispose() { for (const t of [this.near2, this.raw, this.out]) t.dispose(); for (const m of [...this.all, this.mirror]) m.dispose(); this.mean?.dispose() }
+  dispose() { for (const t of [this.near2, this.raw, this.out]) t.dispose(); retire([...this.all, this.mirror]); this.mean?.dispose() }
 }

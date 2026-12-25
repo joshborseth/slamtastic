@@ -2,16 +2,17 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { kept } from '../free.ts'
 import { lit, shared } from '../materials.ts'
 
 type Bit = [THREE.BufferGeometry, number, number, number]
-/** One mesh from many bits, each with its colour, roughness and metalness. */
-function build(bits: Bit[]) {
-  const list = bits.map(([g, c, rough, metal]) => {
+/** One mesh from many bits, each with its colour, roughness and metalness. Bits of the same name are put together only once. */
+function build(name: string, bits: () => Bit[]) {
+  const m = new THREE.Mesh(kept(name, () => mergeGeometries(bits().map(([g, c, rough, metal]) => {
     const f = g.index ? g.toNonIndexed() : g, n = f.attributes.position.count, rgb = new THREE.Color(c), col = new Float32Array(n * 3), sur = new Float32Array(n * 2); f.deleteAttribute('uv')
     for (let i = 0; i < n; i++) { col.set([rgb.r, rgb.g, rgb.b], i * 3); sur.set([rough, metal], i * 2) }
     f.setAttribute('color', new THREE.BufferAttribute(col, 3)); f.setAttribute('finish', new THREE.BufferAttribute(sur, 2)); return f
-  }), m = new THREE.Mesh(mergeGeometries(list), (paint ??= finish()))
+  }))), (paint ??= finish()))
   m.layers.set(1); m.receiveShadow = true; m.frustumCulled = false
   return m
 }
@@ -40,13 +41,13 @@ function cheek(x: number) {
 export const ROPE = 0.17
 /** What one rides a rope with. The bar in the fist lies along x with its middle at 0. The head sits on the rope, which runs along its z through its middle. */
 export function trolley() {
-  const root = new THREE.Group(), head = new THREE.Group(), wheels = [-0.043, 0.043].map(z => { const m = build([[wheel(), STEEL, 0.22, 1], [rod(0.0075, 0.03, 'x'), DARK, 0.4, 0.8]]); m.position.set(0, 0.0335, z); return m })
-  const grip = build([
+  const root = new THREE.Group(), head = new THREE.Group(), wheels = [-0.043, 0.043].map(z => { const m = build('wheel', () => [[wheel(), STEEL, 0.22, 1], [rod(0.0075, 0.03, 'x'), DARK, 0.4, 0.8]]); m.position.set(0, 0.0335, z); return m })
+  const grip = build('grip', () => [
     [rod(0.0128, 0.112, 'x'), 0x17181a, 0.9, 0], ...Array.from({ length: 9 }, (_, i) => [rod(0.014, 0.0055, 'x', -0.048 + i * 0.012), 0x24272a, 0.82, 0] as Bit),
     ...[-1, 1].flatMap(x => [[rod(0.0172, 0.009, 'x', x * 0.0605), ORANGE, 0.42, 0.15], [new THREE.SphereGeometry(0.0118, 14, 10).translate(x * 0.0715, 0, 0), STEEL, 0.3, 1], [bar(0.0056, [x * 0.0715, 0, 0], [x * 0.0115, 0.0925, 0]), STEEL, 0.3, 1], [bar(0.0078, [x * 0.0505, 0.0325, 0], [x * 0.036, 0.0548, 0]), DARK, 0.7, 0]] as Bit[]),
     [box(0.034, 0.013, 0.02, 0, 0.0935, 0, 0.004), DARK, 0.45, 0.7],
   ])
-  const body = build([
+  const body = build('trolley', () => [
     [cheek(-0.0205), ORANGE, 0.34, 0.45], [cheek(0.0205), ORANGE, 0.34, 0.45], [box(0.036, 0.016, 0.026, 0, -0.05, 0, 0.003), DARK, 0.4, 0.8], [rod(0.0085, 0.022, 'y', 0, -0.066, 0), STEEL, 0.25, 1], [rod(0.0125, 0.006, 'y', 0, -0.0665, 0, 0.0125, 6), STEEL, 0.25, 1],
     ...[[-0.043, 0.0335], [0.043, 0.0335], [0, -0.05]].flatMap(([z, y]) => [-1, 1].flatMap(x => [[rod(0.0085, 0.004, 'x', x * 0.0245, y, z, 0.0085, 6), STEEL, 0.25, 1], [rod(0.0042, 0.0075, 'x', x * 0.0245, y, z), DARK, 0.4, 0.9]] as Bit[])),
   ])
@@ -56,10 +57,10 @@ export function trolley() {
 
 /** A hand-held arming set: screen, keys, a lamp and an antenna. It lies flat, its top edge toward -z. */
 export function device() {
-  const root = new THREE.Group(), keys: Bit[] = []
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) keys.push([box(0.0165, 0.006, 0.0115, -0.0225 + x * 0.0225, 0.0185, 0.012 + y * 0.0155, 0.0024), y === 3 && x !== 1 ? (x ? 0x2f8a4a : 0xa12c1d) : 0x3d4247, 0.7, 0])
-  const body = build([
-    [box(0.094, 0.03, 0.165, 0, 0, 0, 0.007), 0x2c3134, 0.62, 0.1], [box(0.102, 0.022, 0.034, 0, 0, -0.068, 0.006), 0x15171a, 0.75, 0], [box(0.102, 0.022, 0.03, 0, 0, 0.07, 0.006), 0x15171a, 0.75, 0], [box(0.08, 0.006, 0.062, 0, 0.0145, -0.038, 0.0025), 0x0d0e10, 0.35, 0.2], ...keys,
+  const root = new THREE.Group()
+  const keys = () => [0, 1, 2, 3].flatMap(y => [0, 1, 2].map(x => [box(0.0165, 0.006, 0.0115, -0.0225 + x * 0.0225, 0.0185, 0.012 + y * 0.0155, 0.0024), y === 3 && x !== 1 ? (x ? 0x2f8a4a : 0xa12c1d) : 0x3d4247, 0.7, 0] as Bit))
+  const body = build('device', () => [
+    [box(0.094, 0.03, 0.165, 0, 0, 0, 0.007), 0x2c3134, 0.62, 0.1], [box(0.102, 0.022, 0.034, 0, 0, -0.068, 0.006), 0x15171a, 0.75, 0], [box(0.102, 0.022, 0.03, 0, 0, 0.07, 0.006), 0x15171a, 0.75, 0], [box(0.08, 0.006, 0.062, 0, 0.0145, -0.038, 0.0025), 0x0d0e10, 0.35, 0.2], ...keys(),
     [rod(0.0065, 0.03, 'z', 0.034, 0.004, -0.09), 0x17191b, 0.5, 0.4], [rod(0.0036, 0.1, 'z', 0.034, 0.004, -0.15, 0.0028), 0x101113, 0.8, 0], [rod(0.004, 0.012, 'y', -0.04, 0.02, -0.072), STEEL, 0.3, 1], ...[[-0.043, 0.074], [0.043, 0.074], [-0.043, -0.074], [0.043, -0.074]].map(([x, z]) => [rod(0.0036, 0.004, 'y', x, 0.0125, z, 0.0036, 6), STEEL, 0.35, 1] as Bit),
   ])
   const u = { uK: { value: 0 }, uTime: shared.time, uCut: { value: 0 } }

@@ -1,6 +1,6 @@
 /** Air that bends what one sees through it: heat over fire and hot steel, and the pressure of a blast. A small picture of its own, which the lens looks up. */
 import * as THREE from 'three'
-import { compiled, sheet } from '../passes.ts'
+import { compile, compiled, sheet } from '../passes.ts'
 import { Bits } from './bits.ts'
 
 const WIDE = 480, HIGH = 270
@@ -14,6 +14,6 @@ export class Warps {
     this.out ??= sheet(WIDE, HIGH, { format: THREE.RGFormat, type: THREE.HalfFloatType }); this.shrink.value.set(w / WIDE, h / HIGH)
     r.setRenderTarget(this.out); r.clear(); r.render(this.scene, eye); return this.out.texture
   }
-  warm(r: THREE.WebGLRenderer, eye: THREE.Camera) { return compiled(r, this.scene, eye) }
+  async warm(r: THREE.WebGLRenderer, eye: THREE.Camera) { await compiled(r, await compile(r, this.scene, eye)) }
   dispose() { this.out?.dispose() }
 }

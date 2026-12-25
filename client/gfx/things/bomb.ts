@@ -3,27 +3,28 @@ import * as THREE from 'three'
 import { AIR, air } from '../air.ts'
 import { shared } from '../materials.ts'
 import { airy, energy } from './energy.ts'
-import { Machine } from './kit.ts'
+import { machine } from './kit.ts'
 
 const RED = new THREE.Color(1, 0.1, 0.03)
 export class Bomb extends THREE.Group {
   private left = { value: -1 }; private lamp = { value: new THREE.Color() }; private beat = { value: 0 }; private beam: THREE.Object3D
   constructor() {
     super()
-    const m = new Machine(), shell = 0x3b4032, dark = 0x17191a, steel = 0x6d7376
-    m.box(0.5, 0.11, 0.36, shell, { at: [0, 0.075, 0], metal: 0.25, rough: 0.6 }).box(0.46, 0.03, 0.32, dark, { at: [0, 0.135, 0], metal: 0.3, rough: 0.55 })
-    for (const x of [-1, 1]) for (const z of [-1, 1]) m.box(0.075, 0.13, 0.075, 0x1f2223, { at: [x * 0.222, 0.075, z * 0.152], metal: 0.4, rough: 0.5 }, 0.22)
-    for (const x of [-0.12, 0.12]) m.box(0.035, 0.125, 0.375, 0x52584a, { at: [x, 0.077, 0], metal: 0.3, rough: 0.65 })
-    // Three canisters under a strap, with a band of warning paint.
-    for (let i = 0; i < 3; i++) { const z = -0.1 + i * 0.1; m.add(new THREE.CapsuleGeometry(0.043, 0.2, 6, 18), 0x7d1a0e, { at: [-0.085, 0.185, z], turn: [0, 0, Math.PI / 2], metal: 0.35, rough: 0.38 }).tube(0.0445, 0.0445, 0.035, 0xd8a012, { at: [-0.13, 0.185, z], turn: [0, 0, Math.PI / 2], rough: 0.45 }).tube(0.045, 0.045, 0.012, dark, { at: [-0.03, 0.185, z], turn: [0, 0, Math.PI / 2], metal: 0.7, rough: 0.4 }).tube(0.016, 0.014, 0.03, steel, { at: [0.045, 0.185, z], turn: [0, 0, -Math.PI / 2], metal: 1, rough: 0.25 }, 10) }
-    m.box(0.03, 0.014, 0.27, 0x24282a, { at: [-0.085, 0.229, 0], metal: 0.6, rough: 0.5 })
-    // The box that decides, tilted toward whoever kneels in front of it.
-    m.box(0.17, 0.07, 0.25, 0x202425, { at: [0.142, 0.18, 0], turn: [0, 0, -0.22], metal: 0.45, rough: 0.45 })
-    m.cable([[0.06, 0.185, -0.1], [0.09, 0.25, -0.12], [0.12, 0.23, -0.1], [0.12, 0.2, -0.08]], 0.007, 0xb01d10, { rough: 0.4 }).cable([[0.06, 0.185, 0], [0.085, 0.265, 0.01], [0.11, 0.24, 0.02], [0.1, 0.2, 0.03]], 0.007, 0x1b4fae, { rough: 0.4 }).cable([[0.06, 0.185, 0.1], [0.09, 0.26, 0.13], [0.13, 0.24, 0.12], [0.13, 0.2, 0.1]], 0.007, 0xc9a015, { rough: 0.4 })
-    m.tube(0.005, 0.003, 0.2, dark, { at: [0.2, 0.28, -0.13], metal: 0.8, rough: 0.4 }, 8).tube(0.012, 0.012, 0.03, dark, { at: [0.2, 0.19, -0.13], metal: 0.6, rough: 0.4 }, 10).add(new THREE.SphereGeometry(0.011, 10, 8), 0x220500, { at: [0.2, 0.385, -0.13], glow: 1 })
-    for (const z of [-1, 1]) m.box(0.02, 0.02, 0.1, steel, { at: [0.0, 0.11, z * 0.19], metal: 1, rough: 0.3 }).hoop(0.045, 0.008, steel, { at: [0, 0.1, z * 0.195], metal: 1, rough: 0.3 }, Math.PI, 16)
-    m.add(new THREE.TorusGeometry(0.06, 0.0045, 6, 40), 0x111111, { at: [-0.215, 0.153, 0], turn: [Math.PI / 2, 0, 0], glow: 0.35 })
-    const body = m.mesh(this.lamp); this.add(body)
+    this.add(machine('bomb', this.lamp, 0, m => {
+      const shell = 0x3b4032, dark = 0x17191a, steel = 0x6d7376
+      m.box(0.5, 0.11, 0.36, shell, { at: [0, 0.075, 0], metal: 0.25, rough: 0.6 }).box(0.46, 0.03, 0.32, dark, { at: [0, 0.135, 0], metal: 0.3, rough: 0.55 })
+      for (const x of [-1, 1]) for (const z of [-1, 1]) m.box(0.075, 0.13, 0.075, 0x1f2223, { at: [x * 0.222, 0.075, z * 0.152], metal: 0.4, rough: 0.5 }, 0.22)
+      for (const x of [-0.12, 0.12]) m.box(0.035, 0.125, 0.375, 0x52584a, { at: [x, 0.077, 0], metal: 0.3, rough: 0.65 })
+      // Three canisters under a strap, with a band of warning paint.
+      for (let i = 0; i < 3; i++) { const z = -0.1 + i * 0.1; m.add(new THREE.CapsuleGeometry(0.043, 0.2, 6, 18), 0x7d1a0e, { at: [-0.085, 0.185, z], turn: [0, 0, Math.PI / 2], metal: 0.35, rough: 0.38 }).tube(0.0445, 0.0445, 0.035, 0xd8a012, { at: [-0.13, 0.185, z], turn: [0, 0, Math.PI / 2], rough: 0.45 }).tube(0.045, 0.045, 0.012, dark, { at: [-0.03, 0.185, z], turn: [0, 0, Math.PI / 2], metal: 0.7, rough: 0.4 }).tube(0.016, 0.014, 0.03, steel, { at: [0.045, 0.185, z], turn: [0, 0, -Math.PI / 2], metal: 1, rough: 0.25 }, 10) }
+      m.box(0.03, 0.014, 0.27, 0x24282a, { at: [-0.085, 0.229, 0], metal: 0.6, rough: 0.5 })
+      // The box that decides, tilted toward whoever kneels in front of it.
+      m.box(0.17, 0.07, 0.25, 0x202425, { at: [0.142, 0.18, 0], turn: [0, 0, -0.22], metal: 0.45, rough: 0.45 })
+      m.cable([[0.06, 0.185, -0.1], [0.09, 0.25, -0.12], [0.12, 0.23, -0.1], [0.12, 0.2, -0.08]], 0.007, 0xb01d10, { rough: 0.4 }).cable([[0.06, 0.185, 0], [0.085, 0.265, 0.01], [0.11, 0.24, 0.02], [0.1, 0.2, 0.03]], 0.007, 0x1b4fae, { rough: 0.4 }).cable([[0.06, 0.185, 0.1], [0.09, 0.26, 0.13], [0.13, 0.24, 0.12], [0.13, 0.2, 0.1]], 0.007, 0xc9a015, { rough: 0.4 })
+      m.tube(0.005, 0.003, 0.2, dark, { at: [0.2, 0.28, -0.13], metal: 0.8, rough: 0.4 }, 8).tube(0.012, 0.012, 0.03, dark, { at: [0.2, 0.19, -0.13], metal: 0.6, rough: 0.4 }, 10).add(new THREE.SphereGeometry(0.011, 10, 8), 0x220500, { at: [0.2, 0.385, -0.13], glow: 1 })
+      for (const z of [-1, 1]) m.box(0.02, 0.02, 0.1, steel, { at: [0.0, 0.11, z * 0.19], metal: 1, rough: 0.3 }).hoop(0.045, 0.008, steel, { at: [0, 0.1, z * 0.195], metal: 1, rough: 0.3 }, Math.PI, 16)
+      m.add(new THREE.TorusGeometry(0.06, 0.0045, 6, 40), 0x111111, { at: [-0.215, 0.153, 0], turn: [Math.PI / 2, 0, 0], glow: 0.35 })
+    }))
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.225, 0.15), new THREE.ShaderMaterial({
       uniforms: { ...air, uTime: shared.time, uLeft: this.left, uBeat: this.beat }, vertexShader: 'varying vec2 vUv; varying vec3 vP; void main() { vUv = uv; vec4 w = modelMatrix * vec4( position, 1.0 ); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: /* glsl */ `varying vec2 vUv; varying vec3 vP; uniform float uTime, uLeft, uBeat; ${AIR}

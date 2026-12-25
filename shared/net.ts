@@ -26,9 +26,9 @@ export type ToClient =
   /** `run` tells one match from the next, so a page that comes back knows whether it is still in the same one. */
   | { t: 'match'; run: number; key: string; seat: number; map: string; mode: number; kind: 'casual' | 'ranked' | 'private' | 'range'; input: Input | null; warm: boolean; who: Who[] }
   | { t: 'who'; who: Who[] }
-  /** `next` is in how many seconds everybody moves on, `then` what is played there. */
+  /** `next` is in how many seconds everybody moves on, `then` what is played there, at which hour. */
   | { t: 'result'; winner: number; result: Result; next: number; then: { map: string; mode: number } | null }
-  | { t: 'ready'; ready: number; of: number } | { t: 'pong'; at: number; online: number; modes: number[] }
+  | { t: 'ready'; ready: number; of: number } | { t: 'pong'; at: number; online: number; modes: number[]; /** Where whoever asks most likely plays next. */ soon: string }
 
 /** A key nobody has: this move was made while its player was down. It does nothing, not even turn the body, should they be back in play when the server gets to it. */
 export const IDLE = 1024

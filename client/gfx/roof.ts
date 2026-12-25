@@ -14,6 +14,8 @@ export const ROOF = /* glsl */ `
 
 /** What lies on the surfaces of the place that is being built. They learn it as they are made. */
 export const cover = { of: '' as '' | 'wet' | 'snowy' }
+/** Makes something that lies out there. Whatever else is made meanwhile, a gun in the menu for one, stays dry. */
+export function outside<T>(of: typeof cover.of, make: () => T) { cover.of = of; try { return make() } finally { cover.of = '' } }
 export const wetUniforms = { ...roofs, uPools: { value: null as THREE.Texture | null }, uClock: { value: 0 } }
 export const WET_HEAD = /* glsl */ `
   ${ROOF} uniform sampler2D uPools; uniform float uClock;

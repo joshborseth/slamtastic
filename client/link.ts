@@ -26,6 +26,8 @@ export class Net implements Link {
   ping = 0; online = 0
   /** How many play each mode right now. */
   modes = [0, 0, 0]
+  /** Where we most likely play next. */
+  soon = ''
   get playing() { return this.modes.reduce((a, b) => a + b, 0) }
   onMessage: (m: ToClient) => void = () => {}
   onSnapshot: (s: Snapshot, raw: ArrayBuffer) => void = () => {}
@@ -59,7 +61,7 @@ export class Net implements Link {
       const late = this.stuck; this.quiet = 0; if (late) this.onState()
       if (typeof e.data !== 'string') { this.tries = 0; const raw = heard.read(new Uint8Array(e.data)); this.onSnapshot(readSnapshot(raw), raw); return }
       const m = JSON.parse(e.data) as ToClient
-      if (m.t === 'pong') { this.tries = 0; const p = performance.now() - m.at; /* One stall does not make a slow line. */ this.ping = this.ping ? this.ping * 0.7 + Math.min(p, this.ping * 1.5 + 50) * 0.3 : p; this.online = m.online; this.modes = m.modes; this.onState(); return }
+      if (m.t === 'pong') { this.tries = 0; const p = performance.now() - m.at; /* One stall does not make a slow line. */ this.ping = this.ping ? this.ping * 0.7 + Math.min(p, this.ping * 1.5 + 50) * 0.3 : p; this.online = m.online; this.modes = m.modes; this.soon = m.soon; this.onState(); return }
       if (m.t === 'match' || m.t === 'welcome') this.key = m.key
       this.busy = m.t === 'match' || (this.busy && m.t !== 'home' && m.t !== 'lobby' && m.t !== 'queue')
       this.onMessage(m)

@@ -64,7 +64,7 @@ export class Stage {
   }
   closer(d: number) { this.zoom = Math.max(0, Math.min(1, this.zoom + d)) }
   /** Sets it up in the gun room, which has just been loaded. */
-  async open(world: World) {
+  async open(world: World, off: AbortSignal) {
     this.place = world; this.red = false
     world.group.traverse(o => { if (o.userData.cloth) this.cloth = (o as THREE.Mesh).geometry }); this.cloth?.setDrawRange(0, (this.cloth.index!.count / 3) * 2)
     if (!this.hero) {
@@ -75,8 +75,9 @@ export class Stage {
       this.motes = new Motes(sun, new THREE.Color(...sunColor).multiplyScalar(0.5)); this.group.add(this.motes.points)
       this.hung.position.set(1.35, 4.62, -3.88); this.group.add(this.hung)
       void Promise.all([model('front_rope'), model('front_lantern')]).then(([rope, lamp]) => { lamp.position.y = -2.5; this.hung.add(rope, lamp) })
-      await Promise.race([this.hero.man.wear(settings.look), new Promise(r => setTimeout(r, 2500))])
+      await Promise.race([this.hero.man.wear(settings.look), new Promise(r => { setTimeout(r, 2500); off.addEventListener('abort', r) })])
     }
+    if (off.aborted) return
     this.view.scene.add(this.group); this.on = true; this.jump(); this.show()
   }
   /** Before a match: everybody and everything here gives its place on the graphics card back. */

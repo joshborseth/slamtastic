@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { ask } from '../helper.ts'
 import type { Sheet } from '../helper/glass.ts'
 import { FILM, noFilm } from './film.ts'
+import { retire } from './free.ts'
 import { pass, SLIM, sheet, type Painter } from './passes.ts'
 
 const v2 = () => ({ value: new THREE.Vector2() }), none = () => ({ value: null as THREE.Texture | null }), num = (n = 0) => ({ value: n })
@@ -296,6 +297,6 @@ export class Lens {
     e.uTex.value = this.flat.texture; e.uTexel.value.set(1 / this.flat.width, 1 / this.flat.height); e.uPart.value.set(w / this.flat.width, h / this.flat.height); e.uSharp.value = sharp; e.uGrain.value = grain; e.uTime.value = time % 10
     p.draw(this.edges, null)
   }
-  dispose() { for (const t of [...this.levels, ...this.ups, ...this.eyes, this.whole, this.flat, this.soft1, this.soft2, ...this.around]) t.dispose(); for (const m of [...this.all, ...this.last]) m.dispose(); }
+  dispose() { for (const t of [...this.levels, ...this.ups, ...this.eyes, this.whole, this.flat, this.soft1, this.soft2, ...this.around]) t.dispose(); retire([...this.all, ...this.last]) }
 }
 

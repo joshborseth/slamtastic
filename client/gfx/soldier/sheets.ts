@@ -1,7 +1,8 @@
 /** The soldiers' pictures: three stacks of large sheets, filled a tile at a time as people turn up. The card squeezes each tile itself, so nothing waits and all of them together stay small. */
 import * as THREE from 'three'
+import { pixels, type Loose } from '../../carrier.ts'
 import { spread } from '../spread.ts'
-import { HEAD, LINE, PAIR, picture, VERT } from '../squeeze.ts'
+import { HEAD, LINE, PAIR, VERT } from '../squeeze.ts'
 
 export const LAYERS = 11
 const WIDE = 2048, TILE = 1024, WHOLE = 'vec3 whole( vec3 c ) { return mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( 0.04045, c ) ); }\n'
@@ -18,14 +19,14 @@ const FORMATS = { colour: 0x8e8d, slope: 0x8dbd, what: 0x8e8c }
 class Sheets {
   /** What the shader reads. They are there from the start, and fill up. */
   readonly colour = new THREE.ExternalTexture(); readonly slope = new THREE.ExternalTexture(); readonly what = new THREE.ExternalTexture()
-  private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private small = false
+  private gl!: WebGL2RenderingContext; private small = false
   private programs = {} as Record<Kind, WebGLProgram>; private bench!: WebGLTexture; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
   private tiles = new Map<string, Promise<void>>(); private spots = new Map<string, [number, number]>(); private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r })
 
   /** Needs the card once, before anybody is drawn, and again after the card has lost everything. */
   start(r: THREE.WebGLRenderer) {
-    const gl = (this.gl = r.getContext() as WebGL2RenderingContext); this.r = r
+    const gl = (this.gl = r.getContext() as WebGL2RenderingContext)
     this.small = !gl.getExtension('EXT_texture_compression_bptc') || !gl.getExtension('EXT_texture_compression_rgtc')
     const tight = r.capabilities.getMaxAnisotropy(), more = gl.getExtension('EXT_texture_filter_anisotropic')
     for (const k of ['colour', 'slope', 'what'] as const) {
@@ -54,18 +55,15 @@ class Sheets {
   }
   private async fetch(name: string, layer: number, quarter: number) {
     const get = async (k: Kind) => {
-      const im = await picture(`/soldiers/${name}_${k === 'colour' ? 'c' : k === 'slope' ? 'n' : 'm'}.webp`)
-      await this.started
+      const im = await pixels(`/soldiers/${name}_${k === 'colour' ? 'c' : k === 'slope' ? 'n' : 'm'}.webp`); await this.started
       try { await spread.run(this.squeeze(k, im, layer, quarter)) } finally { im.close() }
     }
     await Promise.all([get('colour'), get('slope'), get('what')])
   }
-  private *squeeze(k: Kind, im: ImageBitmap, layer: number, quarter: number) {
+  private *squeeze(k: Kind, im: Loose, layer: number, quarter: number) {
     const gl = this.gl, p = this.programs[k], from = gl.createTexture(), full = k === 'what' ? TILE / 2 : TILE
     const take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
-    take(); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
+    take(); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(im.width, im.height))) + 1, gl.RGBA8, im.width, im.height); im.put(gl); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
     yield; take()
     gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uTile'), 0); const at = gl.getUniformLocation(p, 'uLevel')
     for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c)

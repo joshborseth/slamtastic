@@ -1,12 +1,13 @@
 /** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
 import * as THREE from 'three'
 import { AIRY, deep, eyes } from './air.ts'
+import { breath } from './breath.ts'
 import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
 import { Pace } from './pace.ts'
-import { compiled, HELD, Painter, Stage } from './passes.ts'
+import { compile, compiled, HELD, Painter, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
 import { sheets } from './soldier/sheets.ts'
 import { press } from './squeeze.ts'
@@ -63,13 +64,16 @@ export class View {
     this.renderer.shadowMap.autoUpdate = false
     this.renderer.autoClear = false
     this.renderer.info.autoReset = false
+    // Asked of every program, that would make the page wait for the card each time. `compiled` looks after it.
+    this.renderer.debug.checkShaderErrors = false
     this.painter = new Painter(this.renderer)
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
     this.near.layers.set(1)
     press.start(this.renderer); sheets.start(this.renderer)
     this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth(this.place?.map.water !== undefined)
     this.scene.add(this.mark)
-    addEventListener('resize', () => this.resize())
+    // Somebody who pulls at the window gets the picture stretched until they stop, and then one of the right size.
+    let pulled = 0; addEventListener('resize', () => { clearTimeout(pulled); pulled = window.setTimeout(() => this.resize(), 80) })
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
     // Three.js brings itself back first, because it listened first.
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
@@ -98,12 +102,27 @@ export class View {
   /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
   async warm() {
     await Promise.all([press.settled(), glassReady()])
-    const { stage, shade, moving, lens, painter: p } = this
+    const { shade, moving, lens, painter: p } = this
     p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
-    stage.aimAt()
-    const done = Promise.all([compiled(this.renderer, this.scene, this.camera), this.warps?.warm(this.renderer, this.camera)])
-    this.renderer.setRenderTarget(null)
-    await done.catch(() => {})
+    await Promise.all([this.compile(this.scene).then(m => this.compiled(m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
+  }
+  /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
+  compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }
+  compiled(made: Iterable<THREE.Material>, off?: AbortSignal) { return compiled(this.renderer, made, off) }
+  /** Draws what hangs on `of` once, shown or not, a few things at a time. The first time a shape is drawn it goes to the card, and that must not all fall into one frame. Only while nothing else is drawn. */
+  async rehearse(of: THREE.Object3D, off?: AbortSignal) {
+    const was = new Map<THREE.Object3D, readonly [number, boolean]>(), mine: THREE.Object3D[] = [], eye = new THREE.OrthographicCamera(-400, 400, 400, -400, -600, 600)
+    this.scene.traverse(o => { if ((o as THREE.Mesh).material) { was.set(o, [o.layers.mask, o.visible]); o.layers.mask = 0 } })
+    of.traverse(o => { if (was.has(o)) { mine.push(o); o.visible = true } })
+    eye.rotation.x = -Math.PI / 2; eye.updateMatrixWorld()
+    try {
+      for (let i = 0; i < mine.length && !off?.aborted; i += 4) {
+        const few = mine.slice(i, i + 4); for (const o of few) o.layers.mask = 1
+        this.stage.aimAt(); this.renderer.render(this.scene, eye); this.renderer.setRenderTarget(null)
+        for (const o of few) o.layers.mask = 0
+        await breath()
+      }
+    } finally { for (const [o, [mask, visible]] of was) { o.layers.mask = mask; o.visible = visible } }
   }
   private settle() { this.shade.world(this.place, shared.probes, shared); this.lens.grade(this.place?.film) }
 

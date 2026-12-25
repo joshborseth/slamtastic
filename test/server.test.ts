@@ -247,6 +247,14 @@ test('quick play: warms up alone, starts when somebody comes, and eight at once 
   for (const g of [a, ...more]) g.close()
 })
 
+test('where somebody plays next is told ahead, so their page can have the map by then', async () => {
+  const g = new Guest('Early'), soon = async () => { g.say({ t: 'ping', at: 1 }); return (await g.until('pong')).soon }
+  await g.until('welcome'); const quick = await soon(); g.say({ t: 'quick', mode: -1 }); expect((await g.until('match')).map).toBe(quick); g.say({ t: 'leave' }); await g.until('home')
+  // A mode of its own that nobody plays yet: a new match, and that is played at the place drawn for it.
+  g.say({ t: 'host' }); g.say({ t: 'setup', setup: { map: 'foundry', mode: 2 } }); await g.until('lobby', l => l.lobby.setup.map === 'foundry')
+  const own = await soon(); expect(own).toStartWith('foundry'); g.say({ t: 'start' }); expect((await g.until('match')).map).toBe(own); g.close()
+})
+
 test('a dropped line comes back to the same seat', async () => {
   const a = new Guest('Ben'), b = new Guest('Cleo'); await a.until('welcome'); await b.until('welcome')
   a.say({ t: 'quick', mode: 2 }); await a.until('match'); b.say({ t: 'quick', mode: 2 })

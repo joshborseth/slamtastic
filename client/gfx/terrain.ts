@@ -3,13 +3,14 @@ import * as THREE from 'three'
 import type { GameMap, Ground } from '../../shared/map.ts'
 import { about, LIGHT_WIDTH, type Patches } from '../../shared/mesh.ts'
 import { anisotropy, lit, texture } from './materials.ts'
-import { again } from '../file.ts'
+import { breath } from './breath.ts'
+import { picture } from '../carrier.ts'
 
 const CHUNK = 24, SIZE = 1024
 
 /** Packs the pictures of four grounds into two stacks: colour with height, and slope with roughness and shade. */
-async function stacks(renderer: THREE.WebGLRenderer, layers: string[]) {
-  const pics = await Promise.all(layers.flatMap(n => (['diff', 'nor', 'arm'] as const).map(p => again(() => new THREE.TextureLoader().loadAsync(`/tex/${n}_${p}.webp`)))))
+export async function soils(renderer: THREE.WebGLRenderer, layers: string[]) {
+  const maps = await Promise.all(layers.flatMap(n => (['diff', 'nor', 'arm'] as const).map(p => picture(`/tex/${n}_${p}.webp`, true)))), pics = maps.map(m => { const t = new THREE.Texture(m); t.flipY = false; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t })
   const make = () => {
     const t = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, layers.length, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter })
     t.texture.wrapS = t.texture.wrapT = THREE.RepeatWrapping; t.texture.anisotropy = anisotropy
@@ -23,26 +24,26 @@ async function stacks(renderer: THREE.WebGLRenderer, layers: string[]) {
     })
     quad.material = m; renderer.setRenderTarget(to, i); renderer.render(quad, flat); m.dispose()
   }
-  const was = renderer.getRenderTarget()
-  layers.forEach((n, i) => {
-    const high = about(n).ground
+  for (const [i, n] of layers.entries()) {
+    await breath()
+    const high = about(n).ground, was = renderer.getRenderTarget()
     draw(`gl_FragColor = vec4( texture2D( uA, vUv ).rgb, ${high ? 'texture2D( uC, vUv ).b' : '0.5'} );`, color, i)
     draw('gl_FragColor = vec4( texture2D( uB, vUv ).xy, texture2D( uC, vUv ).g, texture2D( uC, vUv ).r );', slope, i)
-  })
-  renderer.setRenderTarget(was)
-  for (const p of pics) p.dispose()
+    renderer.setRenderTarget(was)
+  }
+  for (const p of pics) p.dispose(); for (const m of maps) m.close()
   quad.geometry.dispose()
-  return { color, slope }
+  return { color, slope, dispose() { color.dispose(); slope.dispose() } }
 }
 
-export async function ground(map: GameMap, g: Ground, mesh: Patches, light: THREE.Texture | null, renderer: THREE.WebGLRenderer) {
-  const group = new THREE.Group(), { color, slope } = await stacks(renderer, g.layers)
+export function ground(map: GameMap, g: Ground, mesh: Patches, light: THREE.Texture | null, { color, slope }: Awaited<ReturnType<typeof soils>>) {
+  const group = new THREE.Group()
   const at = (i: number, k: number) => g.h[Math.max(0, Math.min(g.nz - 1, k)) * g.nx + Math.max(0, Math.min(g.nx - 1, i))]
   const n = g.nx * g.nz, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), patch = mesh.ground
   for (let k = 0, j = 0; k < g.nz; k++) for (let i = 0; i < g.nx; i++, j++) {
-    pos.set([g.x0 + i * g.step, g.h[j], g.z0 + k * g.step], j * 3)
+    pos[j * 3] = g.x0 + i * g.step; pos[j * 3 + 1] = g.h[j]; pos[j * 3 + 2] = g.z0 + k * g.step
     const dx = (at(i + 1, k) - at(i - 1, k)) / 2 / g.step, dz = (at(i, k + 1) - at(i, k - 1)) / 2 / g.step, l = Math.hypot(dx, 1, dz)
-    nor.set([Math.round((-dx / l) * 127), Math.round(127 / l), Math.round((-dz / l) * 127), 0], j * 4)
+    nor[j * 4] = Math.round((-dx / l) * 127); nor[j * 4 + 1] = Math.round(127 / l); nor[j * 4 + 2] = Math.round((-dz / l) * 127)
   }
   const P = new THREE.BufferAttribute(pos, 3), N = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nor, 4), 3, 0, true), M = new THREE.BufferAttribute(g.mix, 4, true)
   const list = (v: (m: { tile: number; gain?: number }) => number) => { const a = g.layers.map(l => v(about(l))); return new THREE.Vector4(a[0], a[1], a[2], a[3]) }
@@ -138,5 +139,5 @@ export async function ground(map: GameMap, g: Ground, mesh: Patches, light: THRE
     m.customDepthMaterial = under; m.renderOrder = 900; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false
     group.add(m); geos.push(geo)
   }
-  return { group, dispose() { for (const x of [...geos, mat, under, color, slope]) x.dispose() } }
+  return { group, dispose() { for (const x of [...geos, mat, under]) x.dispose() } }
 }

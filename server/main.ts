@@ -194,7 +194,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     case 'gun': if (MAINS.includes(m.gun)) { p.gun = m.gun; p.arena?.sim.gun(p.seat, m.gun) } return
     case 'ready': return p.arena?.done(p)
     case 'me': dress(p, m); p.arena?.tellWho(); p.lobby?.spread(); return
-    case 'ping': return p.tell({ t: 'pong', at: Number(m.at) || 0, online: hall.online, modes: hall.modes })
+    case 'ping': return p.tell({ t: 'pong', at: Number(m.at) || 0, online: hall.online, modes: hall.modes, soon: hall.soon(p) })
   }
 }
 function dress(p: Person, m: { name: string; look: unknown; pad: boolean }) {

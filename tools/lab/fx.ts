@@ -22,7 +22,7 @@ type Strip = {
   crop?: [number, number, number, number]
 }
 const q = new URLSearchParams(location.search), view = new View(document.getElementById('view') as HTMLCanvasElement), w = window as any, V = THREE.Vector3
-const world = await loadWorld(q.get('map') ?? 'range', view.renderer, view.scene, 4096, () => {})
+const world = await loadWorld(q.get('map') ?? 'range', view, new AbortController().signal)
 const { map } = world
 view.world(world); view.look.exposure = map.exposure; view.handsOn = false; view.setFov(80)
 const rules = new Rules(await Core.load(await (await fetch('/slam.wasm')).arrayBuffer()), map), fx = new Effects(rules.cast, view.camera)

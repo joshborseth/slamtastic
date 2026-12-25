@@ -20,7 +20,7 @@ function climb(rating: number, change: number) {
   return { box, frame(t: number, turn: () => void) {
     const k = Math.min(1, Math.max(0, (t - START) / CLIMB)), e = 1 - (1 - k) ** 3, late = Math.min(1, Math.max(0, (t - START - CLIMB - NEW) / 0.7)), end = change >= 0 ? 1 : 0
     num.textContent = `${Math.round(was + change * e)}`
-    fill.style.width = `${100 * (!turned ? from.part + (to.part - from.part) * e : late === 0 ? from.part + (end - from.part) * e : (1 - end) + (to.part - (1 - end)) * (1 - (1 - late) ** 3))}%`
+    fill.style.transform = `translateX(${100 * (!turned ? from.part + (to.part - from.part) * e : late === 0 ? from.part + (end - from.part) * e : (1 - end) + (to.part - (1 - end)) * (1 - (1 - late) ** 3)) - 100}%)`
     if (!told && k === 1 && (!turned || t > START + CLIMB + NEW)) { told = true; tell(to); if (turned) { face.replaceChildren(badge(rating, 118)); box.classList.add(change > 0 ? 'new' : 'lost'); name.textContent = change > 0 ? `Up to ${to.now.name}` : `Down to ${to.now.name}`; turn() } }
   } }
 }
@@ -30,6 +30,7 @@ export function results(app: App): Page {
   if (!g || !e) return { body: [] }
   const mine = g.team, won = e.winner === mine, even = e.winner > 1, rows = g.table(), me = rows.find(r => r.me), tally = app.tally() ?? [0, 0], story = app.story(), best = rows[0]?.score ? rows[0].seat : -1
   const n = (v: string | number, what: string) => h('div', {}, h('b', {}, `${v}`), h('span', {}, what)), part = (a: number, b: number) => `${Math.round((100 * a) / Math.max(1, b))}%`
+  const sums = me ? [n(me.kills, 'Kills'), n(me.deaths, 'Deaths'), n(me.assists, 'Assists'), n(me.score, 'Score'), ...modeCols(g.mode).map(c => n(c.value(me.objA, me.objB), c.label)), ...(story?.shots ? [n(part(story.hits, story.shots), 'Hit'), n(part(story.heads, story.hits), 'To the head'), n(story.streak, 'Best streak'), n(`${Math.round(story.longest)} m`, 'Longest kill')] : [])] : []
   const r = e.result && climb(e.result.rating, e.result.change), ids = Object.keys(MEDALS) as Medal[]
   const medals = [...(story?.medals ?? [])].flatMap(([name, k]) => { const id = ids.find(x => MEDALS[x][0] === name); return id ? [{ id, k }] : [] }).sort((a, b) => MEDALS[b.id][2] - MEDALS[a.id][2] || b.k - a.k).slice(0, 10)
   const medal = ({ id, k }: { id: Medal; k: number }) => { const m = h('div'); m.innerHTML = medalArt(id); m.append(h('span', {}, MEDALS[id][0])); if (k > 1) m.append(h('em', {}, `${k}`)); return m }
@@ -43,7 +44,7 @@ export function results(app: App): Page {
       h('div', { class: 'results-page' },
         h('section', { class: 'panel up' }, scores(rows.map(x => ({ ...x, best: x.seat === best, look: g.who.find(w => w.seat === x.seat)?.look })), mine, null, g.mode)),
         inTurn(h('section', { class: 'yours' }, r?.box ?? null,
-          me ? h('div', { class: 'numbers' }, n(me.kills, 'Kills'), n(me.deaths, 'Deaths'), n(me.assists, 'Assists'), n(me.score, 'Score'), ...modeCols(g.mode).map(c => n(c.value(me.objA, me.objB), c.label)), ...(story?.shots ? [n(part(story.hits, story.shots), 'Hit'), n(part(story.heads, story.hits), 'To the head'), n(story.streak, 'Best streak'), n(`${Math.round(story.longest)} m`, 'Longest kill')] : [])) : null,
+          sums.length ? h('div', { class: 'numbers', style: `--n:${sums.length > 5 ? Math.ceil(sums.length / 2) : sums.length}` }, ...sums) : null,
           medals.length ? h('div', { class: 'medal-row' }, ...medals.map(medal)) : h('p', { class: 'fine' }, 'No medals this time.')))),
       h('div', { class: 'under next up' }, then ? h('div', { class: 'then', style: picture(`map/${e.then!.map}-s`) }, h('span', {}, 'Next'), h('b', {}, `${MODES[e.then!.mode].name}, ${then.name}`)) : null, h('p', { class: 'when' }, clock, say), h('div', { class: 'pair' }, go, button('Leave', () => app.quit())), bar(app, [], false)),
     ],

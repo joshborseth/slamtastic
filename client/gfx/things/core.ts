@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { AIR, air } from '../air.ts'
 import { shared } from '../materials.ts'
 import { airy, energy, NOISE } from './energy.ts'
-import { Machine } from './kit.ts'
+import { machine } from './kit.ts'
 
 const GOLD = new THREE.Color(1, 0.5, 0.08)
 export type Core = THREE.Group & { userData: { light: THREE.IUniform<THREE.Color> } }
@@ -23,16 +23,17 @@ function plate(r: number, thick: number, half: number, cut: number) {
 }
 /** `layer` 1 is the one in our own hands. It burns lower there, so its colour is seen and not only its light. */
 export function core(layer = 0): Core {
-  const g = new THREE.Group() as Core, light = { value: GOLD.clone() }, heat = { uLight: light }, m = new Machine(); g.userData.light = light
+  const g = new THREE.Group() as Core, light = { value: GOLD.clone() }, heat = { uLight: light }; g.userData.light = light
   // Six curved plates with gaps between them, like a ball cut along the edges of a cube. The heart shines through.
-  for (let f = 0; f < 6; f++) {
-    const turn: [number, number, number] = f < 4 ? [0, f * Math.PI / 2, 0] : [f === 4 ? Math.PI / 2 : -Math.PI / 2, 0, 0], way = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...turn)), at = (r: number): [number, number, number] => [way.x * r, way.y * r, way.z * r]
-    m.add(plate(0.155, 0.013, 0.72, 0.3), 0x2f3438, { turn, metal: 0.9, rough: 0.34 }).add(plate(0.163, 0.01, 0.44, 0.42), f & 1 ? 0x4a5257 : 0x1c2022, { turn, metal: 0.85, rough: 0.4 })
-    // A port in the middle of each, and four bolts.
-    const ring = new THREE.TorusGeometry(0.03, 0.006, 8, 24), lens = new THREE.CircleGeometry(0.027, 20); m.add(ring, 0x8b9296, { at: at(0.166), turn, metal: 1, rough: 0.24 }).add(lens, 0x111111, { at: at(0.1655), turn, glow: 5 })
-    for (const x of [-1, 1]) for (const y of [-1, 1]) { const p = new THREE.Vector3(x * 0.066, y * 0.066, 0.1335).applyEuler(new THREE.Euler(...turn)); m.add(new THREE.SphereGeometry(0.0062, 8, 6), 0x9aa1a5, { at: [p.x, p.y, p.z], metal: 1, rough: 0.25 }) }
-  }
-  g.add(m.mesh(light, layer))
+  g.add(machine('core', light, layer, m => {
+    for (let f = 0; f < 6; f++) {
+      const turn: [number, number, number] = f < 4 ? [0, f * Math.PI / 2, 0] : [f === 4 ? Math.PI / 2 : -Math.PI / 2, 0, 0], way = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...turn)), at = (r: number): [number, number, number] => [way.x * r, way.y * r, way.z * r]
+      m.add(plate(0.155, 0.013, 0.72, 0.3), 0x2f3438, { turn, metal: 0.9, rough: 0.34 }).add(plate(0.163, 0.01, 0.44, 0.42), f & 1 ? 0x4a5257 : 0x1c2022, { turn, metal: 0.85, rough: 0.4 })
+      // A port in the middle of each, and four bolts.
+      const ring = new THREE.TorusGeometry(0.03, 0.006, 8, 24), lens = new THREE.CircleGeometry(0.027, 20); m.add(ring, 0x8b9296, { at: at(0.166), turn, metal: 1, rough: 0.24 }).add(lens, 0x111111, { at: at(0.1655), turn, glow: 5 })
+      for (const x of [-1, 1]) for (const y of [-1, 1]) { const p = new THREE.Vector3(x * 0.066, y * 0.066, 0.1335).applyEuler(new THREE.Euler(...turn)); m.add(new THREE.SphereGeometry(0.0062, 8, 6), 0x9aa1a5, { at: [p.x, p.y, p.z], metal: 1, rough: 0.25 }) }
+    }
+  }))
   const heart = new THREE.Mesh(new THREE.SphereGeometry(0.132, 32, 20), new THREE.ShaderMaterial({
     uniforms: { ...air, uTime: shared.time, ...heat }, vertexShader: 'varying vec3 vN, vV, vO, vP; void main() { vO = position; vec4 w = modelMatrix * vec4( position, 1.0 ), v = viewMatrix * w; vP = w.xyz; vN = normalMatrix * normal; vV = - v.xyz; gl_Position = projectionMatrix * v; }',
     fragmentShader: /* glsl */ `varying vec3 vN, vV, vO, vP; uniform float uTime; uniform vec3 uLight; ${AIR} ${NOISE}

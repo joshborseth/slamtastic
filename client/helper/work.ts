@@ -1,7 +1,8 @@
-/** The helper: a second thread for whatever would hold the page up longer than a frame. It builds places, works out their film, and takes pictures apart. client/helper.ts asks it. */
+/** The helper: a second thread for whatever would hold the page up longer than a frame. It builds places, works out their film, takes pictures apart, and paints cards. client/helper.ts asks it. */
 import type { GameMap, Grade } from '../../shared/map.ts'
 import { buildMap, type Group } from '../../shared/mesh.ts'
-import { read } from '../file.ts'
+import { file, read } from '../file.ts'
+import { paintCard } from './cards.ts'
 import { filmBox } from './film.ts'
 import { blood, dirt, drops } from './glass.ts'
 import { patterns } from './patterns.ts'
@@ -22,6 +23,13 @@ const jobs = {
   place: async (id: string) => { const map = await PLACES[id](); return { map, mesh: packed(map) } },
   mesh: async (map: GameMap) => packed(map),
   film: async (g: Grade) => filmBox(g),
+  /** What tools/bake.ts wrote, unpacked: eight numbers that say what is in it, then all the rest. Null when there is none. */
+  light: async (id: string) => {
+    const got = await file(`/maps/${id}.light`).catch(e => { if (e.cause === 404) return null; throw e })
+    return got && new Uint8Array(await new Response(new Blob([got]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  },
+  /** The ground of a player's card, as a file. */
+  card: async (i: number) => paintCard(i),
   glass: async () => ({ dirt: dirt(), blood: blood(), drops: drops() }),
   /** The patterns of the soldiers' cloth, one after another. */
   camo: async (url: string) => patterns(await createImageBitmap(await read(url, r => r.blob()), { colorSpaceConversion: 'none' })),

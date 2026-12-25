@@ -3,14 +3,14 @@ import * as THREE from 'three'
 import type { GameMap, Prop } from '../../shared/map.ts'
 import { LIGHT_MARK, LIGHT_WIDTH, probeGrid, type Patches } from '../../shared/mesh.ts'
 import type { PropInfo } from '../../shared/props.ts'
-import { file } from '../file.ts'
+import { ask } from '../helper.ts'
+import { breath } from './breath.ts'
 
 export async function readLight(map: GameMap, mesh: Patches) {
   const grid = probeGrid(map), cells = grid.n[0] * grid.n[1] * grid.n[2]
   let light: THREE.DataTexture | null = null, lean: THREE.DataTexture | null = null, probes = new Float32Array(cells * 12), props = new Float32Array(0), skies = new Float32Array(0)
-  const got = await file(`/maps/${map.id}.light`).catch(e => { if (e.cause === 404) return null; throw e })
-  if (got) {
-    const packed = await new Response(new Blob([got]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const packed = (await ask('light', map.id))?.buffer
+  if (packed) {
     const [mark, key, w, h, nx, ny, nz, many] = new Uint32Array(packed, 0, 8)
     if (mark === LIGHT_MARK && nx * ny * nz === cells) {
       const texels = w * h
@@ -29,14 +29,16 @@ export async function readLight(map: GameMap, mesh: Patches) {
     console.warn(`The light of ${map.id} was baked for another version of it. Run: bun tools/bake.ts ${map.id}`)
     if (!probes.some(v => v)) for (let i = 0; i < cells; i++) for (let c = 0; c < 3; c++) { const v = [0.24, 0.26, 0.3][c] * map.skyPower; probes[i * 12 + c * 4] = v; probes[i * 12 + c * 4 + 2] = v * 0.25 }
   }
-  const textures = [0, 1, 2].map(c => {
+  const textures: THREE.Data3DTexture[] = []
+  for (const c of [0, 1, 2]) {
+    await breath()
     // The baker counts along x, then y, then z, one row of x at a time.
     const d = new Uint16Array(cells * 4)
     for (let i = 0; i < cells; i++) for (let k = 0; k < 4; k++) d[i * 4 + k] = THREE.DataUtils.toHalfFloat(probes[i * 12 + c * 4 + k])
     const t = new THREE.Data3DTexture(d, ...grid.n)
     t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true
-    return t
-  })
+    textures.push(t)
+  }
   /** The grid at one place, blended between its eight neighbours. */
   const near = (x: number, y: number, z: number) => {
     const out = new Float32Array(12), p = [x, y, z].map((v, i) => Math.max(0, Math.min(grid.n[i] - 1.001, (v - grid.o[i]) / grid.step[i]))), b = p.map(Math.floor)

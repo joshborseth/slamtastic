@@ -4,6 +4,7 @@ import type { GameMap } from '../../shared/map.ts'
 import { probeGrid } from '../../shared/mesh.ts'
 import { ask } from '../helper.ts'
 import { setAir } from './air.ts'
+import { breath } from './breath.ts'
 import { cloths } from './cloth.ts'
 import { decals } from './decals.ts'
 import { filmOf } from './film.ts'
@@ -18,10 +19,11 @@ import { press } from './squeeze.ts'
 import { Sun } from './sun.ts'
 import { wallsAhead } from './thrift.ts'
 import { loadSky, type Sky } from './sky.ts'
-import { ground } from './terrain.ts'
+import { ground, soils } from './terrain.ts'
 import { Halos } from './halos.ts'
-import { cover, wetUniforms } from './roof.ts'
+import { outside, wetUniforms } from './roof.ts'
 import { water } from './water.ts'
+import { QUALITY, type View } from './view.ts'
 import { Falls } from './weather.ts'
 export { model } from './props.ts'
 
@@ -36,13 +38,31 @@ export type World = {
   dispose(): void
 }
 
-/** `of` is the name of a place, or a map that has none. */
-export async function loadWorld(of: string | GameMap, renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, step: (n: number, what: string) => void): Promise<World> {
-  const group = new THREE.Group(), fixed = new THREE.Group(), trash: { dispose(): void }[] = []
-  step(0.05, 'Loading light')
+/** The place asked for ahead, if any: its walls are being worked out before anybody goes there. */
+let early: { id: string; got: ReturnType<typeof building> } | null = null
+const building = (id: string) => ask('place', id)
+export const placeAhead = (id: string) => { if (early?.id !== id) { early = { id, got: building(id) }; early.got.catch(() => { early = null }) } }
+
+/** `of` is the name of a place, or a map that has none. `off` ends it at its next stop, and nothing of it stays. `step` hears how much of the work is done, 0 to 1. */
+export async function loadWorld(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void = () => {}): Promise<World> {
+  const group = new THREE.Group(), trash: Trash = [], dispose = () => { view.scene.remove(group); for (const t of trash) t.dispose() }
+  try { return { ...(await raise(of, view, off, step, group, trash)), group, dispose } } catch (e) { dispose(); throw e }
+}
+type Trash = { dispose(): void }[]
+async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void, group: THREE.Group, trash: Trash) {
+  const { renderer, scene } = view, fixed = new THREE.Group()
+  /** Waits for something. */
+  const live = async <T>(p: Promise<T>) => { const x = await p; off.throwIfAborted(); return x }
+  /** Starts something that is needed later. It clears up after itself when nobody wants it any more. */
+  const soon = <T extends { dispose(): void } | null>(p: Promise<T>) => { p.then(x => { if (off.aborted) x?.dispose(); else if (x) trash.push(x) }, () => {}); return p }
   // The letters on walls and floors are painted once: their type has to be there first.
-  const { map, mesh } = typeof of === 'string' ? await ask('place', of) : { map: of, mesh: await ask('mesh', of) }
-  const [baked, film] = await Promise.all([readLight(map, mesh), filmOf(map), document.fonts.load('800 40px "Barlow Condensed"').catch(() => [])])
+  const type = document.fonts.load('800 40px "Barlow Condensed"').catch(() => [])
+  const got = typeof of !== 'string' ? { map: of, mesh: await ask('mesh', of) } : early?.id === of ? await early.got : await building(of), { map, mesh } = got
+  early = null; off.throwIfAborted()
+  // Everything that has to be fetched is asked for now.
+  const film = soon(filmOf(map)), sky = soon(loadSky(map, renderer)), soil = soon(map.ground ? soils(renderer, map.ground.layers) : Promise.resolve(null)), shapes = Props.fetch(map)
+  shapes.catch(() => {})
+  const baked = await live(readLight(map, mesh)); await type
   const { light } = baked
   shared.lean.value = baked.lean
   if (light) trash.push(light, baked.lean!)
@@ -53,67 +73,67 @@ export async function loadWorld(of: string | GameMap, renderer: THREE.WebGLRende
   shared.sun.value.set(...map.sun).normalize()
   shared.glow.value.setRGB(map.sunColor[0] / 6, map.sunColor[1] / 6, map.sunColor[2] / 6)
 
-  step(0.25, 'Building the map'); newRound()
-  cover.of = map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : ''; wetUniforms.uPools.value = texture('/tex/clouds.webp')
-  await new Promise(r => setTimeout(r))
+  step(0.1); newRound()
+  const lies = map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : '', out = <T>(make: () => T) => outside(lies, make); wetUniforms.uPools.value = texture('/tex/clouds.webp')
   const still: THREE.Object3D[] = []
   for (const [name, g] of mesh.groups) {
+    await live(breath())
     const geo = new THREE.BufferGeometry()
     for (const [as, list, size] of [['position', g.pos, 3], ['normal', g.nor, 3], ['uv', g.uv, 2], ['uv1', g.uv2, 2], ['color', g.col, 3], ['aFace', g.face, 4]] as const) geo.setAttribute(as, new THREE.BufferAttribute(list, size))
     geo.setIndex(new THREE.BufferAttribute(g.idx, 1))
-    const m = new THREE.Mesh(geo, surface(name, light))
+    const m = new THREE.Mesh(geo, out(() => surface(name, light)))
     m.castShadow = m.receiveShadow = true
     m.matrixAutoUpdate = false
     fixed.add(m); still.push(m)
     trash.push(geo, m.material as THREE.Material)
   }
-  const ahead = wallsAhead([...mesh.groups.values()]); fixed.add(ahead); group.add(fixed); trash.push(ahead.geometry)
-  if (map.ground) { const g = await ground(map, map.ground, mesh, light, renderer); fixed.add(g.group); still.push(...g.group.children); trash.push(g) }
-
-  step(0.5, 'Placing props')
-  const props = new Props(map, mesh, light, baked.own, baked.open)
-  await props.load(); sweep()
-  fixed.add(props.group); still.push(...props.still); trash.push(props)
-  const grass = plants(map, mesh, light)
-  fixed.add(grass.group); trash.push(grass)
-  const cloth = cloths(map)
-  if (cloth) { group.add(cloth.mesh); trash.push(cloth) }
-  const lights = lamps(map)
-  group.add(lights.group); trash.push(lights)
-  if (map.zips?.length) { const r = ropes(map.zips); group.add(r.mesh); still.push(r.mesh); trash.push(r) }
-  const flat = decals(map, mesh, light)
-  group.add(flat.group); trash.push(flat)
-
-  step(0.7, 'Lighting the sky')
-  const sky = await loadSky(map, renderer)
-  setAir(map, sky.low)
-  scene.environment = sky.env
+  await live(breath())
+  const front = wallsAhead([...mesh.groups.values()]); fixed.add(front); group.add(fixed); trash.push(front.geometry)
+  // First whatever needs nothing but the light and the sky, while the shapes and pictures of the props are still on their way.
+  const above = await live(sky)
+  setAir(map, above.low)
+  scene.environment = above.env
   scene.environmentIntensity = map.skyPower
   // Only switches haze on. What it looks like is in air.ts.
   scene.fog = new THREE.Fog(0, 1, map.hazeFar)
-  group.add(sky.dome); trash.push(sky)
-
-  const shade = new Sun(map, shadowSize, renderer), { sun } = shade
-  group.add(sun, sun.target)
-  const sea = map.water !== undefined ? water(map) : null
-  if (sea) { sea.sky(sky.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }
-  cover.of = ''
+  group.add(above.dome)
+  const shade = new Sun(map, QUALITY[view.quality].shadow, renderer), { sun } = shade
+  group.add(sun, sun.target); trash.push(shade)
+  const sea = map.water !== undefined ? out(() => water(map)) : null
+  if (sea) { sea.sky(above.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }
+  step(0.2); await live(breath())
+  const grass = out(() => plants(map, mesh, light))
+  fixed.add(grass.group); trash.push(grass); await live(breath())
+  const cloth = await cloths(map, out)
+  if (cloth) { group.add(cloth.mesh); trash.push(cloth) }
+  await live(breath())
+  const lights = out(() => lamps(map))
+  group.add(lights.group); trash.push(lights)
+  if (map.zips?.length) { const r = out(() => ropes(map.zips!)); group.add(r.mesh); still.push(r.mesh); trash.push(r) }
+  const flat = await decals(map, mesh, light, out)
+  group.add(flat.group); trash.push(flat); await live(breath())
   const alive = life(map)
   group.add(alive.group); trash.push(alive)
-  scene.add(group)
-  // Shadows and roofs are looked at once, and leaves need their pictures for that.
-  step(0.8, 'Loading pictures')
-  await press.settled()
-  step(0.88, 'Compiling shaders')
-  scene.updateMatrixWorld(true)
-  props.whole(); shade.settle(scene, still)
+  if (map.ground) { const own = (await live(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.group); still.push(...g.group.children); trash.push(g) }
+  scene.add(group); step(0.3)
+  const first = await live(view.compile(group, off))
+
+  const props = new Props(map, mesh, light, baked.own, baked.open)
+  await live(shapes); step(0.35); await props.load(off, lies); sweep()
+  fixed.add(props.group); still.push(...props.still); trash.push(props)
+  step(0.5); scene.updateMatrixWorld(true)
+  // The card compiles while the pictures come. Shadows and roofs are looked at once, and leaves need theirs for that.
+  const [made] = await live(Promise.all([view.compile(props.group, off), press.settled(n => step(0.5 + n * 0.3))]))
+  await live(view.compiled([...first, ...made], off)); step(0.85)
+  props.whole(); await live(view.rehearse(group, off)); step(0.92); shade.settle(scene, still); step(0.95); await live(breath())
   const falls = new Falls(map, sun, still, scene, renderer, texture('/tex/clouds.webp'))
   const halos = new Halos(map)
   group.add(falls.group, halos.mesh); trash.push(falls, halos)
+  const colours = await live(film)
+  step(1)
   return {
-    map, film, group, fixed, sun, sky, falls, halos,
-    splash(at, power) { sea?.splash(at.x, at.z, power, shared.time.value) },
-    update(_dt, time, camera) { sky.update(time); props.update(time, camera); grass.update(camera); sea?.update(camera as THREE.PerspectiveCamera, time) },
-    dispose() { scene.remove(group); shade.dispose(); film.dispose(); for (const t of trash) t.dispose() },
+    map, film: colours, fixed, sun, sky: above, falls, halos,
+    splash(at: { x: number; z: number }, power: number) { sea?.splash(at.x, at.z, power, shared.time.value) },
+    update(_dt: number, time: number, camera: THREE.Camera) { above.update(time); props.update(time, camera); grass.update(camera); sea?.update(camera as THREE.PerspectiveCamera, time) },
   }
 }
