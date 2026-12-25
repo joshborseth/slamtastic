@@ -94,7 +94,7 @@ export class Game {
     await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
     const lean = this.view.sharedMemory || this.view.quality === 'competitive'
-    this.stocked = Promise.all([stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)], this.begun, lean), stockKits(this.begun, lean)]).then(l => () => { for (const letGo of l) letGo() })
+    this.stocked = Promise.all([stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)], this.begun, lean), stockKits(!lean || settings.classes.list.some(c => c.kit))]).then(l => () => { for (const letGo of l) letGo() })
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look, o.who?.kit)])])
     step(0.5)
     const glass = panes(); this.group.add(slug, glass.all); slug.visible = true; this.fx.rehearse(this.view.camera.position)

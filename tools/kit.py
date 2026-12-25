@@ -212,7 +212,7 @@ def short():
             o += screw((s * 15.6, y, hc + 7), 'x' if s > 0 else '-x', 2.3, 1.2, deep=3)
     if ROUGH:
         o += [turned([(-98.4, 17), (-98.5, 0)], LENS, n, 'y', at), turned([(100.2, 19), (100.3, 0)], LENS, n, 'y', at)]
-    return o, dict(back=pane((0, -97.4, hc), 16.5, 1), glass=pane((0, 98, hc), 18.2, -1)), dict(eye=(0, -70, hc), front=(0, 99, hc))
+    return o, dict(back=pane((0, -98.4, hc), 16.8, 1), glass=pane((0, 98, hc), 18.2, -1)), dict(eye=(0, -70, hc), front=(0, 99, hc))
 
 
 def suppressor():

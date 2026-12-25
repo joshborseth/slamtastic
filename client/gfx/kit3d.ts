@@ -97,11 +97,12 @@ function without(o: THREE.Mesh, loose: Gun3D['loose'], gone: string[]) {
   return () => { o.geometry = all; for (const k in geo.attributes) geo.deleteAttribute(k); geo.dispose() }
 }
 
-/** Behind the loading screen: the light version of all parts. The whole ones and every gun's other magazines come along quietly once the match has `begun`, so a new kit in the middle of it waits for nothing. A `lean` card gets the whole ones only when they are in our own hands. Call the answer when the match is over. */
-export async function stockKits(begun: Promise<void>, lean: boolean) {
-  let over = false; const held = [true]; stay('kit', true); await library(true)
-  const rest = async () => { await begun; if (over) return; if (!lean) { held.push(false); stay('kit', false) } await Promise.all([lean ? null : library(false), ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id)))]).catch(() => {}) }
-  void rest(); return () => { over = true; for (const far of held) leave('kit', far) }
+/** Behind the loading screen: all parts and every gun's other magazines, so that a new kit in the middle of a match, ours or anybody's, waits for nothing. The `whole` ones are for our own hands and the killcam: they fill some of the graphics card. Call the answer when the match is over. */
+export async function stockKits(whole: boolean) {
+  const held = whole ? [true, false] : [true]; for (const far of held) stay('kit', far)
+  // Only the light ones are on everybody. What else does not arrive is asked for again when somebody wants it.
+  await Promise.all([library(true), whole ? library(false).catch(() => {}) : null, ...GUN_FILES.map((_, id) => (id === 4 ? null : magazines(id).catch(() => {})))])
+  return () => { for (const far of held) leave('kit', far) }
 }
 export const kitted = (gun: Gun3D) => fitted.get(gun)?.kit ?? 0
 

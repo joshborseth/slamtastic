@@ -23,7 +23,7 @@ GUNS = {
         marks=dict(eye=(0, .06, .0652), muzzle=(0, .515, 0), grip=(0, .012, -.095), fore=(0, .32, -.03), eject=(.022, .145, .003), well=(0, .155, -.075), bolt=(0, .008, .024)),
         moves=dict(bolt=[('bolt', 0, 1, (0, -.062, 0))], mag=[('mag', 0, 1, (0, .035, -.2))], trigger=[('trigger', 0, 1, None, ('X', -16, (0, .083, -.045)))], handle=[('handle', 0, 1, (0, -.07, 0))]),
         text=[('RIPSAW', 'L', -.15, .001, .009), ('RW-4  04172236', 'L', .155, -.0612, .0038), ('RIPSAW', 'R', .144, -.0435, .0072), ('RW-4  04172236', 'R', .144, -.0535, .0034)],
-        seats=dict(rail=(0, .105, .0306), nose=(0, .4577, 0), under=(0, .30, -.0288), side=(-.0254, .405, 0)),
+        seats=dict(rail=(0, .105, .0306), nose=(0, .4577, 0), under=(0, .30, -.0212), side=(-.0254, .405, 0)),
         loose=dict(sight=[25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 37], muzzle=[60], stop=[43, 48, 58]),
         # Its magazine is bent about a point far in front of it.
         mags=dict(about=(.80, -.04), extended=(-.115, -.165), fast=(-.115, -.145), light=(-.105, -.160)),
@@ -86,7 +86,7 @@ GUNS = {
         marks=dict(eye=(.0045, -.41, .1505), muzzle=(.0045, .5, .089), grip=(.0045, -.44, -.04), fore=(.0045, .12, .03), eject=(.022, -.2, .1), well=(.0045, -.2, .05), bolt=(.03, -.19, .095)),
         moves=dict(pump=[('pump', 0, 1, (0, -.1, 0)), ('bolt', 0, 1, (0, -.1, 0))], bolt=[('bolt', 0, 1, (0, -.1, 0))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, -.36, .05)))]),
         text=[('BREAKER', 'L', -.285, .0665, .0115), ('BK-12  33900458', 'L', -.285, .0555, .0045), ('BREAKER', 'R', -.33, .06, .011)],
-        seats=dict(rail=(.0045, -.30, .1251), nose=(.0045, .46, .089), under=(.0045, .135, .0267), side=(-.0085, .33, .0572)),
+        seats=dict(rail=(.0045, -.30, .1251), nose=(.0045, .46, .089), under=(.0045, .15625, .03295), side=(-.0085, .33, .0572)),
         loose=dict(sight=[1001, 1002, 1003, 1005, 1006, 1007], muzzle=[61], tube=[9, 10, 29, 56, 59, 60], shells=[1, 2, 3, 4, 5, 23, 24, 25, 26, 27, 58]),
         # Shells go into a tube under the barrel, and more of them wait in a second row on the receiver.
         mags=dict(of='tube', along=1, extended=(.316, .362), fast=dict(ids=[1, 2, 3, 4, 5, 23, 24, 25, 26, 27, 58], by=(.0022, 0, -.0365)), light=(.316, .358)),
@@ -99,7 +99,7 @@ GUNS = {
         marks=dict(eye=(0, -.055, .1735), muzzle=(0, .673, .087), grip=(0, -.035, -.02), fore=(0, .28, .008), eject=(.025, .13, .06), well=(0, .13, .035), bolt=(.05, .15, .09)),
         moves=dict(cover=[('cover', 0, 1, None, ('X', 75, (0, -.07, .112)))], belt=[('belt', 0, 1, (.0123, 0, 0))], bolt=[('bolt', 0, 1, (0, -.09, 0))], mag=[('mag', 0, 1, (-.03, 0, -.2)), ('belt', 0, 1, (-.03, 0, -.2))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, .012, .03)))]),
         text=[('MAULER', 'R', .004, .068, .011), ('ML-60  70261948', 'R', .004, .056, .005), ('MAULER', 'L', .022, .066, .012), ('100', 'L', .13, -.03, .016)],
-        seats=dict(rail=(0, .03, .1214), nose=(0, .595, .087), under=(0, .25, .004), side=(-.0224, .345, .075)),
+        seats=dict(rail=(0, .03, .1214), nose=(0, .595, .087), under=(0, .25, .011), side=(-.0224, .345, .075)),
         loose=dict(sight=[i for i in range(1000, 1014) if i not in (1009, 1010)], post=[18, 23], muzzle=[(19, (-1, .590, -1), (1, 1, 1))]), mags=dict(extended=(-.042, -.076), fast=(-.050, -.070), light=(-.040, -.078)),
         # The shadow of a back sight that is no longer there: on top, between these two places along the barrel.
         unshade=[(-.06, .045, .1195)], scrub=[[], [(.45, .82, .615, 1)]]),
