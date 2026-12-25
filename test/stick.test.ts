@@ -52,3 +52,13 @@ test('the turn grows without a step from the middle of the stick to its edge', (
   for (const c of [0, 1, 2]) for (const ads of [0, 1]) { settings.curve = c; let was = 0, step = 0; for (let k = 0; k <= 1.0001; k += 0.01) { const now = -padTurn(k, 0, ads, 1 + ads * 0.3, 1)[0]; expect(now).toBeGreaterThanOrEqual(was); step = Math.max(step, now - was); was = now } expect(step / was).toBeLessThan(0.065) }
   settings.curve = defaults.curve; expect(stick(0.5, 0.5, true)[0]).toBeCloseTo(stick(0.5, 0.5, true)[1], 9)
 })
+test('a hand on the mouse gets no help either, while the other holds a stick', () => {
+  const heard: Record<string, ((e: object) => void)[]> = {}, ear = { addEventListener: (t: string, f: (e: object) => void) => { (heard[t] ??= []).push(f) } }; let asked = 0
+  Object.assign(globalThis, { window: ear, document: ear }); Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [{ connected: true, timestamp: 1, id: 'pad', axes: [0, -1, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }] }, configurable: true })
+  const input = new Input({} as HTMLElement); input.playing = input.locked = true; input.help = () => { asked++; return [0.5, 0.01, 0] }
+  for (let n = 0; n < 6; n++) { heard.mousemove.forEach(f => f({ movementX: 2, movementY: 0 })); input.poll(DT) }
+  asked = 0; for (let n = 0; n < 60; n++) { heard.mousemove.forEach(f => f({ movementX: 2, movementY: 0 })); input.poll(DT) }
+  expect(asked).toBe(0); expect(input.using).toBe('mouse'); input.keys(true); expect(input.my).toBe(1)
+  // The mouse is let go of: now it is the stick that aims.
+  for (let n = 0; n < 120; n++) input.poll(DT); expect(asked).toBeGreaterThan(0)
+})

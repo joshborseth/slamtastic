@@ -16,7 +16,7 @@ const mouse = (type: 'mousedown' | 'mouseup', button = 2) => heard[type].forEach
 /** A controller with these buttons down and its sticks here. */
 const pad = (on: number[] = [], axes = [0, 0, 0, 0]) => { pads = [{ connected: true, timestamp: 1, id: 'pad', axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: +on.includes(i) })) }]; input.poll(1 / 60); return input.keys(true) }
 const A_LT = 6, A_RT = 7, A_B = 1, A_L3 = 10, FORWARD = [0, -1, 0, 0]
-beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true }; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ']) up(c); mouse('mouseup'); input.using = 'mouse' })
+beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true, carry: false }; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ']) up(c); mouse('mouseup'); input.using = 'mouse' })
 
 test('aiming is held, or switched on and off, by mouse and by trigger', () => {
   mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy(); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
@@ -26,6 +26,14 @@ test('aiming is held, or switched on and off, by mouse and by trigger', () => {
   mouse('mousedown'); mouse('mouseup'); input.keys(true); expect(tap('KeyQ') & K.ADS).toBe(0); expect(input.keys(true) & K.ADS).toBe(0)
   settings.padAimToggle = true
   expect(pad([A_LT]) & K.ADS).toBeTruthy(); expect(pad() & K.ADS).toBeTruthy(); expect(pad([A_LT]) & K.ADS).toBe(0); expect(pad() & K.ADS).toBe(0)
+})
+test('with the core in the hands each press of aim passes, also where aiming is switched, and the sights stay down', () => {
+  settings.aimToggle = settings.padAimToggle = true
+  for (let n = 0; n < 3; n++) {
+    input.body.carry = true; mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy()
+    input.body.carry = false; expect(input.keys(true) & K.ADS).toBe(0); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
+    input.body.carry = true; expect(pad([A_LT]) & K.ADS).toBeTruthy(); input.body.carry = false; expect(pad() & K.ADS).toBe(0)
+  }
 })
 test('nobody comes back from death or a menu with the sights still up', () => {
   settings.aimToggle = true; mouse('mousedown'); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBeTruthy()

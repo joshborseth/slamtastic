@@ -96,13 +96,15 @@ export class Input {
   only: 'pad' | 'mouse' | null = null
   playing = false
   locked = false
-  /** Set by the game each frame: how far aimed in, how strongly the gun zooms, whether the body slides or runs, and whether the legs are rested enough to slide. */
-  body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true }
+  /** Set by the game each frame: how far aimed in, how strongly the gun zooms, whether the body slides or runs, whether the legs are rested enough to slide, and whether the core is in the hands. */
+  body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true, carry: false }
   help: Help | null = null
   /** Something here wants the use button, so the reload button does that instead. */
   near = false
   private held = new Set<string>(); private tapped = new Set<string>(); private pad: { b: boolean[]; axes: number[]; id: string } | null = null; private was: boolean[] = []
   private low = false; private slideTap = 0; private up = false; private sprinting = false; private aimed = false; private wheel = 0
+  /** How far the mouse went lately. A desk that trembles does not count as a hand on it. */
+  private moved = 0; private get mousing() { return this.moved > 3 }
   private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
   private caught: { what: Action; f: (code: string) => void } | null = null
   mx = 0; my = 0; private skip = false; private look = false; private asked = false; private watchStep = 0; private watchView = false
@@ -134,7 +136,7 @@ export class Input {
       if (!this.locked || !this.playing || this.only === 'pad') return
       // A few browsers now and then report one absurd jump.
       if (Math.abs(e.movementX) > 700 || Math.abs(e.movementY) > 700) return
-      if (e.movementX || e.movementY) this.use('mouse')
+      this.moved = Math.min(30, this.moved + Math.abs(e.movementX) + Math.abs(e.movementY)); if (this.mousing) this.use('mouse')
       this.turn(...mouseTurn(e.movementX, e.movementY, this.body.ads, this.body.zoom))
     })
     const onLock = () => { this.locked = lockedElement() === this.target; this.held.clear(); if (!this.locked && this.playing && this.using === 'mouse') this.onMenu() }
@@ -175,7 +177,6 @@ export class Input {
   uncatch() { const f = this.caught?.f; this.caught = null; return f }
   onPad(f: (b: PadButton, repeat: boolean) => void) { this.wake.add(f) }
   get padName() { return this.pad?.id ?? '' }
-  get hasPad() { return !!this.pad }
   private on(a: Action) { return this.only !== 'pad' && this.held.has(settings.keys[a]) }
   /** Pressed since the last step, even if it is up again by now. */
   private hit(a: Action) { return (this.only !== 'pad' && this.tapped.has(settings.keys[a])) || this.tapped.has(`pad:${a}`) }
@@ -184,11 +185,11 @@ export class Input {
 
   /** Once a frame: reads the controller, and turns the view with it. */
   poll(dt: number) {
-    const g = pads()[0]
+    const g = pads()[0]; this.moved *= Math.exp(-dt * 4)
     this.was = this.pad?.b ?? []
     this.pad = g ? { b: g.buttons.map((x, i) => (i === 6 || i === 7 ? x.value > settings.trigger : x.pressed)), axes: [...g.axes], id: g.id } : null
     if (!this.pad) return
-    const p = this.pad, live = p.b.some((x, i) => x && !this.was[i]) || p.axes.slice(0, 4).some(x => Math.abs(x) > 0.35)
+    const p = this.pad, live = p.b.some((x, i) => x && !this.was[i]) || (!this.mousing && p.axes.slice(0, 4).some(x => Math.abs(x) > 0.35))
     if (live) this.use('pad')
     if (this.playing && this.only !== 'mouse') {
       const l = padBinds()
@@ -216,7 +217,8 @@ export class Input {
     if (!this.playing || this.only === 'mouse') return
     const [mx, my, tx0, ty0] = hands(p.axes), [rx, ry] = stick(tx0, ty0, true), [lx, ly] = stick(mx, my, false)
     let slow = 1, y = 0, x = 0
-    if (settings.assist && this.help && this.using === 'pad') [slow, y, x] = this.help(this.yaw, this.pitch, Math.min(1, Math.hypot(rx, ry) * 1.4 + Math.hypot(lx, ly) * 0.8), dt)
+    // Help is for a thumb. Whoever looks with the mouse has none, whatever the other hand holds.
+    if (settings.assist && this.help && this.using === 'pad' && !this.mousing) [slow, y, x] = this.help(this.yaw, this.pitch, Math.min(1, Math.hypot(rx, ry) * 1.4 + Math.hypot(lx, ly) * 0.8), dt)
     const [ty, tx] = padTurn(tx0, ty0, this.body.ads, this.body.zoom, dt, slow)
     this.turn(ty + y, tx + x)
   }
@@ -239,9 +241,11 @@ export class Input {
     if (this.on('nade') || this.padDown('nade') || this.hit('nade')) k |= K.NADE
 
     // Aiming, held or switched. A run or another gun takes the sights down.
-    if ((settings.aimToggle && this.only !== 'pad' && this.tapped.has(settings.keys.ads)) || (settings.padAimToggle && this.tapped.has('pad:ads'))) this.aimed = !this.aimed
+    if (this.body.carry) this.aimed = false
+    else if ((settings.aimToggle && this.only !== 'pad' && this.tapped.has(settings.keys.ads)) || (settings.padAimToggle && this.tapped.has('pad:ads'))) this.aimed = !this.aimed
     else if (this.hit('sprint') || k & K.SWAP) this.aimed = false
-    if (this.aimed || (!settings.aimToggle && this.on('ads')) || (!settings.padAimToggle && this.padDown('ads'))) k |= K.ADS
+    // With the core in the hands there is nothing to aim: each press of the same key is a pass.
+    if (this.aimed || (this.body.carry && (this.hit('ads') || this.on('ads') || this.padDown('ads'))) || (!settings.aimToggle && this.on('ads')) || (!settings.padAimToggle && this.padDown('ads'))) k |= K.ADS
 
     // Crouch: a tap while running slides and stands up again, a second one ends the slide. Held, it stays low. Standing still, it switches, unless it is set to be held.
     const press = this.hit('crouch'), hold = this.on('crouch') || this.padDown('crouch'), held = this.using === 'pad' ? settings.padCrouchHold : settings.crouchHold

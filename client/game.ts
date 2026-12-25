@@ -140,7 +140,7 @@ export class Game {
     if (!this.ready) return
     this.time += dt; shared.time.value = this.time
     const { self, input, rules, view } = this, f = rules.own.f
-    input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]), slides: f[P.slide_cd] < L.SLIDE_AGAIN + 0.1 }
+    input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]), slides: f[P.slide_cd] < L.SLIDE_AGAIN + 0.1, carry: !!rules.own.u[P.carry] }
     input.poll(dt)
     if (!this.last) return
     this.clock.frame(now / 1000, dt)
@@ -174,16 +174,17 @@ export class Game {
   finished() { this.onOver?.() }
   /** Smoke of blasts that nobody looks through, by the moment it has gone. */
   readonly smoke: { at: THREE.Vector3; wide: number; till: number }[] = []; private stood = new THREE.Vector3(); private ray = new THREE.Line3(); private spot = new THREE.Vector3()
+  /** Whether smoke hides a place from us. */
+  veiled(x: number, y: number, z: number) {
+    const { smoke, ray, spot } = this; while (smoke.length && smoke[0].till < this.time) smoke.shift()
+    ray.set(this.view.camera.position, spot.set(x, y, z)); return smoke.some(s => ray.closestPointToPoint(s.at, true, spot).distanceTo(s.at) < s.wide)
+  }
   /** What the rules' help for a stick needs to know: where the others are, and how they went by since the last frame, our own way included. */
   private help(yaw: number, pitch: number, busy: number, dt: number): readonly [number, number, number] {
-    const eye = this.view.camera.position, { stood, rules, smoke } = this, x = eye.x - stood.x, z = eye.z - stood.z, y = this.self.f[P.vy] * dt; let n = 0; stood.copy(eye)
-    while (smoke.length && smoke[0].till < this.time) smoke.shift()
+    const eye = this.view.camera.position, { stood, rules } = this, x = eye.x - stood.x, z = eye.z - stood.z, y = this.self.f[P.vy] * dt; let n = 0; stood.copy(eye)
     // After a leap of the picture nothing went by.
     if (!this.alive || x * x + z * z > 1) return NO_HELP
-    const foe = (p: THREE.Vector3, last: THREE.Vector3, h: number) => {
-      this.ray.set(eye, this.spot.set(p.x, p.y + h * 0.7, p.z)); const hidden = smoke.some(s => this.ray.closestPointToPoint(s.at, true, this.spot).distanceTo(s.at) < s.wide)
-      rules.foe(n++, p.x, p.y, p.z, h, p.x - last.x - x, p.y - last.y - y, p.z - last.z - z, hidden)
-    }
+    const foe = (p: THREE.Vector3, last: THREE.Vector3, h: number) => rules.foe(n++, p.x, p.y, p.z, h, p.x - last.x - x, p.y - last.y - y, p.z - last.z - z, this.veiled(p.x, p.y + h * 0.7, p.z))
     for (const o of this.people.rest) if (o.seen?.alive && o.seen.team !== this.team && n < 8) foe(o.man.root.position, o.last, o.seen.h)
     for (const t of this.trainer?.targets.list ?? []) if (t.up && n < 8) foe(t.at, t.last, 1.8)
     return n ? rules.aim(n, eye, yaw + this.self.P(P.kick_y), pitch + this.self.P(P.kick_p), this.self.P(P.ads), this.input.body.zoom, busy, dt) : NO_HELP
@@ -194,10 +195,6 @@ export class Game {
     const s = this.last?.seen ?? []
     return this.who.map(w => { const x = s.find(p => p.seat === w.seat); return { seat: w.seat, name: w.name, team: w.team, ours: w.team === this.team, me: w.seat === this.me, away: w.away, pad: w.pad, kills: x?.kills ?? 0, deaths: x?.deaths ?? 0, assists: x?.assists ?? 0, score: x?.score ?? 0, objA: x?.objA ?? 0, objB: x?.objB ?? 0, alive: x?.alive ?? false } }).sort((a, b) => b.score - a.score || b.kills - a.kills)
   }
-  /** The next (`dir >= 0`) or previous (`dir < 0`) team mate to watch. */
-  next(dir = 1) { this.eyes.dead?.next(dir) }
-  prev() { this.eyes.dead?.next(-1) }
-  toggleView() { this.eyes.dead?.toggle() }
   redress() { this.eyes.redress() }
   dispose() { spread.gentle = false; this.begin(); this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
 }
