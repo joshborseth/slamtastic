@@ -12,7 +12,8 @@ function play(pace: Pace, seconds: number, cost: (t: number) => number, page: (n
   } as unknown as WebGL2RenderingContext
   pace.start(gl); let last = 0
   while (now < seconds * 1000) {
-    while (!pace.ready(now)) now += 0.5
+    // A browser asks for no more pictures while three wait for the card.
+    while (syncs.filter(s => s.at > now).length > 2) now += 0.5
     pace.frame((now - last) / 1000); last = now
     pace.begin(now); now += busy = page(n++); free = Math.max(free, now) + need(); pace.end(now); parts.push(pace.part)
   }
