@@ -391,13 +391,13 @@ export class App {
   takeClass(i: number) {
     const c = settings.classes, g = this.game
     if (!c.list[i] || (i === c.at && !g)) return
-    this.setClasses({ ...c, at: i })
+    // On the range a gun from the table may be in our hands instead, so the one we have counts as another.
+    this.setClasses({ ...c, at: i }, true)
   }
-  /** These are the five from now on. Everybody who has to know hears what is in our hands. */
-  setClasses(c: Classes) {
+  /** These are the five from now on. Everybody who has to know hears what is in our hands, if that is another gun now. */
+  setClasses(c: Classes, again = false) {
     const { gun, kit } = settings; hold(c)
-    // On the range a gun from the table may be in our hands instead.
-    if (gun === settings.gun && kit === settings.kit && !this.game) return this.changed()
+    if (gun === settings.gun && kit === settings.kit && !again) return this.changed()
     this.dress(); (this.game?.link ?? this.net).gun(settings.gun, settings.kit)
   }
 
@@ -482,7 +482,7 @@ export class App {
   show(name: string, push = true) {
     const now = document.activeElement as HTMLElement | null; if (now && this.ui.contains(now)) this.left[this.screen] = now.dataset.key
     if (push && this.screen && name && this.screen !== name && !['queue', ''].includes(this.screen)) this.stack.push(this.screen)
-    const again = name === this.screen; if (!again && (name === 'pause' || name === 'results')) this.sound.play('open'); this.screen = name; this.put(!again, push ? undefined : this.left[name])
+    const again = name === this.screen; if (!again && (name === 'pause' || name === 'results')) this.sound.play('open'); this.screen = name; if (!again) delete this.tab.class; this.put(!again, push ? undefined : this.left[name])
   }
   /** What was marked on each page when it was left: going back finds it marked again. */
   private left: Record<string, string | undefined> = {}

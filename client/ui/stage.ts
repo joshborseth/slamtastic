@@ -218,15 +218,15 @@ export class Stage {
   }
   /** Which gun lies on the bench: -1 for the one chosen. The pistol is in every loadout, so it is only looked at. */
   shows = -1
-  /** A kit that is only tried on, or -1. */
-  set tries(kit: number) { if (kit === this.trying) return; this.trying = kit; if (this.bench) void this.arm() }
+  /** Lays this gun there with this kit on it, whatever is in hand. Without them it is the one in hand again. */
+  lay(gun = -1, kit = -1) { if (gun === this.shows && kit === this.trying) return; this.shows = gun; this.trying = kit; if (this.bench) void this.arm() }
   /** Comes closer to one place of a kit, or looks at all of the gun again (-1). */
   regard(slot: number) { if (slot !== this.seen) this.glide = this.time + 1.4; this.seen = slot }
   /** Puts the gun on the bench, whole and with every detail. The one before stays until the new one can be drawn. */
   private async arm() {
     if (!this.on) return
     const id = this.shows < 0 ? settings.gun : this.shows, look = { ...settings.look, camos: settings.camos }, key = `${id}:${look.gun}:${camoOf(id, look)}`
-    const kit = () => (this.shows >= 0 && this.shows !== settings.gun ? 0 : this.trying < 0 || this.shows >= 0 ? settings.kit : this.trying)
+    const kit = () => (this.trying >= 0 ? this.trying : this.shows >= 0 && this.shows !== settings.gun ? 0 : settings.kit)
     if (key === this.gunKey) { const g = this.gun; if (g?.id === id && kit() !== this.worn) { this.worn = kit(); await fitKit(g, this.worn, 0) } return }
     this.gunKey = key
     // Another gun: this one goes at once, so the name never stands beside the wrong one.
