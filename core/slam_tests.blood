@@ -820,3 +820,32 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
     }
     assert psd[0].alive == 1
 }
+
+test "a wound begins to heal four seconds after the last hit and is gone a second later" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [spot_of(1, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0)]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let m = match_of(M_ZONE)
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[1].active = 1
+    ps[1].team = 1
+    // The second hit starts the wait again.
+    for _ in 0..2 {
+        hurt(mut m, mut ps, 1, 0, 30.0, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
+        let left = ps[0].hp
+        for _ in 0..230 {
+            log[0] = 0
+            rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+        }
+        assert ps[0].hp == left
+    }
+    for _ in 0..80 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert ps[0].hp == 100.0
+}

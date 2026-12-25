@@ -77,7 +77,7 @@ if (process.argv[2] === 'one') {
   for (const id of maps) for (const mode of modes) if (mode !== L.M_FUSE) line(`${id} ${SHORT[mode]}`, told.filter(t => t.map === id && t.mode === mode))
   if (told.length > 1) line('all', told)
   // Matches differ a lot from one another: how far off the mean of this many may be, two times out of three.
-  const each = (l: Told[], f: (t: Told) => number, d = 1) => { const v = l.map(f).filter(Number.isFinite), m = v.reduce((a, b) => a + b, 0) / v.length; return `${m.toFixed(d)} ± ${Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, v.length - 1) / v.length).toFixed(d)}` }
+  const each = (l: Told[], f: (t: Told) => number, d = 1) => { const v = l.map(f).filter(Number.isFinite), m = v.reduce((a, b) => a + b, 0) / v.length; return !v.length ? '-' : `${m.toFixed(d)} ± ${Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, v.length - 1) / v.length).toFixed(d)}` }
   const mid = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1], VIEWS: [string, (t: Told) => number][] = [
     ['dead in 3 s, %', t => (100 * t.kills.filter(k => k.life < 3).length) / t.backs], ['hit in 4 s, %', t => (100 * t.hitSoon) / t.backs], ['that from behind, % of returns', t => (100 * t.behind) / t.backs], ['side flips a minute', t => (t.backs ? (60 * t.flips) / t.secs : NaN)],
     ['life, middle, s', t => mid(t.kills.map(k => k.life).filter(x => x < 99))], ['quiet before a fight, middle, s', t => mid(t.calm)], ['fights lost wounded from the one before, %', t => (100 * t.hurtFirst) / t.fell], ['and only for that, %', t => (100 * t.late) / t.fell], ['kills a minute', t => (60 * t.fell) / t.secs]]
