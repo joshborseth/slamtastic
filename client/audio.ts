@@ -84,7 +84,7 @@ export class Sound {
   private levels() {
     const c = this.ctx; if (!c) return
     const t = c.currentTime, set = (g: AudioParam, v: number) => g.setTargetAtTime(v, t, 0.03)
-    set(this.out.gain, document.hidden ? 0 : settings.volume); for (const b of ['world', 'told', 'bed'] as const) set(this.bus[b].gain, settings.effects); set(this.bus.voice.gain, settings.voice); set(this.bus.music.gain, settings.music)
+    set(this.out.gain, document.hidden ? 0 : settings.volume); set(this.bus.world.gain, settings.effects); set(this.bus.told.gain, settings.marks); set(this.bus.bed.gain, settings.ambient); set(this.bus.voice.gain, settings.voice); set(this.bus.music.gain, settings.music)
   }
   /** Steps a part of the mix back by some dB for a moment. */
   private dip(b: Exclude<Bus, 'wet'>, dB: number, hold: number, back = 0.25) {

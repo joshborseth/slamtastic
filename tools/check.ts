@@ -19,7 +19,7 @@ class Body {
   step(keys: number, yaw: number, my: number, mx = 0, pitch = 0) {
     const { u, f } = this.cmd
     u[C.seq] = ++this.seq; u[C.keys] = keys; f[C.mx] = mx; f[C.my] = my; f[C.yaw] = yaw; f[C.pitch] = pitch; this.log.u[0] = 0
-    this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, 0, 0, this.ev.at, 32, this.log.at, 1)
+    this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, 0, 0, 0, 0, this.ev.at, 32, this.log.at, 1)
   }
 }
 

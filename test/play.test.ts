@@ -7,6 +7,8 @@ import { MAPS } from '../shared/maps/index.ts'
 import { MAINS, mapOf, setupFor } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
+import { Hits } from '../client/match/hits.ts'
+import { Rules } from '../client/match/rules.ts'
 import { Brain, Ground } from '../tools/brain.ts'
 import { solidsOf, type GameMap } from '../shared/map.ts'
 import { proof } from './proof.ts'
@@ -91,7 +93,7 @@ function ahead(map: GameMap, steps: number, move: (s: Snapshot, n: number) => Co
     const c = move(got, n); c.mx = roundStick(c.mx); c.my = roundStick(c.my)
     sim.input(0, wire(c))
     cmd.u[0] = c.seq; cmd.u[1] = c.keys; cmd.f[2] = c.mx; cmd.f[3] = c.my; cmd.f[4] = c.yaw; cmd.f[5] = c.pitch; cmd.f[6] = c.view; log.u[0] = 0
-    core.call.slam_predict(own.at, 1, w.at, w.count, cmd.at, 1, 0, got.match[L.Match.phase] === 0 ? 1 : 0, ev.at, 32, log.at, 1)
+    core.call.slam_predict(own.at, 1, w.at, w.count, cmd.at, 1, 0, got.match[L.Match.phase] === 0 ? 1 : 0, 0, 0, ev.at, 32, log.at, 1)
   }
   expect(checked).toBeGreaterThan(steps * 0.7)
   expect(worst).toBeLessThan(0.0001)
@@ -101,6 +103,37 @@ function ahead(map: GameMap, steps: number, move: (s: Snapshot, n: number) => Co
 for (const id of PLACES) test(`the page plays ahead exactly as the server does on ${id}`, () => {
   const brain = new Brain('Marrow', grounds.get(id)!)
   ahead(mapOf(id), 60 * 45, s => brain.think(s, { mode: id === 'range' ? L.M_RANGE : L.M_ZONE, map: id, seat: 0, warm: false }))
+}, 60000)
+
+/** Eight pages on a line of `wait` steps each way, each playing ahead as the real one does. Counts the hits they showed at once, and what the server then said. */
+function hitting(id: string, wait: number, steps: number) {
+  const map = mapOf(id), sim = new Sim(Core.now(rules), map), said = { shown: 0, right: 0, wrong: 0, late: 0 }
+  const pages = NAMES.map((n, me) => {
+    const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ } }, news: { struck() {} } }
+    return { g, hits: new Hits(g as never), sent: new Map<number, number>(), brain: new Brain(n, grounds.get(id)!), pending: [] as Command[], up: [] as Command[], down: [] as Snapshot[], seq: 0 }
+  })
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 1e6, 6000, 11)
+  for (let n = 0; n < steps; n++) {
+    sim.tick()
+    for (const [i, d] of sim.news()) {
+      const p = pages[i], { g } = p, own = g.rules.own; p.down.push(readSnapshot(d.slice().buffer as ArrayBuffer)); if (p.down.length <= wait) continue
+      const s = p.down.shift()!, held = s.match[L.Match.phase] === 0; g.last = s; g.snaps.push(s); if (g.snaps.length > 12) g.snaps.shift(); g.tick = s.tick - 2.37
+      own.u.set(s.own); while (p.pending.length && p.pending[0].seq <= s.ack) p.pending.shift(); for (const c of p.pending) g.rules.step(c, i, held)
+      p.hits.settle(s); let blast = false
+      for (const e of s.events) { blast = e.kind === L.E_BLAST || blast && e.kind === L.E_HIT; if (e.kind === L.E_HIT && e.a === i && e.b !== i && !blast) { if (e.told) said.right++; else said.late++; for (const q of p.sent.keys()) if (q <= s.ack && p.sent.get(q) === e.b) { p.sent.delete(q); break } } }
+      // Whoever was down already, on either end, could not hit or be hit: that is the line's doing, not the page's.
+      for (const [q, b] of p.sent) if (q <= s.ack) { p.sent.delete(q); if (s.own[P.alive] && s.seen.find(x => x.seat === b)?.alive) said.wrong++ }
+      const c = p.brain.think(s, { mode: L.M_ZONE, map: id, seat: i, warm: false }); c.seq = ++p.seq; c.view = Math.fround(g.tick); c.mx = roundStick(c.mx); c.my = roundStick(c.my); p.pending.push(c); p.up.push(c)
+      for (let k = 0, m = g.rules.step(c, i, held, p.hits.aim()); k < m; k++) { const o = k * L.EventWords, u = g.rules.ev.u, f = g.rules.ev.f; if (u[o] === L.E_HIT) { p.sent.set(c.seq, u[o + 2]); p.hits.guess(c.seq, u[o + 2], u[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7]) } }
+      if (p.up.length > wait) sim.input(i, wire(p.up.shift()!))
+    }
+  }
+  return said
+}
+for (const wait of [0, 3]) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
+  const said = hitting(FIELDS[0], wait, 60 * 150); if (process.env.TELL) console.log(wait, said)
+  expect(said.right).toBeGreaterThan(200); expect(said.right / said.shown).toBeGreaterThan(wait ? 0.88 : 0.97)
+  expect(said.wrong / said.shown).toBeLessThan(0.012); expect(said.late / said.right).toBeLessThan(0.03)
 }, 60000)
 
 test('slopes, turned walls, ropes and water: page and server agree, and nobody ends up inside anything', () => {

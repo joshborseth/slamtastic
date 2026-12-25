@@ -35,17 +35,18 @@ export class Reach {
   aim(arms: Arms) { return arms.aim(this.side, this.f, this.u, this.turn) }
 }
 const line = (a: readonly number[], b: readonly number[], k: number) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)]
-/** A grenade over the shoulder: when, the wrist, where the fingers and the back of the hand point, the forearm. It comes in from the side, or it would hide the hand that throws. */
+/** A grenade tossed from below: when, the wrist, where the fingers and the back of the hand point, the forearm. The palm is up and turns to the eye as it follows through, so one sees it leave an open hand. */
 const THROW = [
-  [0.02, [-0.2, -0.1, -0.38], [-0.1, 1, 0.2], [-0.3, -0.15, 1], [0.12, 1, -0.05]],
-  [0.15, [-0.15, -0.03, -0.43], [0.1, 0.95, -0.3], [-0.25, 0.3, 0.9], [0.5, 0.8, -0.3]],
-  [0.3, [-0.14, -0.06, -0.48], [0.75, 0.15, -0.6], [-0.1, 0.7, 0.7], [0.85, 0.42, -0.3]],
-  [0.48, [-0.1, -0.11, -0.47], [0.75, -0.35, -0.55], [0.15, 0.75, 0.65], [0.85, 0.35, -0.35]],
-  [0.74, [0, -0.38, -0.42], [0.25, -0.9, -0.7], [-0.3, 0.8, -0.6], [0.3, 0.1, -1]],
+  [0, [-0.2, -0.24, -0.33], [0.12, 0.1, -1], [-0.25, -0.95, 0], [0.25, 0.5, -0.8]],
+  [0.13, [-0.14, -0.1, -0.47], [0.1, 0.7, -0.7], [-0.1, -0.7, -0.7], [0.15, 0.65, -0.75]],
+  [0.27, [-0.095, -0.015, -0.6], [0.2, 0.86, -0.45], [0.08, -0.45, -0.88], [0.12, 0.7, -0.7]],
+  [0.42, [-0.1, -0.09, -0.54], [0.4, 0.6, -0.7], [0.25, -0.8, -0.55], [0.1, 0.72, -0.7]],
+  [0.62, [-0.14, -0.36, -0.42], [0.4, 0.2, -0.9], [0.1, -1, -0.1], [0.3, 0.6, -0.7]],
 ] as const
 export function throwing(r: Reach, t: number) {
   const i = Math.max(0, THROW.findLastIndex(k => k[0] <= t)), a = THROW[i], b = THROW[Math.min(i + 1, THROW.length - 1)], k = ramp(t, a[0], b[0] + 1e-4), at = line(a[1], b[1], k)
-  r.go(ramp(t, -0.12, 0.04) * (1 - ramp(t, 0.66, 0.9)), at[0], at[1], at[2], line(a[2], b[2], k), line(a[3], b[3], k), line(a[4], b[4], k), 'hold', 'open', ramp(t, 0.12, 0.22))
+  r.go(ramp(t, -0.12, 0.04) * (1 - ramp(t, 0.56, 0.86)), at[0], at[1], at[2], line(a[2], b[2], k), line(a[3], b[3], k), line(a[4], b[4], k), 'hold', 'open', ramp(t, 0.1, 0.18))
+  r.from.set(-0.2, -0.5, 0.02); r.body.set(-0.2, -0.5, 0.1)
 }
 /** Up onto a ledge: the hand slaps down on it, and it goes by as we rise. */
 export function climbing(r: Reach, t: number) {

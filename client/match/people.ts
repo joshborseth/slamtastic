@@ -1,7 +1,7 @@
 /** Everyone's bodies, put where they were at a given moment. Used for the match as it runs and for replays. */
 import * as THREE from 'three'
 import type { Look } from '../../shared/look.ts'
-import { TICK, type Seen, type Snapshot, type Who } from '../../shared/net.ts'
+import type { Seen, Snapshot, Who } from '../../shared/net.ts'
 import { surfaceOf, type Sound } from '../audio.ts'
 import type { Game } from '../game.ts'
 import { glare, Glints } from '../gfx/glint.ts'
@@ -11,14 +11,15 @@ import { settings } from '../settings.ts'
 import type { Cry } from '../sound/moves.ts'
 import { SHED, shed } from './magazines.ts'
 import { clamp, mix, turnTo, UP, V } from './util.ts'
+import { around, leapt, Walk } from './walk.ts'
 
 export type Other = {
   seat: number; man: Soldier; who: Who | null; seen: Seen | null
   /** Seconds since their last shot, when they last made noise and when they were last hit. */
   shot: number; loud: number; hitAt: number
-  /** Seconds since they fell in front of us. */
-  down: number
-  steps: number; flame: ReturnType<Sound['hum']>; rope: ReturnType<Sound['hum']>; last: V; late: boolean; slip: V
+  /** Seconds since they fell in front of us, and the step of the match in which they did, when that was shown ahead of the picture. */
+  down: number; fell: number
+  steps: number; flame: ReturnType<Sound['hum']>; rope: ReturnType<Sound['hum']>; last: V; walk: Walk
   /** Fell before we were looking, so there is no body to show. */
   gone: boolean
   /** Where they are in the picture, also when we look out of their eyes and their body is hidden. */
@@ -52,7 +53,7 @@ export class People {
   /** Somebody new gets a body. */
   add(seat: number, x: number, y: number, z: number, team: number) {
     const who = this.g.who.find(w => w.seat === seat) ?? null, look: Look = who?.look ?? { ...settings.look, cloth: '#b5532a', vest: '#2a2d30', gear: '#1c1e20', camo: 0, head: 8, mask: 2, kit: 2, tag: '' }
-    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, late: false, slip: new V(), gone: false, at: new V(x, y, z), yaw: 0 }
+    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, fell: 0, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, walk: new Walk(), gone: false, at: new V(x, y, z), yaw: 0 }
     this.all.set(seat, o); this.g.group.add(o.man.root); this.tint(o, team); this.sort()
     return o
   }
@@ -60,23 +61,16 @@ export class People {
   /** Shows everyone as they were at `tick`. `hide` is the one whose eyes we look through. `live` is the match itself, where news can be late. */
   show(snaps: readonly Snapshot[], tick: number, dt: number, hide: number, live: boolean) {
     this.glints.clear(); if (!snaps.length) return
-    let a = snaps[0], b = a
-    for (const s of snaps) { if (s.tick <= tick) a = b = s; else { b = s; break } }
-    const g = this.g, k = b.tick > a.tick ? clamp((tick - a.tick) / (b.tick - a.tick)) : 0, eye = g.view.camera.position
+    const [a, b, k] = around(snaps, tick), g = this.g, eye = g.view.camera.position
     // News is late: everyone keeps going the way they went, for a moment, instead of freezing.
-    const late = live && b === snaps[snaps.length - 1] ? clamp(tick - b.tick, 0, 5) * TICK : 0
+    const late = live && b === snaps[snaps.length - 1] ? Math.max(0, tick - b.tick) : 0
     for (const o of this.all.values()) if (!b.seen.some(s => s.seat === o.seat)) { o.man.root.visible = false; this.quiet(o) }
     for (const s of b.seen) {
       if (s.dummy) { g.trainer?.targets.show(s, a.seen.find(x => x.seat === s.seat) ?? s, k, dt); continue }
       const o = this.all.get(s.seat) ?? this.add(s.seat, s.x, s.y, s.z, s.team), p = a.seen.find(x => x.seat === s.seat) ?? s, man = o.man
       o.seen = s; o.shot += dt
-      const jump = Math.abs(p.x - s.x) + Math.abs(p.z - s.z) > 3, q = jump ? s : p
-      on.set(mix(q.x, s.x, k), mix(q.y, s.y, k), mix(q.z, s.z, k)); way.set(s.vx, s.ground ? 0 : s.vy, s.vz)
-      if (late) on.addScaledVector(way, late)
-      if (!late && o.late) { o.slip.copy(man.root.position).addScaledVector(way, dt).sub(on); if (o.slip.length() > 1.5) o.slip.set(0, 0, 0) }
-      o.late = late > 0; o.slip.multiplyScalar(Math.exp(-dt * 16)); on.add(o.slip)
-      const yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); o.at.copy(on)
-      if (s.alive) { o.gone = false; if (man.dead) man.rise() }
+      const q = leapt(p, s) ? s : p, yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); on.copy(o.at.copy(o.walk.go(p, s, k, late, dt)))
+      if (s.alive && !(man.dead && b.tick < o.fell)) { o.gone = false; if (man.dead) man.rise() }
       else if (!man.dead && !o.gone && s.seat !== hide) man.die(UP, way.set(s.vx, s.vy, s.vz), g.cast)
       if (o.gone) { man.root.visible = false; this.quiet(o); continue }
       if (!man.dead) {
@@ -135,7 +129,7 @@ export class People {
     this.g.fx.kit.later(0.52, () => { if (man.dead && man.root.parent) this.g.sound.fall(this.floor(man.root.position), man.root.position) })
   }
   /** After a jump in time: whoever is down now went down unseen, everyone else stands. */
-  cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.slip.set(0, 0, 0); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
+  cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.fell = 0; o.walk.still(); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
   private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
   mates() { return this.rest.filter(o => o.seen?.alive && o.seen.team === this.g.team) }
   dispose() { for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }

@@ -77,7 +77,7 @@ test('with every kind of kit the page plays ahead to the very same body and the 
       const c = readCommands(packCommands([{ seq: n + 1, keys: n % 3 ? keys : keys & ~L.FIRE, mx, my: 0, yaw, pitch: 0, view: sim.get('tick') }]))![0]
       sim.input(0, [c]); sim.tick(); told.length = 0
       cmd.u[0] = c.seq; cmd.u[1] = c.keys; cmd.f[2] = c.mx; cmd.f[3] = c.my; cmd.f[4] = c.yaw; cmd.f[5] = c.pitch; cmd.f[6] = c.view; log.u[0] = 0
-      core.call.slam_predict(own.at, 1, w.at, w.count, cmd.at, 1, 0, 0, ev.at, 32, log.at, 1)
+      core.call.slam_predict(own.at, 1, w.at, w.count, cmd.at, 1, 0, 0, 0, 0, ev.at, 32, log.at, 1)
       const mine = Array.from({ length: log.u[0] }, (_, i) => i * L.EventWords).filter(o => ev.u[o] === L.E_SHOT || ev.u[o] === L.E_PELLET).map(o => [ev.u[o + 3], ev.f[o + 4], ev.f[o + 5], ev.f[o + 6]]), real = sim.events.filter(e => e.a === 0 && (e.kind === L.E_SHOT || e.kind === L.E_PELLET)).map(e => [e.v, e.x, e.y, e.z])
       shots.page += mine.length; shots.server += real.length; expect(mine).toEqual(real)
       for (const [name, i] of Object.entries(P)) if (!theirs.has(i)) { const got = floats.has(i) ? own.f[i] : own.u[i], is = sim.player(0, name as keyof typeof P); if (got !== is) throw new Error(`${name} with gun ${gun} and kit ${k.toString(16)} in step ${n}: page ${got}, server ${is}`) }

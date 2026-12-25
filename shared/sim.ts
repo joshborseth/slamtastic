@@ -5,16 +5,27 @@ import { tidyKit } from './kits.ts'
 import * as L from './layout.ts'
 import type { GameMap } from './map.ts'
 import { MAINS } from './modes.ts'
-import { packAll, packHappening, packNade, packSnapshot, type Command, type Happening } from './net.ts'
+import { handOver, IDLE, packAll, packHappening, packNade, packSnapshot, type Command, type Happening } from './net.ts'
 
 const EVENTS = 128, NADES = 12, P = L.Player, W = L.PlayerWords
-type Seat = { cmds: Command[]; budget: number; quiet: number; last: Command; pending: Uint8Array[] }
+/** For how many steps somebody whose moves do not come keeps going the way they went, and may make up for it afterwards: a quarter of a second, what one lost packet costs on a long line. */
+const LATE = 15
+/** Moves that may wait beyond that, how many times in a row somebody is out of step before we do something about it, the most steps they may take beyond one for each of ours,
+ *  and the keys one still holds down when nothing is heard. */
+const WAIT = 6, BEATS = 12, SPARE = 10, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
+type Mine = { u: Uint32Array; f: Float32Array }
+const mine = (): Mine => { const u = new Uint32Array(W); return { u, f: new Float32Array(u.buffer) } }
+/** `owed` are the steps the others have seen without a move of ours, `spare` those we may take beyond one for each step of the match.
+ *  `real` is our record without the owed steps, as our own page knows it, and `guess` the one with them, as they left it. */
+type Seat = { cmds: Command[]; last: Command; owed: number; least: number; most: number; beats: number; spare: number; quiet: number; ahead: boolean; real: Mine; guess: Mine; pending: Uint8Array[] }
 
 export class Sim {
   private m: Room; private ps: Room; private past: Room; private pr: Room; private cmd: Room; private keys: Room; private ev: Room; private log: Room; private w: Room & { count: number }; private spots: Room & { count: number }; readonly arsenal: Arsenal
   readonly seats: (Seat | null)[] = Array(8).fill(null)
   /** Everything that happened in the last step. */
   events: Happening[] = []
+  /** The step in which the round began. */
+  private live = 0
   constructor(readonly core: Core, readonly map: GameMap) {
     this.m = core.room(L.MatchWords); this.ps = core.room(W * 8); this.past = core.room(L.PoseWords * 8 * 64); this.pr = core.room(L.ProjWords * NADES); this.cmd = core.room(L.CmdWords); this.keys = core.room(8)
     this.ev = core.room(L.EventWords * EVENTS); this.log = core.room(1); this.w = core.world(map); this.spots = core.spots(map); this.arsenal = new Arsenal(core)
@@ -45,12 +56,13 @@ export class Sim {
       this.ps.u.fill(0, o, o + W)
       this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = main; this.ps.u[o + P.kit] = kit; this.ps.u[o + P.seq] = seq; this.ps.u[o + P.active] = on
     }
-    this.log.u[0] = 0
+    for (const s of this.seats) if (s) { s.ahead = false; s.owed = 0 }
+    this.live = 0; this.log.u[0] = 0
     this.core.call.slam_start(this.m.at, 1, this.ps.at, 8, this.pr.at, NADES, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
     this.spread()
   }
   sit(seat: number, team: number, gun: number, late: boolean, kit = 0) {
-    this.seats[seat] = { cmds: [], budget: 4, quiet: 0, last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, pending: [] }
+    this.seats[seat] = { cmds: [], last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, owed: 0, least: 99, most: 99, beats: 0, spare: SPARE, quiet: 0, ahead: false, real: mine(), guess: mine(), pending: [] }
     const o = seat * W
     this.ps.u.fill(0, o, o + W)
     this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = gun; this.ps.u[o + P.kit] = tidyKit(gun, kit); this.ps.u[o + P.active] = 1
@@ -97,28 +109,61 @@ export class Sim {
   input(seat: number, list: readonly Command[]) {
     const s = this.seats[seat]
     if (!s) return
-    for (const c of list) if (c.seq > (s.cmds.at(-1) ?? s.last).seq && s.cmds.length < 40) s.cmds.push(c)
+    for (const c of list) if (c.seq > (s.cmds.at(-1) ?? s.last).seq && s.cmds.length < 120) s.cmds.push(c)
   }
   private drive(seat: number, c: Command) {
-    const u = this.cmd.u, f = this.cmd.f
-    u[0] = c.seq; u[1] = c.keys; f[2] = c.mx; f[3] = c.my; f[4] = c.yaw; f[5] = c.pitch; f[6] = c.view
+    handOver(this.cmd, c, this.ps.f, seat * W)
     this.core.call.slam_drive(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.w.at, this.w.count, this.cmd.at, 1, seat, this.ev.at, EVENTS, this.log.at, 1)
   }
+  /** Takes the steps that have become due for one player. Moves come in lumps, or late: the body goes on as it went until they are here, so nobody sees it stop and leap,
+   *  and then they take the place of what was guessed. So their own page is right about where they are, however bad the line is. */
+  private move(i: number, s: Seat) {
+    const at = i * W, { cmds } = s; let steps = 1
+    s.owed = Math.min(s.owed + 1, LATE); s.quiet++; if (s.ahead) this.part(i, s)
+    if (cmds.length) {
+      if (s.ahead) { this.ps.u.set(s.real.u, at); s.ahead = false }
+      // More than can be made up for: the oldest moves are let go, or this player would play on behind everybody else for good.
+      const over = cmds.length - s.owed - WAIT; if (over > 0) s.last = cmds.splice(0, over).at(-1)!
+      s.quiet = 0
+      while (s.owed && cmds.length) {
+        const c = (s.last = cmds.shift()!), early = this.m.u[L.Match.tick] + 2 - s.owed <= this.live && !(c.keys & IDLE); s.owed--
+        // A late move belongs to the step it was made for. If the round had not begun by then, it cannot give anybody a head start, and their page knows that.
+        if (early) { this.drive(i, { ...c, keys: c.keys & (L.CROUCH | L.ADS | L.SWAP), mx: 0, my: 0 }); this.ps.u[at + P.held] = c.keys } else this.drive(i, c)
+      }
+      // Whoever always has some left over, or always some too few, is out of step with us, and falls in again bit by bit.
+      s.least = Math.min(s.least, s.owed); s.most = Math.min(s.most, cmds.length)
+      if (++s.beats === BEATS) {
+        if (s.least) { s.owed -= Math.ceil(s.least / 3); s.spare = Math.min(s.spare + 1, SPARE) } else if (s.most && s.spare) { this.drive(i, (s.last = cmds.shift()!)); s.spare-- }
+        s.least = s.most = 99; s.beats = 0
+      }
+      steps = s.owed
+    }
+    if (!s.owed || !this.ps.u[at + P.alive]) return
+    if (!s.ahead) s.real.u.set(this.ps.u.subarray(at, at + W))
+    // Nobody there any more: the body stays under the same laws, only nobody steers it. After a second that is the truth for their own page as well.
+    const said = this.log.u[0], on = s.quiet > LATE ? { ...s.last, keys: 0, mx: 0, my: 0 } : { ...s.last, keys: s.last.keys & HELD }
+    while (steps--) this.drive(i, on)
+    this.log.u[0] = said; s.guess.u.set(this.ps.u.subarray(at, at + W)); s.ahead = s.quiet < 60; if (!s.ahead) s.owed = 0
+  }
+  /** What the others and the match have done to somebody who is ahead of their own moves is as true for the real one. */
+  private part(i: number, s: Seat) {
+    const at = i * W, { u, f } = this.ps, { real, guess } = s
+    if (u[at + P.alive] !== guess.u[P.alive]) { s.ahead = false; return }
+    for (let k = 0; k < W; k++) if (u[at + k] !== guess.u[k]) { if (k >= P.vx && k <= P.vz) real.f[k] += f[at + k] - guess.f[k]; else real.u[k] = u[at + k]; guess.u[k] = u[at + k] }
+  }
   tick() {
-    this.log.u[0] = 0
+    this.log.u[0] = 0; if (this.m.u[L.Match.tick] % 1200 === 0) for (const s of this.seats) if (s) s.spare = Math.min(s.spare + 1, SPARE)
     // Whoever goes first in a step has a tiny edge, so everyone takes turns at it.
     const first = this.m.u[L.Match.tick] % 8
     for (let k = 0; k < 8; k++) {
       const i = (first + k) % 8, s = this.seats[i]
       if (!s) continue
-      s.budget = Math.min(s.budget + 1, 10)
-      for (let n = s.cmds.length > 3 ? 2 : 1; n > 0 && s.cmds.length && s.budget > 0; n--, s.budget--) { s.last = s.cmds.shift()!; s.quiet = 0; this.drive(i, s.last) }
-      // Gone quiet: the body stays under the same laws, only nobody steers it.
-      if (++s.quiet > 20) this.drive(i, { ...s.last, keys: 0, mx: 0, my: 0 })
-      this.keys.u[i] = s.quiet > 20 ? 0 : s.last.keys
+      this.move(i, s)
+      this.keys.u[i] = s.quiet > LATE ? 0 : s.last.keys
     }
     this.core.call.slam_tick(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.keys.at, 8, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
     if (this.later.size) this.rearm()
+    for (let i = 0; i < 8; i++) if (this.seats[i]?.ahead) this.part(i, this.seats[i]!)
     this.spread()
   }
   private spread() {
@@ -127,6 +172,7 @@ export class Sim {
     for (let i = 0; i < n; i++) {
       const o = i * L.EventWords
       this.events.push({ kind: u[o], a: u[o + 1], b: u[o + 2], v: u[o + 3], x: f[o + 4], y: f[o + 5], z: f[o + 6], nx: f[o + 7], ny: f[o + 8], nz: f[o + 9] })
+      if (u[o] === L.E_LIVE) this.live = this.m.u[L.Match.tick]
       packed.push(packHappening(f, u, o))
     }
     if (n) for (const s of this.seats) if (s && s.pending.length < 400) s.pending.push(...packed)
@@ -139,7 +185,7 @@ export class Sim {
       const s = this.seats[i]
       if (!s) continue
       const own = this.ps.at + i * W * 4
-      yield [i, packSnapshot(this.m.u[L.Match.tick], s.last.seq, s.cmds.length, bytes.subarray(own, own + W * 4), all, s.pending.splice(0, 200), nades)]
+      yield [i, packSnapshot(this.m.u[L.Match.tick], s.last.seq, s.cmds.length, s.owed, s.ahead ? new Uint8Array(s.real.u.buffer) : bytes.subarray(own, own + W * 4), all, s.pending.splice(0, 200), nades)]
     }
   }
 }

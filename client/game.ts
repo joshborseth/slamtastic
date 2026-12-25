@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { mapOf, MODES } from '../shared/modes.ts'
-import { TICK, type Happening, type Snapshot, type Who } from '../shared/net.ts'
+import type { Happening, Snapshot, Who } from '../shared/net.ts'
 import type { Story } from './app.ts'
 import type { Sound } from './audio.ts'
 import { Effects } from './gfx/fx.ts'
@@ -20,8 +20,10 @@ import type { Link } from './link.ts'
 import { drawArms } from './hud/arms.ts'
 import { Cine } from './hud/cine.ts'
 import { Calls } from './match/calls.ts'
+import { Clock } from './match/clock.ts'
 import { Director } from './match/director.ts'
 import { Eyes } from './match/eyes.ts'
+import { Hits } from './match/hits.ts'
 import { News } from './match/news.ts'
 import { People } from './match/people.ts'
 import { Pov } from './match/pov.ts'
@@ -34,7 +36,7 @@ import { round } from './match/shots.ts'
 import { Tape } from './match/tape.ts'
 import { Things } from './match/things.ts'
 import { Trainer } from './match/trainer.ts'
-import { clamp, mix } from './match/util.ts'
+import { mix } from './match/util.ts'
 import { settings } from './settings.ts'
 
 const P = L.Player, M = L.Match, G = L.Gun
@@ -43,7 +45,7 @@ export type GameInfo = { map: string; mode: number; kind: string; seat: number; 
 export class Game {
   readonly map; who: Who[]; me: number; mode: number; kind: string; warm: boolean
   readonly rules: Rules; readonly cast; readonly fx: Effects; readonly group = new THREE.Group()
-  readonly self: Self; readonly people: People; readonly eyes: Eyes; readonly news: News; readonly calls: Calls; readonly things: Things; readonly screen: Screen
+  readonly self: Self; readonly people: People; readonly eyes: Eyes; readonly news: News; readonly calls: Calls; readonly hits = new Hits(this); readonly things: Things; readonly screen: Screen
   readonly tape = new Tape(); readonly pov: Pov; readonly replay: Replay; readonly director: Director; readonly cine: Cine
   /** The range has one. */
   readonly trainer: Trainer | null
@@ -57,9 +59,11 @@ export class Game {
   winner = -1
   last: Snapshot | null = null
   /** Seconds since we came in, and the step of the match the picture shows. */
-  time = 0; tick = 0
+  time = 0; get tick() { return this.clock.tick }
+  private clock = new Clock()
   private ready = false
-  private snaps: Snapshot[] = []; private late: { tick: number; e: Happening }[] = []; private offset = 0; private hasOffset = false; private jitter = 0; private phase = -1
+  /** The last steps the server told us, oldest first. */
+  snaps: Snapshot[] = []; private late: { tick: number; e: Happening }[] = []; private phase = -1
 
   constructor(readonly view: View, readonly world: World, core: Core, readonly input: Input, readonly sound: Sound, readonly hud: Hud, public link: Link, info: GameInfo) {
     this.map = mapOf(info.map); this.who = info.who; this.me = info.seat; this.mode = info.mode; this.kind = info.kind; this.warm = info.warm
@@ -90,7 +94,7 @@ export class Game {
     this.late = []; this.ready = true
   }
   /** Nobody moves before the start and after the end. */
-  get held() { const p = this.last?.match[M.phase]; return p === 0 || p === 3 || this.winner >= 0 }
+  held(seq: number) { return this.winner >= 0 || this.clock.held(seq) }
   get over() { return this.last?.match[M.phase] === 3 || this.winner >= 0 }
   get alive() { return this.self.alive }
   get team() { return this.who.find(w => w.seat === this.me)?.team ?? this.rules.own.u[P.team] }
@@ -100,13 +104,21 @@ export class Game {
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {
-    const now = performance.now() / 1000, off = s.tick * TICK - now, first = !this.last
-    if (!this.hasOffset || Math.abs(off - this.offset) > 0.5) { this.offset = off; this.hasOffset = true; this.snaps = [] } else { this.jitter = mix(this.jitter, Math.abs(off - this.offset), 0.05); this.offset = mix(this.offset, off, off > this.offset ? 0.12 : 0.02) }
+    const first = !this.last; if (this.clock.heard(s, performance.now() / 1000)) this.snaps = []
     this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
     if (this.self.take(s, first)) this.back()
     if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); this.phase = s.match[M.phase] }
     this.tape.add(raw, s.tick)
-    for (const e of s.events) { this.tape.note(e, s.tick, this.side(e.a)); this.calls.heard(e); this.late.push({ tick: s.tick, e }) }
+    this.hits.settle(s); let blast = false
+    for (const e of s.events) {
+      this.tape.note(e, s.tick, this.side(e.a)); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
+      if ((blast || this.near(e)) && this.ready && !this.director.on && !document.hidden) this.news.shown(e, this.me); else this.late.push({ tick: s.tick, e })
+    }
+  }
+  /** What we do to somebody or they do to us is not held back until the picture gets there: marker, sound and body belong in one frame. */
+  private near(e: Happening) {
+    if (e.kind === L.E_SHOT || e.kind === L.E_PELLET) return e.v === L.ON_BODY + this.me
+    return (e.kind === L.E_HIT || e.kind === L.E_KILL) && (e.a === this.me || e.b === this.me) && !this.trainer
   }
   /** Alive again. */
   private back() { this.self.back(); this.eyes.back(); this.sound.play('spawn') }
@@ -119,9 +131,7 @@ export class Game {
     input.body = { ads: self.P(P.ads), zoom: mix(1, self.stats[G.zoom], self.P(P.ads)), sliding: f[P.slide_t] > 0, grounded: !!rules.own.u[P.ground], speed: Math.hypot(f[P.vx], f[P.vz]) }
     input.poll(dt)
     if (!this.last) return
-    // Time never runs backwards, and catches up gently.
-    const delay = clamp(TICK * 2 + this.jitter * 2.5, TICK * 2, 0.13), t = (now / 1000 + this.offset - delay) / TICK
-    this.tick = Math.abs(t - this.tick) > 20 ? t : Math.max(this.tick, this.tick + clamp(t - this.tick, 0, (dt / TICK) * 1.6))
+    this.clock.frame(now / 1000, dt)
     self.frame(dt)
     this.trainer?.frame(dt)
     if (this.director.frame(dt)) { if (this.replay.on) this.miss(); this.eyes.rest(dt) }

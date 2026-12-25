@@ -187,7 +187,7 @@ const print = () => new THREE.ShaderMaterial({
 })
 
 /** Smooths the stairs that several samples a pixel leave on bright edges, sharpens everything else a little, and brings a smaller picture to full size. */
-const edges = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uTexel, uPart; uniform float uSharp, uGrain, uTime;
+const edges = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uTexel, uPart; uniform float uSharp, uGrain, uTime, uBright;
   vec3 at( vec2 p ) { return textureLod( uTex, clamp( p, uTexel * 0.5, uPart - uTexel * 0.5 ), 0.0 ).rgb; }
   float lum( vec3 c ) { return dot( c, vec3( 0.299, 0.587, 0.114 ) ); }
   void main() {
@@ -217,8 +217,9 @@ const edges = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uTexel
       c = at( p );
     }
     float grain = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + fract( uTime * 7.13 ) * 317.0, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5;
+    c = pow( max( c, 0.0 ), vec3( uBright ) );
     gl_FragColor = vec4( c + grain * ( 0.0045 + uGrain * ( 1.0 - lum( c ) * 0.7 ) ), 1.0 );
-  }`, { uTex: none(), uTexel: v2(), uPart: v2(), uSharp: num(0.1), uGrain: num(), uTime: num() })
+  }`, { uTex: none(), uTexel: v2(), uPart: v2(), uSharp: num(0.1), uGrain: num(), uTime: num(), uBright: num(1) })
 
 export class Lens {
   private levels: THREE.WebGLRenderTarget[]; private ups: THREE.WebGLRenderTarget[]; private eyes: THREE.WebGLRenderTarget[]; private turn = 0
@@ -237,6 +238,8 @@ export class Lens {
   get seen() { return this.eyes[this.turn].texture }
   get all() { return [this.down, this.up, this.eye, this.soften, this.survey, this.spread, this.print] }
   get last() { return [this.edges] }
+  /** How light the player wants the picture: 1 is as it was made. Black stays black. */
+  bright(k: number) { this.edges.uniforms.uBright.value = 1 / k }
   grade(box: THREE.Data3DTexture) { this.film.dispose(); this.film = box; this.print.uniforms.uFilm.value = box; this.fresh = true }
   /** Spreads what is bright. Wide and even, because every step down and up is smooth. */
   glow(p: Painter, w: number, h: number, dt: number) {

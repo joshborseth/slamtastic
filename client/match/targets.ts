@@ -1,7 +1,7 @@
 /** The steel targets of the range: they stand up, take their hits, fall over and slide along their rails. The rules see the same body in them as in a player. */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Seen } from '../../shared/net.ts'
+import type { Happening, Seen } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { chip, sparks } from '../gfx/fx/impacts.ts'
 import { FRONT, pick, SOFT } from '../gfx/fx/kit.ts'
@@ -117,10 +117,10 @@ export class Targets {
     const p = Math.abs(before.x - s.x) + Math.abs(before.z - s.z) > 3 ? s : before; t.show(s, mix(p.x, s.x, k), mix(p.y, s.y, k), mix(p.z, s.z, k), dt)
   }
   /** Steel answers in its own way. */
-  hit(e: { a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number }, how: number) {
+  hit(e: Happening, how: number) {
     const t = this.byseat.get(e.b); if (!t) return false
     const p = new V(e.x, e.y, e.z), way = p.clone().sub(this.g.view.camera.position).normalize()
-    t.struck(p, way, how === 2 || how === 5 ? 1.5 : 1, e.nx); if (e.ny === 1) t.fall(how === 2 || how === 5 ? 6 : 2.5)
+    if (!e.told) t.struck(p, way, how === 2 || how === 5 ? 1.5 : 1, e.nx); if (e.ny === 1) t.fall(how === 2 || how === 5 ? 6 : 2.5)
     return true
   }
   dispose() { for (const t of this.list) { t.root.removeFromParent(); t.marks.dispose() } this.rails.removeFromParent(); this.rails.geometry.dispose(); this.rails.dispose(); const p = this.parts; p.figure.dispose(); p.foot.dispose(); p.quad.dispose(); (p.spot as THREE.MeshStandardMaterial).map?.dispose(); p.spot.dispose(); p.steel.dispose() }

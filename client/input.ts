@@ -1,6 +1,6 @@
 /** Mouse, keyboard and controller, turned into the same few keys the rules know. */
 import * as K from '../shared/layout.ts'
-import { settings, type Action } from './settings.ts'
+import { SCOPES, settings, type Action } from './settings.ts'
 
 export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'back' | 'start' | 'l3' | 'r3' | 'up' | 'down' | 'left' | 'right'
 const ORDER: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right']
@@ -24,26 +24,34 @@ export function grab(el: HTMLElement) {
   const t = el as HTMLElement & { requestPointerLock(o?: object): Promise<void> | void }
   Promise.resolve(t.requestPointerLock({ unadjustedMovement: true })).catch(() => t.requestPointerLock()).catch?.(() => {})
 }
+/** The speed set for a sight, by how much closer it brings things. `zoom` is what it does right now, on the way up too. */
+const sight = (ads: number, zoom: number, low: number, mid: number, far: number) => { const full = 1 + (zoom - 1) / Math.max(ads, 0.01); return full < SCOPES[0] ? low : full < SCOPES[1] ? mid : far }
 /** How far the view turns for a move of the mouse. `ads` is how far aimed in, `zoom` how much closer that gets. */
 export function mouseTurn(x: number, y: number, ads: number, zoom: number): [number, number] {
-  const near = ads > 0 ? 1 + (settings.sensAds / zoom - 1) * ads : 1, k = ((0.022 * Math.PI) / 180) * settings.sens * near
+  const near = ads > 0 ? 1 + (sight(ads, zoom, settings.sensAds, settings.sensMid, settings.sensFar) / zoom - 1) * ads : 1, k = ((0.022 * Math.PI) / 180) * settings.sens * near
   return [-x * k, -y * k * (settings.invert ? -1 : 1)]
 }
 /** How far it turns with the stick, for how far the stick is past its dead zone. */
 export const bend = (k: number) => (settings.curve === 0 ? k : settings.curve === 1 ? k ** 2 : k < 0.5 ? 0.62 * k ** 1.25 + 0.05 * k : 0.62 * k ** 1.25 + 0.05 * k + 0.33 * ((k - 0.5) / 0.5) ** 1.6)
 /** A stick as the game takes it, both ways from -1 to 1. */
 export function stick(x: number, y: number, look: boolean): [number, number] {
-  const l = Math.hypot(x, y), d = settings.dead
-  if (l < d) return [0, 0]
-  const k = Math.min(1, (l - d) / (0.98 - d)), b = look ? bend(k) : k
+  const l = Math.hypot(x, y), d = look ? settings.dead : settings.deadMove
+  if (l <= d) return [0, 0]
+  const k = Math.min(1, (l - d) / (settings.edge - d)), b = look ? bend(k) : k
   return [(x / l) * b, (y / l) * b]
 }
 /** How far the view turns with the stick in `dt` seconds. `slow` is what aim assist makes of it. */
 export function padTurn(x: number, y: number, ads: number, zoom: number, dt: number, slow = 1): [number, number] {
-  const [rx, ry] = stick(x, y, true), near = 1 + (settings.padAds / Math.max(1, zoom) - 1) * ads
+  const [rx, ry] = stick(x, y, true), near = 1 + (sight(ads, zoom, settings.padAds, settings.padMid, settings.padFar) / Math.max(1, zoom) - 1) * ads
   // At the very edge of the stick the turn speeds up, but not while aiming.
   const edge = Math.hypot(rx, ry) > 0.97 ? 1 + 0.35 * (1 - ads) : 1, k = (Math.PI / 180) * 40 * near * dt * slow
   return [-rx * settings.padX * k * edge, -ry * settings.padY * 0.82 * k * (settings.padInvert ? -1 : 1)]
+}
+
+/** Both sticks of a controller: the one that moves, then the one that looks. Southpaw changes hands. */
+export function hands(axes: readonly number[]): [number, number, number, number] {
+  const [a = 0, b = 0, c = 0, d = 0] = axes
+  return settings.southpaw ? [c, d, a, b] : [a, b, c, d]
 }
 
 export type Help = (yaw: number, pitch: number, busy: number, dt: number) => readonly [number, number, number]
@@ -60,7 +68,7 @@ export class Input {
   /** Something here wants the use button, so the reload button does that instead. */
   near = false
   private held = new Set<string>(); private tapped = new Set<string>(); private pad: { b: boolean[]; axes: number[]; id: string } | null = null; private was: boolean[] = []
-  private low = false; private slideTap = 0; private sprinting = false; private wheel = 0
+  private low = false; private slideTap = 0; private sprinting = false; private aimed = false; private wheel = 0
   private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
   private caught: ((code: string) => void) | null = null
   mx = 0; my = 0; private skip = false; private look = false; private asked = false
@@ -131,7 +139,7 @@ export class Input {
   poll(dt: number) {
     const g = (navigator.getGamepads?.() ?? []).filter(p => p?.connected).sort((a, b) => b!.timestamp - a!.timestamp)[0]
     this.was = this.pad?.b ?? []
-    this.pad = g ? { b: g.buttons.map((x, i) => (i === 6 || i === 7 ? x.value > 0.12 : x.pressed)), axes: [...g.axes], id: g.id } : null
+    this.pad = g ? { b: g.buttons.map((x, i) => (i === 6 || i === 7 ? x.value > settings.trigger : x.pressed)), axes: [...g.axes], id: g.id } : null
     if (!this.pad) return
     const p = this.pad, live = p.b.some((x, i) => x && !this.was[i]) || p.axes.slice(0, 4).some(x => Math.abs(x) > 0.35)
     if (live) this.use('pad')
@@ -150,39 +158,45 @@ export class Input {
       else if ((this.repeat[b] ??= now + 420) < now) { this.repeat[b] = now + 70; for (const f of this.wake) f(b, true) }
     }
     if (!this.playing || this.only === 'mouse') return
-    const [rx, ry] = stick(p.axes[2] ?? 0, p.axes[3] ?? 0, true), [lx, ly] = stick(p.axes[0] ?? 0, p.axes[1] ?? 0, false)
+    const [mx, my, tx0, ty0] = hands(p.axes), [rx, ry] = stick(tx0, ty0, true), [lx, ly] = stick(mx, my, false)
     let slow = 1, y = 0, x = 0
     if (settings.assist && this.help && this.using === 'pad') [slow, y, x] = this.help(this.yaw, this.pitch, Math.min(1, Math.hypot(rx, ry) * 1.4 + Math.hypot(lx, ly) * 0.8), dt)
-    const [ty, tx] = padTurn(p.axes[2] ?? 0, p.axes[3] ?? 0, this.body.ads, this.body.zoom, dt, slow)
+    const [ty, tx] = padTurn(tx0, ty0, this.body.ads, this.body.zoom, dt, slow)
     this.turn(ty + y, tx + x)
   }
   /** Once a step of the rules: which keys are down. */
   keys(alive: boolean): number {
     let k = 0
-    const pad = this.pad && this.only !== 'mouse' ? this.pad : null, [lx, ly] = pad ? stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0, false) : [0, 0], kx = +this.on('right') - +this.on('left'), ky = +this.on('forward') - +this.on('back')
+    const pad = this.pad && this.only !== 'mouse' ? this.pad : null, [handX, handY] = hands(pad?.axes ?? []), [lx, ly] = stick(handX, handY, false), kx = +this.on('right') - +this.on('left'), ky = +this.on('forward') - +this.on('back')
     this.mx = kx || lx; this.my = ky || -ly
-    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = false; return 0 }
+    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = this.aimed = false; return 0 }
     if (this.hit('inspect')) this.look = true
     if (this.hit('use') || (this.near && this.tapped.has('pad:reload'))) this.asked = true
     const jump = this.on('jump') || this.padDown('jump') || this.hit('jump')
     if (jump) k |= K.JUMP
     if (this.on('fire') || this.padDown('fire') || this.hit('fire')) k |= K.FIRE
-    if (this.on('ads') || this.padDown('ads')) k |= K.ADS
     if (this.on('reload') || (!this.near && (this.padDown('reload') || this.tapped.has('pad:reload'))) || (this.only !== 'pad' && this.tapped.has(settings.keys.reload))) k |= K.RELOAD
     if (this.on('use') || this.padDown('use') || this.padDown('reload')) k |= K.USE
     if (this.on('swap') || this.padDown('swap') || this.hit('swap') || (this.only !== 'pad' && this.tapped.has('Wheel'))) k |= K.SWAP
     if (this.on('melee') || this.padDown('melee') || this.hit('melee')) k |= K.MELEE
     if (this.on('nade') || this.padDown('nade') || this.hit('nade')) k |= K.NADE
 
-    // Crouch: a tap while running slides and stands up again. Held, it stays low. Standing still, it switches.
-    const press = this.hit('crouch'), hold = this.on('crouch') || this.padDown('crouch')
-    if (press) { if (!this.body.grounded || this.body.speed > 5.6) this.slideTap = 14; else this.low = !this.low }
+    // Aiming, held or switched. A run or another gun takes the sights down.
+    if ((settings.aimToggle && this.only !== 'pad' && this.tapped.has(settings.keys.ads)) || (settings.padAimToggle && this.tapped.has('pad:ads'))) this.aimed = !this.aimed
+    else if (this.hit('sprint') || k & K.SWAP) this.aimed = false
+    if (this.aimed || (!settings.aimToggle && this.on('ads')) || (!settings.padAimToggle && this.padDown('ads'))) k |= K.ADS
+
+    // Crouch: a tap while running slides and stands up again. Held, it stays low. Standing still, it switches, unless it is set to be held.
+    const press = this.hit('crouch'), hold = this.on('crouch') || this.padDown('crouch'), held = this.using === 'pad' ? settings.padCrouchHold : settings.crouchHold
+    if (press) { if (!this.body.grounded || this.body.speed > 5.6) this.slideTap = 14; else this.low = held || !this.low }
     if (this.slideTap > 0) { this.slideTap--; if (this.slideTap === 0 && !this.body.sliding && hold) this.low = true }
-    if (jump && this.low) this.low = false
+    if ((jump && this.low) || (held && !hold)) this.low = false
     if (this.low || this.slideTap > 0 || this.body.sliding || (hold && !this.body.grounded)) k |= K.CROUCH
 
     const push = this.using === 'pad' ? this.my > 0.55 : this.my > 0
-    if (this.using === 'pad') { if (this.hit('sprint') || settings.padAutoSprint) { this.sprinting = true; this.low = false } if (!push) this.sprinting = false } else this.sprinting = this.on('sprint') || settings.autoSprint
+    if (this.using === 'pad') { if (this.hit('sprint')) { this.sprinting = true; this.low = false } else if (settings.padAutoSprint && !this.low) this.sprinting = true; if (!push) this.sprinting = false }
+    else if (settings.sprintToggle && !settings.autoSprint) { if (this.hit('sprint')) { this.sprinting = !this.sprinting; this.low = false } if (!push) this.sprinting = false }
+    else this.sprinting = this.on('sprint') || settings.autoSprint
     if (this.sprinting && push && !(k & K.CROUCH && !this.body.sliding)) k |= K.SPRINT
     this.tapped.clear()
     return k

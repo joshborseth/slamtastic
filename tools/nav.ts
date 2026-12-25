@@ -100,7 +100,7 @@ export class Nav {
       const away = Math.hypot(bx - f[P.x], bz - f[P.z])
       if (t > 8 && u[P.ground]) return away < 0.8 && Math.abs(f[P.y] - by) < 0.45
       cu[C.seq] = t; cu[C.keys] = t < 6 || (jet && t > 11 && t < 46) ? L.JUMP : 0; cf[C.my] = away < 0.15 ? 0 : 1; cf[C.yaw] = away < 0.15 ? yaw : Math.atan2(f[P.x] - bx, f[P.z] - bz); this.log.u[0] = 0
-      this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, 0, 0, this.ev.at, 32, this.log.at, 1)
+      this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, 0, 0, 0, 0, this.ev.at, 32, this.log.at, 1)
     }
     return false
   }

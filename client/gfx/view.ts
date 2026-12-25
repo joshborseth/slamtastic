@@ -41,6 +41,8 @@ export class View {
   lost = false; onLost: (() => void) | null = null; onBack: (() => void) | null = null
   /** How strongly fast turns smear, as the player likes it. */
   motion = 0.25
+  /** How light the player wants the picture, 1 as it was made. */
+  bright = 1
   /** Everyone who can be seen. Movement never smears them. */
   people: readonly THREE.Object3D[] = []
   private place: World | null = null
@@ -69,7 +71,7 @@ export class View {
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
     this.setQuality(this.quality)
   }
-  setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.pace.goal = QUALITY[q].frames; this.resize() }
+  setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.resize() }
   resize() {
     const q = QUALITY[this.quality], dpr = Math.min(devicePixelRatio, 1.5) * q.scale
     const w = Math.max(16, Math.round(innerWidth * dpr)), h = Math.max(16, Math.round(innerHeight * dpr))
@@ -129,7 +131,7 @@ export class View {
     // Under a scope or in a fight nothing far away may go soft. Only filmed moments and menus have a focus.
     this.focus.set(k.focus, k.focus > 0 ? 0.55 + k.cine * 0.35 : 0, q.motion ? k.aim * 0.7 : 0)
     if (this.focus.y + this.focus.z > 0.01) lens.focus(p, stage.w, stage.h, shade.near2.texture, this.focus); else this.focus.setScalar(0)
-    this.feel()
+    this.feel(); lens.bright(this.bright)
     lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, this.pace.part < 0.99 ? 0.16 : 0.09, q.grain)
   }
   private solid() {

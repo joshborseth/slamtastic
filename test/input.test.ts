@@ -1,0 +1,62 @@
+/** What keys, sticks and buttons become, with every way of holding and switching a player can choose. */
+import { beforeEach, expect, test } from 'bun:test'
+import * as K from '../shared/layout.ts'
+
+type Heard = Record<string, ((e: object) => void)[]>
+const heard: Heard = {}, ear = { addEventListener: (t: string, f: (e: object) => void) => { (heard[t] ??= []).push(f) } }
+let pads: object[] = []
+class Field {}
+Object.assign(globalThis, { window: ear, document: { ...ear, pointerLockElement: null }, HTMLInputElement: Field, HTMLTextAreaElement: Field })
+Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads }, configurable: true })
+const { Input, mouseTurn, padTurn, stick } = await import('../client/input.ts'), { defaults, settings, sides } = await import('../client/settings.ts')
+
+const input = new Input({} as HTMLElement); input.playing = input.locked = true
+const key = (type: 'keydown' | 'keyup', code: string) => heard[type].forEach(f => f({ code, preventDefault() {} })), down = (c: string) => key('keydown', c), up = (c: string) => key('keyup', c), tap = (c: string) => { down(c); const k = input.keys(true); up(c); return k }
+const mouse = (type: 'mousedown' | 'mouseup', button = 2) => heard[type].forEach(f => f({ button, preventDefault() {} }))
+/** A controller with these buttons down and its sticks here. */
+const pad = (on: number[] = [], axes = [0, 0, 0, 0]) => { pads = [{ connected: true, timestamp: 1, id: 'pad', axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: +on.includes(i) })) }]; input.poll(1 / 60); return input.keys(true) }
+const A_LT = 6, A_B = 1, A_L3 = 10, FORWARD = [0, -1, 0, 0]
+beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0 }; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ']) up(c); mouse('mouseup'); input.using = 'mouse' })
+
+test('aiming is held, or switched on and off, by mouse and by trigger', () => {
+  mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy(); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
+  settings.aimToggle = true
+  mouse('mousedown'); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBeTruthy(); expect(input.keys(true) & K.ADS).toBeTruthy()
+  mouse('mousedown'); expect(input.keys(true) & K.ADS).toBe(0); mouse('mouseup')
+  mouse('mousedown'); mouse('mouseup'); input.keys(true); expect(tap('KeyQ') & K.ADS).toBe(0); expect(input.keys(true) & K.ADS).toBe(0)
+  settings.padAimToggle = true
+  expect(pad([A_LT]) & K.ADS).toBeTruthy(); expect(pad() & K.ADS).toBeTruthy(); expect(pad([A_LT]) & K.ADS).toBe(0); expect(pad() & K.ADS).toBe(0)
+})
+test('nobody comes back from death or a menu with the sights still up', () => {
+  settings.aimToggle = true; mouse('mousedown'); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBeTruthy()
+  input.keys(false); expect(input.keys(true) & K.ADS).toBe(0)
+})
+test('crouch switches, or lasts as long as it is held', () => {
+  expect(tap('KeyC') & K.CROUCH).toBeTruthy(); expect(input.keys(true) & K.CROUCH).toBeTruthy(); expect(tap('KeyC') & K.CROUCH).toBe(0)
+  settings.crouchHold = true
+  down('KeyC'); expect(input.keys(true) & K.CROUCH).toBeTruthy(); expect(input.keys(true) & K.CROUCH).toBeTruthy(); up('KeyC'); expect(input.keys(true) & K.CROUCH).toBe(0)
+  settings.padCrouchHold = true
+  expect(pad([A_B]) & K.CROUCH).toBeTruthy(); expect(pad([A_B]) & K.CROUCH).toBeTruthy(); expect(pad() & K.CROUCH).toBe(0)
+})
+test('sprint is held, switched, or always on, and never keeps anybody from crouching', () => {
+  down('KeyW'); expect(input.keys(true) & K.SPRINT).toBe(0); down('ShiftLeft'); expect(input.keys(true) & K.SPRINT).toBeTruthy(); up('ShiftLeft'); expect(input.keys(true) & K.SPRINT).toBe(0)
+  settings.sprintToggle = true; expect(tap('ShiftLeft') & K.SPRINT).toBeTruthy(); expect(input.keys(true) & K.SPRINT).toBeTruthy(); up('KeyW'); input.keys(true); down('KeyW'); expect(input.keys(true) & K.SPRINT).toBe(0)
+  up('KeyW'); expect(pad([A_L3], FORWARD) & K.SPRINT).toBeTruthy(); expect(pad([], FORWARD) & K.SPRINT).toBeTruthy(); expect(pad() & K.SPRINT).toBe(0)
+  settings.padAutoSprint = true; expect(pad([], FORWARD) & K.SPRINT).toBeTruthy(); pad()
+  expect(pad([A_B]) & K.CROUCH).toBeTruthy(); expect(pad() & K.CROUCH).toBeTruthy(); expect(pad([], FORWARD) & K.SPRINT).toBe(0)
+})
+test('each kind of sight has its own speed', () => {
+  Object.assign(settings, { sensAds: 1, sensMid: 0.5, sensFar: 0.25, padAds: 1, padMid: 0.5, padFar: 0.25 })
+  const hip = mouseTurn(100, 0, 0, 1)[0]
+  for (const [zoom, k] of [[1.3, 1], [2.5, 0.5], [4.2, 0.25]] as const) { expect(mouseTurn(100, 0, 1, zoom)[0]).toBeCloseTo((hip * k) / zoom, 6); expect(padTurn(0.6, 0, 1, zoom, 1)[0]).toBeCloseTo((padTurn(0.6, 0, 0, 1, 1)[0] * k) / zoom, 6) }
+  // Half way up it is already the speed of that sight, so nothing jumps on the way.
+  expect(mouseTurn(100, 0, 0.5, 1 + 3.2 / 2)[0]).toBeCloseTo(hip * (1 + (0.25 / 2.6 - 1) * 0.5), 6)
+})
+test('dead zones count from their own edge, and southpaw changes hands', () => {
+  Object.assign(settings, { dead: 0.2, deadMove: 0.1, edge: 0.8 })
+  expect(stick(0.2, 0, true)).toEqual([0, 0]); expect(stick(0.1, 0, false)).toEqual([0, 0]); expect(stick(0.8, 0, false)[0]).toBeCloseTo(1, 6); expect(stick(0.8, 0, true)[0]).toBeCloseTo(1, 1); expect(stick(0.45, 0, false)[0]).toBeCloseTo(0.5, 6)
+  pad([], [0, 0, 1, 0]); expect(input.mx).toBe(0); settings.southpaw = true; pad([], [0, 0, 1, 0]); expect(input.mx).toBeCloseTo(1, 6)
+})
+test('friends and enemies never get the same colour', () => {
+  expect(sides()).toEqual(['#4db8ff', '#ff4a33']); settings.enemy = 2; expect(sides()[1]).toBe('#ffe11a'); settings.enemy = 99; expect(sides()[1]).toBe('#ff4a33')
+})
