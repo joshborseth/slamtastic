@@ -137,6 +137,12 @@ void main() {
 /** `colour` is seen, `data` is read as it is, `slope` is a normal map, of which two numbers are kept. */
 export type Kind = 'colour' | 'data' | 'slope'
 export type CompressMode = 'bptc' | 'etc' | 'none'
+/** What this card can squeeze pictures into. Where the processor draws in its place, squeezed pictures bring the browser's drawing down, so they stay as they are. */
+export function squeezes(gl: WebGL2RenderingContext): CompressMode {
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  if (/swiftshader/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) return 'none'
+  return gl.getExtension('EXT_texture_compression_bptc') && gl.getExtension('EXT_texture_compression_rgtc') ? 'bptc' : gl.getExtension('WEBGL_compressed_texture_etc') ? 'etc' : 'none'
+}
 type Pic = { url: string; kind: Kind; flip: boolean; repeat: boolean; whole: boolean; shown: THREE.ExternalTexture[]; on: WebGLTexture | null; at?: Promise<void> }
 const CLAMPED = 'vec4 texel( ivec2 p ) { return texelFetch( uTile, min( p, textureSize( uTile, uLevel ) - 1 ), uLevel ); }\n'
 /** Colour is averaged as light for the smaller sizes, then written down as the eye steps. */
@@ -170,12 +176,10 @@ class Press {
   /** Once, before anything is drawn. Once more after the card lost everything: all pictures come back. */
   start(r: THREE.WebGLRenderer) {
     const gl = (this.gl = r.getContext() as WebGL2RenderingContext), again = !!this.r, more = gl.getExtension('EXT_texture_filter_anisotropic'); this.r = r
-    const bptc = !!gl.getExtension('EXT_texture_compression_bptc') && !!gl.getExtension('EXT_texture_compression_rgtc')
-    const etc = !bptc && !!gl.getExtension('WEBGL_compressed_texture_etc')
-    this.mode = bptc ? 'bptc' : etc ? 'etc' : 'none'
+    this.mode = squeezes(gl)
     this.ways = more ? Math.min(8, r.capabilities.getMaxAnisotropy()) : 1
     if (this.mode !== 'none') {
-      const plain = `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, [line, pair] = etc ? [ETC_LINE, ETC_PAIR] : [LINE, PAIR]
+      const plain = `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, [line, pair] = this.mode === 'etc' ? [ETC_LINE, ETC_PAIR] : [LINE, PAIR]
       this.programs = { colour: build(gl, SEEN + line), data: build(gl, plain + line), slope: build(gl, plain + pair) }
     }
     this.bench = null; this.room = 0; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!

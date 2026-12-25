@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { pixels, type Loose } from '../../carrier.ts'
 import { spread } from '../spread.ts'
-import { build, ETC_LINE, ETC_PAIR, LINE, PAIR, type CompressMode } from '../squeeze.ts'
+import { build, ETC_LINE, ETC_PAIR, LINE, PAIR, squeezes, type CompressMode } from '../squeeze.ts'
 
 export const LAYERS = 11
 const WIDE = 2048, TILE = 1024, WHOLE = 'vec3 whole( vec3 c ) { return mix( c / 12.92, pow( max( ( c + 0.055 ) / 1.055, vec3( 0.04045 ) ), vec3( 2.4 ) ), step( 0.04045, c ) ); }\n'
@@ -30,10 +30,7 @@ class Sheets {
   /** Needs the card once, before anybody is drawn, and again after the card has lost everything. */
   start(r: THREE.WebGLRenderer) {
     const gl = (this.gl = r.getContext() as WebGL2RenderingContext)
-    const bptc = !!gl.getExtension('EXT_texture_compression_bptc') && !!gl.getExtension('EXT_texture_compression_rgtc')
-    const etc = !bptc && !!gl.getExtension('WEBGL_compressed_texture_etc')
-    this.mode = bptc ? 'bptc' : etc ? 'etc' : 'none'
-    const small = this.mode === 'none'
+    const small = (this.mode = squeezes(gl)) === 'none'
     const tight = r.capabilities.getMaxAnisotropy(), more = gl.getExtension('EXT_texture_filter_anisotropic')
     for (const k of ['colour', 'slope', 'what'] as const) {
       const t = gl.createTexture()!, size = (k === 'what' ? WIDE / 2 : WIDE) >> +small, levels = Math.log2(size) - 2
