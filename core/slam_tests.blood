@@ -415,7 +415,7 @@ test "a side that is overrun at its own end changes ends with the other, and not
     ps[1].alive = 0
     ps[3].alive = 0
     ps[5].alive = 0
-    for i in 0..600 { team_rules(mut m, ps, spots) }
+    for i in 0..1080 { team_rules(mut m, ps, spots) }
     assert m.zone == 1
     for i in 0..180 { team_rules(mut m, ps, spots) }
     assert m.zone == 0

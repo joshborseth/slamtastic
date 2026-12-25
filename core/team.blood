@@ -66,7 +66,8 @@ fn change_ends(mut m: Match, ps: [Player], spots: [Spot]) {
     if m.zone_acc < 0.7 || m.zone_t > 0.0 { return }
     m.zone = 1 - m.zone
     m.zone_acc = 0.0
-    m.zone_t = 12.0
+    // Often enough to be safe, seldom enough to know where they are.
+    m.zone_t = 20.0
 }
 
 /// Where to come back: at the own end or behind the own front, near somebody of ours, where no enemy sees it or will in a moment, nor the first steps
