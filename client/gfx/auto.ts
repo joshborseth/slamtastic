@@ -105,25 +105,25 @@ export function initialChoice(m: Machine): Choice {
       c = { quality: 'balanced', maxDpr: 1.5, maxPixels: 3_700_000, cap: 0, sharedMemory, tier, why: sharedMemory && sharp ? 'Fast unified graphics, scaled for a sharp screen' : 'Fast graphics card' }
       break
     case 'mid':
-      c = { quality: 'balanced', maxDpr: sharedMemory ? 1.35 : 1.5, maxPixels: sharedMemory ? 2_600_000 : 2_350_000, cap: 0, sharedMemory, tier, why: sharedMemory && sharp ? 'Balanced for laptop graphics on a sharp screen' : 'Balanced for this graphics card' }
+      c = { quality: 'balanced', maxDpr: sharedMemory ? 1.35 : 1.5, maxPixels: sharedMemory ? 2_600_000 : 2_350_000, cap: 0, sharedMemory, tier, why: sharedMemory && sharp ? 'Suits laptop graphics on a sharp screen' : 'Suits this graphics card' }
       break
     case 'apple':
-      c = { quality: 'balanced', maxDpr: 1.25, maxPixels: 2_080_000, cap: 0, sharedMemory: true, tier, why: sharp ? 'Balanced for Apple graphics, scaled for a sharp screen' : 'Balanced for Apple graphics' }
+      c = { quality: 'balanced', maxDpr: 1.25, maxPixels: 2_080_000, cap: 0, sharedMemory: true, tier, why: sharp ? 'Suits Apple graphics on a sharp screen' : 'Suits Apple graphics' }
       break
     case 'integrated':
-      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_550_000, cap: 0, sharedMemory, tier, why: sharp ? 'Competitive for integrated graphics, scaled for a sharp screen' : 'Competitive for integrated graphics' }
+      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_550_000, cap: 0, sharedMemory, tier, why: sharp ? 'Suits integrated graphics on a sharp screen' : 'Suits integrated graphics' }
       break
     case 'low':
-      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_150_000, cap: 0, sharedMemory, tier, why: 'Competitive at lower resolution for integrated graphics' }
+      c = { quality: 'competitive', maxDpr: 1, maxPixels: 1_150_000, cap: 0, sharedMemory, tier, why: 'Fewer pixels for integrated graphics' }
       break
     case 'software':
-      c = { quality: 'competitive', maxDpr: 1, maxPixels: 921_600, cap: 0, sharedMemory: true, tier, why: 'Competitive at 720p: drawing on the processor' }
+      c = { quality: 'competitive', maxDpr: 1, maxPixels: 921_600, cap: 0, sharedMemory: true, tier, why: 'This browser draws on the processor' }
       break
     default:
-      c = { quality: 'balanced', maxDpr: 1.25, maxPixels: 2_080_000, cap: 0, sharedMemory, tier, why: sharp ? 'Balanced for a sharp screen, card name hidden' : 'Balanced while checking speed' }
+      c = { quality: 'balanced', maxDpr: 1.25, maxPixels: 2_080_000, cap: 0, sharedMemory, tier, why: sharp ? 'Suits a sharp screen' : 'The speed is still being checked' }
   }
   if (!m.compressed && m.memory > 0 && m.memory <= 4 && c.quality === 'balanced') {
-    c = { ...c, quality: 'competitive', maxDpr: 1, maxPixels: Math.min(c.maxPixels, 1_300_000), why: 'Competitive for limited memory without compressed textures' }
+    c = { ...c, quality: 'competitive', maxDpr: 1, maxPixels: Math.min(c.maxPixels, 1_300_000), why: 'Little graphics memory' }
   }
   return c
 }
@@ -248,12 +248,12 @@ const NAMES: Record<Quality, string> = { competitive: 'Competitive', balanced: '
 /** Plain-English line for Settings explaining what was chosen and why. */
 export function describeChoice(choice: Choice, actualQuality: Quality, actualCap: number, renderW: number, renderH: number, screenW: number, screenH: number, locks: Locks) {
   const scaled = renderW < screenW - 2 || renderH < screenH - 2
-  const size = scaled ? `${renderW}×${renderH} (HUD ${screenW}×${screenH})` : `${renderW}×${renderH}`
+  const size = scaled ? `${renderW}×${renderH}, HUD ${screenW}×${screenH}` : `${renderW}×${renderH}`
   const capNote = actualCap ? `, ${actualCap} fps limit` : ''
   if (locks.quality || locks.cap) {
-    return `Your setting: ${NAMES[actualQuality]} at ${size}${capNote}. Auto recommended ${NAMES[choice.quality]}${choice.cap ? ` at ${choice.cap} fps` : ''} (${choice.why.toLowerCase()}).`
+    return `Your setting: ${NAMES[actualQuality]} at ${size}${capNote}. Suggested: ${NAMES[choice.quality]}${choice.cap ? ` at ${choice.cap} fps` : ''}.`
   }
-  return `Chosen automatically: ${NAMES[actualQuality]} at ${size}${capNote} — ${choice.why}.`
+  return `Chosen automatically: ${NAMES[actualQuality]} at ${size}${capNote}. ${choice.why}.`
 }
 
 /** Reads what this browser and WebGL2 context reveal about the machine. Safe in Safari and Firefox where some hints do not exist. */
