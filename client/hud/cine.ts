@@ -44,8 +44,7 @@ export class Cine {
   /** Who it was and how, for the killcam. */
   private card(d: Deed): KillCard {
     const g = this.g, who = g.who.find(w => w.seat === d.by), gun = d.how < L.GUNS, v = g.calls.duel(d.by)
-    const hp = d.hp !== undefined ? Math.max(0, Math.ceil(d.hp)) : Math.max(0, Math.ceil(g.calls.spared))
-    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp }
+    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp: Math.max(0, Math.ceil(d.hp ?? 0)) }
   }
   private killer(d: Deed) {
     const g = this.g, who = g.who.find(w => w.seat === d.by), k = el('div', `killer ${who?.team === g.team ? 'ours' : 'theirs'}`), pic = el('div', 'pic'), txt = el('div', 'txt'), how = el('p'), n = g.table().find(r => r.seat === d.by), s = el('p', 'sum')

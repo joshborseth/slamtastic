@@ -71,7 +71,7 @@ export class Body {
   /** The fuel lies as an arc to the left of the sights while it is used or fills up again. */
   private jet(d: Ink, f: Frame, dt: number) {
     const wish = f.fuel < 0.995 || f.burning ? 1 : 0; this.fuel = part(this.fuel, wish, dt, wish ? 30 : 5); if (this.fuel < 0.02) return
-    const { E } = d, x = d.W / 2, y = d.H / 2, r = 7.2 * E, a = this.fuel * (f.burning ? 0.95 : 0.7) * (1 - 0.6 * f.ads), half = 25 * RAD, t = 0.15 * E, low = f.fuel < 0.2
+    const { E } = d, x = d.W / 2, y = d.H / 2, r = 7.2 * E, a = this.fuel * (f.burning ? 0.95 : 0.7) * (1 - 0.8 * f.ads), half = 25 * RAD, t = 0.15 * E, low = f.fuel < 0.2
     d.arc(x, y, r - t * 1.7, r + t * 1.7, Math.PI, half + 0.01, NIGHT, 0.55 * a, 1.2); const on = half * Math.max(0, f.fuel)
     if (on > 0.004) d.arc(x, y, r - t, r + t, Math.PI - half + on, on, low ? ALARM : f.burning ? HOT : INK, a, 1.2)
   }
@@ -112,7 +112,7 @@ export class Body {
   private middle(d: Ink, f: Frame, dt: number, cap: (a: 'use' | 'jump' | 'reload') => string) {
     const { E } = d, x = d.W / 2, p = f.prompt
     if (this.few > 0.02 && !f.carry) {
-      const dry = f.ammo === 0, y = f.scope ? d.H * 0.8 : d.H / 2 + 7 * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
+      const dry = f.ammo === 0, y = f.scope ? d.H * 0.8 : d.H / 2 + (7 + 4 * f.ads) * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
       d.slab(x - w / 2 - 0.7 * E, y - 1.05 * E, w + 1.4 * E, 2.1 * E, NIGHT, (dry ? 0.7 : 0.5) * a, LEAN); if (pic) d.own(pic, x - w / 2 + (kw - 0.45 * E) / 2, y, 1.45 * E, a); d.text('bold', 'Reload', x - w / 2 + kw, y, c, a, 0, 1.08)
     }
     this.asked = part(this.asked, p ? 1 : 0, dt, p ? 24 : 16); if (p) this.last = p; const l = this.last; if (!l || this.asked < 0.02) return

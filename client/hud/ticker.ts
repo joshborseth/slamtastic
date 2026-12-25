@@ -24,6 +24,8 @@ export class Ticker {
   medal(m: Medal) { if (this.queue.length < 6) this.queue.push(m) }
   banner(a: string, b: string, ms: number, tone: string) { this.large = tone.includes('large'); this.a = a.toUpperCase(); this.b = b; this.left = ms / 1000; this.bannerAge = 0; this.tone = tone.includes('good') ? OURS : tone.includes('bad') ? THEIRS : INK }
 
+  hush() { if (!this.large) this.left = Math.min(this.left, 0.25) }
+
   /** `aim` is how far the sights are up: then even these step back. */
   frame(d: Ink, dt: number, aim: number) { this.feed(d, dt); this.call(d, dt, aim); this.medals(d, dt, aim); this.score(d, dt, aim) }
 
@@ -41,10 +43,10 @@ export class Ticker {
     }
   }
 
-  /** Below and to the right of the sights, over our own gun, never where somebody stands. */
+  /** Below and to the right of the sights, over our own gun, never where somebody stands. With the sights up it keeps out of their window as well. */
   private score(d: Ink, dt: number, aim: number) {
     this.pointAge += dt; const out = (this.pointAge - 1.7) / 0.22; if (out > 1) return
-    const { E } = d, a = (out > 0 ? 1 - out : 1) * (1 - 0.15 * aim), x = d.W / 2 + 7 * E, y = d.H / 2 + 4.9 * E
+    const { E } = d, a = (out > 0 ? 1 - out : 1) * (1 - 0.15 * aim), x = d.W / 2 + (7 + 2 * aim) * E, y = d.H / 2 + (4.9 + 2.3 * aim) * E
     d.text('count', this.sum, x, y, HOT, a, 0, 1 + 0.34 * (1 - ease(this.pointAge / 0.2)))
     for (const [i, s] of this.said.entries()) { s.age += dt; const k = ease(s.age / 0.14); d.text('body', s.what, x, y + (1.95 + i * 1.32 - (1 - k) * 0.5) * E, i ? SOFT : INK, a * k * (i ? 0.75 : 1)) }
   }
