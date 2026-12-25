@@ -3,15 +3,15 @@ import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import { TICK, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
-import { free } from '../gfx/free.ts'
+import { free, retire } from '../gfx/free.ts'
 import { lit } from '../gfx/fx/blasts.ts'
-import { Bomb, core as coreModel, FOUGHT, grenade, NOBODY, OURS, Ring, THEIRS, Zone } from '../gfx/things.ts'
+import { Bomb, core as coreModel, FOUGHT, grenade, NOBODY, OURS, Ring, THEIRS, Zone, type Grenade } from '../gfx/things.ts'
 import { Own } from './own.ts'
 import { clamp, floats, mix, part, V } from './util.ts'
 import { around } from './walk.ts'
 
 const M = L.Match, at = new V(), was = new V(), any = (n: number) => (Math.random() - 0.5) * 2 * n, GOLD = new THREE.Color(1, 0.5, 0.08)
-type Nade = { o: THREE.Group; age: number; lit: boolean }
+type Nade = { o: Grenade; age: number; lit: boolean }
 export class Things {
   readonly zones: Zone[] = []; readonly rings: Ring[] = []; readonly ball = coreModel(); readonly bomb = new Bomb()
   private nades = new Map<number, Nade>(); private spare: Nade['o'][] = []; private nextBeep = 0; private gap = 1; private hums
@@ -90,5 +90,13 @@ export class Things {
   hide() { for (const z of this.zones) z.mesh.visible = false; this.ball.visible = this.bomb.visible = false; for (const q of this.nades.values()) q.o.visible = false }
   /** Somebody put the core through a ring. */
   scored(at: V) { [...this.rings].sort((a, b) => a.group.position.distanceTo(at) - b.group.position.distanceTo(at))[0]?.scored(at) }
-  dispose() { for (const h of this.hums) h.stop(); free(this.ball, this.bomb, ...this.zones.map(z => z.mesh), ...this.rings.map(r => r.group), ...this.spare, ...[...this.nades.values()].map(q => q.o)) }
+  dispose() {
+    for (const h of this.hums) h.stop()
+    const objs = [this.ball, this.bomb, ...this.zones.map(z => z.mesh), ...this.rings.map(r => r.group)], mats: THREE.Material[] = []
+    for (const o of objs) o.traverse(c => { const m = (c as THREE.Mesh).material; if (m) mats.push(...(Array.isArray(m) ? m : [m])) })
+    free(...objs); retire(mats)
+    for (const n of this.spare) n.dispose()
+    for (const q of this.nades.values()) q.o.dispose()
+    this.spare = []; this.nades.clear()
+  }
 }

@@ -306,8 +306,10 @@ export class GpuTimer {
     const s = [...this.samples].sort((a, b) => a - b); return s[s.length >> 1]
   }
   reset() {
+    if (this.active) { this.gl.deleteQuery(this.active); this.active = null }
     for (const q of this.pending) this.gl.deleteQuery(q)
     this.pending = []; this.samples = []
+    this.ext = this.gl.isContextLost() ? null : (this.gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null)
   }
 }
 

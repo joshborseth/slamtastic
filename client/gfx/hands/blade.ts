@@ -1,7 +1,7 @@
 /** The knife in the left hand and the light it leaves in the air. The moves were made for a right hand; here they are seen in a mirror. */
 import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
-import { free } from '../free.ts'
+import { free, retire } from '../free.ts'
 import { knife3D } from '../guns.ts'
 import { shared } from '../materials.ts'
 import { AT, row, type MoveSet } from './moves.ts'
@@ -62,7 +62,7 @@ export class Blade {
     this.key = key; const k = await knife3D(look, 1); if (key !== this.key) { k.skin.dispose(); return }
     this.skin?.dispose(); this.skin = k.skin; this.root.clear(); this.root.add(k.root); this.tip.copy(k.tip)
   }
-  dispose() { this.key = ''; this.skin?.dispose(); free(this.trail.mesh) }
+  dispose() { this.key = ''; this.skin?.dispose(); free(this.trail.mesh); retire([this.trail.paint]) }
   /** Takes the hand and the knife in it from the moment in `r`, seen in the mirror. */
   private grasp() {
     const r = this.r; this.blade.fromArray(r, AT.gun + 3); this.point.fromArray(r, AT.gun).add(this.from); flip(this.point, this.blade)

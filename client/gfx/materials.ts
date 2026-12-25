@@ -43,10 +43,12 @@ export function texture(path: string, color = false, repeat = true, { flip = tru
   e.round = keep ? Infinity : Math.max(e.round, round)
   return e.tex
 }
+/** Pictures under /tex/ that outlive any single map. */
+const KEEP = /^\/tex\/(clouds|noise|cloth_nor\.webp|camo\/)/
 /** A new place is being built. What is asked for from now on is its own. */
 export const newRound = () => { round++ }
-/** Lets go of the pictures of props that stand nowhere any more. */
-export function sweep() { for (const [k, e] of cache) if (e.round < round && k.startsWith('/props/')) { press.drop(e.tex); cache.delete(k) } }
+/** Lets go of the pictures of props and map surfaces that are not used in the current place. */
+export function sweep() { for (const [k, e] of cache) if (e.round < round && (k.startsWith('/props/') || (k.startsWith('/tex/') && !KEEP.test(k)))) { press.drop(e.tex); cache.delete(k) } }
 /** A picture that was painted in the page. Its pixels are read out first, because a browser may hand the graphics card a canvas that is still empty when it was painted a moment ago. */
 export function painted(c: HTMLCanvasElement) {
   const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height), t = new THREE.DataTexture(new Uint8Array(data.buffer), width, height)

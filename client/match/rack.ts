@@ -19,7 +19,7 @@ const solid = (g: THREE.BufferGeometry, color: number) => { const c = new THREE.
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => solid(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c)
 export class Rack {
   readonly ready: Promise<void>
-  private guns: { gun: Gun3D; id: number; x: number; z: number }[] = []; private parts: THREE.BufferGeometry[] = []; private metal; private screen; private canvas; private picture: THREE.CanvasTexture; private button: THREE.Mesh; private pushed = 0; private shown = ''; private group = new THREE.Group()
+  private guns: { gun: Gun3D; id: number; x: number; z: number }[] = []; private parts: THREE.BufferGeometry[] = []; private metal; private screen; private canvas; private picture: THREE.CanvasTexture; private button: THREE.Mesh; private pushed = 0; private shown = ''; private group = new THREE.Group(); private gone = false
   constructor(private g: Game, private best: { drill: Record<string, number> }) {
     this.metal = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 }))
     const stands: THREE.BufferGeometry[] = []
@@ -42,10 +42,12 @@ export class Rack {
     this.screen.applyMatrix4(lean); this.screen.translateZ(0.0)
     this.group.add(base, this.button, this.screen); g.group.add(this.group); this.write()
     this.ready = Promise.all([...places.map(async p => {
-      const gun = await gun3D(p.id, { gun: settings.look.gun, gunCamo: settings.camos[p.id] ?? 0 }); gun.root.rotation.y = -Math.PI / 2
+      const gun = await gun3D(p.id, { gun: settings.look.gun, gunCamo: settings.camos[p.id] ?? 0 })
+      if (this.gone) { gun.dispose(); return }
+      gun.root.rotation.y = -Math.PI / 2
       // Each hangs in the forks by the middle of its body.
       const b = new THREE.Box3().setFromObject(gun.root), mid = (b.min.x + b.max.x) / 2; gun.root.position.set(p.x - mid, TOP + 0.2, p.z); this.group.add(gun.root); this.guns.push({ gun, ...p })
-    }), Promise.all([document.fonts.load('800 italic 60px Slam'), document.fonts.load('600 38px Slam')]).then(() => { this.shown = ''; this.write() })]).then(() => {})
+    }), Promise.all([document.fonts.load('800 italic 60px Slam'), document.fonts.load('600 38px Slam')]).then(() => { if (!this.gone) { this.shown = ''; this.write() } })]).then(() => {})
   }
   /** The stand of the gun in our hands is empty. */
   take(id: number) { this.pushed = 0; for (const s of this.guns) s.gun.root.visible = s.id !== id }
@@ -77,5 +79,5 @@ export class Rack {
     for (let i = 0; i < 20; i++) { c.fillStyle = run && i < run.done * 20 / run.many ? '#ffe11a' : 'rgba(244,241,234,.16)'; c.fillRect(34 + i * 28.8, 338, 22, 16) }
     this.picture.needsUpdate = true
   }
-  dispose() { this.group.removeFromParent(); for (const s of this.guns) s.gun.dispose(); for (const p of this.parts) p.dispose(); this.metal.dispose(); this.picture.dispose(); (this.screen.material as THREE.Material).dispose() }
+  dispose() { this.gone = true; this.group.removeFromParent(); for (const s of this.guns) s.gun.dispose(); for (const p of this.parts) p.dispose(); this.metal.dispose(); this.picture.dispose(); (this.screen.material as THREE.Material).dispose() }
 }

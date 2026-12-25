@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { camoOf, type Look, type Paint } from '../../shared/look.ts'
+import { keep } from './free.ts'
 import { gunskin, holdCamos, picture, type Sheets } from './gunskin.ts'
 import { press } from './squeeze.ts'
 import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
@@ -40,7 +41,7 @@ function unpack(m: THREE.Mesh, sight?: Sight) {
   if (sight?.fold && m.name === 'body') g.setIndex(clean(sight, g))
   g.computeBoundingSphere(); g.computeBoundingBox()
   if (m.name === 'glass') round(g)
-  return g
+  return keep(g)
 }
 /** The corners without what is left standing in the window of a torn sight. */
 function clean(sight: Sight, g: THREE.BufferGeometry) {
@@ -141,4 +142,4 @@ async function single(file: string, look: Pick<Look, 'gun' | 'gunCamo'>, layer: 
 /** The knife: the handle is in the fist, the blade points to -z with its edge down. */
 export async function knife3D(look: Pick<Look, 'gun' | 'gunCamo'>, layer = 0) { const { root, at, skin } = await single('knife', look, layer); return { root, tip: at.tip, skin } }
 /** The grenade: it stands upright about the middle of the fist, and lights up at `band`. */
-export async function grenade3D(layer = 0) { const { root, at } = await single('grenade', { gun: '#3b4149', gunCamo: 0 }, layer); return { root, band: at.band } }
+export async function grenade3D(layer = 0) { const { root, at, skin } = await single('grenade', { gun: '#3b4149', gunCamo: 0 }, layer); return { root, band: at.band, skin } }

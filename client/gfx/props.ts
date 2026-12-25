@@ -5,6 +5,7 @@ import type { GameMap, Move, Prop } from '../../shared/map.ts'
 import { LIGHT_WIDTH, linear, MATERIALS, type Patches } from '../../shared/mesh.ts'
 import { PROPS, type PropInfo } from '../../shared/props.ts'
 import { breath } from './breath.ts'
+import { keep } from './free.ts'
 import { grained, lit, surface, texture, type From } from './materials.ts'
 import { Copies, Heap, Pack, packed, type Run } from './pack.ts'
 import { outside, type cover } from './roof.ts'
@@ -35,7 +36,7 @@ function shape(name: string) {
       geo.computeBoundingSphere(); geo.computeBoundingBox()
       let top: THREE.Object3D = m
       while (top.parent && top.parent !== g.scene) top = top.parent
-      out[top.name.startsWith('far') ? 'far' : 'near'].push({ geo, name: mat.name, look: { color: [1, 1, 1], metal: 0, rough: 0.8, ...(mat.userData as Partial<Look>) } })
+      out[top.name.startsWith('far') ? 'far' : 'near'].push({ geo: keep(geo), name: mat.name, look: { color: [1, 1, 1], metal: 0, rough: 0.8, ...(mat.userData as Partial<Look>) } })
     })
     return out
   }).catch(e => { shapes.delete(name); throw e })))

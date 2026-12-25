@@ -195,6 +195,6 @@ export class Game {
   prev() { this.eyes.dead?.next(-1) }
   toggleView() { this.eyes.dead?.toggle() }
   redress() { this.eyes.redress() }
-  dispose() { spread.gentle = false; this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
+  dispose() { spread.gentle = false; this.begin(); this.eyes.dead?.leave(); void this.stocked?.then(letGo => letGo()); this.trainer?.dispose(); this.director.dispose(); this.cine.dispose(); this.view.scene.remove(this.group); this.view.warps = null; this.fx.dispose(); this.things.dispose(); this.people.dispose(); this.eyes.dispose(); this.pov.hands.dispose(); this.sound.scene(null); this.input.help = null }
 }
 const NO_HELP = [1, 0, 0] as const

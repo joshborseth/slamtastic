@@ -152,7 +152,7 @@ export class Sound {
     const src = c.createBufferSource(), rate = (o.rate ?? 1) * (1 + (Math.random() * 2 - 1) * l.vary) * (l.told ? 1 : Math.max(0.45, this.pace)); src.buffer = take.buffer; src.playbackRate.value = rate
     // Sound takes its time to get here.
     const start = now + (o.delay ?? 0) + (d > 6 ? Math.min(0.35, d / AIR) : 0), much = times(loud - take.loud); let gain: GainNode
-    if (l.told) { gain = c.createGain(); gain.gain.value = much; src.connect(gain); gain.connect(this.bus.told) }
+    if (l.told) { gain = c.createGain(); gain.gain.value = much; src.connect(gain); gain.connect(this.bus.told); src.onended = () => { src.disconnect(); gain.disconnect() } }
     else {
       // The last few places for headphones are kept for those one listens for.
       const free = this.strips.round.length + ROUND - this.made, kind: Kind = !at ? 'here' : settings.headphones && l.rank > 1 && free > (l.cue ? 0 : 5) ? 'round' : 'flat', x = this.strips[kind].pop() ?? this.strip(kind), to = l.back ? 'back' : 'world'; gain = x.gain
@@ -248,8 +248,15 @@ export class Sound {
 
   /** A sound that goes on until told otherwise. Returns a way to steer it. */
   hum(name: string) {
-    let x: { src: AudioBufferSourceNode; gain: GainNode; dull: BiquadFilterNode; pan: PannerNode; loud: number } | null = null, quiet = 0, wall = 0, looked = 0
-    let l = level(name), whose: boolean | null | undefined = null; const stop = () => { if (!x) return; const t = this.ctx!.currentTime; x.gain.gain.setTargetAtTime(0, t, 0.04); x.src.stop(t + 0.3); x = null }
+    let x: { src: AudioBufferSourceNode; gain: GainNode; dull: BiquadFilterNode; pan: PannerNode; wet: GainNode; loud: number } | null = null, quiet = 0, wall = 0, looked = 0
+    let l = level(name), whose: boolean | null | undefined = null
+    const stop = () => {
+      if (!x) return
+      const cur = x, t = this.ctx!.currentTime; x = null
+      cur.gain.gain.setTargetAtTime(0, t, 0.04)
+      cur.src.onended = () => { cur.src.disconnect(); cur.gain.disconnect(); cur.dull.disconnect(); cur.pan.disconnect(); cur.wet.disconnect() }
+      cur.src.stop(t + 0.3)
+    }
     return {
       set: (gain: number, at?: At, rate = 1, foe?: boolean) => {
         const c = this.ctx; if (!c || c.state !== 'running') return
@@ -261,7 +268,7 @@ export class Sound {
           const take = this.bank.next(name); if (!take || take instanceof Promise) return
           const src = c.createBufferSource(), g = c.createGain(), dull = c.createBiquadFilter(), pan = c.createPanner(), wet = c.createGain(); src.buffer = take.buffer; src.loop = true; src.loopStart = take.lead; src.loopEnd = take.lead + take.secs
           g.gain.value = 0; dull.type = 'lowpass'; dull.Q.value = 0.3; pan.panningModel = 'equalpower'; pan.rolloffFactor = 0; wet.gain.value = times(l.wet); src.connect(g); g.connect(dull); dull.connect(pan); pan.connect(this.bus[l.back ? 'back' : 'world']); dull.connect(wet); wet.connect(this.bus.wet)
-          src.start(now, take.lead + Math.random() * take.secs); x = { src, gain: g, dull, pan, loud: take.loud }
+          src.start(now, take.lead + Math.random() * take.secs); x = { src, gain: g, dull, pan, wet, loud: take.loud }
         }
         if (at && now - looked > 0.15) { looked = now; wall = this.space.behind(this.ear, at, now) }
         const a = at ?? this.ear; x.gain.gain.setTargetAtTime(times(l.loud - x.loud + (at ? lost(l, d) : 0) - wall * l.wall) * gain, now, 0.05); x.src.playbackRate.setTargetAtTime(rate * Math.max(0.45, this.pace), now, 0.08)
@@ -271,21 +278,21 @@ export class Sound {
   }
 
   /** The announcer. More pressing news cuts in line, stale news is dropped. */
-  say(name: string, rank = 1) { this.words = this.words.filter(w => w.name !== name); this.words.push({ name, rank, until: performance.now() + 1600 + rank * 900 }); this.words.sort((a, b) => b.rank - a.rank); this.speak() }
+  say(name: string, rank = 1) { const now = performance.now(); this.words = this.words.filter(w => w.name !== name && w.until > now); if (!this.ctx) return; this.words.push({ name, rank, until: now + 1600 + rank * 900 }); this.words.sort((a, b) => b.rank - a.rank); this.speak() }
   private speak() {
     const c = this.ctx, now = performance.now(); if (!c || this.saying > now) return
     this.words = this.words.filter(w => w.until > now && this.bank.has(`v_${w.name}`)); const w = this.words.shift(), packed = w && this.bank.next(`v_${w.name}`); if (!packed) return
     this.saying = now + 200; void Promise.resolve(packed).then(take => this.utter(take), () => {})
   }
   private utter(take: Take) {
-    const c = this.ctx!, now = performance.now(), s = c.createBufferSource(), g = c.createGain(), l = level('v'); s.buffer = take.buffer; g.gain.value = times(l.loud - take.loud); s.connect(g); g.connect(this.bus.voice); s.start()
+    const c = this.ctx!, now = performance.now(), s = c.createBufferSource(), g = c.createGain(), l = level('v'); s.buffer = take.buffer; g.gain.value = times(l.loud - take.loud); s.connect(g); g.connect(this.bus.voice); s.onended = () => { s.disconnect(); g.disconnect() }; s.start()
     this.saying = now + take.secs * 1000 - 100; this.dip('back', 4, take.secs, 0.25); this.dip('bed', 5, take.secs, 0.4); this.dip('music', 5, take.secs, 0.4)
     setTimeout(() => this.speak(), take.secs * 1000 - 80)
   }
   /** What goes on all the time: `theme`, `load` or nothing. With `once` a piece that plays to its end over it: `win`, `lose`, `round_won`, `round_lost`, `last_kill`, `heroes`, `fallen`. */
   music(name: string, once = false) { this.score.play(name, once) }
   /** What the place sounds like. `cast` sends a ray through the solid world, so walls muffle and halls ring. */
-  scene(map: GameMap | null, cast?: Cast) { if (!map) this.score.heat(0); this.space.cast = map ? cast ?? null : null; clearTimeout(this.leaving); if (map) void this.ready(); else this.leaving = window.setTimeout(() => { this.bank.cool(); void this.bank.warm('game', n => LOCKER.test(n)) }, 20000); void this.places.enter(map) }
+  scene(map: GameMap | null, cast?: Cast) { if (!map) { this.score.heat(0); this.throats.clear(); this.last.clear(); this.ringing = null } this.space.cast = map ? cast ?? null : null; clearTimeout(this.leaving); if (map) void this.ready(); else this.leaving = window.setTimeout(() => { this.bank.cool(); void this.bank.warm('game', n => LOCKER.test(n)) }, 20000); void this.places.enter(map) }
 }
 /** What the two compressors add of their own, in dB. */
 const GLUE = 3.3, CEILING = 1.5

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
 import { emblem, patchId } from '../../ui/emblems.ts'
 import { CAMO, camo } from '../camo.ts'
+import { retire } from '../free.ts'
 import { lit, texture } from '../materials.ts'
 import { DIGITS } from './moves.ts'
 import { file } from '../../file.ts'
@@ -93,7 +94,7 @@ export class Arms {
     l.arm.quaternion.copy(q2.setFromUnitVectors(t1, t4)).multiply(q1); l.arm.position.copy(elbow).addScaledVector(t4, -long)
   }
   fingers(side: Side, r: Float32Array, from: number) { this.limbs[side].digits.forEach((b, i) => b.quaternion.fromArray(r, from + i * 4)) }
-  dispose() { this.paint.own.uPatch.value?.dispose(); this.mesh.skeleton.dispose() }
+  dispose() { this.paint.own.uPatch.value?.dispose(); this.mesh.skeleton.dispose(); retire([this.paint]) }
 }
 
 /** How far behind the wrist the badge is, and how far round the arm. */

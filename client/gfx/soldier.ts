@@ -59,7 +59,7 @@ export class Soldier {
   gun: Gun3D | null = null
   look: Look
   private frame = new Frame(this.rig); private mesh: THREE.SkinnedMesh; private ranges: [number, number][] = []; private step = 0; private wish = ''
-  private badge = new Badge(); private hold = new THREE.Group(); private bar: ReturnType<typeof trolley> | null = null; private strap: Strap | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; /** The last hit, for as long as a picture. */ private blow: Blow | null = null; private hits = 0; private out = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1
+  private badge = new Badge(); private hold = new THREE.Group(); private bar: ReturnType<typeof trolley> | null = null; private strap: Strap | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; /** The last hit, for as long as a picture. */ private blow: Blow | null = null; private hits = 0; private out = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1; private gone = false
   /** `ghost` is the player's own soldier: seen only as a shadow. `close` is one to be looked at: never drawn rougher than they are. */
   constructor(look: Look, readonly ghost = false, readonly close = false) {
     this.look = look
@@ -152,7 +152,7 @@ export class Soldier {
     if (!this.fall) this.hold.visible = !doing.carry && !doing.work
     if (gun?.parts.mag && !this.fall) { const r = doing.reload, k = (a: number, b: number) => Math.min(1, Math.max(0, (r - a) / (b - a))); gun.set('mag', r < 0 ? 0 : r < 0.4 ? k(0.16, 0.26) : 1 - k(0.66, 0.74)); gun.parts.mag.visible = r < 0.27 || r > 0.62 }
     const cuts = !this.fall && !this.ghost && doing.melee >= 0 && doing.melee < 0.8
-    if (cuts && this.knife === undefined) { this.knife = null; void knife3D(this.look).then(k => { this.knife = k; this.root.add(k.root) }, () => {}) }
+    if (cuts && this.knife === undefined) { this.knife = null; void knife3D(this.look).then(k => { if (this.gone) { k.skin.dispose(); return } this.knife = k; this.root.add(k.root) }, () => {}) }
     if (this.knife) { const k = this.knife; k.root.visible = cuts; if (cuts) { k.root.quaternion.setFromUnitVectors(AHEAD, rig.blade); k.root.position.copy(PALM).applyQuaternion(rig.rot[I.handL]).add(rig.pos[I.handL]) } }
     const slung = !this.fall && !!gun && rig.slung > 0.3
     if (slung && !this.strap) this.root.add((this.strap = new Strap()).mesh)
@@ -171,5 +171,5 @@ export class Soldier {
   /** The front glass of a scope. */
   glass(out: THREE.Vector3) { out.copy(this.gun?.at.eye ?? out.set(0, 0.11, 0)); out.z -= 0.32; return this.onGun(out) }
   headTop(out: THREE.Vector3) { return out.copy(this.rig.pos[I.head]).applyMatrix4(this.root.matrixWorld) }
-  dispose() { this.asked++; this.reached++; this.strap?.dispose(); this.gun?.dispose(); this.knife?.skin.dispose(); if (this.bar) free(this.bar.root); this.mesh.geometry.dispose(); this.paint.dispose(); this.badge.texture.dispose(); this.frame.dispose(); this.root.removeFromParent() }
+  dispose() { this.gone = true; this.asked++; this.reached++; this.strap?.dispose(); this.gun?.dispose(); this.knife?.skin.dispose(); if (this.bar) free(this.bar.root); this.mesh.geometry.dispose(); this.paint.dispose(); this.badge.texture.dispose(); this.frame.dispose(); this.root.removeFromParent() }
 }

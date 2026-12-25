@@ -102,6 +102,10 @@ export function swayDepth(kind: PropInfo['wind'], leaf: THREE.Texture | null) {
       }
       m.customProgramCacheKey = () => `sway${kind}${leaf ? 'leaf' : ''}`
     }
+    if (leaf) {
+      const drop = () => { leaf.removeEventListener('dispose', drop); depths.delete(key); m!.dispose() }
+      leaf.addEventListener('dispose', drop)
+    }
     packed(m)
   }
   return m
