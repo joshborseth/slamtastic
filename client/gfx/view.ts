@@ -118,14 +118,15 @@ export class View {
   }
   /** Tells the picture where it is: its air, light, weather and colours. Null while there is no place. */
   world(w: World | null) { this.place = w; this.mark.visible = w?.map.water !== undefined; this.settle() }
-  /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
-  async warm() {
-    await Promise.all([press.settled(), glassReady()])
-    const { shade, moving, lens, painter: p } = this
-    p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
-    let made = new Set<THREE.Material>()
-    await Promise.all([this.compile(this.scene).then(m => this.compiled(made = m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
-    mendNumbers(this.renderer, made)
+  /** Has the card build what the whole picture goes through, which is the same everywhere. */
+  films() { const { shade, moving, lens, painter: p } = this; p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null) }
+  /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. With `off` it ends at once: what comes next does not wait for what nobody will see. */
+  async warm(off?: AbortSignal) {
+    const gone = new Promise<void>(r => off?.addEventListener('abort', () => r(), { once: true }))
+    await Promise.race([gone, Promise.all([press.settled(), glassReady()])]); if (off?.aborted) return
+    this.films(); let made = new Set<THREE.Material>()
+    await Promise.race([gone, Promise.all([this.compile(this.scene, off).then(m => this.compiled(made = m, off)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})])
+    if (!off?.aborted) mendNumbers(this.renderer, made)
   }
   /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
   compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }

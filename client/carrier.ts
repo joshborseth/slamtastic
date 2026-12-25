@@ -20,13 +20,15 @@ const send = <T,>(order: (n: number) => Order, far?: (bytes: number) => void, of
   const n = ++count, say = (o: Order) => (thread ??= start()).postMessage(o)
   waiting.set(n, { done, failed, far }); say(order(n)); off?.addEventListener('abort', () => say([n, 'stop']), { once: true })
 })
+/** What a picture waits for before it is asked for. client/ahead.ts says so: what comes there anyway comes in the order a place is built in, and is counted. */
+export const turn = { of: (_: string): Promise<void> | void => {} }
 /** A picture off the net, as it is. */
-export const picture = (url: string, flip = false) => again(() => send<ImageBitmap>(n => [n, 'picture', asset(url), flip]))
+export const picture = async (url: string, flip = false) => { await turn.of(url); return again(() => send<ImageBitmap>(n => [n, 'picture', asset(url), flip])) }
 type Pixels = { width: number; height: number; bytes: Uint8Array<ArrayBuffer> }
 type Bitmap = { im: ImageBitmap; flip: boolean }
 /** The same in the form that is quickest to hand to the card. `put` does so, to the texture that is bound, some rows at a time if one likes, and `close` lets go of it. */
 export async function pixels(url: string, flip = false) {
-  const x = await again(() => send<Bitmap | Pixels>(n => [n, 'pixels', asset(url), flip]))
+  await turn.of(url); const x = await again(() => send<Bitmap | Pixels>(n => [n, 'pixels', asset(url), flip]))
   const sliced = 'bytes' in x, width = sliced ? x.width : x.im.width, height = sliced ? x.height : x.im.height
   return {
     width, height, sliced,

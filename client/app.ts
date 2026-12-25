@@ -5,7 +5,7 @@ import { tidyClasses, type Classes } from '../shared/classes.ts'
 import { tidyLook } from '../shared/look.ts'
 import type { Input as InputKind, LobbyState, Queue, Result, ToClient, Who } from '../shared/net.ts'
 import { ahead } from './ahead.ts'
-import { early } from './match/early.ts'
+import { early, hurry } from './match/early.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
@@ -17,7 +17,7 @@ import { spread } from './gfx/spread.ts'
 import { press } from './gfx/squeeze.ts'
 import { gather } from './gfx/soldier/wardrobe.ts'
 import { QUALITY, View, type Quality } from './gfx/view.ts'
-import { loadWorld, placeAhead, type World } from './gfx/world.ts'
+import { loadWorld, placeAhead, type Plan, type World } from './gfx/world.ts'
 import { Hud } from './hud.ts'
 import { drawArms } from './hud/arms.ts'
 import { dropLock, Input, lockedElement, type PadButton } from './input.ts'
@@ -161,7 +161,7 @@ export class App {
       if (off.aborted || this.game) return
       await this.bring('front', off)
       await this.stage.open(this.world!, off); off.throwIfAborted()
-      await this.view.warm(); off.throwIfAborted(); await this.drawn()
+      await this.view.warm(off); off.throwIfAborted(); await this.drawn()
       if (off.aborted) return
       document.body.classList.remove('still')
       this.menuBusy = true
@@ -169,12 +169,12 @@ export class App {
       void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {}).finally(() => { this.menuBusy = false })
     }).catch(e => { if (off.aborted) return; console.error(e); setTimeout(() => { if (!off.aborted) void this.home() }, 8000) })
   }
-  private async bring(id: string, off: AbortSignal, step = (_: number) => {}) {
+  private async bring(id: string, off: AbortSignal, step?: (n: number) => void, lit?: (p: Plan) => void) {
     if (this.world?.map.id === id) return
     // Nothing is drawn until the new place is whole: a first frame of half of it would stop the page to compile.
     this.drawing = false
     this.view.world(null); this.world?.dispose(); this.world = null
-    this.world = await loadWorld(id, this.view, off, step)
+    this.world = await loadWorld(id, this.view, off, step, lit)
     this.view.world(this.world); this.world.sky.onBolt = (far, dir) => this.sound.thunder(far, dir)
   }
 
@@ -206,9 +206,9 @@ export class App {
     ahead.bring(info.map, 4); this.load.match(info); this.sound.music('load')
     this.loading = this.loading.then(async () => {
       if (off.aborted) return
-      this.end(); this.show(''); this.pack(info.who)
-      const [core] = await Promise.all([this.core(), this.bring(info.map, off, n => this.load.step(n * 0.5))])
-      off.throwIfAborted()
+      this.end(); this.show(''); this.pack(info.who); const sooner = hurry(this.view, off)
+      const [core] = await Promise.all([this.core(), this.bring(info.map, off, n => this.load.step(n * 0.5), sooner.lit)])
+      await sooner.end(); off.throwIfAborted()
       this.stage.close(); document.body.classList.remove('still')
       let link: Net | Alone = this.net
       if (alone) link = new Alone(core, this.world!.map, settings.gun, settings.kit)
@@ -472,7 +472,7 @@ export class App {
   private look() {
     const calm = this.ended ? this.screen === 'results' : !this.game && !this.coming && !document.body.classList.contains('still'), next = this.ended ? this.ended.then?.map : calm ? this.net.soon : ''; let here = ''
     if (next && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) { ahead.bring(next, 3); const { have, all } = ahead.far(next); if (have === all) placeAhead(here = next) }
-    if (calm) void early(this.view, here, this.task.signal, () => this.rest())
+    if (calm) early(this.view, here, this.task.signal, () => this.rest())
   }
   /** Until the player has not touched anything for a moment, but not for ever. */
   private async rest() { for (let i = 0; i < 40 && (this.probe || performance.now() < this.activeUntil - 700); i++) await new Promise(r => setTimeout(r, 100)); await new Promise(requestAnimationFrame) }

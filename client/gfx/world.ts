@@ -44,36 +44,52 @@ let early: { id: string; got: ReturnType<typeof building> } | null = null
 const building = (id: string) => ask('place', id)
 export const placeAhead = (id: string) => { if (early?.id !== id) { early = { id, got: building(id) }; early.got.catch(() => { early = null }) } }
 
-/** One of everything the place asked for ahead is painted with, for `view.learn`. Its pictures come along: they are on the card when somebody goes there. */
-export async function* samples(): AsyncGenerator<THREE.Object3D> {
-  if (!early) return
-  const { map, mesh } = await early.got, lies = liesIn(map), light = new THREE.DataTexture(new Uint8Array(4), 1, 1), dot = new THREE.BufferGeometry(); light.channel = 1
+export type Plan = Awaited<ReturnType<typeof building>>
+/** One of everything a place is painted with, for `view.learn`. Its pictures come along: they are on the card when somebody goes there. Without `of` it is the place asked for ahead. */
+export async function* samples(of?: Plan): AsyncGenerator<THREE.Object3D> {
+  if (!of && !early) return
+  const { map, mesh } = of ?? await early!.got, lies = liesIn(map), light = new THREE.DataTexture(new Uint8Array(4), 1, 1), dot = new THREE.BufferGeometry(); light.channel = 1
   for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 3], ['aFace', 4]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n))
   for (const name of mesh.groups.keys()) { const m = new THREE.Mesh(dot, outside(lies, () => surface(name, light))); m.castShadow = m.receiveShadow = true; yield m }
   yield* Props.samples(map, mesh, light, lies)
 }
 const liesIn = (map: GameMap) => map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : ''
 
-/** `of` is the name of a place, or a map that has none. `off` ends it at its next stop, and nothing of it stays. `step` hears how much of the work is done, 0 to 1. */
-export async function loadWorld(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void = () => {}): Promise<World> {
+/** `of` is the name of a place, or a map that has none. `off` ends it at its next stop, and nothing of it stays. `step` hears how much of the work is done, 0 to 1. `lit` is told when the scene has its sky, its air and its sun: what the card builds from then on is what will be drawn here. */
+export async function loadWorld(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void = () => {}, lit: (p: Plan) => void = () => {}): Promise<World> {
   const group = new THREE.Group(), trash: Trash = [], dispose = () => { view.scene.remove(group); for (const t of trash) t.dispose() }
-  try { return { ...(await raise(of, view, off, step, group, trash)), group, dispose } } catch (e) { dispose(); throw e }
+  try { return { ...(await raise(of, view, off, step, lit, group, trash)), group, dispose } } catch (e) { dispose(); throw e }
 }
 type Trash = { dispose(): void }[]
-async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void, group: THREE.Group, trash: Trash) {
+async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void, lit: (p: Plan) => void, group: THREE.Group, trash: Trash) {
   const { renderer, scene } = view, fixed = new THREE.Group()
   /** Waits for something. */
   const live = async <T>(p: Promise<T>) => { const x = await p; off.throwIfAborted(); return x }
+  /** Waits for files, but no longer than anybody wants them. */
+  const gone = new Promise<never>((_, no) => off.addEventListener('abort', () => no(off.reason), { once: true })), here = <T>(p: Promise<T>) => live(Promise.race([p, gone]))
+  gone.catch(() => {})
   /** Starts something that is needed later. It clears up after itself when nobody wants it any more. */
   const soon = <T extends { dispose(): void } | null>(p: Promise<T>) => { p.then(x => { if (off.aborted) x?.dispose(); else if (x) trash.push(x) }, () => {}); return p }
   // The letters on walls and floors are painted once: their type has to be there first.
   const type = document.fonts.load('800 40px "Barlow Condensed"').catch(() => [])
-  const got = typeof of !== 'string' ? { map: of, mesh: await ask('mesh', of) } : early?.id === of ? await early.got : await building(of), { map, mesh } = got
-  early = null; off.throwIfAborted()
+  const got = await here(typeof of !== 'string' ? ask('mesh', of).then(mesh => ({ map: of, mesh })) : early?.id === of ? early.got : building(of)), { map, mesh } = got
+  early = null
   // Everything that has to be fetched is asked for now.
   const film = soon(filmOf(map)), sky = soon(loadSky(map, renderer)), soil = soon(map.ground ? soils(renderer, map.ground.layers) : Promise.resolve(null)), shapes = Props.fetch(map)
   shapes.catch(() => {})
-  const baked = await live(readLight(map, mesh)); await type
+  const read = readLight(map, mesh); read.catch(() => {})
+  // The sky is small and comes first: with it the card can begin to build programs while all the rest is still on its way.
+  const above = await here(sky)
+  setAir(map, above.low)
+  scene.environment = above.env
+  scene.environmentIntensity = map.skyPower
+  // Only switches haze on. What it looks like is in air.ts.
+  scene.fog = new THREE.Fog(0, 1, map.hazeFar)
+  group.add(above.dome)
+  const shade = new Sun(map, view.shadowSize, renderer), { sun } = shade
+  group.add(sun, sun.target); trash.push(shade)
+  scene.add(group); lit(got)
+  const baked = await here(read); await type
   const { light } = baked
   shared.lean.value = baked.lean
   if (light) trash.push(light, baked.lean!)
@@ -100,16 +116,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   }
   await live(breath())
   const front = wallsAhead([...mesh.groups.values()]); fixed.add(front); group.add(fixed); trash.push(front.geometry)
-  // First whatever needs nothing but the light and the sky, while the shapes and pictures of the props are still on their way.
-  const above = await live(sky)
-  setAir(map, above.low)
-  scene.environment = above.env
-  scene.environmentIntensity = map.skyPower
-  // Only switches haze on. What it looks like is in air.ts.
-  scene.fog = new THREE.Fog(0, 1, map.hazeFar)
-  group.add(above.dome)
-  const shade = new Sun(map, view.shadowSize, renderer), { sun } = shade
-  group.add(sun, sun.target); trash.push(shade)
+  // First whatever needs nothing but the light, while the shapes and pictures of the props are still on their way.
   const depths = map.water !== undefined ? await live(chart(map)) : null, sea = depths && out(() => water(map, depths))
   if (sea) { sea.sky(above.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }
   step(0.2); await live(breath())
@@ -125,12 +132,12 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   group.add(flat.group); trash.push(flat); await live(breath())
   const alive = life(map)
   group.add(alive.group); trash.push(alive)
-  if (map.ground) { const own = (await live(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.mesh); still.push(g.mesh); trash.push(g) }
-  scene.add(group); step(0.3)
+  if (map.ground) { const own = (await here(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.mesh); still.push(g.mesh); trash.push(g) }
+  step(0.3)
   const first = await live(view.compile(group, off))
 
   const props = new Props(map, mesh, light, baked.own, baked.open)
-  await live(shapes); step(0.35); await props.load(off, lies); sweep()
+  await here(shapes); step(0.35); await props.load(off, lies); sweep()
   fixed.add(props.group); still.push(...props.still); trash.push(props)
   step(0.5); scene.updateMatrixWorld(true)
   // The card compiles while the pictures come. Shadows and roofs are looked at once, and leaves need theirs for that.

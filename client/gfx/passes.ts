@@ -157,9 +157,9 @@ export async function compile(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: T
 }
 const programs = (r: THREE.WebGLRenderer, list: THREE.Material[]) => { const kept = (r as unknown as { properties: Kept }).properties; return new Set(list.flatMap(m => [...(kept.get(m).programs?.values() ?? [])])) }
 /** The card has built the programs of these. It says so without making anybody wait. */
-export async function linked(r: THREE.WebGLRenderer, list: THREE.Material[]) {
+export async function linked(r: THREE.WebGLRenderer, list: THREE.Material[], off?: AbortSignal) {
   compiling++
-  try { for (const p of programs(r, list)) while (p.program && p.isReady() === false) await new Promise(r => setTimeout(r, 10)) } finally { compiling-- }
+  try { for (const p of programs(r, list)) while (!off?.aborted && p.program && p.isReady() === false) await new Promise(r => setTimeout(r, 10)) } finally { compiling-- }
 }
 /** Waits until these are compiled and all their pictures are on the card.
  *  Three.js has something like it (`compileAsync`), but its wait never ends once something is thrown away meanwhile, by changing clothes for one. */
@@ -169,7 +169,7 @@ export async function compiled(r: THREE.WebGLRenderer, made: Iterable<THREE.Mate
     const kept = (r as unknown as { properties: Kept }).properties, list = [...new Set(made)], gl = r.getContext()
     // Asking a program for its inputs makes the page wait until the card is through with all it was given. So the pictures come first, and nobody asks before the card is idle.
     await press.settled()
-    await linked(r, list); await press.caught()
+    await linked(r, list, off); if (off?.aborted) return; await press.caught()
     for (const p of programs(r, list)) if (p.program && !off?.aborted) {
       if (!gl.getProgramParameter(p.program, gl.LINK_STATUS) && !gl.isContextLost()) console.error(`${p.name} does not compile: ${gl.getProgramInfoLog(p.program)} ${gl.getAttachedShaders(p.program)?.map(s => gl.getShaderInfoLog(s)).join(' ')}`)
       p.getUniforms(); p.getAttributes(); await breath()
