@@ -157,7 +157,7 @@ export class View {
   draw(time: number) {
     if (this.lost) return
     const r = this.renderer, { stage, shade, moving, lens, painter: p, camera: cam, look: k, place } = this, q = QUALITY[this.quality], dt = Math.min(0.1, Math.max(0, time - this.last)); this.last = time
-    this.pace.begin()
+    this.pace.begin(performance.now())
     if (place) { place.fixed.visible = true; place.update(dt, time, cam) }
     stage.part(this.pace.part)
     // Rain hangs in the air in slow motion.

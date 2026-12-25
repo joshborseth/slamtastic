@@ -14,7 +14,7 @@ function play(pace: Pace, seconds: number, cost: (t: number) => number, page: (n
   while (now < seconds * 1000) {
     while (!pace.ready(now)) now += 0.5
     pace.frame((now - last) / 1000); last = now
-    pace.begin(); now += busy = page(n++); free = Math.max(free, now) + need(); pace.end(now); parts.push(pace.part)
+    pace.begin(now); now += busy = page(n++); free = Math.max(free, now) + need(); pace.end(now); parts.push(pace.part)
   }
   return parts
 }

@@ -23,6 +23,8 @@ await view.warm()
 let start = performance.now(), held: number | null = null, n = 0, fly: ((t: number) => number[]) | null = null
 const at = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { view.camera.position.set(x, y, z); view.camera.lookAt(tx, ty, tz); view.camera.updateMatrixWorld(true) }
 at(0, 2, 10, 0, 1.5, 0)
+// Only one clock can run on the card at a time, and here it is ours.
+view.pace.begin = () => {}
 const gl = view.renderer.getContext() as WebGL2RenderingContext, clock = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number } | null, asked: [WebGLQuery, number][] = [], gpu: number[] = [], cpu: number[] = []
 let turn = 0
 /** How long the graphics card and the page work on a frame (the middle of many), and what was drawn. */

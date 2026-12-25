@@ -122,32 +122,35 @@ export class App {
     let last = performance.now(), rawLast = last
     // A cap leaves out whole frames of the screen, on an even beat. A tiny grace prevents losing every other tick on a screen of that exact rate.
     let due = last
-    let waiting = false
-    const inPlay = () => !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
-    const turn = (now: number) => { const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = Math.max(last, now); this.frame(now, dt, inPlay()) }
-    const loop = (now: number) => {
-      requestAnimationFrame(loop)
+    let held = false
+    const tick = (now: number) => {
       const rawDt = now - rawLast; rawLast = now
       if (document.hidden) {
         if (!this.game) { last = due = now; return }
       }
       // Track the screen's native refresh rate passively from a consistent window of uncapped frames (ignores jitter and uncapped benchmarks).
-      if (!document.hidden && rawDt > 3.6 && rawDt < 19.5) {
+      if (!document.hidden && !held && rawDt > 3.6 && rawDt < 19.5) {
         this.rawDts.push(rawDt); if (this.rawDts.length > 30) this.rawDts.shift()
         if (this.rawDts.length >= 20) { const seen = stableHz(this.rawDts); if (seen > 0) this.hz = seen }
       }
+      const inPlay = !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
       // Battery/heat throttling in menus applies to shared-memory laptops; discrete cards draw at full display rate.
       const menuCap = this.view.sharedMemory ? (this.stage.busy || now < this.activeUntil ? 60 : 30) : 0
       const probing = !!this.probe && !this.menuBusy && !press.busy && !isCompiling()
-      const cap = inPlay() ? settings.cap : probing ? 0 : menuCap ? (settings.cap ? Math.min(settings.cap, menuCap) : menuCap) : settings.cap
+      const cap = inPlay ? settings.cap : probing ? 0 : menuCap ? (settings.cap ? Math.min(settings.cap, menuCap) : menuCap) : settings.cap
       if (!document.hidden && cap > 0 && (!this.hz || cap < this.hz - 3)) {
         // Buttons are read all the same: a menu answers with the next frame of the screen.
-        if (now < due - 1.5) { if (!inPlay()) this.input.poll(0); return }
+        if (now < due - 1.5) { if (!inPlay) this.input.poll(0); return }
         due = Math.max(due + 1000 / cap, now)
       } else due = now
-      if (waiting) return
-      // The card is still at the last two. The game goes on when it has one of them done, and not only with the screen's next picture.
-      if (this.drawing && !this.view.pace.ready(performance.now())) { waiting = true; this.view.pace.then(() => { waiting = false; turn(performance.now()) }) } else turn(now)
+      const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt, inPlay)
+    }
+    // While the card is still at the last two frames nobody asks for another. Otherwise each would wait in line behind them, and what the mouse does would show that much later.
+    const loop = (now: number) => {
+      try { tick(now) } finally {
+        held = this.drawing && !this.view.pace.ready(performance.now())
+        if (held) this.view.pace.then(() => requestAnimationFrame(loop)); else requestAnimationFrame(loop)
+      }
     }
     requestAnimationFrame(loop)
     void this.load.hide()

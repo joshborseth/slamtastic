@@ -273,32 +273,32 @@ export function probeMachine(gl: WebGL2RenderingContext, compressed: boolean): M
  *  Only one such question can run at a time, so there is one timer for the page, and it is Pace's. Asking whether an answer is there costs nothing; nobody ever waits for one. */
 export class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
-  private pending: { q: WebGLQuery; tag: number }[] = []; private active: WebGLQuery | null = null; private tag = 0; private samples: number[] = []
-  /** Hears each time in milliseconds, with what `begin` was told about that frame. */
-  heard: ((ms: number, tag: number) => void) | null = null
+  private pending: { q: WebGLQuery; part: number; page: number }[] = []; private active: WebGLQuery | null = null; private samples: number[] = []
+  /** Hears each time in milliseconds, with what `end` was told about that frame. */
+  heard: ((ms: number, part: number, page: number) => void) | null = null
   constructor(private gl: WebGL2RenderingContext) {
     this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
   }
   get available() { return !!this.ext }
-  begin(tag = 0) {
+  begin() {
     if (!this.ext || this.active || this.pending.length >= 16) return
     const q = this.gl.createQuery(); if (!q) return
-    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.active = q; this.tag = tag
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.active = q
   }
-  end() {
+  end(part = 1, page = 0) {
     if (!this.ext || !this.active) return
-    this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.pending.push({ q: this.active, tag: this.tag }); this.active = null
+    this.gl.endQuery(this.ext.TIME_ELAPSED_EXT); this.pending.push({ q: this.active, part, page }); this.active = null
   }
   poll() {
     if (!this.ext || !this.pending.length) return
     const gl = this.gl, disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT)
     while (this.pending.length) {
-      const { q, tag } = this.pending[0]
+      const { q, part, page } = this.pending[0]
       if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break
       this.pending.shift()
       if (!disjoint) {
         const ms = Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6
-        if (ms > 0.1 && ms < 200) { this.samples.push(ms); if (this.samples.length > 64) this.samples.shift(); this.heard?.(ms, tag) }
+        if (ms > 0.1 && ms < 200) { this.samples.push(ms); if (this.samples.length > 64) this.samples.shift(); this.heard?.(ms, part, page) }
       }
       gl.deleteQuery(q)
     }
