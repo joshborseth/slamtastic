@@ -15,6 +15,7 @@ pub struct Gun {
     kick_p: f32, kick_y: f32, auto: u32, move_by: f32, out: f32, zoom: f32, raise: f32, each: u32, pellets: u32, calm: f32, drift: f32, aim_by: f32, seat: f32
 }
 
+/// The gun as it is issued. Whoever asks for what a player holds asks `Player.gun`.
 pub fn gun(id: u32) -> Gun {
     match id {
         // Ripsaw: the assault rifle. Five to the body, holds its own everywhere.
@@ -55,6 +56,105 @@ pub fn gun(id: u32) -> Gun {
     }
 }
 
+/// The Verdict keeps what its bullet does to a body up to `far` metres. A little beyond it takes two.
+fn sure(mut g: Gun, far: f32) {
+    g.range_a = far
+    g.range_b = far * 1.1
+    g.far = 85.0
+}
+
+/// The gun with the parts of `kit` on it: four bits each for the sight, the muzzle, the grip and the magazine, 0 as issued.
+/// Every part gives something and takes something. What fits on which gun is in shared/kits.ts, and the server sees to it.
+pub fn fit(id: u32, kit: u32) -> Gun {
+    let g = gun(id)
+    if kit == 0 || id == SIDEARM { return g }
+    let long = id == 2
+    let blast = g.pellets > 1
+    match kit & 15 {
+        // Reflex: up at once, and hardly any closer than the bare eye. The Verdict loses its long shot with it, by what the bullet does and never by luck: it goes where the sight points.
+        1 => {
+            g.ads *= if long { 0.87 } else { 0.82 }
+            g.zoom = if long { 1.25 } else { 1.0 + (g.zoom - 1.0) * 0.6 }
+            if long { sure(mut g, 20.0) }
+        }
+        // Holo: a little closer and a little slower. On the Verdict the short scope: half the view, and up sooner.
+        2 => {
+            g.ads *= if long { 0.9 } else { 1.06 }
+            g.zoom = if long { 2.6 } else { 1.0 + (g.zoom - 1.0) * 1.5 }
+            if long { sure(mut g, 30.0) }
+        }
+        // Marksman scope.
+        3 => {
+            // The Anvil already carries a glass.
+            g.ads *= if id == 3 { 1.12 } else { 1.25 }
+            g.zoom = 2.5
+        }
+        _ => {}
+    }
+    match kit >> 4 & 15 {
+        // Suppressor: nobody sees the shot on the radar, and it does not carry as far. For a blast a metre is a lot.
+        1 => {
+            if long { sure(mut g, std.f32.min(g.range_a * 0.7, 40.0)) } else {
+                let less: f32 = if blast { 0.92 } else { 0.85 }
+                g.range_a *= less
+                g.range_b *= less
+                g.far *= 0.97
+            }
+        }
+        // Compensator: climbs less, wanders more.
+        2 => {
+            g.kick_p *= 0.6
+            g.kick_y *= 1.3
+        }
+        // Long barrel: carries farther, comes up slower.
+        3 => {
+            let more: f32 = if id == 1 || blast { 1.12 } else { 1.2 }
+            g.range_a *= more
+            g.range_b *= more
+            if id != 1 { g.far += (g.near - g.far) * 0.25 }
+            g.ads *= if id == 1 { 1.25 } else { 1.15 }
+        }
+        _ => {}
+    }
+    match kit >> 8 & 15 {
+        // Foregrip: wanders less, comes up slower.
+        1 => {
+            g.kick_y *= 0.5
+            g.ads *= 1.1
+        }
+        // Quickdraw: comes up faster, kicks more.
+        2 => {
+            g.ads *= if long { 0.88 } else { 0.84 }
+            g.kick_p *= 1.18
+            g.kick_y *= 1.18
+        }
+        // Laser: tighter from the hip. The page shows its dot to everybody. The spread of a blast is mostly the shells' own, so there it takes nearly all of the rest.
+        3 => g.hip *= if blast { 0.2 } else if long { 0.8 } else { 0.65 }
+        _ => {}
+    }
+    match kit >> 12 & 15 {
+        // Extended: more rounds, slower to change.
+        1 => {
+            g.mag = (g.mag * 14 + 5) / 10
+            g.reload *= 1.2
+        }
+        // Fast: quicker to change, fewer rounds.
+        2 => {
+            g.mag = (g.mag * 8 + 5) / 10
+            g.reload *= 0.72
+        }
+        // Light: quicker on the feet while aiming, fewer rounds.
+        3 => {
+            g.mag = (g.mag * 7 + 5) / 10
+            g.aim_by = 1.0 - (1.0 - g.aim_by) * 0.45
+        }
+        _ => {}
+    }
+    g
+}
+
+/// The gun in this player's hands, with everything that is on it.
+pub fn Player.gun(p: Player) -> Gun { if p.slot == 0 { fit(p.main, p.kit) } else { gun(SIDEARM) } }
 pub fn Player.gun_id(p: Player) -> u32 { if p.slot == 0 { p.main } else { SIDEARM } }
 pub fn Player.ammo(p: Player) -> u32 { if p.slot == 0 { p.ammo_a } else { p.ammo_b } }
 

@@ -1,0 +1,150 @@
+/// What the parts on a gun do.
+namespace slam
+
+/// A kit with one part in one place: 0 sight, 1 muzzle, 2 grip, 3 magazine.
+fn one(place: u32, part: u32) -> u32 { part << (place * 4) }
+
+/// How many hits on the trunk it takes at this distance.
+fn hits(g: Gun, d: f32) -> f32 { std.f32.ceil(100.0 / (damage_at(g, d) * g.pellets.to_f32())) }
+
+test "without a kit a gun is as issued, and the pistol never takes one" {
+    for id in 0..GUNS {
+        let a = gun(id)
+        let b = fit(id, 0)
+        assert a.ads == b.ads && a.mag == b.mag && a.reload == b.reload && a.zoom == b.zoom && a.aim_by == b.aim_by
+        assert a.range_a == b.range_a && a.far == b.far && a.hip == b.hip && a.kick_p == b.kick_p && a.kick_y == b.kick_y
+    }
+    let p = nobody()
+    p.kit = 0x1111
+    assert p.gun().mag > gun(0).mag
+    p.slot = 1
+    assert p.gun().mag == gun(SIDEARM).mag && p.gun().ads == gun(SIDEARM).ads
+    assert fit(SIDEARM, 0x1111).mag == gun(SIDEARM).mag
+}
+
+test "sights: the reflex is up first, the others bring things closer" {
+    for id in 0..GUNS {
+        if id == SIDEARM { continue }
+        let g = gun(id)
+        let reflex = fit(id, one(0, 1))
+        assert reflex.ads < g.ads * 0.95 && reflex.zoom < g.zoom
+        if id == 2 {
+            let short = fit(id, one(0, 2))
+            assert short.ads < g.ads && short.ads > reflex.ads && short.zoom < g.zoom && short.zoom > 2.0
+            // They pay with how far one hit is enough, never with luck: every one of them shoots where it points.
+            assert short.aimed == 0.0 && reflex.aimed == 0.0
+            assert short.range_a < g.range_a && reflex.range_a < short.range_a
+            continue
+        }
+        let holo = fit(id, one(0, 2))
+        let scope = fit(id, one(0, 3))
+        assert holo.zoom > g.zoom && holo.ads > g.ads
+        assert scope.zoom > 2.4 && scope.zoom < 2.6 && scope.ads > holo.ads
+    }
+}
+
+test "muzzles: less range for the suppressor, more for the long barrel, less climb with the compensator" {
+    for id in 0..GUNS {
+        if id == SIDEARM { continue }
+        let g = gun(id)
+        let quiet = fit(id, one(1, 1))
+        assert quiet.near == g.near && quiet.range_a < g.range_a && quiet.range_b < g.range_b && quiet.far < g.far
+        let comp = fit(id, one(1, 2))
+        assert comp.kick_p < g.kick_p && comp.kick_y > g.kick_y
+        let long = fit(id, one(1, 3))
+        assert long.near == g.near && long.range_a > g.range_a && long.far >= g.far && long.ads > g.ads
+    }
+}
+
+test "the Verdict: up to where its range says one hit on the body is enough, and two metres further with any of these parts it takes two" {
+    for sight in 0..3 {
+        for muzzle in 0..2 {
+            let g = fit(2, one(0, sight.to_u32()) + one(1, muzzle.to_u32()))
+            assert hits(g, g.range_a) == 1.0
+            assert hits(g, g.range_a + 2.0) == if sight + muzzle == 0 { 1.0 } else { 2.0 }
+            // A hit to the head is one hit anywhere.
+            assert damage_at(g, 200.0) * g.head > 100.0
+        }
+    }
+    assert fit(2, 0).range_a > 80.0 && fit(2, one(0, 1)).range_a == 20.0 && fit(2, one(0, 2)).range_a == 30.0 && fit(2, one(1, 1)).range_a == 40.0
+}
+
+test "grips: the foregrip holds the line, quickdraw is up first and kicks, the laser helps only from the hip" {
+    for id in 0..GUNS {
+        if id == SIDEARM { continue }
+        let g = gun(id)
+        let fore = fit(id, one(2, 1))
+        assert fore.kick_y < g.kick_y && fore.kick_p == g.kick_p && fore.ads > g.ads
+        let quick = fit(id, one(2, 2))
+        assert quick.ads < g.ads && quick.kick_p > g.kick_p && quick.kick_y > g.kick_y
+        let laser = fit(id, one(2, 3))
+        assert laser.hip < g.hip && laser.aimed == g.aimed && laser.ads == g.ads
+    }
+}
+
+test "magazines: what is in them is what one comes back with and what a reload puts in" {
+    let ev: Vec<Event> = [none(), none(), none(), none()]
+    let log: Vec<u32> = [0]
+    for id in 0..GUNS {
+        if id == SIDEARM { continue }
+        let g = gun(id)
+        let more = fit(id, one(3, 1))
+        assert more.mag > g.mag && more.reload > g.reload
+        let fast = fit(id, one(3, 2))
+        assert fast.mag < g.mag && fast.mag * 3 >= g.mag * 2 && fast.reload < g.reload
+        let light = fit(id, one(3, 3))
+        assert light.mag < g.mag && light.mag > 1 && light.aim_by > g.aim_by
+        for part in 0..4 {
+            let p = nobody()
+            p.main = id
+            p.kit = one(3, part.to_u32())
+            dress(mut p)
+            assert p.ammo_a == fit(id, p.kit).mag
+            assert p.ammo_b == gun(SIDEARM).mag
+            p.ammo_a = p.ammo_a - 1
+            p.swap_t = 0.0
+            // One round short, so also the shotgun needs one shell and no more.
+            let took: f32 = 0.0
+            let _ = hands(mut p, cmd(RELOAD, 0.0), 0, mut ev, mut log)
+            while p.reload_t > 0.0 {
+                log[0] = 0
+                let _ = hands(mut p, cmd(0, 0.0), 0, mut ev, mut log)
+                took += DT
+            }
+            assert p.ammo_a == fit(id, p.kit).mag
+            assert std.f32.abs(took - fit(id, p.kit).reload) < 0.04
+        }
+    }
+}
+
+test "a light magazine walks faster while aiming, and only then" {
+    let w = yard()
+    for aimed in 0..2 {
+        let a = nobody()
+        a.x = -3.0
+        a.ads = aimed.to_f32()
+        let b = a
+        b.kit = one(3, 3)
+        let _ = hold(mut a, w, cmd(0, 1.0), 40)
+        let _ = hold(mut b, w, cmd(0, 1.0), 40)
+        let more = len2(b.vx, b.vz) - len2(a.vx, a.vz)
+        assert if aimed == 1 { more > 0.3 } else { std.f32.abs(more) < 0.001 }
+    }
+}
+
+test "no kit changes how many hits it takes by more than one, wherever the gun is at home" {
+    for id in 0..GUNS {
+        // Pellets and a second shot from a bolt are another matter: they have tests of their own.
+        if id == SIDEARM || id == 5 { continue }
+        for muzzle in 0..4 {
+            let home = (gun(id).range_a + gun(id).range_b) * 0.5
+            for m in 1..60 {
+                let d = m.to_f32()
+                let more = std.f32.abs(hits(gun(id), d) - hits(fit(id, one(1, muzzle.to_u32())), d))
+                assert if d <= home { more < 1.5 } else { more < 2.5 }
+            }
+            // Up close nothing changes at all.
+            assert hits(gun(id), 5.0) == hits(fit(id, one(1, muzzle.to_u32())), 5.0)
+        }
+    }
+}

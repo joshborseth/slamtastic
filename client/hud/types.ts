@@ -8,6 +8,10 @@ import type { Icon } from './icons.ts'
 export type Tone = 'open' | 'ours' | 'theirs' | 'fight'
 /** Something worth finding: a place, the core, the bomb. `part` fills the ring around it, `letter` stands instead of the sign. `borne`: a friend carries it, so it stands over the name and needs no words. */
 export type Marker = { id: string; at: THREE.Vector3; icon: Icon; tone: Tone; label: string; far: number; part?: number; letter?: string; borne?: boolean; here?: boolean }
+/** A spot or danger mark placed by a teammate. `age` and `life` are in seconds. */
+export type Ping = { seat: number; at: THREE.Vector3; name: string; danger: boolean; far: number; age: number; life: number }
+/** Where a teammate just fell, kept pulsing for three seconds even if they come back sooner. */
+export type Fall = { x: number; z: number; age: number }
 /** A name over somebody. `work`: they plant or defuse. */
 export type Tag = { seat: number; at: THREE.Vector3; name: string; hp: number; far: number; work: boolean }
 /** Somebody on the map. `shot`, `hurt` and `fell` are seconds since then. */
@@ -25,7 +29,7 @@ export type Frame = {
   on: boolean; calm: boolean
   camera: THREE.PerspectiveCamera
   /** Where in the picture the shots go: 0 is the middle, 1 the right or the upper edge. */
-  aim: { x: number; y: number }; marks: Marker[]; tags: Tag[]; dots: Dot[]; me: { x: number; z: number; yaw: number }
+  aim: { x: number; y: number }; marks: Marker[]; pings: Ping[]; tags: Tag[]; dots: Dot[]; falls: Fall[]; me: { x: number; z: number; yaw: number }
   /** Whoever is in the sights, and where the top of their head is. */
   target: string; targetAt: THREE.Vector3 | null
   /** Grenades that can hurt us: which way they lie, and how far away. */

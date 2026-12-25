@@ -2,7 +2,7 @@
 import { ahead } from '../ahead.ts'
 import { asset } from '../file.ts'
 import type { GameInfo } from '../game.ts'
-import { mapOf, MODES, PLAY_MAPS } from '../../shared/modes.ts'
+import { mapOf, MODES, PLAY_MAPS, told } from '../../shared/modes.ts'
 import { playerCard } from './card.ts'
 import { h } from './kit.ts'
 
@@ -16,6 +16,7 @@ const MODE_TIPS: [string, string][][] = [
   [['Fuse', 'One life a round. Listen before you round a corner.'], ['Fuse', 'A defuse takes a while. Clear the site first.']],
   [['Dunk', 'You cannot shoot with the core. Throw it to someone who is open.'], ['Dunk', 'Fly through the ring with it for two. A throw is worth one.']],
   [['Range', 'Targets stand up again. The walls are there to run on.']],
+  [['Team Deathmatch', 'Stay near one of your own. Two guns win against one.'], ['Team Deathmatch', 'Push too far and they come in behind you. Look at the map now and then.'], ['Team Deathmatch', 'A fall costs a point just like a bullet does.']],
 ]
 const HOURS: Record<string, string> = { gold: 'Late sun', dusk: 'Sundown', noon: 'Midday', dawn: 'First light', storm: 'Storm coming in', night: 'Night', mist: 'Morning fog' }
 /** Long enough to read where you are. A screen that only flashes is worse than none. */
@@ -38,7 +39,7 @@ export class Loading {
   match(info: GameInfo) {
     const map = mapOf(info.map), tips = [...(MODE_TIPS[info.mode] ?? []), ...TIPS], team = info.who.find(w => w.seat === info.seat)?.team ?? 0, side = (t: number) => h('div', {}, ...info.who.filter(w => w.team === t).slice(0, 4).map(w => playerCard({ name: w.name, look: w.look, team: t === team ? 0 : 1, me: w.seat === info.seat }, 'small')))
     this.fill('', `/ui/map/${info.map}.webp`,
-      h('div', { class: 'name' }, h('div', { class: 'what' }, h('b', {}, MODES[info.mode].name), h('span', {}, MODES[info.mode].line)), h('h1', {}, map.name), h('p', { class: 'where' }, h('b', {}, (map.of ? mapOf(map.of) : map).place), HOURS[map.sky])),
+      h('div', { class: 'name' }, h('div', { class: 'what' }, h('b', {}, MODES[info.mode].name), h('span', {}, told(MODES[info.mode].line, info.mode, info.limit))), h('h1', {}, map.name), h('p', { class: 'where' }, h('b', {}, (map.of ? mapOf(map.of) : map).place), HOURS[map.sky])),
       info.kind === 'range' ? h('div') : h('div', { class: 'sides' }, side(team), side(1 - team)), this.foot(tips[Math.floor(Math.random() * tips.length)]))
     this.since = performance.now()
     const { have, all, speed } = ahead.far(info.map), left = all - have, wait = left / speed

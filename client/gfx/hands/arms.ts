@@ -4,6 +4,7 @@ import type { Look } from '../../../shared/look.ts'
 import { emblem, patchId } from '../../ui/emblems.ts'
 import { CAMO, camo } from '../camo.ts'
 import { retire } from '../free.ts'
+import { hole, THROUGH } from '../gunskin.ts'
 import { lit, texture } from '../materials.ts'
 import { DIGITS } from './moves.ts'
 import { file } from '../../file.ts'
@@ -106,7 +107,7 @@ export type ArmPaint = ReturnType<typeof cloth>
 function cloth() {
   const own = {
     uMap: { value: plain('/arms/arms_map.webp') }, uWeave: { value: texture('/tex/cloth_nor.webp') }, uSleeve: { value: new THREE.Color() }, uGlove: { value: new THREE.Color() }, uStrap: { value: new THREE.Color() },
-    uCamo: { value: camo(0) }, uPatch: { value: null as THREE.Texture | null }, uBadge: { value: new THREE.Matrix4() }, uTeam: { value: new THREE.Color(0.16, 0.9, 2.6) }, uWet: { value: 0 }, uScreen: { value: null as THREE.Texture | null },
+    uCamo: { value: camo(0) }, uPatch: { value: null as THREE.Texture | null }, uBadge: { value: new THREE.Matrix4() }, uTeam: { value: new THREE.Color(0.16, 0.9, 2.6) }, uWet: { value: 0 }, uScreen: { value: null as THREE.Texture | null }, uHole: hole,
   }
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, normalMap: plain('/arms/arms_nor.webp'), normalScale: new THREE.Vector2(1.5, 1.5) })
   lit(m, false, {
@@ -114,13 +115,14 @@ function cloth() {
     vertex: [['#include <common>', '#include <common>\nattribute vec4 kind; varying vec4 vKind; varying vec3 vRest;'], ['#include <uv_vertex>', '#include <uv_vertex>\nvKind = kind; vRest = position;']],
     fragment: [
       ['#include <common>', /* glsl */ `#include <common>
-        varying vec4 vKind; varying vec3 vRest; uniform sampler2D uMap, uWeave, uScreen, uCamo, uPatch; uniform vec3 uSleeve, uGlove, uStrap, uTeam; uniform float uWet; uniform mat4 uBadge;
+        varying vec4 vKind; varying vec3 vRest; uniform sampler2D uMap, uWeave, uScreen, uCamo, uPatch; uniform vec3 uSleeve, uGlove, uStrap, uTeam; uniform float uWet; uniform mat4 uBadge; uniform vec4 uHole;
         ${CAMO}
         float h31( vec3 p ) { p = fract( p * 0.3183 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
         float n31( vec3 x ) { vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
           return mix( mix( mix( h31( i ), h31( i + vec3( 1, 0, 0 ) ), f.x ), mix( h31( i + vec3( 0, 1, 0 ) ), h31( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( h31( i + vec3( 0, 0, 1 ) ), h31( i + vec3( 1, 0, 1 ) ), f.x ), mix( h31( i + vec3( 0, 1, 1 ) ), h31( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
         bool is( float k ) { return abs( vKind.x - k ) < 0.5; }`],
       ['#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        ${THROUGH}
         vec3 print = texture2D( uMap, vNormalMapUv ).rgb, tones = texture2D( uCamo, vNormalMapUv * vec2( 1.57, 2.16 ) ).rgb, shown = texture2D( uScreen, 1.0 - vNormalMapUv ).rgb;
         // A badge stitched onto the forearm, the same on both sides.
         vec3 b = ( uBadge * vec4( abs( vRest.x ), vRest.yz, 1.0 ) ).xyz; vec2 q = vec2( vRest.x < 0.0 ? - b.x : b.x, b.y ) / 0.056 + 0.5; vec4 patch_ = texture2D( uPatch, clamp( q, 0.0, 1.0 ) );

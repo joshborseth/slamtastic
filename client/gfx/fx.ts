@@ -27,8 +27,8 @@ export class Effects {
   hold(gun: { root: THREE.Object3D; at: { muzzle: V } } | null) { this.kit.gun = gun && { root: gun.root, muzzle: gun.at.muzzle } }
 
   // ---- Shooting ----
-  /** A gun goes off. `held` is ours, seen from behind. `aim` is how far we look down the sights. */
-  shot(at: V, dir: V, gun: number, held = false, aim = 0) { flash(this.kit, at, dir, gun, held, aim); if (held) this.barrel.shot(this.kit, at, aim) }
+  /** A gun goes off. `held` is ours, seen from behind. `aim` is how far we look down the sights. `hush` is one with a suppressor. */
+  shot(at: V, dir: V, gun: number, held = false, aim = 0, hush = false) { flash(this.kit, at, dir, gun, held, aim, hush); if (held) this.barrel.shot(this.kit, at, aim) }
   tracer(from: V, to: V, gun: number, foe = false, mine = false) { tracer(this.kit, from, to, gun, foe, mine) }
   /** A round that goes past our head. */
   whip(at: V, dir: V) { near(this.kit, at, dir) }

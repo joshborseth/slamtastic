@@ -1,5 +1,7 @@
 /** One match: the rules' memory, who sits where, and what each of them gets told. Runs on the server, and in the page for the range. */
+import { Arsenal } from './arsenal.ts'
 import { Core, Room } from './core.ts'
+import { tidyKit } from './kits.ts'
 import * as L from './layout.ts'
 import type { GameMap } from './map.ts'
 import { MAINS } from './modes.ts'
@@ -25,24 +27,22 @@ const mine = (): Mine => { const u = new Uint32Array(W); return { u, f: new Floa
 type Seat = { cmds: Command[]; last: Command; owed: number; least: number; most: number; beats: number; spare: number; quiet: number; ahead: boolean; loose: boolean; far: number; stood: Float32Array; real: Mine; guess: Mine; pending: Uint8Array[] }
 
 export class Sim {
-  private m: Room; private ps: Room; private past: Room; private pr: Room; private cmd: Room; private keys: Room; private ev: Room; private log: Room; private w: Room & { count: number }; private spots: Room & { count: number }; private gunRoom: Room
+  private m: Room; private ps: Room; private past: Room; private pr: Room; private cmd: Room; private keys: Room; private ev: Room; private log: Room; private w: Room & { count: number }; private spots: Room & { count: number }; readonly arsenal: Arsenal
   readonly seats: (Seat | null)[] = Array(8).fill(null)
-  readonly reloads: number[] = []; readonly raises: number[] = []; readonly mags: number[] = []
   /** Everything that happened in the last step. */
   events: Happening[] = []
   /** The step in which the round began. */
   private live = 0
   constructor(readonly core: Core, readonly map: GameMap) {
     this.m = core.room(L.MatchWords); this.ps = core.room(W * 8); this.past = core.room(L.PoseWords * 8 * 64); this.pr = core.room(L.ProjWords * NADES); this.cmd = core.room(L.CmdWords); this.keys = core.room(8)
-    this.ev = core.room(L.EventWords * EVENTS); this.log = core.room(1); this.w = core.world(map); this.spots = core.spots(map); this.gunRoom = core.room(L.GunWords)
-    for (let i = 0; i < L.GUNS; i++) { core.call.slam_gun(i, this.gunRoom.at, 1); this.reloads.push(this.gunRoom.f[L.Gun.reload]); this.raises.push(this.gunRoom.f[L.Gun.raise]); this.mags.push(this.gunRoom.u[L.Gun.mag]) }
+    this.ev = core.room(L.EventWords * EVENTS); this.log = core.room(1); this.w = core.world(map); this.spots = core.spots(map); this.arsenal = new Arsenal(core)
     this.face()
   }
   /** Nobody comes in with their nose at a crate: whoever would look at something near looks along the clearest way near by instead. */
   private face() {
     const hit = this.core.room(L.HitWords)
     this.map.spots.forEach((s, i) => {
-      if (s.kind !== 1 && s.kind !== 6) return
+      if (s.kind !== 1 && s.kind !== 6 && s.kind !== 8) return
       const free = (yaw: number) => { this.core.call.slam_cast(this.w.at, this.w.count, s.at[0], s.at[1] + 1.62, s.at[2], -Math.sin(yaw), 0, -Math.cos(yaw), 25, L.CLIP, hit.at, 1); return hit.u[L.Hit.hit] ? hit.f[L.Hit.t] : 25 }
       const wide = (yaw: number) => Math.min(...[-0.3, -0.15, 0, 0.15, 0.3].map(a => free(yaw + a)))
       let best = wide(s.yaw), turn = 0
@@ -59,9 +59,9 @@ export class Sim {
     this.m.u.fill(0); this.pr.u.fill(0); this.past.u.fill(0)
     this.m.u[L.Match.mode] = mode; this.m.u[L.Match.limit] = limit; this.m.f[L.Match.clock] = seconds; this.m.u[L.Match.seed] = seed >>> 0 || 1; this.m.u[L.Match.attack] = seed & 1
     for (let i = 0; i < 8; i++) {
-      const o = i * W, team = this.ps.u[o + P.team], main = this.later.get(i) ?? this.ps.u[o + P.main], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
+      const o = i * W, team = this.ps.u[o + P.team], [main, kit] = this.later.get(i) ?? [this.ps.u[o + P.main], this.ps.u[o + P.kit]], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
       this.ps.u.fill(0, o, o + W)
-      this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = main; this.ps.u[o + P.seq] = seq; this.ps.u[o + P.active] = on
+      this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = main; this.ps.u[o + P.kit] = kit; this.ps.u[o + P.seq] = seq; this.ps.u[o + P.active] = on
     }
     for (const s of this.seats) if (s) { s.ahead = false; s.owed = 0 }
     this.later.clear()
@@ -69,11 +69,11 @@ export class Sim {
     this.core.call.slam_start(this.m.at, 1, this.ps.at, 8, this.pr.at, NADES, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
     this.spread()
   }
-  sit(seat: number, team: number, gun: number, late: boolean) {
+  sit(seat: number, team: number, gun: number, late: boolean, kit = 0) {
     this.seats[seat] = { cmds: [], last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, owed: 0, least: 99, most: 99, beats: 0, spare: SPARE, quiet: 0, ahead: false, loose: false, far: 99, stood: new Float32Array(3), real: mine(), guess: mine(), pending: [] }
     const o = seat * W
     this.ps.u.fill(0, o, o + W)
-    this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = gun; this.ps.u[o + P.active] = 1
+    this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = gun; this.ps.u[o + P.kit] = tidyKit(gun, kit); this.ps.u[o + P.active] = 1
     if (!late) return
     this.log.u[0] = 0
     this.core.call.slam_join(this.m.at, 1, this.ps.at, 8, this.spots.at, this.spots.count, this.w.at, this.w.count, seat, this.ev.at, EVENTS, this.log.at, 1)
@@ -89,11 +89,20 @@ export class Sim {
     }
     this.ps.u.fill(0, o, o + W)
   }
-  /** Another gun: at once if nothing has started, otherwise the next time they come back or a round begins. */
-  gun(seat: number, id: number) {
-    const o = seat * W, s = this.seats[seat]
-    if (!s || !MAINS.includes(id)) return
-    if (!this.ps.u[o + P.alive] || this.m.u[L.Match.phase] === 0 || this.m.u[L.Match.mode] === L.M_RANGE) { this.ps.u[o + P.main] = id; this.ps.u[o + P.ammo_a] = this.mags[id]; this.ps.f[o + P.reload_t] = 0; this.ps.f[o + P.swap_t] = 0.3 } else this.later.set(seat, id)
+  /** Another gun, or other parts on it: at once if nothing has started, otherwise the next time they come back or a round begins. */
+  gun(seat: number, id: number, kit = 0) {
+    if (!this.seats[seat] || !MAINS.includes(id)) return
+    this.later.set(seat, [id, tidyKit(id, kit)]); this.rearm()
+  }
+  /** Hands out the guns that were asked for to everybody who may have theirs now. */
+  private rearm() {
+    const u = this.ps.u, free = this.m.u[L.Match.phase] === 0 || this.m.u[L.Match.mode] === L.M_RANGE
+    for (const [seat, [id, kit]] of this.later) {
+      const o = seat * W; if (u[o + P.alive] && !free) continue
+      this.later.delete(seat)
+      if (u[o + P.main] === id && u[o + P.kit] === kit) continue
+      u[o + P.main] = id; u[o + P.kit] = kit; u[o + P.ammo_a] = this.arsenal.of(id, kit)[L.Gun.mag]; this.ps.f[o + P.reload_t] = 0; this.ps.f[o + P.swap_t] = 0.3
+    }
   }
   /** The range: stands a target up or lays it down until it is asked for again, somewhere else if told so. */
   target(seat: number, up: boolean, to?: { at: readonly number[]; size: readonly number[] }) {
@@ -103,7 +112,40 @@ export class Sim {
   }
   /** Keeps the first countdown at its beginning. */
   hold() { if (this.m.u[L.Match.phase] === 0 && this.m.u[L.Match.round] === 0) this.m.f[L.Match.phase_t] = 6 }
-  private later = new Map<number, number>()
+  /** Casts a ray from `seat`'s live eyes to mark a surface or a visible enemy. Null when dead, after match end, or aimed at open sky. */
+  castMark(seat: number, yaw: number, pitch: number, danger: boolean): { x: number; y: number; z: number; danger: boolean } | null {
+    if (seat < 0 || seat > 7 || !this.seats[seat]) return null
+    const o = seat * W, u = this.ps.u, f = this.ps.f
+    if (!u[o + P.active] || !u[o + P.alive] || this.m.u[L.Match.phase] === 3) return null
+    const y0 = Number.isFinite(yaw) && Math.abs(yaw) < 1e5 ? yaw : f[o + P.yaw]
+    const p0 = Number.isFinite(pitch) ? Math.max(-1.55, Math.min(1.55, pitch)) : f[o + P.pitch]
+    const ox = f[o + P.x], oy = f[o + P.y] + f[o + P.height] - 0.14, oz = f[o + P.z]
+    const cp = Math.cos(p0), dx = -Math.sin(y0) * cp, dy = Math.sin(p0), dz = -Math.cos(y0) * cp, MAX = 140
+    const hit = this.core.room(L.HitWords), pose = this.core.room(L.PoseWords)
+    try {
+      this.core.call.slam_cast(this.w.at, this.w.count, ox, oy, oz, dx, dy, dz, MAX, L.THIN | L.CLIP, hit.at, 1)
+      const wallHit = hit.u[L.Hit.hit] === 1, wallT = wallHit ? hit.f[L.Hit.t] : MAX, team = u[o + P.team]
+      let foe: { x: number; y: number; z: number; t: number } | null = null
+      for (let j = 0; j < 8; j++) {
+        if (j === seat) continue
+        const jo = j * W
+        if (!u[jo + P.active] || !u[jo + P.alive] || u[jo + P.team] === team) continue
+        const ex = f[jo + P.x], ey = f[jo + P.y], ez = f[jo + P.z], eh = f[jo + P.height]
+        const along = (ex - ox) * dx + (ey + eh * 0.58 - oy) * dy + (ez - oz) * dz
+        if (along < 0.2 || along > 100 || along >= wallT) continue
+        const px = ox + dx * along, py = oy + dy * along, pz = oz + dz * along, rad = Math.min(1.15, 0.45 + along * 0.022)
+        if (Math.hypot(px - ex, pz - ez) > rad || py < ey - 0.25 || py > ey + eh + 0.35) continue
+        pose.f[0] = ex; pose.f[1] = ey; pose.f[2] = ez; pose.f[3] = eh
+        if (!this.core.call.slam_shows(this.w.at, this.w.count, ox, oy, oz, pose.at, 1)) continue
+        if (!foe || along < foe.t) foe = { x: ex, y: ey + eh * 0.85, z: ez, t: along }
+      }
+      if (foe) return { x: foe.x, y: foe.y, z: foe.z, danger: true }
+      if (!wallHit) return null
+      const nx = hit.f[L.Hit.nx], ny = hit.f[L.Hit.ny], nz = hit.f[L.Hit.nz], lift = ny > 0.7 ? 0.35 : 0.14
+      return { x: ox + dx * wallT + nx * lift, y: oy + dy * wallT + ny * lift, z: oz + dz * wallT + nz * lift, danger }
+    } finally { hit.free(); pose.free() }
+  }
+  private later = new Map<number, [gun: number, kit: number]>()
   /** How long the line of a player takes there and back, in ms. */
   line(seat: number, ms: number) { const s = this.seats[seat]; if (s) s.far = Math.ceil((ms / 1000 / L.DT) * 1.5) + LOOSE }
   team(seat: number, team: number) { this.ps.u[seat * W + P.team] = team }
@@ -176,9 +218,8 @@ export class Sim {
       this.keys.u[i] = s.quiet > LATE ? 0 : s.last.keys
     }
     this.core.call.slam_tick(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.keys.at, 8, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
+    if (this.later.size) this.rearm()
     for (let i = 0; i < 8; i++) if (this.seats[i]?.ahead) this.part(i, this.seats[i]!)
-    // Whoever lives through a round never comes back, so the next one counts as well.
-    for (const [seat, id] of this.later) if (!this.ps.u[seat * W + P.alive] || this.m.u[L.Match.phase] === 0) { this.later.delete(seat); this.gun(seat, id) }
     this.spread()
   }
   private spread() {
@@ -194,7 +235,7 @@ export class Sim {
   }
   /** What each seat hears after a step. Whoever cannot hear it now gets what still matters with the next one they do hear. */
   *news(hears: (seat: number) => boolean = () => true): Generator<[number, Uint8Array]> {
-    const nades: Uint8Array[] = [], bytes = new Uint8Array(this.core.mem.buffer), all = packAll(bytes.subarray(this.m.at, this.m.at + L.MatchWords * 4), this.ps.f, this.ps.u, this.reloads, this.raises)
+    const nades: Uint8Array[] = [], bytes = new Uint8Array(this.core.mem.buffer), all = packAll(bytes.subarray(this.m.at, this.m.at + L.MatchWords * 4), this.ps.f, this.ps.u, this.arsenal)
     for (let k = 0; k < NADES; k++) if (this.pr.u[k * L.ProjWords]) nades.push(packNade(this.pr.f, k * L.ProjWords, k))
     for (let i = 0; i < 8; i++) {
       const s = this.seats[i]

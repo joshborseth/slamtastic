@@ -58,7 +58,7 @@ export class Ticker {
     const { E } = d, many = this.won.length; this.low = part(this.low, this.left > 0 && !this.large ? 1 : 0, dt, 12)
     for (const [i, w] of this.won.entries()) {
       w.age += dt; const tier = MEDALS[w.m][2], wish = (i - (many - 1) / 2) * 7.6 * E; w.x = Number.isNaN(w.x) ? wish : part(w.x, wish, dt, 16)
-      const out = (w.age - 2) / 0.28, pop = ease(w.age / 0.26), a = (out > 0 ? Math.max(0, 1 - out) : ease(w.age / 0.1)) * (1 - 0.45 * aim) * up, x = d.W / 2 + w.x, y = d.H * 0.158 + (this.low * 4.4 - Math.max(0, out) * 0.7) * E, size = (tier === 3 ? 4.4 : tier === 2 ? 4 : 3.6) * E * (1.7 - 0.7 * pop)
+      const out = (w.age - 2) / 0.28, pop = ease(w.age / 0.26), a = (out > 0 ? Math.max(0, 1 - out) : ease(w.age / 0.1)) * (1 - 0.45 * aim) * up, x = d.W / 2 + w.x, y = Math.max(d.H * 0.158, d.H * 0.017 + 7.9 * E) + (this.low * 4.4 - Math.max(0, out) * 0.7) * E, size = (tier === 3 ? 4.4 : tier === 2 ? 4 : 3.6) * E * (1.7 - 0.7 * pop)
       d.own(medalPiece(w.m), x, y, size, a, Math.max(0, 1 - w.age / 0.3)); d.text('bold', MEDALS[w.m][0], x, y + 2.95 * E, MEDAL_INK[tier], a * pop, 0.5)
     }
     if (many && this.won[0].age > 2.28) this.won.shift()

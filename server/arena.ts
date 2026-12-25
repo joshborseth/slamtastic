@@ -3,7 +3,7 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { plain, type Look } from '../shared/look.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { hoursOf, mapOf, PLAY_MAPS, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
+import { hoursOf, mapOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
 import { IDLE, type Command, type Input, type LobbyState, type Queue, type Result, type Setup, type ToClient, type Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { START, type Account, type Store } from './store.ts'
@@ -16,7 +16,7 @@ let made = 0, runs = 0
 export class Person {
   readonly id = ++made
   key = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString('base64url')
-  name = 'Recruit'; look: Look = plain(); gun = 0; pad = false
+  name = 'Recruit'; look: Look = plain(); gun = 0; kit = 0; pad = false
   account: Account | null = null
   arena: Arena | null = null; seat = -1; lobby: Lobby | null = null; wait: Waiting | null = null
   /** When the connection dropped, or 0. */
@@ -48,15 +48,17 @@ export class Arena {
   private alone = 0; private over = 0; private began = 0; private run = 0
   /** What everybody was told at the end. */
   private ends = new Map<Person, Extract<ToClient, { t: 'result' }>>()
+  /** Recent team pings per seat, to hold each player to three in five seconds (with one quick danger upgrade per spot). */
+  private marks = new Map<number, { times: number[]; lastDanger: boolean; lastAt: number; upgraded: boolean }>()
   constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null, /** The map at the hour this match is played. */ public place: string) { this.sim = new Sim(hall.core(), wholeMap(place)) }
   /** Where somebody who comes in now will play. */
   get soon() { return this.after?.map ?? this.place }
 
-  who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, gun: p.gun, pad: p.pad, away: p.gone > 0, guest: !p.account })) }
+  who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, gun: p.gun, kit: p.kit, pad: p.pad, away: p.gone > 0, guest: !p.account })) }
   count(team: number) { let n = 0; for (const [s] of this.people) if (this.sim.player(s, 'team') === team) n++; return n }
   spread(m: ToClient) { for (const p of this.people.values()) p.tell(m) }
   tellWho() { this.spread({ t: 'who', who: this.who() }) }
-  private greet(p: Person) { p.told = Date.now(); p.there = false; p.tell({ t: 'match', run: this.run, key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, kind: this.kind, input: this.ranked?.input ?? null, warm: this.warm, who: this.who() }) }
+  private greet(p: Person) { p.told = Date.now(); p.there = false; p.tell({ t: 'match', run: this.run, key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, limit: this.setup.limit, kind: this.kind, input: this.ranked?.input ?? null, warm: this.warm, who: this.who() }) }
   /** Sends someone who came back everything they need. */
   again(p: Person) { this.greet(p); this.tellWho(); const end = this.ends.get(p); if (end) p.tell({ ...end, next: Math.max(0, (this.over - Date.now()) / 1000) }) }
 
@@ -68,7 +70,7 @@ export class Arena {
     if (team < 0 || this.count(team) > 3) team = a === b ? Math.floor(Math.random() * 2) : a < b ? 0 : 1
     p.arena = this; p.seat = seat; p.moved = Date.now()
     this.people.set(seat, p)
-    this.sim.sit(seat, team, p.gun, this.began > 0)
+    this.sim.sit(seat, team, p.gun, this.began > 0, p.kit)
     this.track(p, team)
     // The last match is no concern of theirs: nobody waits for them to have seen its end.
     if (this.over) this.ready.add(p)
@@ -80,7 +82,7 @@ export class Arena {
     if (p.arena !== this) return
     const t = this.all.get(p.id)
     if (t) { if (this.ranked) t.left = this.stats(p.seat); else this.all.delete(p.id) }
-    this.sim.stand(p.seat); this.people.delete(p.seat)
+    this.sim.stand(p.seat); this.people.delete(p.seat); this.marks.delete(p.seat)
     p.arena = null; p.seat = -1; this.ready.delete(p)
     this.tellWho()
     if (this.over) this.tellReady()
@@ -94,7 +96,7 @@ export class Arena {
       this.sim.team(last, 1 - big)
     }
     this.warm = this.kind === 'casual' && (!this.count(0) || !this.count(1))
-    this.over = 0; this.ready.clear(); this.ends.clear(); this.began = Date.now(); this.run = ++runs
+    this.over = 0; this.ready.clear(); this.ends.clear(); this.marks.clear(); this.began = Date.now(); this.run = ++runs
     const { mode, limit, minutes } = this.setup
     if (this.warm) this.sim.start(mode === L.M_FUSE ? L.M_ZONE : mode, 1e6, 5999, Math.random() * 2 ** 31)
     else this.sim.start(mode, limit, minutes * 60, Math.random() * 2 ** 31)
@@ -110,11 +112,28 @@ export class Arena {
   /** What an open match plays after this one. The others go somewhere else. */
   private then() {
     if (this.kind !== 'casual') return null
-    const mode = this.playlist >= 0 ? this.playlist : (this.setup.mode + 1) % 3
+    const mode = this.playlist >= 0 ? this.playlist : modeAfter(this.setup.mode)
     return { map: anHour(setupFor(mode, PLAY_MAPS[(PLAY_MAPS.indexOf(this.setup.map as 'drydock') + 1) % PLAY_MAPS.length])), mode }
   }
   /** Once everybody has seen enough, nobody waits for the clock. */
   done(p: Person) { if (!this.over || p.arena !== this) return; this.ready.add(p); this.tellReady() }
+  /** Casts a team ping from `p`'s live eyes, limited to three in five seconds, and tells only their own side. */
+  mark(p: Person, yaw: number, pitch: number, danger: boolean, now = Date.now()) {
+    if (p.arena !== this || this.over || p.seat < 0) return null
+    let rec = this.marks.get(p.seat)
+    if (!rec) this.marks.set(p.seat, (rec = { times: [], lastDanger: false, lastAt: -1e9, upgraded: false }))
+    rec.times = rec.times.filter(t => now - t < 5000)
+    const upgrade = danger && !rec.lastDanger && !rec.upgraded && now - rec.lastAt <= 450
+    if (!upgrade && rec.times.length >= 3) return null
+    const hit = this.sim.castMark(p.seat, yaw, pitch, danger)
+    if (!hit) return null
+    if (upgrade) { rec.upgraded = true; rec.lastDanger = true; rec.lastAt = now }
+    else { rec.times.push(now); rec.lastDanger = hit.danger; rec.lastAt = now; rec.upgraded = false }
+    const team = this.sim.player(p.seat, 'team')
+    const msg: Extract<ToClient, { t: 'mark' }> = { t: 'mark', by: p.seat, x: hit.x, y: hit.y, z: hit.z, danger: hit.danger }
+    for (const [seat, o] of this.people) if (this.sim.player(seat, 'team') === team) o.tell(msg)
+    return msg
+  }
   private tellReady() { this.spread({ t: 'ready', ready: this.ready.size, of: this.people.size }) }
   private next() {
     if (this.kind === 'ranked') { for (const p of [...this.people.values()]) { this.leave(p); p.tell({ t: 'home' }) } return }
@@ -123,7 +142,7 @@ export class Arena {
     const teams = new Map([...this.people.keys()].map(s => [s, this.sim.player(s, 'team')]))
     this.setup = setupFor(mode, mapOf(map).of ?? map)
     this.place = map; this.after = null; this.sim = new Sim(this.hall.core(), wholeMap(this.place))
-    for (const [s, p] of this.people) this.sim.sit(s, teams.get(s)!, p.gun, false)
+    for (const [s, p] of this.people) this.sim.sit(s, teams.get(s)!, p.gun, false, p.kit)
     this.begin()
   }
   step(now: number) {
@@ -180,7 +199,7 @@ export class Lobby {
   arena: Arena | null = null
   setup = setupFor(0, PLAY_MAPS[0]); place = anHour(this.setup)
   constructor(readonly code: string, public host: Person) {}
-  state(you: Person): LobbyState { return { code: this.code, host: you === this.host, you: you.id, setup: this.setup, people: [...this.people].map(([p, team]) => ({ id: p.id, name: p.name, team, pad: p.pad, host: p === this.host, look: p.look, gun: p.gun })) } }
+  state(you: Person): LobbyState { return { code: this.code, host: you === this.host, you: you.id, setup: this.setup, people: [...this.people].map(([p, team]) => ({ id: p.id, name: p.name, team, pad: p.pad, host: p === this.host, look: p.look, gun: p.gun, kit: p.kit })) } }
   spread() { for (const p of this.people.keys()) if (!p.arena) p.tell({ t: 'lobby', lobby: this.state(p) }) }
 }
 
@@ -190,7 +209,7 @@ export class Hall {
   /** Those with a line open right now. */
   get online() { let n = 0; for (const p of this.people.values()) if (!p.gone) n++; return n }
   /** How many are in a match of each mode, ranked and private ones too. */
-  get modes() { const n = [0, 0, 0]; for (const a of this.arenas) n[a.setup.mode] += a.people.size; return n }
+  get modes() { const n: number[] = MODES.map(() => 0); for (const a of this.arenas) n[a.setup.mode] += a.people.size; return n }
   private lobbies = new Map<string, Lobby>()
   private queue: Person[] = []
   /** Where the next new match is played. Drawn ahead, so that whoever is about to play can have it by then. */
@@ -226,7 +245,7 @@ export class Hall {
     this.free(p)
     const best = this.open(mode)
     if (best) { best.enter(p); best.welcome(p); return }
-    const a = this.fresh('casual', mode >= 0 ? mode : Math.floor(Math.random() * 3), mode)
+    const a = this.fresh('casual', mode >= 0 ? mode : PLAY_MODES[Math.floor(Math.random() * PLAY_MODES.length)], mode)
     a.enter(p); a.begin()
   }
   rank(p: Person, queue: Queue, input: Input) {

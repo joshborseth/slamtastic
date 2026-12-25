@@ -1,10 +1,11 @@
 /** The player's hands on their own: `/lab.html?hands`. Draws many moments of a move into one picture, from the eye or from beside it. */
 import * as THREE from 'three'
 import type { View } from '../../client/gfx/view.ts'
-import { Hands, type HandsState } from '../../client/gfx/hands.ts'
+import { Hands, LENS, type HandsState } from '../../client/gfx/hands.ts'
 import { ropeFrom } from '../../client/gfx/hands/ride.ts'
 import { HOLDS } from '../../client/gfx/hands/holds.ts'
 import { core, grenade } from '../../client/gfx/things.ts'
+import { partOf, SCOPE, SIGHT } from '../../shared/kits.ts'
 import { plain, type Look } from '../../shared/look.ts'
 
 const calm: HandsState = { gun: 0, ads: 0, sprint: 0, speed: 0, ground: true, slide: false, wall: 0, jet: false, carry: false, work: 0, reload: -1, empty: false, melee: -1, nade: -1, swap: -1, shot: 9, bolt: -1, turnX: 0, turnY: 0, low: 0, up: 0 }
@@ -37,7 +38,7 @@ export function handsLab(view: View) {
     return s
   }
   /** Plays `what` with a gun and shows `n` moments between `from` and `to` seconds. `before` seconds of rest come first. `at` is where the eye stands: x, y, z, yaw, pitch, `rope` the one it rides on. */
-  type Order = { what: string; gun?: number; from?: number; to?: number; n?: number; cols?: number; eye?: string; fov?: number; before?: number; look?: Partial<Look>; with?: Partial<HandsState>; zoom?: [number, number, number]; yaw?: number; whole?: number; cut?: number; hold?: object; label?: string; at?: [number, number, number, number, number]; rope?: { a: number[]; b: number[] } }
+  type Order = { what: string; gun?: number; from?: number; to?: number; n?: number; cols?: number; eye?: string; fov?: number; before?: number; look?: Partial<Look>; with?: Partial<HandsState>; zoom?: [number, number, number]; yaw?: number; whole?: number; cut?: number; hold?: object; label?: string; at?: [number, number, number, number, number]; rope?: { a: number[]; b: number[] }; kit?: number }
   /** Several strips on one page, one after the other. */
   async function sheet(list: Order[], cols: number) { let k = 0; for (const o of list) k = await strip({ ...o, cols }, k) }
   async function strip(o: Order, first = 0) {
@@ -46,14 +47,14 @@ export function handsLab(view: View) {
     if (hands) view.scene.remove(hands.root)
     const held = HOLDS[gun], before = { ...held }; Object.assign(held, o.hold)
     hands = new Hands(look); hands.ball.add(core(1)); hands.nade.add(grenade(1)); view.scene.add(hands.root)
-    await hands.carry([gun, 4], look); while (!hands.arms) await new Promise(r => setTimeout(r, 30))
+    await hands.carry([[gun, o.kit ?? 0], [4, 0]], look); while (!hands.arms) await new Promise(r => setTimeout(r, 30))
     await new Promise(r => setTimeout(r, 250))
     const eye = view.camera.clone(), step = 1 / 60, cw = Math.floor(page.width / cols), ch = Math.floor((cw * 9) / 16)
     if (o.at) { eye.position.set(o.at[0], o.at[1], o.at[2]); eye.rotation.set(o.at[4], o.at[3], 0, 'YXZ'); eye.updateMatrixWorld() }
     if (o.yaw !== undefined) { eye.rotation.set(0, o.yaw, 0, 'YXZ'); eye.updateMatrixWorld() }
     const keep = view.camera.clone(), aimed = ['aim', 'aimfire'].includes(o.what)
     if (!first) { pen.fillStyle = '#111'; pen.fillRect(0, 0, page.width, page.height); document.body.append(page) }
-    for (let t = 0; t < (o.before ?? 0.6); t += step) hands.update(step, { ...calm, gun, ...(o.what === 'aimfire' ? { ads: 1 } : {}), ...o.with, shot: 9 }, look, eye)
+    for (let t = 0; t < (o.before ?? 0.6); t += step) hands.update(step, { ...calm, gun, kit: o.kit ?? 0, ...(o.what === 'aimfire' ? { ads: 1 } : {}), ...o.with, shot: 9 }, look, eye)
     if (o.what === 'raise') hands.begin()
     if (o.what === 'inspect' || o.what === 'spin') hands.inspect()
     if (o.what === 'spin') hands.inspect()
@@ -62,13 +63,13 @@ export function handsLab(view: View) {
     for (let i = 0; i < n; i++) {
       const at = from + ((to - from) * i) / Math.max(1, n - 1)
       while (t <= at + 1e-6) {
-        const s = { ...state(o.what, t, gun, whole), ...o.with }; if (s.shot < last && s.shot < 1) hands.fired(s.ads); last = s.shot
+        const s = { ...state(o.what, t, gun, whole), kit: o.kit ?? 0, ...o.with }; if (s.shot < last && s.shot < 1) hands.fired(s.ads); last = s.shot
         view.look.aim = s.ads; if (s.zip && o.rope) Object.assign(s, ropeFrom(o.rope, false, eye)); eye.fov = view.camera.fov; hands.update(step, s, look, eye); t += step
       }
       const cam = view.camera, side = EYES[o.eye ?? ''], [spot, from2] = (o.eye ?? '').split('-'), close = FROM[from2]
       if (close) { const h = hands.hold, at = (hands.gun!.at as Record<string, THREE.Vector3>)[spot].clone().applyMatrix4(h.matrixWorld); cam.up.set(0, 1, 0); cam.position.set(...(close as [number, number, number])).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).add(at); cam.lookAt(at) } else
       if (side) { cam.position.set(...(side[0] as [number, number, number])).applyMatrix4(eye.matrixWorld); cam.up.set(0, 1, 0); cam.lookAt(new THREE.Vector3(...(side[1] as [number, number, number])).applyMatrix4(eye.matrixWorld)) } else { cam.position.copy(eye.position); cam.quaternion.copy(eye.quaternion) }
-      view.near.fov = o.fov ?? (close ? 30 : side ? 40 : aimed ? 44 : 54); view.near.updateProjectionMatrix(); view.setFov(103, aimed ? ZOOM[gun] : 1); cam.updateMatrixWorld()
+      view.near.fov = o.fov ?? (close ? 30 : side ? 40 : LENS[+aimed]); view.near.updateProjectionMatrix(); view.setFov(103, aimed ? (partOf(o.kit ?? 0, SIGHT) === SCOPE ? 2.5 : ZOOM[gun]) : 1); cam.updateMatrixWorld()
       view.draw(t); const c = view.renderer.domElement, j = i + first, x = (j % cols) * cw, y = Math.floor(j / cols) * ch
       const [zx, zy, zk] = o.zoom ?? [0.5, 0.5, 1], sw = c.width / zk, sh = c.height / zk
       pen.drawImage(c, Math.min(c.width - sw, Math.max(0, zx * c.width - sw / 2)), Math.min(c.height - sh, Math.max(0, zy * c.height - sh / 2)), sw, sh, x, y, cw, ch); pen.fillStyle = '#fff'; pen.font = '12px monospace'; pen.fillText(o.label ?? `${o.what} ${gun} ${at.toFixed(2)}`, x + 6, y + 14)

@@ -73,12 +73,19 @@ const GRIPS = {
   trigger: [0.45, 0.45, 0.35, 0.42, 0.62, 0.4, 1, 1.25, 0.75, 1.08, 1.28, 0.75, 1.15, 1.25, 0.75],
   /** Under a handguard, up both sides. */
   fore: [0.1, 0.25, 0.2, 0.62, 0.9, 0.55, 0.68, 0.95, 0.55, 0.74, 0.95, 0.55, 0.82, 0.92, 0.55],
+  /** Round an upright grip under the fore end. */
+  post: [0.45, 0.5, 0.4, 0.95, 1.25, 0.75, 1, 1.28, 0.75, 1.05, 1.28, 0.75, 1.1, 1.25, 0.75],
   /** Over the other hand. */
   over: [0.3, 0.3, 0.2, 0.95, 0.95, 0.55, 1, 1, 0.6, 1.05, 1, 0.6, 1.1, 1, 0.6],
   hold: [0.35, 0.4, 0.3, 0.7, 0.75, 0.45, 0.72, 0.78, 0.45, 0.75, 0.8, 0.45, 0.8, 0.8, 0.45],
   ball: [0.3, 0.3, 0.3, 0.45, 0.45, 0.35, 0.42, 0.42, 0.32, 0.45, 0.45, 0.35, 0.55, 0.5, 0.4],
 } satisfies Record<string, number[]>
 type Grip = keyof typeof GRIPS
+type Held = Pick<Gun3D, 'at' | 'id'> & Partial<Pick<Gun3D, 'fist'>>
+/** How the left hand holds a gun: under the fore end, round an upright grip, or against an angled one. Where its fingers point and its palm looks, and how far the wrist is behind and off what it holds. */
+const LEFT: readonly { f: readonly [number, number, number]; n: readonly [number, number, number]; long: number; off: number; grip: Grip }[] = [
+  { f: [0.62, 0.12, -0.74], n: [0.12, 1, 0.1], long: 0.088, off: 0.052, grip: 'fore' }, { f: [0.5, 0.1, -0.86], n: [0.86, 0, 0.5], long: 0.08, off: 0.036, grip: 'post' }, { f: [0.58, 0.3, -0.76], n: [0.18, 0.92, 0.36], long: 0.088, off: 0.054, grip: 'fore' },
+]
 const LIMB = { armR: dirOf('armR', 'foreR'), foreR: dirOf('foreR', 'handR'), armL: dirOf('armL', 'foreL'), foreL: dirOf('foreL', 'handL'), legR: dirOf('legR', 'shinR'), shinR: dirOf('shinR', 'footR'), legL: dirOf('legL', 'shinL'), shinL: dirOf('shinL', 'footL') }
 const LEN = { arm: far('armR', 'foreR'), fore: far('foreR', 'handR'), leg: far('legR', 'shinR'), shin: far('shinR', 'footR') }
 /** The lowest the middle of a knee gets above the ground they stand on. */
@@ -181,7 +188,7 @@ export class Rig {
     frame(this.rot[I[b]], LIMB[b as 'foreR'], back, vec().subVectors(end, mid), p)
   }
 
-  update(dt: number, s: Doing, gun: Pick<Gun3D, 'at' | 'id'> | null) {
+  update(dt: number, s: Doing, gun: Held | null) {
     afresh()
     if (this.fresh) dt = Math.max(dt, 0.0001)
     this.dt = dt
@@ -298,7 +305,7 @@ export class Rig {
     this.sink = toward(this.sink, clamp(short * on * (1 - w * 0.5), 0, 0.2), dt, 14)
   }
 
-  private arms(dt: number, s: Doing, gun: Pick<Gun3D, 'at' | 'id'> | null) {
+  private arms(dt: number, s: Doing, gun: Held | null) {
     const { pos, rot } = this, chest = rot[I.chest], pistol = s.gun === 4, tend = Math.min(1, this.reload.bump * 2.2), throws = this.toss.hold(0.1, 0.45, 0.95), cut = this.strike.hold(0.12, 0.42, 0.95), swap = this.swap.bump, aim = s.ads * (1 - this.carry), sprint = this.sprint * (1 - aim) * (1 - 0.85 * this.reload.k), calm = this.calm * (1 - aim), one = this.zip
     const from = (x: number, y: number, z: number) => vec(x, y, z).sub(rest[I.chest]).applyQuaternion(chest).add(pos[I.chest])
     // The gun: at the shoulder and level with the eye to aim, lower and across the body when running, low at ease.
@@ -331,10 +338,10 @@ export class Rig {
     /** Where the fingers point and where the palm looks, then the wrist: behind the palm, off the surface it lies on. */
     const wrist = (p: V, f: V, n: V, long: number, off: number) => vec().copy(p).addScaledVector(f, -long).addScaledVector(n, -off)
     const fR = dir(-0.16, -0.12, -1), nR = dir(-1, 0.05, 0.16), wR = wrist(world(mark ? a1.copy(mark.grip) : a1.set(0, -0.03, 0.06)), fR, nR, 0.062, 0.03)
-    const fL = pistol ? dir(0.5, -0.1, -0.8) : dir(0.62, 0.12, -0.74), nL = pistol ? dir(1, 0.05, 0.6) : dir(0.12, 1, 0.1), hold = pistol ? world(a1.set(-0.012, -0.045, 0.035)) : world(mark ? a1.copy(mark.fore) : a1.set(0, 0, -0.27))
-    const wL = wrist(hold, fL, nL, pistol ? 0.075 : 0.088, pistol ? 0.045 : 0.052)
+    const way = LEFT[gun?.fist ?? 0], fL = pistol ? dir(0.5, -0.1, -0.8) : dir(...way.f), nL = pistol ? dir(1, 0.05, 0.6) : dir(...way.n), hold = pistol ? world(a1.set(-0.012, -0.045, 0.035)) : world(mark ? a1.copy(mark.fore) : a1.set(0, 0, -0.27))
+    const wL = wrist(hold, fL, nL, pistol ? 0.075 : way.long, pistol ? 0.045 : way.off)
     const poleR = vec(0.62, -1, 0.35).lerp(a1.set(1, -0.55, 0.35), aim * 0.8).applyQuaternion(chest), poleL = vec(-0.55, -1, 0.15).applyQuaternion(chest)
-    let gR: Grip = 'trigger', gL: Grip = pistol ? 'over' : 'fore'
+    let gR: Grip = 'trigger', gL: Grip = pistol ? 'over' : way.grip
 
     if (this.reload.k > 0.01 && mark) {
       // Off the gun with the empty one, down to the belt for a full one, and back.

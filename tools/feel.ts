@@ -15,7 +15,7 @@ export class Feet {
   get f() { return this.own.f } get u() { return this.own.u }
   get speed() { return Math.hypot(this.f[P.vx], this.f[P.vz]) }
   private guns = new Map<number, { f: Float32Array; u: Uint32Array }>()
-  gun(id: number) { let g = this.guns.get(id); if (!g) { const r = this.core.room(L.GunWords); this.core.call.slam_gun(id, r.at, 1); this.guns.set(id, (g = { f: r.f.slice(), u: r.u.slice() })); r.free() } return g }
+  gun(id: number) { let g = this.guns.get(id); if (!g) { const r = this.core.room(L.GunWords); this.core.call.slam_gun(id, 0, r.at, 1); this.guns.set(id, (g = { f: r.f.slice(), u: r.u.slice() })); r.free() } return g }
   fresh(id = 0, x = 0, z = 0) {
     this.gun(id); this.gun(0); this.gun(L.SIDEARM)
     const { u, f } = this.own; u.fill(0); this.yaw = this.pitch = 0; this.heard = []

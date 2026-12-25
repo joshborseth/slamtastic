@@ -9,7 +9,7 @@ import { settings } from './settings.ts'
 
 export interface Link {
   /** False when they went nowhere. */
-  commands(list: Command[]): boolean; gun(id: number): void
+  commands(list: Command[]): boolean; gun(id: number, kit: number): void; mark(yaw: number, pitch: number, danger: boolean): void
   /** Nothing gets through: neither do we hear what happens, nor does anybody hear of us. */
   readonly stuck: boolean
 }
@@ -25,7 +25,7 @@ export class Net implements Link {
   state: 'closed' | 'opening' | 'open' = 'closed'
   ping = 0; online = 0
   /** How many play each mode right now. */
-  modes = [0, 0, 0]
+  modes: number[] = []
   /** Where we most likely play next. */
   soon = ''
   get playing() { return this.modes.reduce((a, b) => a + b, 0) }
@@ -52,7 +52,7 @@ export class Net implements Link {
     const heard = new Heard()
     ws.binaryType = 'arraybuffer'
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: settings.name, look: settings.look, gun: settings.gun, pad: false, key: this.key } satisfies ToServer))
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: settings.name, look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, key: this.key } satisfies ToServer))
       this.set('open')
       for (const m of this.asked.splice(0)) this.say(m)
     }
@@ -75,17 +75,19 @@ export class Net implements Link {
   private set(s: Net['state']) { this.state = s; this.onState() }
   say(m: ToServer) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); else if (m.t !== 'ping') { this.asked.push(m); this.open() } }
   commands(list: Command[]) { if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(packCommands(list)); return true }
-  gun(id: number) { this.say({ t: 'gun', gun: id }) }
+  gun(id: number, kit: number) { this.say({ t: 'gun', gun: id, kit }) }
+  mark(yaw: number, pitch: number, danger: boolean) { this.say({ t: 'mark', yaw, pitch, danger }) }
 }
 
 /** The practice range: a match of one, stepped by the page whenever the player takes a step. */
 export class Alone implements Link {
   readonly stuck = false
-  private sim: Sim
+  private sim: Sim; private markLog = { times: [] as number[], lastDanger: false, lastAt: -1e9, upgraded: false }
   onSnapshot: (s: Snapshot, raw: ArrayBuffer) => void = () => {}
-  constructor(core: Core, map: GameMap, gun: number) {
+  onMark: (m: Extract<ToClient, { t: 'mark' }>) => void = () => {}
+  constructor(core: Core, map: GameMap, gun: number, kit: number) {
     this.sim = new Sim(core, map)
-    this.sim.sit(0, 0, gun, false)
+    this.sim.sit(0, 0, gun, false, kit)
     this.sim.start(L.M_RANGE, 999999, 5999, 7)
   }
   commands(list: Command[]) {
@@ -93,7 +95,18 @@ export class Alone implements Link {
     for (const [, d] of this.sim.news()) this.onSnapshot(readSnapshot(d.buffer as ArrayBuffer), d.buffer as ArrayBuffer)
     return true
   }
-  gun(id: number) { this.sim.gun(0, id) }
+  gun(id: number, kit: number) { this.sim.gun(0, id, kit) }
+  mark(yaw: number, pitch: number, danger: boolean) {
+    const now = performance.now(), rec = this.markLog
+    rec.times = rec.times.filter(t => now - t < 5000)
+    const upgrade = danger && !rec.lastDanger && !rec.upgraded && now - rec.lastAt <= 450
+    if (!upgrade && rec.times.length >= 3) return
+    const hit = this.sim.castMark(0, yaw, pitch, danger)
+    if (!hit) return
+    if (upgrade) { rec.upgraded = true; rec.lastDanger = true; rec.lastAt = now }
+    else { rec.times.push(now); rec.lastDanger = hit.danger; rec.lastAt = now; rec.upgraded = false }
+    this.onMark({ t: 'mark', by: 0, ...hit })
+  }
   /** Stands a target up or lays it down, somewhere else if told so. */
   target(seat: number, up: boolean, to?: { at: readonly number[]; size: readonly number[] }) { this.sim.target(seat, up, to) }
 }

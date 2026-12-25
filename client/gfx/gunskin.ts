@@ -76,7 +76,7 @@ export async function holdCamos(list: Iterable<number>) {
 const HEAD = /* glsl */ `
   varying vec3 vGun, vGunN; uniform mat3 normalMatrix;
   uniform sampler2D uArm, uFine, uPat, uPatN;
-  uniform int uWay; uniform vec4 uCamo, uMove; uniform vec3 uGlowA, uGlowB, uUnder; uniform float uSize, uFade;
+  uniform int uWay; uniform vec4 uCamo, uMove; uniform vec3 uGlowA, uGlowB, uUnder; uniform float uSize, uFade; uniform vec4 uHole;
   vec3 gGlow, gBump; float gRough, gMetal, gCoat, gShade;
   int gA, gB; float gMix; vec3 gX, gY;
   vec2 lay( vec3 p, int a ) { return a == 0 ? p.zy : a == 1 ? p.zx : p.xy; }
@@ -156,6 +156,10 @@ const SURFACE = /* glsl */ `
   if ( uFade > 0.0 ) { float away = distance( vWorld, cameraPosition ); if ( away < uFade && fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5 ) > smoothstep( uFade * 0.55, uFade, away ) ) discard; }
   diffuseColor.rgb = color;`
 
+/** The window of a scope in our own hands: its middle before the eye (across, up, ahead), and how wide it is. What lies beyond is left out, or the gun and the hand under it would stand in their own picture. */
+export const hole = { value: new THREE.Vector4(0, 0, 0, 0) }
+export const THROUGH = 'if ( uHole.w > 0.0 && vViewPosition.z > uHole.z + 0.006 && distance( - vViewPosition.xy / vViewPosition.z, uHole.xy ) < uHole.w ) discard;'
+
 /** The skin of one gun. `close` is for the player's own hands: it adds the lacquer coat, `fade` melts it away when the eye gets inside. */
 export async function gunskin(s: Sheets, look: Pick<Look, 'gun' | 'gunCamo'>, close: boolean) {
   const name = GUN_CAMOS[look.gunCamo] ?? 'Plain', c = CAMOS[name]
@@ -169,12 +173,12 @@ export async function gunskin(s: Sheets, look: Pick<Look, 'gun' | 'gunCamo'>, cl
     uniforms: {
       uArm: { value: s.arm }, uFine: { value: grain }, uPat: { value: pat }, uPatN: { value: patN }, uWay: { value: c ? WAYS.indexOf(c.way) : 0 }, uSize: { value: c?.size ?? 0 },
       uCamo: { value: new THREE.Vector4(c?.coat ?? 0, c?.bump ?? 0, c?.wear ?? 1, c?.lift ?? 0) }, uMove: { value: new THREE.Vector4(...(c?.move ?? [0, 0, 0, 0])) },
-      uGlowA: { value: new THREE.Color(g[0]) }, uGlowB: { value: new THREE.Color(g[1]) }, uUnder: { value: new THREE.Color(c?.under ?? 0) }, uFade: { value: close ? 0 : 0.5 },
+      uGlowA: { value: new THREE.Color(g[0]) }, uGlowB: { value: new THREE.Color(g[1]) }, uUnder: { value: new THREE.Color(c?.under ?? 0) }, uFade: { value: close ? 0 : 0.5 }, uHole: hole,
     },
     vertex: [['#include <common>', '#include <common>\nvarying vec3 vGun, vGunN;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvGun = position; vGunN = normal;']],
     fragment: [
       ['#include <dithering_pars_fragment>', `#include <dithering_pars_fragment>\n${HEAD}`],
-      ['#include <map_fragment>', SURFACE], ['#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;'],
+      ['#include <map_fragment>', close ? THROUGH + SURFACE : SURFACE], ['#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;'],
       ['#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( normal + normalMatrix * gBump );'],
       ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += gGlow;'],
       ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n// Held under a bright sky, paint would drown in reflections at a low angle: less of them keeps its colour deep.\nmaterial.specularF90 = mix( 0.1, 1.0, gMetal );\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= gCoat; material.clearcoatF0 *= 0.65; material.clearcoatF90 = 0.18;\n#endif'],

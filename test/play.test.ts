@@ -2,6 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { Heard, Sent } from '../shared/changes.ts'
 import { Core } from '../shared/core.ts'
+import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { MAPS, wholeMap } from '../shared/maps/index.ts'
 import { MAINS, setupFor, stakeOf } from '../shared/modes.ts'
@@ -32,12 +33,12 @@ const wire = (c: Command) => readCommands(packCommands([c]))!
 
 test('what goes over a line is small, and whole again at the other end', () => {
   const id = FIELDS[0], sim = new Sim(Core.now(rules), wholeMap(id)), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), ends = NAMES.map(() => ({ sent: new Sent(), heard: new Heard() }))
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 200, 300, 3)
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(L.M_ZONE, 200, 300, 3)
   let whole = 0, small = 0
   for (let n = 0; n < 3600; n++) {
     sim.tick()
     // Somebody leaves and comes back, one gets nothing for a while, and one has a new line.
-    if (n === 1500) sim.stand(5); if (n === 1800) sim.sit(5, 1, 0, true); if (n === 2400) ends[3] = { sent: new Sent(), heard: new Heard() }
+    if (n === 1500) sim.stand(5); if (n === 1800) sim.sit(5, 1, 0, true, 0x1311); if (n === 2400) ends[3] = { sent: new Sent(), heard: new Heard() }
     for (const [i, d] of sim.news()) {
       const snap = readSnapshot(d.buffer as ArrayBuffer)
       sim.input(i, wire(brains[i].think(snap, { mode: L.M_ZONE, map: id, seat: i, warm: false })))
@@ -49,9 +50,9 @@ test('what goes over a line is small, and whole again at the other end', () => {
   expect(small / whole).toBeLessThan(0.35)
 })
 
-for (const id of FIELDS) for (const mode of [L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
+for (const id of FIELDS) for (const mode of [L.M_TEAM, L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
   const map = wholeMap(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), s = { ...setupFor(mode, id), ...(mode !== L.M_FUSE && { minutes: 4 }) }
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
   let over = 0, kills = 0
   for (let n = 0; n < 60 * 60 * 20 && !over; n++) {
     sim.tick()
@@ -151,17 +152,17 @@ test('killcam tape records exact killer health at the kill tick even if killer l
   sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 300, 7)
   for (let n = 0; n < 370; n++) sim.tick()
   const inner = sim as unknown as { ps: { f: Float32Array; u: Uint32Array } }, W = L.PlayerWords
-  // Killer (seat 1) is hurt to 34 HP when they kill seat 0.
-  inner.ps.f[W + P.hp] = 34; inner.ps.f[W + P.regen_t] = 4.5
+  // Killer (seat 1) is hurt to 34 HP when they kill seat 0, with parts on the gun.
+  inner.ps.f[W + P.hp] = 34; inner.ps.f[W + P.regen_t] = 4.5; inner.ps.u[W + P.kit] = 0x1113
   sim.tick()
   const killRaw = [...sim.news()][0][1].slice().buffer as ArrayBuffer, killSnap = readSnapshot(killRaw)
   tape.add(killRaw, killSnap.tick)
-  tape.note({ kind: L.E_KILL, a: 1, b: 0, v: 0, x: 0, y: 0, z: 0, nx: 1, ny: 1, nz: 10 }, killSnap.tick, 1, killSnap.seen.find(x => x.seat === 1)?.hp)
+  tape.note({ kind: L.E_KILL, a: 1, b: 0, v: 0, x: 0, y: 0, z: 0, nx: 1, ny: 1, nz: 10 }, killSnap.tick, 1, killSnap.seen.find(x => x.seat === 1))
   // Half a second later killer dies (0 HP) — tape must still remember 34 HP at the kill tick!
   inner.ps.u[W + P.alive] = 0; inner.ps.f[W + P.hp] = 0
   for (let n = 0; n < 40; n++) { sim.tick(); const r = [...sim.news()][0][1].slice().buffer as ArrayBuffer; tape.add(r, readSnapshot(r).tick) }
   const clip = tape.final(1)!
-  expect(clip.deed.hp).toBe(34)
+  expect(clip.deed.hp).toBe(34); expect(clip.deed.kit).toBe(0x1113)
   const snapAtKill = clip.raw.map(readSnapshot).find(s => s.tick === clip.deed.tick)!
   expect(snapAtKill.seen.find(x => x.seat === 1)?.hp).toBe(34)
 })
@@ -179,7 +180,7 @@ test('in a replay whoever fell stays down, even if the match had them back a mom
   const replay = new Replay({ people: { cut() {} }, fx: { cut() {} }, view: {} } as never); expect(replay.start(clip, 1, 60)).toBe(true)
   replay.tick = fell.tick - 1; expect(replay.at.seen.find(x => x.seat === 0)?.alive).toBe(true)
   for (const later of [0, 20, 50, 80]) { replay.tick = fell.tick + later; expect(replay.at.seen.find(x => x.seat === 0)?.alive).toBe(false) }
-  expect(replay.guns(1)).toEqual([3])
+  expect(replay.guns(1)).toEqual([[3, 0]])
 })
 
 test('death camera stays above the floor in the first 0.75 s and Fuse spectating cycles mates in 1st or 3rd person with plant/defuse status', () => {
@@ -333,7 +334,7 @@ for (const id of FIELDS) test(`death camera frames body and killer without near 
 
 test('killcam plays at 1.0x speed, shows kill-tick HP, and skipping never drops back to a dead body', () => {
   let openedHp = -1
-  const replay = { eyes: 1, speed: 99, since: -180, start: () => true, hpAt: () => 41, guns: () => [0], frame() { this.since += 1 }, stop() {} }
+  const replay = { eyes: 1, speed: 99, since: -180, start: () => true, hpAt: () => 41, guns: () => [[0, 0]], frame() { this.since += 1 }, stop() {} }
   const ownF = new Float32Array(L.PlayerWords); ownF[L.Player.spawn_t] = 1.2
   const g = {
     mode: L.M_ZONE, replay, rules: { own: { f: ownF } },
@@ -398,10 +399,10 @@ for (const id of PLACES) test(`the page plays ahead exactly as the server does o
 function hitting(id: string, wait: number, steps: number) {
   const map = wholeMap(id), sim = new Sim(Core.now(rules), map), said = { shown: 0, right: 0, wrong: 0, late: 0 }
   const pages = NAMES.map((n, me) => {
-    const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ } }, news: { struck() {} } }
+    const g = { me, team: me & 1, tick: 0, last: null as Snapshot | null, snaps: [] as Snapshot[], rules: new Rules(Core.now(rules), map), get alive() { return !!this.rules.own.u[P.alive] }, calls: { struck() { said.shown++ }, blocked() {} }, news: { struck() {} } }
     return { g, hits: new Hits(g as never), sent: new Map<number, number>(), brain: new Brain(n, grounds.get(id)!), pending: [] as Command[], up: [] as Command[], down: [] as Snapshot[], seq: 0 }
   })
-  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 1e6, 6000, 11)
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(L.M_ZONE, 1e6, 6000, 11)
   for (let n = 0; n < steps; n++) {
     sim.tick()
     for (const [i, d] of sim.news()) {

@@ -16,10 +16,10 @@ view.world(await loadWorld(map, view, new AbortController().signal))
 view.look.exposure = map.exposure; view.handsOn = false; view.setFov(60)
 const men: Soldier[] = []
 Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: number, z: number, yaw: number, pitch: number) { view.camera.position.set(x, y, z); view.camera.rotation.set(pitch, yaw, 0, 'YXZ') },
-  async add(x: number, z: number, yaw: number, gun: number, seed: number | object, doing: object, frames = 60) {
+  async add(x: number, z: number, yaw: number, gun: number, seed: number | object, doing: object, frames = 60, kit = 0) {
     const m = new Soldier(typeof seed === 'number' ? (seed < 0 ? plain() : anyLook(seed)) : { ...plain(), ...seed })
     m.root.position.set(x, 0, z); m.root.rotation.y = yaw; Object.assign(m.doing, doing, { gun }); view.scene.add(m.root); men.push(m)
-    await m.arm(gun); await m.wear(m.look); for (let i = 0; i < frames; i++) m.update(1 / 60, view.camera.position)
+    await m.arm(gun, m.look, kit); await m.wear(m.look); for (let i = 0; i < frames; i++) m.update(1 / 60, view.camera.position)
     m.root.updateMatrixWorld()
   },
   /** The walls of light round the map's ground number `i`, on a flat floor: 0 nobody's, 1 ours, 2 theirs, 3 fought over. */
@@ -28,8 +28,10 @@ Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: n
   glint(...list: number[][]) { const g = new Glints(); view.scene.add(g.mesh); for (const [x, y, z, k] of list) g.add(new THREE.Vector3(x, y, z), k) },
   clear() { for (const m of men.splice(0)) m.root.removeFromParent() } })
 w.shot(0, 1.5, 9, 0, 0)
+// `bare`: the light of the place without the place, and drawn only when asked. For looking at guns without a graphics card.
+if (q.has('bare')) view.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) o.layers.set(9) })
 if (q.has('guns')) w.arsenal = arsenal(view)
 if (q.has('hands')) w.lab = handsLab(view)
 let n = 0
-const loop = (t: number) => { shared.time.value = t / 1000; w.each?.(t / 1000); if (w.live) for (const m of men) m.update(1 / 60, view.camera.position); view.draw(t / 1000); if (++n === 3) w.ready = true; requestAnimationFrame(loop) }
+const loop = (t: number) => { shared.time.value = t / 1000; w.each?.(t / 1000); if (w.live) for (const m of men) m.update(1 / 60, view.camera.position); if (!q.has('bare') || n < 3) view.draw(t / 1000); if (++n === 3) w.ready = true; requestAnimationFrame(loop) }
 requestAnimationFrame(loop)

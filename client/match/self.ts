@@ -1,4 +1,5 @@
 /** Our own body: plays our moves ahead of the server, and lets us see and hear them at once. */
+import { quiet } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import { IDLE, roundStick, TICK, type Command, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
@@ -28,7 +29,9 @@ export class Self {
   get u() { return this.own.u }
   get alive() { return this.own.u[P.alive] === 1 }
   get gun() { return this.own.u[P.slot] === 0 ? this.own.u[P.main] : L.SIDEARM }
-  get stats() { return this.g.rules.guns[this.gun] }
+  /** What is on it. */
+  get kit() { return this.own.u[P.slot] === 0 ? this.own.u[P.kit] : 0 }
+  get stats() { return this.g.rules.arsenal.of(this.gun, this.kit) }
   get ammo() { return this.own.u[this.own.u[P.slot] ? P.ammo_b : P.ammo_a] }
 
   /** Takes the server's word for where we are, then walks the steps again that it has not seen. True when we are back in play. */
@@ -78,9 +81,9 @@ export class Self {
     const { rules, sound: s, eyes, fx, input } = this.g, u = rules.ev.u, f = rules.ev.f, at = new V(f[o + 4], f[o + 5], f[o + 6]), v = u[o + 3], hands = eyes.hands, hints = this.g.hud.hints
     switch (u[o]) {
       case L.E_SHOT: {
-        const id = u[o + 2], g = rules.guns[id], from = hands.muzzle(new V(), this.g.view.camera, this.g.view.near), dir = at.clone().sub(from).normalize(), aimed = this.P(P.ads)
-        this.shot = 0; this.g.story.shots++; this.g.trainer?.shot(); hands.fired(aimed); fx.shot(from, dir, id, true, aimed); fx.tracer(from, at, id, false, true)
-        s.shot(id, { left: this.ammo / g[G.mag] }); this.g.news.landed(v, at, new V(f[o + 7], f[o + 8], f[o + 9]), dir, id)
+        const id = u[o + 2], g = this.stats, from = hands.muzzle(new V(), this.g.view.camera, this.g.view.near), dir = at.clone().sub(from).normalize(), aimed = this.P(P.ads)
+        this.shot = 0; this.g.story.shots++; this.g.trainer?.shot(); hands.fired(aimed); fx.shot(from, dir, id, true, aimed, quiet(this.kit)); fx.tracer(from, at, id, false, true)
+        s.shot(id, { left: this.ammo / g[G.mag], hush: quiet(this.kit) }); this.g.news.landed(v, at, new V(f[o + 7], f[o + 8], f[o + 9]), dir, id)
         const [strong, weak, ms] = KICK[id] ?? KICK[0]; input.shake(strong, weak, ms); if (id === 2 || id === BREAKER) fx.shake = Math.max(fx.shake, 0.3 - aimed * 0.1)
         if (id === 2) this.bolt = 0; else eyes.eject(id)
         break

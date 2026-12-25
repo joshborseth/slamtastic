@@ -1,5 +1,5 @@
 """Builds the sounds and packs them: pack.py <out folder> <pack>...
-Packs: menu and theme, game and score (every match), and coast reef storm iron docks forge field, of which each map takes what it needs.
+Packs: menu and theme, game, hush (guns with a suppressor) and score (every match), and coast reef storm iron docks forge field, of which each map takes what it needs.
 A pack is one file: four bytes with the length of an index, the index as JSON, then every sound as Ogg Opus. The index says for each name where its
 takes lie, how loud they are and, for loops, how much of them runs on past both ends so the seam stays clean. What is long is cut into pieces of a few
 seconds, each a file of its own that begins a little early, so the page can fetch them one after another out of memory instead of holding all of it unpacked."""
@@ -44,6 +44,9 @@ def game():
     import guns, foley, cues, spaces, vox, places
     s = {**guns.build(), **foley.feet(), **foley.body(), **foley.hands(), **foley.hits(), **foley.bangs(), **cues.match_cues(), **vox.vox(), **places.cloth(), **spaces.build()}
     return dict(sounds=s, loops={'jet', 'zip', 'whizair'}, rates={'tail': 48, 'space': 56, 'brass': 48, 'step': 56, 'blastfar': 48, **{v: 48 for v in ('hurt_', 'die_', 'effort_', 'cheer_', 'laugh_')}, **{g: 72 for g in guns.GUNS}})
+def hush():
+    import guns
+    return dict(sounds=guns.hushed(), rates={'': 60})
 def place(name):
     import places
     return dict(sounds=getattr(places, name)(), loops=places.LOOPS, long=places.BEDS, rates={'thunder': 48, 'drip': 44, 'horn': 40, 'lamp': 40, 'roof': 44, '': 56})
@@ -58,5 +61,5 @@ def menu():
     return dict(sounds=cues.menu(), rates={'': 72})
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'game', 'score') else place(name)))
+    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'game', 'score', 'hush') else place(name)))
     print('from:', '; '.join(f'{k} ({len(v)})' for k, v in sorted(USED.items())))

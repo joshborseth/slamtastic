@@ -12,11 +12,16 @@ import { again } from '../file.ts'
 export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler'] as const
 export const GUN_NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
 export type Mark = 'eye' | 'muzzle' | 'grip' | 'fore' | 'eject' | 'well' | 'bolt'
+/** Where parts of a kit go: on the rail, where the barrel ends, under the fore end and beside it. */
+export type Seat = 'rail' | 'nose' | 'under' | 'side'
 /** `lens` is the glass one looks through. `slide` is the pistol's, `cover` the lid over the `belt`, `handle` what the Ripsaw is charged with, `shell` a loose round for the hand. */
 export type PartName = 'body' | 'bolt' | 'mag' | 'trigger' | 'pump' | 'slide' | 'cover' | 'belt' | 'handle' | 'shell' | 'lens'
 /** One stretch of a part's way, for `k` within `of`: a shift, and a turn about a line through `about`. */
 type Step = { part: string; of: [number, number]; by?: [number, number, number]; axis?: [number, number, number]; turn?: number; about?: [number, number, number] }
-type Kit = { parts: Map<string, THREE.BufferGeometry>; at: Record<string, THREE.Vector3>; moves: Record<string, Step[]>; ride: Record<string, string>; sheets: Sheets }
+export type Shapes = Map<string, THREE.BufferGeometry>
+/** What can come off a gun: which part it is drawn with, and where in its list of corners. */
+export type Loose = Record<string, { part: string; at: number; n: number }>
+type Kit = { parts: Shapes; at: Record<string, THREE.Vector3>; moves: Record<string, Step[]>; ride: Record<string, string>; loose: Loose; sheets: Sheets }
 
 const loader = new GLTFLoader()
 const kits = new Map<string, Promise<Kit>>()
@@ -27,10 +32,22 @@ function kit(file: string, far: boolean) {
   let p = kits.get(key)
   if (p) { kits.delete(key); kits.set(key, p); return p }
   kits.set(key, (p = Promise.all([again(() => loader.loadAsync(`/guns/${key}.glb`)), picture(`/guns/${key}_base.webp`, 'colour'), picture(`/guns/${key}_nor.webp`, 'slope'), picture(`/guns/${key}_arm.webp`, 'data')]).then(([g, base, nor, arm]) => {
-    const { at, moves, ride } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Kit, 'moves' | 'ride'>
-    return { parts: new Map(g.scene.children.map(o => [o.name, unpack(o as THREE.Mesh, far ? undefined : SIGHTS[file])])), at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
+    const { at, moves, ride, loose = {} } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Kit, 'moves' | 'ride' | 'loose'>
+    return { parts: shapes(g, far ? undefined : SIGHTS[file]), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
   }).catch(e => { kits.delete(key); throw e })))
   void tidy()
+  return p
+}
+const shapes = (g: { scene: THREE.Group }, sight?: Sight): Shapes => new Map(g.scene.children.map(o => [(o.userData.name as string) ?? o.name, unpack(o as THREE.Mesh, sight)]))
+/** For parts that go on guns (kit3d.ts): loads them, and says from when to when somebody holds them. */
+export const bring = kit
+export const stay = (file: string, far: boolean) => { const key = far ? `${file}_far` : file; users.set(key, (users.get(key) ?? 0) + 1) }
+export const leave = (file: string, far: boolean) => { const key = far ? `${file}_far` : file; users.set(key, users.get(key)! - 1); void tidy() }
+/** The other magazines of a gun, whole and light. They wear the gun's own sheet and weigh little, so they stay. */
+const others = new Map<number, Promise<Shapes>>()
+export function magazines(id: number) {
+  let p = others.get(id)
+  if (!p) others.set(id, (p = again(() => loader.loadAsync(`/guns/${GUN_FILES[id]}_mags.glb`)).then(g => shapes(g)).catch(e => { others.delete(id); throw e })))
   return p
 }
 /** Places come as short numbers to load quickly. Everyone else expects metres. */
@@ -40,14 +57,14 @@ function unpack(m: THREE.Mesh, sight?: Sight) {
   g.setAttribute('position', new THREE.BufferAttribute(to, 3))
   if (sight?.fold && m.name === 'body') g.setIndex(clean(sight, g))
   g.computeBoundingSphere(); g.computeBoundingBox()
-  if (m.name === 'glass') round(g)
+  if (/(^|[.])(glass|back)$/.test((m.userData.name as string) ?? m.name)) round(g)
   return keep(g)
 }
-/** The corners without what is left standing in the window of a torn sight. */
+/** The corners without what is left standing in the window of a torn sight. What goes shrinks to a point and keeps its place in the list, for `loose` counts by it. */
 function clean(sight: Sight, g: THREE.BufferGeometry) {
-  const p = g.attributes.position, all = g.index!.array, kept: number[] = [], c = [0, 1, 2].map(() => new THREE.Vector3()), v = new THREE.Vector3()
-  for (let t = 0; t < all.length; t += 3) { for (const j of [0, 1, 2]) c[j].fromBufferAttribute(p, all[t + j]); if (![0, 1, 2].some(j => splinter(sight, c[j]) || splinter(sight, v.lerpVectors(c[j], c[(j + 1) % 3], 0.5)))) kept.push(all[t], all[t + 1], all[t + 2]) }
-  return kept
+  const p = g.attributes.position, all = [...g.index!.array], c = [0, 1, 2].map(() => new THREE.Vector3()), v = new THREE.Vector3()
+  for (let t = 0; t < all.length; t += 3) { for (const j of [0, 1, 2]) c[j].fromBufferAttribute(p, all[t + j]); if ([0, 1, 2].some(j => splinter(sight, c[j]) || splinter(sight, v.lerpVectors(c[j], c[(j + 1) % 3], 0.5)))) all[t + 1] = all[t + 2] = all[t] }
+  return all
 }
 /** Tells every corner of a scope's lenses where it lies on its own round, -1 to 1, so a flat disc can be drawn as a bulging one. */
 function round(g: THREE.BufferGeometry) {
@@ -61,7 +78,9 @@ function round(g: THREE.BufferGeometry) {
 async function tidy() {
   const idle = [...kits.keys()].filter(k => !k.endsWith('_far') && !users.get(k))
   for (const key of idle.slice(0, Math.max(0, idle.length - SPARE))) {
-    const p = kits.get(key)!; kits.delete(key)
+    // While one was taken apart, another may have gone already or be in somebody's hands again.
+    const p = kits.get(key); if (!p || users.get(key)) continue
+    kits.delete(key)
     const k = await p
     for (const g of k.parts.values()) g.dispose()
     for (const t of Object.values(k.sheets)) press.drop(t)
@@ -70,9 +89,15 @@ async function tidy() {
 
 export type Gun3D = {
   root: THREE.Group; id: number; skin: THREE.MeshStandardMaterial
+  /** The light one, and what it is painted with. */
+  far: boolean; paint: Pick<Look, 'gun' | 'gunCamo'>; loose: Loose
   parts: { body: THREE.Object3D } & Partial<Record<PartName, THREE.Object3D>>
   /** Places on the gun, in metres: `well` is where the magazine goes in, `bolt` where a hand pulls. */
-  at: Record<Mark, THREE.Vector3>
+  at: Record<Mark, THREE.Vector3> & Partial<Record<Seat, THREE.Vector3>>
+  /** Where a laser leaves the gun, the front glass of a scope put on it, and the window one looks into: its middle and how wide it is. */
+  beam: THREE.Vector3 | null; front: THREE.Vector3 | null; window: { at: THREE.Vector3; wide: number } | null
+  /** What the left hand has: the fore end, an upright grip, or an angled one. */
+  fist: 0 | 1 | 2
   /** Moves a part along its own way: 0 is at rest, 1 all the way. A gun without that part ignores it. */
   set(part: PartName, k: number): void
   /** One more magazine, in the world where this one is now, to let fall. Good for some seconds. */
@@ -84,7 +109,7 @@ export type Gun3D = {
 export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ? 0 : 1): Promise<Gun3D> {
   const file = GUN_FILES[id], key = detail ? `${file}_far` : file
   users.set(key, (users.get(key) ?? 0) + 1)
-  const k = await kit(file, detail > 0).catch(e => { users.set(key, users.get(key)! - 1); throw e }), skin = await gunskin(k.sheets, { gun: look.gun, gunCamo: camoOf(id, look) }, !detail), root = new THREE.Group(), parts: Record<string, THREE.Object3D> = {}
+  const k = await kit(file, detail > 0).catch(e => { users.set(key, users.get(key)! - 1); throw e }), paint = { gun: look.gun, gunCamo: camoOf(id, look) }, skin = await gunskin(k.sheets, paint, !detail), root = new THREE.Group(), parts: Record<string, THREE.Object3D> = {}
   for (const [name, geo] of k.parts) {
     const glass = name === 'lens' ? sightGlass[id] : name === 'pane' ? frontGlass : name === 'glass' ? darkGlass : null, m = new THREE.Mesh(geo, glass ?? skin)
     m.name = name; m.layers.set(layer); m.castShadow = m.receiveShadow = !glass
@@ -104,21 +129,23 @@ export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ?
       if (s.by) o.position.add(by.fromArray(s.by).multiplyScalar(x))
     }
   }
-  const leave = () => { users.set(key, users.get(key)! - 1); void tidy() }
+  const letGo = () => leave(file, detail > 0)
   let gone = false
   return {
-    root, parts: parts as Gun3D['parts'], at: k.at as Gun3D['at'], id, skin, set,
+    root, parts: parts as Gun3D['parts'], at: Object.fromEntries(Object.entries(k.at).map(([n, p]) => [n, p.clone()])) as Gun3D['at'], id, skin, set, far: detail > 0, paint, loose: k.loose, beam: null, front: null, window: null, fist: 0,
     spent() {
       const m = parts.mag as THREE.Mesh | undefined
       if (!m) return null
       const o = new THREE.Group(), copy = new THREE.Mesh(m.geometry, skin), mid = m.geometry.boundingBox!.getCenter(new THREE.Vector3())
       copy.position.copy(mid).negate(); copy.castShadow = copy.receiveShadow = true; o.add(copy)
+      // What is strapped to it falls too.
+      for (const x of m.children as THREE.Mesh[]) { const y = new THREE.Mesh(x.geometry, x.material); y.castShadow = y.receiveShadow = true; copy.add(y) }
       m.updateWorldMatrix(true, false); o.position.copy(mid).applyMatrix4(m.matrixWorld); m.getWorldQuaternion(o.quaternion)
       // Its sheets have to stay while it lies there, even if the gun is put away.
-      users.set(key, users.get(key)! + 1); setTimeout(leave, 13000)
+      users.set(key, users.get(key)! + 1); const more = m.children.length > 0; if (more) stay('kit', detail > 0); setTimeout(() => { letGo(); if (more) leave('kit', detail > 0) }, 13000)
       return o
     },
-    dispose() { if (gone) return; gone = true; skin.dispose(); leave() },
+    dispose() { if (gone) return; gone = true; skin.dispose(); letGo() },
   }
 }
 

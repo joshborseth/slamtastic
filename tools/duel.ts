@@ -19,7 +19,7 @@ export class Duel {
   constructor(core: Core) {
     this.sim = new Sim(core, plain); this.sim.sit(0, 0, 0, false); this.sim.sit(1, 1, 0, false); this.sim.start(L.M_ZONE, 9999, 99999, 7)
     this.inside = this.sim as unknown as { ps: Room; m: Room }
-    for (let i = 0; i < L.GUNS; i++) { const r = core.room(L.GunWords); core.call.slam_gun(i, r.at, 1); this.guns.push(Float32Array.from(r.u, (n, k) => (L.GunFloats.includes(k) ? r.f[k] : n))) }
+    for (let i = 0; i < L.GUNS; i++) this.guns.push(this.sim.arsenal.of(i))
     while (this.sim.get('phase') !== 1) this.sim.tick()
   }
   private rnd() { return (this.seed = (this.seed * 48271) % 2147483647) / 2147483647 }
@@ -30,7 +30,7 @@ export class Duel {
     const hands = [0, 1].map((i): Hand => {
       const o = i * W, seq = u[o + P.seq], id = ids[i]
       u.fill(0, o, o + W); u[o + P.seq] = seq; u[o + P.active] = u[o + P.alive] = u[o + P.ground] = 1; u[o + P.team] = i; u[o + P.main] = id === L.SIDEARM ? 0 : id; u[o + P.slot] = id === L.SIDEARM ? 1 : 0
-      f[o + P.z] = i ? -far / 2 : far / 2; f[o + P.x] = this.bell() * 0.5; f[o + P.height] = 1.8; f[o + P.boost] = 1; f[o + P.hp] = 100; f[o + P.wall_y] = 1000; u[o + P.ammo_a] = sim.mags[u[o + P.main]]; u[o + P.ammo_b] = sim.mags[L.SIDEARM]
+      f[o + P.z] = i ? -far / 2 : far / 2; f[o + P.x] = this.bell() * 0.5; f[o + P.height] = 1.8; f[o + P.boost] = 1; f[o + P.hp] = 100; f[o + P.wall_y] = 1000; u[o + P.ammo_a] = guns[u[o + P.main]][G.mag]; u[o + P.ammo_b] = guns[L.SIDEARM][G.mag]
       return { id, aimed: aimed[i], skill: 0.85 + this.rnd() * 0.3, sway: [this.bell() * 0.07, this.bell() * 0.035], tremble: [0, 0], dir: this.rnd() < 0.5 ? 1 : -1, flip: 20 + this.rnd() * 40, pulled: -99, up: 0, open: 0, slow: 11 + this.rnd() * 6, was: [] }
     })
     for (let t = 0; t < LONG; t++) {

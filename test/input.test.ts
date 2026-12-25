@@ -8,7 +8,7 @@ let pads: object[] = []
 class Field {}
 Object.assign(globalThis, { window: ear, document: { ...ear, pointerLockElement: null }, HTMLInputElement: Field, HTMLTextAreaElement: Field })
 Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads }, configurable: true })
-const { Input, mouseTurn, padTurn, stick } = await import('../client/input.ts'), { defaults, settings, sides } = await import('../client/settings.ts')
+const { Input, mouseTurn, padBinds, padTurn, stick } = await import('../client/input.ts'), { defaults, settings, sides } = await import('../client/settings.ts')
 
 const input = new Input({} as HTMLElement); input.playing = input.locked = true
 const key = (type: 'keydown' | 'keyup', code: string) => heard[type].forEach(f => f({ code, preventDefault() {} })), down = (c: string) => key('keydown', c), up = (c: string) => key('keyup', c), tap = (c: string) => { down(c); const k = input.keys(true); up(c); return k }
@@ -16,7 +16,7 @@ const mouse = (type: 'mousedown' | 'mouseup', button = 2) => heard[type].forEach
 /** A controller with these buttons down and its sticks here. */
 const pad = (on: number[] = [], axes = [0, 0, 0, 0]) => { pads = [{ connected: true, timestamp: 1, id: 'pad', axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: +on.includes(i) })) }]; input.poll(1 / 60); return input.keys(true) }
 const A_LT = 6, A_RT = 7, A_B = 1, A_L3 = 10, FORWARD = [0, -1, 0, 0]
-beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true, carry: false }; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ']) up(c); mouse('mouseup'); input.using = 'mouse' })
+beforeEach(() => { Object.assign(settings, defaults, { keys: { ...defaults.keys } }); input.body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0, slides: true, carry: false }; input.picking = false; pads = []; input.poll(0); input.keys(false); for (const c of ['KeyW', 'KeyC', 'ShiftLeft', 'KeyQ', 'KeyZ']) up(c); mouse('mouseup', 1); mouse('mouseup', 2); input.using = 'mouse' })
 
 test('aiming is held, or switched on and off, by mouse and by trigger', () => {
   mouse('mousedown'); expect(input.keys(true) & K.ADS).toBeTruthy(); mouse('mouseup'); expect(input.keys(true) & K.ADS).toBe(0)
@@ -85,4 +85,21 @@ test('dead zones count from their own edge, and southpaw changes hands', () => {
 })
 test('friends and enemies never get the same colour', () => {
   expect(sides()).toEqual(['#4db8ff', '#ff4a33']); settings.enemy = 2; expect(sides()[1]).toBe('#ffe11a'); settings.enemy = 99; expect(sides()[1]).toBe('#ff4a33')
+})
+test('ping: middle mouse and controller cross, two quick presses mark danger, and both can be changed', () => {
+  // Default middle mouse: single press = spot (1), quick second press = danger (2).
+  mouse('mousedown', 1); input.keys(true); mouse('mouseup', 1); expect(input.pinged()).toBe(1)
+  mouse('mousedown', 1); input.keys(true); mouse('mouseup', 1); expect(input.pinged()).toBe(2)
+  // Dead player gets nothing.
+  mouse('mousedown', 1); input.keys(false); mouse('mouseup', 1); expect(input.pinged()).toBe(0)
+  // Rebinding mouse/key works.
+  settings.keys.ping = 'KeyZ'; tap('KeyZ'); expect(input.pinged()).toBe(1)
+  // Controller cross: default D-pad left (14), changeable to right (15), down (13) or up (12, moving inspect to left).
+  expect(padBinds().left).toBe('ping'); expect(padBinds().up).toBe('inspect')
+  input.keys(false); pad([14]); expect(input.pinged()).toBe(1); pad([]); pad([14]); expect(input.pinged()).toBe(2); pad([])
+  settings.padPing = 1; expect(padBinds().right).toBe('ping'); input.keys(false); pad([15]); expect(input.pinged()).toBe(1); pad([])
+  settings.padPing = 2; expect(padBinds().down).toBe('ping'); input.keys(false); pad([13]); expect(input.pinged()).toBe(1); pad([])
+  settings.padPing = 3; expect(padBinds().up).toBe('ping'); expect(padBinds().left).toBe('inspect'); input.keys(false); pad([12]); expect(input.pinged()).toBe(1); pad([])
+  // While picking a class, the cross belongs to the class strip.
+  input.picking = true; pad([12]); expect(input.pinged()).toBe(0); pad([])
 })

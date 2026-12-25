@@ -202,7 +202,7 @@ fn slope(p: Player, w: World) -> (f32, f32) {
 
 /// Plays one step of movement.
 pub fn move_body(mut p: Player, c: Cmd, w: World, id: u32, mut ev: [Event], mut log: [u32]) {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let press = c.keys & (c.keys ^ p.held)
     let sin = std.f32.sin(p.yaw)
     let cos = std.f32.cos(p.yaw)

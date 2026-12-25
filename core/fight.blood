@@ -17,7 +17,7 @@ const FLINCH: f32 = 0.009
 /// Runs a player's hands for one step: swapping, reloading, aiming and firing. Returns 1 when a shot
 /// leaves the gun, 2 for a melee, 3 for a grenade and 4 for a thrown ball.
 pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) -> u32 {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let press = c.keys & (c.keys ^ p.held)
     // A press that comes a moment too early still counts, as soon as it can.
     let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE)
@@ -101,7 +101,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         p.want = 0
         p.slot = 1 - p.slot
         p.reload_t = 0.0
-        p.swap_t = gun(p.gun_id()).raise
+        p.swap_t = p.gun().raise
         p.fire_cd = 0.0
         p.streak = 0
         say(mut ev, mut log, at(E_SWAP, id, p.gun_id(), 0, p.x, p.y, p.z))
@@ -154,7 +154,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
 /// The kick of the shot that just went. It is the same every time, so it can be learned: the first shots climb straight up, then the gun
 /// hangs there and drifts, first to its own side for about ten shots, then back to the other. Aiming takes a third off.
 pub fn recoil(mut p: Player) {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let steady = 1.0 - p.ads * 0.3
     p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.2 } else if p.streak < 9 { 1.0 } else { g.calm })
     let n = p.streak.to_f32() - 4.0
@@ -276,6 +276,7 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
     ps[j].hp = 0.0
     ps[j].deaths += 1
     ps[j].run = 0
+    if m.mode == M_TEAM { fell(mut m, ps[j].team) }
     ps[j].spawn_t = spawn_wait(m.mode, ps[j].dummy)
     if by != j {
         ps[by].kills += 1
@@ -307,7 +308,7 @@ pub fn part_of(b: Wound) -> u32 { if b.heads * 2 >= b.n { 2 } else if b.trunks >
 /// Follows each pellet of a shot to the first thing in its way and adds up what it does to the bodies in `them`, one for each seat.
 /// One blast is one wound, however many pellets it takes. The server and the page both ask this, so they agree on who is hit.
 pub fn volley(p: Player, i: u64, them: [Pose], w: World, mut got: [Wound], mut ev: [Event], mut log: [u32]) {
-    let g = gun(p.gun_id())
+    let g = p.gun()
     let oy = p.y + p.height - EYE
     for k in 0..g.pellets {
         let (dx, dy, dz) = aim(p, g, k)

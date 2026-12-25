@@ -1,5 +1,6 @@
 /** What stands over the filmed moments: the black bars, the big words, and the cards of whoever they are about. The killcam comes in the middle of a match, so the HUD draws it; the rest is a part of the page. */
-import { MODES, stakeOf, TEAMS } from '../../shared/modes.ts'
+import { MODES, stakeOf, TEAMS, told } from '../../shared/modes.ts'
+import { partNames } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
 import { GUN_NAMES } from '../gfx/guns.ts'
@@ -44,7 +45,7 @@ export class Cine {
   /** Who it was and how, for the killcam. */
   private card(d: Deed): KillCard {
     const g = this.g, who = g.who.find(w => w.seat === d.by), gun = d.how < L.GUNS, v = g.calls.duel(d.by)
-    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp: Math.max(0, Math.ceil(d.hp ?? 0)) }
+    return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp: Math.max(0, Math.ceil(d.hp ?? 0)), parts: gun && d.kit ? partNames(d.how, d.kit).join(', ') : '' }
   }
   private killer(d: Deed) {
     const g = this.g, who = g.who.find(w => w.seat === d.by), k = el('div', `killer ${who?.team === g.team ? 'ours' : 'theirs'}`), pic = el('div', 'pic'), txt = el('div', 'txt'), how = el('p'), n = g.table().find(r => r.seat === d.by), s = el('p', 'sum')
@@ -59,7 +60,7 @@ export class Cine {
     const score = [m[L.Match.score_a], m[L.Match.score_b]], stake = g.warm ? '' : stakeOf(g.mode, score[g.team], score[1 - g.team], m[L.Match.limit], !!m[L.Match.overtime])
     const kicker = stake === 'final' ? 'Final round' : stake ? 'Match point' : ''
     const head = stake === 'final' ? 'Final round' : fuse && m[L.Match.round] ? `Round ${m[L.Match.round] + 1}` : MODES[g.mode].name
-    txt.append(el('span', '', `${g.map.name}  /  ${TEAMS[g.team]?.name ?? ''}${kicker && head !== kicker ? `  /  ${kicker}` : ''}`), el('h2', '', head), el('p', '', g.warm ? 'Warm-up. The match starts when the other side is here.' : fuse ? (attack ? 'Attack. Plant at A or B.' : 'Defend A and B.') : MODES[g.mode].line))
+    txt.append(el('span', '', `${g.map.name}  /  ${TEAMS[g.team]?.name ?? ''}${kicker && head !== kicker ? `  /  ${kicker}` : ''}`), el('h2', '', head), el('p', '', g.warm ? 'Warm-up. The match starts when the other side is here.' : fuse ? (attack ? 'Attack. Plant at A or B.' : 'Defend A and B.') : told(MODES[g.mode].line, g.mode, g.limit)))
     for (const w of g.who.filter(w => w.team === g.team)) names.append(el('li', w.seat === g.me ? 'me' : '', w.name))
     box.append(emblem(g.team ? 'redline' : 'vanguard', 224), txt, names); return box
   }

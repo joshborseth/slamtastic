@@ -4,6 +4,7 @@ import * as L from '../../shared/layout.ts'
 import { Effects } from '../gfx/fx.ts'
 import { gun3D } from '../gfx/guns.ts'
 import { Hands } from '../gfx/hands.ts'
+import { fitKit } from '../gfx/kit3d.ts'
 import { Bomb, core, grenade, OURS, Ring, Zone } from '../gfx/things.ts'
 import { spread } from '../gfx/spread.ts'
 import type { View } from '../gfx/view.ts'
@@ -15,11 +16,11 @@ import { round } from './shots.ts'
 let hands: Hands | null = null, guns: { dispose(): void }[] = []
 export function letGo() { hands?.dispose(); for (const g of guns) g.dispose(); hands = null; guns = []; made.clear() }
 
-const nowhere = () => 99, gun = async (id: number) => { const g = await gun3D(id, { ...settings.look, camos: [...settings.camos] }, 1); guns.push(g); return g.root }
+const nowhere = () => 99, gun = async (id: number, kit = 0) => { const g = await gun3D(id, { ...settings.look, camos: [...settings.camos] }, 1); await fitKit(g, kit, 1); guns.push(g); return g.root }
 /** What needs no files comes first, so that nothing waits behind the hands. */
 const KIT: ((view: View) => THREE.Object3D | Promise<THREE.Object3D>)[] = [
   v => new Effects(nowhere, v.camera).group, round, () => core(), () => core(1), () => new Bomb(), () => new Zone([0, 0, 0], [1, 1, 1], nowhere).mesh, () => new Ring(1.4, OURS).group, () => grenade(), () => grenade(1),
-  () => gun(settings.gun), () => gun(L.SIDEARM),
+  () => gun(settings.gun, settings.kit), () => gun(L.SIDEARM),
   async () => { const h = (hands = new Hands(settings.look)); await h.carry([], settings.look); for (let i = 0; i < 60 && !h.arms; i++) await new Promise(r => setTimeout(r, 50)); return h.root },
 ]
 let done = 0, busy: Promise<void> | null = null

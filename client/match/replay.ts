@@ -2,6 +2,7 @@
 import * as L from '../../shared/layout.ts'
 import { readSnapshot, TICK, type Happening, type Seen, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
+import type { Piece } from '../gfx/hands.ts'
 import type { Clip, Deed } from './tape.ts'
 
 /** Metres a second a tracer flies, so what it hits waits for it when time runs slowly. */
@@ -46,8 +47,8 @@ export class Replay {
     for (const s of this.snaps) { if (s.tick > tick) break; a = s }
     return a?.seen.find(x => x.seat === seat)?.hp
   }
-  /** The guns somebody has in hand in this clip. */
-  guns(seat: number) { const all = new Set<number>(); for (const s of this.snaps) for (const x of s.seen) if (x.seat === seat && x.alive) all.add(x.gun); return [...all] }
+  /** The guns somebody has in hand in this clip, with what is on them. */
+  guns(seat: number) { const all = new Map<string, Piece>(); for (const s of this.snaps) for (const x of s.seen) if (x.seat === seat && x.alive) all.set(`${x.gun}/${x.kit}`, [x.gun, x.kit]); return [...all.values()] }
   frame(dt: number) {
     const g = this.g
     this.tick = Math.min(this.end, this.tick + (dt * this.speed) / TICK)

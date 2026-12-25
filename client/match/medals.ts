@@ -40,6 +40,7 @@ export class Medals {
     if (u[P.zip]) { list.push('rope'); if (n < 2) say('rope') } else if (u[P.wall]) list.push('wall'); else if (f[P.slide_t] > 0) list.push('slide'); else if (flying && (u[P.jet] || f[P.boost] < 0.9)) list.push('jet')
     if (gun && e.nz > FAR) { list.push('far'); if (n < 2) say('long_shot', 1) } else if (gun && e.v === 2 && f[P.ads] < 0.4) list.push('naked')
     if (gun && e.nx === 2) list.push('head'); else if (gun && e.v !== 2 && this.worst > 99) list.push('one')
+    if (g.mode === L.M_TEAM && g.last!.match[M.phase] === 3) list.push('winner')
     if (e.v === 20) list.push('blade'); if (e.v === 21) list.push('boom')
     if (gun && foe?.seen && !foe.seen.ground && !foe.seen.wall && !flying && g.cast(at.copy(foe.at).setY(foe.at.y + 0.2), down, 3, none) > 2.4) { list.push('skeet'); if (n < 2) say('skeet', 1) }
     if (gun && self.ammo === 0) list.push('last')

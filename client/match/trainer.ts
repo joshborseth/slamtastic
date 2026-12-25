@@ -6,6 +6,7 @@ import { GUN_NAMES } from '../gfx/guns.ts'
 import type { Training } from '../hud/trainer.ts'
 import type { Prompt } from '../hud/types.ts'
 import { Alone } from '../link.ts'
+import { kitFor } from '../settings.ts'
 import { Course, PAR, START, Yard } from './course.ts'
 import { Drill, LINE } from './drill.ts'
 import { Rack } from './rack.ts'
@@ -99,7 +100,7 @@ export class Trainer {
     const { g } = this, cam = g.view.camera, at = this.rack.near(cam.position, way.set(0, 0, -1).applyQuaternion(cam.quaternion)), use = g.input.used()
     if (!at) return null
     g.input.near = true
-    if (at.kind === 'gun') { if (this.run) return null; if (use) { this.rack.take(at.gun); g.link.gun(at.gun) } return { action: 'use', text: `Take the ${GUN_NAMES[at.gun]}`, hold: -1 } }
+    if (at.kind === 'gun') { if (this.run) return null; if (use) { this.rack.take(at.gun); g.link.gun(at.gun, kitFor(at.gun)) } return { action: 'use', text: `Take the ${GUN_NAMES[at.gun]}`, hold: -1 } }
     if (use) { if (this.run) this.stop(); else this.begin(new Drill(this)) }
     return { action: 'use', text: this.run ? 'Stop' : 'Start the drill', hold: -1 }
   }

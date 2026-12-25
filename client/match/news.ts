@@ -1,9 +1,11 @@
 /** What happens, turned into sight and sound when the picture gets there. What is said about it is in calls.ts. */
+import { quiet } from '../../shared/kits.ts'
 import * as L from '../../shared/layout.ts'
 import type { Happening } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { OURS, THEIRS } from '../gfx/things.ts'
 import { reloading } from '../sound/hands.ts'
+import { deedOf } from './tape.ts'
 import { BREAKER, clamp, V } from './util.ts'
 
 const UP = new V(0, 1, 0)
@@ -24,10 +26,10 @@ export class News {
     switch (e.kind) {
       case L.E_SHOT: {
         if (mine) break
-        if (o) { o.shot = 0; o.loud = g.time }
+        const hush = quiet(o?.seen?.kit ?? 0); if (o) { o.shot = 0; if (!hush) o.loud = g.time }
         const enemy = o?.seen?.team !== g.team, from = o ? o.man.muzzle(new V()) : at, dir = at.clone().sub(from).normalize()
-        fx.shot(from, dir, e.b, false, g.replay.quiet ? 1 : 0); if (!g.replay.quiet) fx.tracer(from, at, e.b, enemy)
-        s.shot(e.b, { at: from, foe: enemy })
+        fx.shot(from, dir, e.b, false, g.replay.quiet ? 1 : 0, hush); if (!g.replay.quiet) fx.tracer(from, at, e.b, enemy)
+        s.shot(e.b, { at: from, foe: enemy, hush })
         this.landed(e.v, at, new V(e.nx, e.ny, e.nz), dir, e.b)
         const eye = g.view.camera.position, k = clamp(eye.clone().sub(from).dot(dir), 0, from.distanceTo(at)), near = from.clone().addScaledVector(dir, k)
         if (k > 2 && enemy) { const d = near.distanceTo(eye); s.bullet(near, d); if (d < 1.8) fx.whip(near, dir) }
@@ -40,7 +42,7 @@ export class News {
         // A shot through the head leaves no time for it.
         if (e.nx !== 2) g.people.cry(e.b, 'die', eyes)
         const loud = e.v === 21 || e.v === 22, from = loud ? this.burst : mine ? g.view.camera.position : o?.man.root.position, push = at.clone().sub(from ?? at).setY(0).normalize().multiplyScalar(loud ? 6 : e.v === 2 ? 5 : 3); push.y = loud ? 4 : 1
-        if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : { kind: 'kill', tick: g.last?.tick ?? Math.round(g.tick), by: e.a, to: e.b, how: e.v, head: e.nx === 2, far: e.nz, at: [e.x, e.y, e.z], hp: g.last?.seen.find(x => x.seat === e.a)?.hp })
+        if (e.b === g.me && !g.replay.on) g.eyes.fall(e.a, push, e.a === e.b ? undefined : deedOf(e, g.last?.tick ?? Math.round(g.tick), g.last?.seen.find(x => x.seat === e.a)))
         else { const v = g.people.get(e.b); if (v) g.people.fall(e.b, push, new V(v.seen?.vx, v.seen?.vy, v.seen?.vz), 0) }
         const v = g.people.get(e.b); if (v && !g.replay.on) v.fell = g.last!.tick
         break
@@ -49,7 +51,7 @@ export class News {
       case L.E_BOOST: if (!mine) { s.play('jeton', { at, foe }); fx.boost(at, this.colour(e.a)) } break
       case L.E_LAND: if (!mine) { s.land(g.people.floor(at), { at, foe, hard: e.v / 100 }); fx.land(at, g.rules.under(at), clamp(e.v / 110)) } break
       case L.E_SLIDE: if (!mine) { s.slide(g.people.floor(at), { at, foe }); fx.land(at, g.rules.under(at), 0.5) } break
-      case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at, foe }); else reloading(s, e.b, at, foe, g.rules.guns[e.b][L.Gun.reload]) } break
+      case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at, foe }); else reloading(s, e.b, at, foe, g.rules.arsenal.of(e.b, o?.seen?.kit)[L.Gun.reload]) } break
       case L.E_MELEE: if (!mine) s.play('knifeswing', { at, foe }); g.people.cry(e.a, 'effort', eyes); break
       case L.E_THROW: this.thrown[e.b] = foe; if (!mine) { s.play('pin', { at, foe }); s.play('throw', { at, foe }) } break
       case L.E_BOUNCE: if (!g.things.own.has(e.a)) s.bounce(g.people.floor(at), at, clamp(e.v / 9, 0.15, 1), this.thrown[e.a], e.a === 90); break

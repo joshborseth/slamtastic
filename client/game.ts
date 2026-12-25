@@ -4,13 +4,14 @@ import * as THREE from 'three'
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { MODES } from '../shared/modes.ts'
-import type { Happening, Snapshot, Who } from '../shared/net.ts'
+import type { Happening, Snapshot, ToClient, Who } from '../shared/net.ts'
 import type { Story } from './app.ts'
 import type { Sound } from './audio.ts'
 import { Effects } from './gfx/fx.ts'
 import { picturesReady } from './gfx/fx/pictures.ts'
 import { panes } from './gfx/gunglass.ts'
 import { stock } from './gfx/guns.ts'
+import { stockKits } from './gfx/kit3d.ts'
 import { spread } from './gfx/spread.ts'
 import { shared } from './gfx/materials.ts'
 import type { View } from './gfx/view.ts'
@@ -45,7 +46,7 @@ import { mix } from './match/util.ts'
 import { settings } from './settings.ts'
 
 const P = L.Player, M = L.Match, G = L.Gun
-export type GameInfo = { map: string; mode: number; kind: string; seat: number; warm: boolean; who: Who[]; /** Which match of the server's it is. */ run?: number }
+export type GameInfo = { map: string; mode: number; limit: number; kind: string; seat: number; warm: boolean; who: Who[]; /** Which match of the server's it is. */ run?: number }
 
 export class Game {
   readonly map; who: Who[]; me: number; mode: number; kind: string; warm: boolean
@@ -69,6 +70,8 @@ export class Game {
   time = 0; get tick() { return this.clock.tick }
   private clock = new Clock()
   private ready = false
+  /** Active team pings, one per seat, kept for six seconds. */
+  readonly pings = new Map<number, { seat: number; at: THREE.Vector3; danger: boolean; atTime: number }>()
   /** The last steps the server told us, oldest first. */
   snaps: Snapshot[] = []; private late: { tick: number; e: Happening }[] = []; private phase = -1
 
@@ -90,8 +93,9 @@ export class Game {
     const r = this.view.renderer, slug = round(), spots = this.map.spots.filter(s => s.kind === 1)
     await drawArms(r); await this.hud.ready(this.view, this.who); step(0.2)
     for (const [i, w] of this.who.entries()) { const s = spots[i % Math.max(1, spots.length)]?.at ?? [0, 0, 0]; if (!this.people.get(w.seat)) this.people.add(w.seat, s[0], s[1], s[2], w.team) }
-    this.stocked = stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)], this.begun, this.view.sharedMemory || this.view.quality === 'competitive')
-    await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look)])])
+    const lean = this.view.sharedMemory || this.view.quality === 'competitive'
+    this.stocked = Promise.all([stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)], this.begun, lean), stockKits(!lean || settings.classes.list.some(c => c.kit))]).then(l => () => { for (const letGo of l) letGo() })
+    await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look, o.who?.kit)])])
     step(0.5)
     const glass = panes(); this.group.add(slug, glass.all); slug.visible = true; this.fx.rehearse(this.view.camera.position)
     const shown: THREE.Object3D[] = []; this.group.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o) } })
@@ -109,21 +113,36 @@ export class Game {
   get over() { return this.last?.match[M.phase] === 3 || this.winner >= 0 }
   get alive() { return this.self.alive }
   get team() { return this.who.find(w => w.seat === this.me)?.team ?? this.rules.own.u[P.team] }
+  /** The score this match goes to. */
+  get limit() { return this.warm || !this.last ? MODES[this.mode].limit : this.last.match[M.limit] }
   side(seat: number) { return this.who.find(w => w.seat === seat)?.team ?? this.people.get(seat)?.seen?.team ?? (this.trainer ? 1 : 0) }
   name(seat: number) { return this.who.find(w => w.seat === seat)?.name ?? 'Someone' }
-  setWho(who: Who[]) { this.who = who; this.people.setWho(who); this.hud.setWho(who) }
+  setWho(who: Who[]) {
+    this.who = who; this.people.setWho(who); this.hud.setWho(who)
+    const team = this.team
+    for (const seat of this.pings.keys()) if (!who.some(w => w.seat === seat && w.team === team)) this.pings.delete(seat)
+  }
+  /** A teammate (or ourselves) marked a spot or danger. */
+  onMark(m: Extract<ToClient, { t: 'mark' }>) {
+    this.pings.set(m.by, { seat: m.by, at: new THREE.Vector3(m.x, m.y, m.z), danger: m.danger, atTime: this.time })
+    if (!this.over && !this.director.on) {
+      if (m.danger) { this.sound.play('tick', { as: 'danger', rate: 1.35 }); this.sound.play('beep', { as: 'danger', rate: 1.1, delay: 0.065 }) }
+      else this.sound.play('tick', { as: 'mark', rate: 1.15 })
+    }
+    if (m.by === this.me) { this.hud.hints.did('ping'); this.input.shake(0, m.danger ? 0.35 : 0.2, m.danger ? 70 : 45) }
+  }
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {
     const first = !this.last; this.clock.heard(s, performance.now() / 1000)
     this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
     if (this.self.take(s, first)) this.back()
-    if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); this.phase = s.match[M.phase] }
+    if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); if (s.match[M.phase] === 0 || s.match[M.phase] === 3) this.pings.clear(); this.phase = s.match[M.phase] }
     this.tape.add(raw, s.tick)
     this.hits.settle(s); this.things.own.heard(s); let blast = false
     for (const e of s.events) {
-      const killerHp = e.kind === L.E_KILL ? s.seen.find(x => x.seat === e.a)?.hp : undefined
-      this.tape.note(e, s.tick, this.side(e.a), killerHp); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
+      const by = e.kind === L.E_KILL ? s.seen.find(x => x.seat === e.a) : undefined
+      this.tape.note(e, s.tick, this.side(e.a), by); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
       if ((blast || this.near(e)) && this.ready && !this.director.on && !document.hidden) this.news.shown(e, this.me); else this.late.push({ tick: s.tick, e })
     }
   }
@@ -145,6 +164,8 @@ export class Game {
     if (!this.last) return
     this.clock.frame(now / 1000, dt)
     self.frame(dt)
+    const pm = input.pinged()
+    if (pm && self.alive && !this.over && !this.director.on) this.link.mark(Math.fround(input.yaw + self.P(P.kick_y)), Math.fround(input.pitch + self.P(P.kick_p)), pm === 2)
     this.trainer?.frame(dt)
     if (this.director.frame(dt)) { if (this.replay.on) this.miss(); this.eyes.dead?.leave(); this.eyes.rest(dt) }
     else {

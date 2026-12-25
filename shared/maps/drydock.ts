@@ -5,6 +5,7 @@ import { dress } from './drydock.dress.ts'
 import { house } from './drydock.house.ts'
 import { quay } from './drydock.quay.ts'
 import { yards } from './drydock.yards.ts'
+import { returns } from './returns.ts'
 import fits from './drydock.fits.json'
 
 const b = new Builder()
@@ -28,6 +29,7 @@ for (const s of [-1, 1]) {
 for (const [x, z, turn] of [[-29.8, -13.8, -0.4], [-30.2, -10.4, 0], [-27.2, -8.4, 0], [-29.8, -19.2, -0.4]] as const) b.spawn(0, x, z, turn - Math.PI / 2, 0, 6)
 for (const [x, z] of [[29.9, 11.4], [28.4, 13.4], [29.2, 15.4], [27, 16.8]] as const) b.spawn(1, x, z, Math.PI / 2, 0, 6)
 b.spawn(2, -2.2, 7.4, 0.8); b.spawn(2, -5.2, 21.4, 0)
+returns(b, 'drydock')
 // Three in the middle first, from one end of the map to the other so that nobody has to cross all of it: a match has time for these twice.
 // Then one on either side, in the lane between the containers.
 b.spot(2, 0, [0, 0, 14.6], [6.2, 3, 3.4]).spot(2, 0, [0, 0, 0], [4.2, 2.6, 2.6]).spot(2, 0, [0, 0, -14.3], [6, 3, 2.4])

@@ -102,14 +102,14 @@ def face(s):
     return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-15)
 
 
-def seen(s, rays=96):
-    """Which triangles anyone could see from outside, when nothing but this part is there."""
+def seen(s, rays=96, only=None):
+    """Which triangles anyone could see from outside, when nothing but this part is there. `only` looks at so many of them, the first."""
     tree, n = BVHTree.FromPolygons(s.p.reshape(-1, 3).tolist(), np.arange(len(s.p) * 3).reshape(-1, 3).tolist()), face(s)
     k = np.arange(rays) + .5; a, z = k * 2.39996, np.sqrt(1 - k / rays); r = np.sqrt(k / rays)
     ring = np.stack([np.cos(a) * r, np.sin(a) * r, z], 1)
     spots = np.array([[1 / 3] * 3, [.8, .1, .1], [.1, .8, .1], [.1, .1, .8]])
     ok = np.zeros(len(s.p), bool)
-    for i in range(len(s.p)):
+    for i in range(only or len(s.p)):
         if not n[i].any():
             continue
         q = Vector(n[i]).to_track_quat('Z', 'Y').to_matrix()
@@ -165,8 +165,43 @@ def agree(key, d, near=.5):
     return np.where(((mean * d).sum(1) > near)[:, None], mean, d)
 
 
-def write(path, parts, marks, moves, ride):
-    """A small glTF: shorts for places, bytes for directions, one block of memory per part."""
+def clip(s, along, at, keep, bend=None):
+    """What lies on one side of a plane: below it for `keep` -1, above it for 1. With `bend` the planes fan out from there."""
+    axis = np.eye(3)[along] if bend is None else np.array([0., at[1], -at[0]])
+    d = (s.p @ axis - at if bend is None else (s.p - np.array([0., *bend])) @ axis) * keep
+    out = [s[(d >= 0).all(1)]]; cut = np.flatnonzero((d >= 0).any(1) & (d < 0).any(1))
+    for i in cut:
+        q = []
+        for a in range(3):
+            b = (a + 1) % 3
+            if d[i, a] >= 0:
+                q.append((a, a, 0.))
+            if (d[i, a] >= 0) != (d[i, b] >= 0):
+                q.append((a, b, d[i, a] / (d[i, a] - d[i, b])))
+        got = [np.array([(1 - k) * v[i, a] + k * v[i, b] for a, b, k in q]) for v in (s.p, s.n, s.u)]
+        for c in range(1, len(q) - 1):
+            out.append(Soup(*(v[None, [0, c, c + 1]] for v in got), s.slot[i:i + 1], s.piece[i:i + 1]))
+    return glue(out)
+
+
+def magazine(s, m, stretch, more):
+    """The same magazine with the stretch between two heights laid in once more, or taken out."""
+    along, bend = m.get('along', 2), m.get('about'); a, b = stretch
+    if bend is None:
+        turn, shift = np.eye(3), np.eye(3)[along] * (b - a); cuts = a, b; way = 1 if b < a else -1
+    else:
+        far = [math.asin((bend[1] - z) / (bend[0] - .149)) for z in stretch]; cuts = [(-math.cos(x), -math.sin(x)) for x in far]; way = 1
+        turn = np.array(Matrix.Rotation(far[1] - far[0], 3, 'X')); c = np.array([0., *bend]); shift = c - turn @ c
+    go = lambda q, back: Soup((q.p - shift) @ turn if back else q.p @ turn.T + shift, q.n @ turn if back else q.n @ turn.T, q.u, q.slot, q.piece)
+    top = lambda at: clip(s, along, at, way, bend)
+    low = clip(s, along, cuts[1], -way, bend)
+    if not more:
+        return glue([top(cuts[0]), go(low, True)])
+    return glue([top(cuts[1]), go(clip(clip(s, along, cuts[0], -way, bend), along, cuts[1], way, bend), False), go(low, False)])
+
+
+def write(path, parts, marks, moves, ride, loose={}):
+    """A small glTF: shorts for places, bytes for directions, one block of memory per part. `loose` says which corners of which part can be left out, by what comes off."""
     blob, views, accs, meshes, nodes = b'', [], [], [], []
     reach = max(np.abs(s.p).max() for s in parts.values())
     for name, s in parts.items():
@@ -199,7 +234,7 @@ def write(path, parts, marks, moves, ride):
         nodes += [dict(name=name, mesh=len(meshes), scale=[float(reach)] * 3)]
         meshes += [dict(primitives=[dict(attributes=dict(POSITION=a, NORMAL=a + 1, TANGENT=a + 2, TEXCOORD_0=a + 3), indices=a + 4)])]
     j = dict(asset=dict(version='2.0'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], scene=0,
-             scenes=[dict(nodes=list(range(len(nodes))), extras=dict(at=marks, moves=moves, ride=ride))], nodes=nodes, meshes=meshes, accessors=accs, bufferViews=views, buffers=[dict(byteLength=len(blob))])
+             scenes=[dict(nodes=list(range(len(nodes))), extras=dict(at=marks, moves=moves, ride=ride, **(dict(loose=loose) if loose else {})))], nodes=nodes, meshes=meshes, accessors=accs, bufferViews=views, buffers=[dict(byteLength=len(blob))])
     text = json.dumps(j, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f:
         f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(text) + len(blob)) + struct.pack('<II', len(text), 0x4E4F534A) + text + struct.pack('<II', len(blob), 0x004E4942) + blob)
@@ -243,30 +278,56 @@ def make(name):
         # What looks inward goes, and what lies across the view through the eyepiece. The tube's outside stays.
         inward, across = ((f * out).sum(1) < -.25) & (mid[:, 1] > y0), (abs(f[:, 1]) > .6) & (mid[:, 1] > y0 - .015) & (far < np.where(mid[:, 1] > y1 - .06, .0176, .0125))
         hollow = (s.piece >= 1000) & (far < r) & (inward | across) & (mid[:, 1] < y1)
+    off = np.full(len(s.p), '', 'U12')
+    for name_, list_ in g.get('loose', {}).items():
+        for x in list_:
+            k = s.piece == x if isinstance(x, int) else (s.piece == x[0]) & (s.p.min(1) >= x[1]).all(1) & (s.p.max(1) <= x[2]).all(1)
+            off[k] = name_
+    other = {}
+    if 'mags' in g:
+        m = g['mags']; one = s[off == m['of']] if 'of' in m else s[part == 'mag']
+        for k in ('extended', 'fast', 'light'):
+            if isinstance(m[k], dict):
+                other[k] = s[np.isin(s.piece, m[k]['ids'])]; other[k].p = other[k].p + np.array(m[k]['by'])
+            else:
+                other[k] = magazine(one, m, m[k], k == 'extended')
     size, origin = g.get('size', 1), np.array(g['origin'])
+    for q in other.values():
+        q.p = (q.p - origin) * size
     s.p = (s.p - origin) * size
     place = lambda p: (np.array(p) - origin) * size
-    parts, slim = {}, {}
+    parts, slim, loose, bare = {}, {}, {}, {}
     for p in ['body'] + [x for x in dict.fromkeys(part) if x != 'body']:
         k = part == p; one = s[k]
-        slim[p] = one
+        slim[p] = one; bare[p] = np.where(np.isin(part[k], ('lens', 'pane', 'glass')) & (off[k] == ''), 'sight', off[k])
         if p in ('lens', 'pane', 'glass'):
             parts[p] = one; continue
-        full = s[k & ~hollow]; parts[p] = full[seen(full)]; print(name, p, len(one.p), '->', len(parts[p].p))
+        # What comes off is written last, so the rest can be drawn without it. What it hides has to be there all the same.
+        k = k & ~hollow; bits = [s[k & (off == '')]]; bits[0] = bits[0][seen(bits[0])]
+        for x in g.get('loose', {}):
+            if (k & (off == x)).any():
+                full = glue([s[k & (off == x)], s[k & (off != x)]]); n = (k & (off == x)).sum(); bits.append(full[np.flatnonzero(seen(full, only=n)[:n])]); loose[x] = dict(part=p, at=sum(len(b.p) for b in bits[:-1]) * 3, n=len(bits[-1].p) * 3)
+        parts[p] = glue(bits); print(name, p, len(one.p), '->', len(parts[p].p))
     for p, c, r, way in g.get('discs', []):
         parts[p] = disc(place(c), r * size, way)
     if 'copy' in g:
         one = s[np.isin(s.piece, g['copy']['ids'])]; one.p -= (one.p.reshape(-1, 3).min(0) + one.p.reshape(-1, 3).max(0)) / 2; parts[g['copy']['part']] = one[seen(one)]
-    marks = {k: game(place(v)) for k, v in g['marks'].items()}
+    marks = {k: game(place(v)) for k, v in {**g['marks'], **g.get('seats', {})}.items()}
     moves = {}
     for k, steps in g['moves'].items():
         moves[k] = [dict(part=x[0], of=[x[1], x[2]], **(dict(by=game(np.array(x[3]) * size)) if x[3] else {}), **(dict(axis=game(dict(X=(1, 0, 0), Y=(0, 1, 0), Z=(0, 0, 1))[x[4][0]]), turn=math.radians(x[4][1]), about=game(place(x[4][2]))) if len(x) > 4 else {})) for x in steps]
-    write(f'{OUT}/{name}.glb', parts, marks, moves, g.get('ride', {}))
+    write(f'{OUT}/{name}.glb', parts, marks, moves, g.get('ride', {}), loose)
     if name not in SINGLE:
         # In other people's hands only the magazine, the pump and the slide ever move.
-        own = [p for p in ('mag', 'pump', 'slide') if p in slim]; rest = glue([v for k, v in slim.items() if k not in own])
-        few = {'body': rest, **{p: slim[p] for p in own}}; few = {k: v[seen(v, 24)] for k, v in few.items()}; total = sum(len(v.p) for v in few.values())
-        write(f'{OUT}/{name}_far.glb', {k: light(v, 5000 * max(.08, len(v.p) / total)) for k, v in few.items()}, marks, {k: v for k, v in moves.items() if k in ('mag', 'pump', 'slide')}, {})
+        own = [p for p in ('mag', 'pump', 'slide') if p in slim]; rest = glue([v for k, v in slim.items() if k not in own]); tags = np.concatenate([v for k, v in bare.items() if k not in own])
+        few = {'body': rest[tags == ''], **{p: slim[p] for p in own}, **{x: rest[tags == x] for x in g.get('loose', {})}}; few = {k: v[seen(v, 24)] for k, v in few.items()}; total = sum(len(v.p) for v in few.values())
+        few = {k: light(v, 5000 * max(.08 if k in own else .012, len(v.p) / total)) for k, v in few.items()}; loose = {}
+        for x in g.get('loose', {}):
+            loose[x] = dict(part='body', at=len(few['body'].p) * 3, n=len(few[x].p) * 3); few['body'] = glue([few['body'], few.pop(x)])
+        write(f'{OUT}/{name}_far.glb', few, marks, {k: v for k, v in moves.items() if k in ('mag', 'pump', 'slide')}, {}, loose)
+        if other:
+            other = {k: v[seen(v)] for k, v in other.items()}
+            write(f'{OUT}/{name}_mags.glb', {**{k: light(v, 2400) if len(v.p) > 2500 else v for k, v in other.items()}, **{f'{k}_far': light(v[seen(v, 24)], 420) for k, v in other.items()}}, {}, {}, {})
     np.savez(f'{WORK}/{name}.npz', p=s.p, n=s.n, u=s.u, kind=kind, slot=s.slot, piece=s.piece, part=part, origin=origin, size=size)
 
 

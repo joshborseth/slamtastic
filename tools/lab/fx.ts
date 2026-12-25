@@ -41,7 +41,7 @@ w.lab = {
   /** Puts a gun in our hands, for what follows. Nothing takes it away. */
   async arm(gun = -1, ads = 0) {
     if (hands) { view.scene.remove(hands.root); hands = null } view.handsOn = false; held = gun; aim = ads; if (gun < 0) return
-    hands = new Hands(plain()); view.scene.add(hands.root); await hands.carry([gun], plain()); while (!hands.arms) await new Promise(r => setTimeout(r, 30))
+    hands = new Hands(plain()); view.scene.add(hands.root); await hands.carry([[gun, 0]], plain()); while (!hands.arms) await new Promise(r => setTimeout(r, 30))
     view.handsOn = true; view.near.fov = 60 - ads * 16; view.near.updateProjectionMatrix(); for (let i = 0; i < 90; i++) arms(1 / 60)
   },
   /** Fires it at a place. */

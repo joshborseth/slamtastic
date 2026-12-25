@@ -1,6 +1,7 @@
 /** Everything around a match: which page is up, the account, queues and lobbies, and getting in and out. The pages are in client/ui/pages. */
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
+import { tidyClasses, type Classes } from '../shared/classes.ts'
 import { tidyLook } from '../shared/look.ts'
 import type { Input as InputKind, LobbyState, Queue, Result, ToClient, Who } from '../shared/net.ts'
 import { ahead } from './ahead.ts'
@@ -9,7 +10,6 @@ import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
 import { DEFAULT_FIT, describeChoice, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, stableHz } from './gfx/auto.ts'
-import { GUN_NAMES } from './gfx/guns.ts'
 import { isCompiling } from './gfx/passes.ts'
 import { breath } from './gfx/breath.ts'
 import { device, trolley } from './gfx/hands/kit.ts'
@@ -22,7 +22,7 @@ import { Hud } from './hud.ts'
 import { drawArms } from './hud/arms.ts'
 import { dropLock, Input, lockedElement, type PadButton } from './input.ts'
 import { Alone, Net } from './link.ts'
-import { lately, onSettings, save, settings, sides } from './settings.ts'
+import { hold, lately, onSettings, save, settings, sides } from './settings.ts'
 import { api, type Me } from './ui/api.ts'
 import { setPad } from './ui/glyphs.ts'
 import { begin, focusables, h, later, steer, sticks } from './ui/kit.ts'
@@ -40,6 +40,7 @@ import { queued, ranked } from './ui/pages/ranked.ts'
 import { results } from './ui/pages/results.ts'
 import { settingsPage } from './ui/pages/settings.ts'
 import { Stage } from './ui/stage.ts'
+import { ClassStrip } from './ui/strip.ts'
 import { Typer } from './ui/typer.ts'
 
 const PAGES: Record<string, (app: App) => Page> = { home, play, ranked, queue: queued, lobby, locker, settings: settingsPage, credits, career, account, recovery, pause, results }
@@ -56,7 +57,7 @@ export class App {
   readonly tab: Record<string, number> = {}; /** A new recovery code, for as long as its page is up. */ code = ''; readonly board = { queue: 'duel' as Queue, input: 'pad' as InputKind }
   /** True while the focus moves by buttons or arrow keys, not by the mouse. */
   steered = false
-  private ui = h('div', { class: 'ui' }); private toastBox = h('div', { class: 'toasts' }); private load = new Loading(); private typer = new Typer(name => this.sound.play(name, { gain: 0.5 }))
+  private ui = h('div', { class: 'ui' }); private toastBox = h('div', { class: 'toasts' }); private load = new Loading(); private strip = new ClassStrip(this); private typer = new Typer(name => this.sound.play(name, { gain: 0.5 }))
   private world: World | null = null; private screen = ''; private stack: string[] = []; private page: Page = { body: [] }
   private entry: [GameInfo, InputKind | null, boolean] | null = null; private losses = [-1e9, -1e9]
   /** What is on its way behind the loading screen: the range, which is the page's own, or a match of the server's. */
@@ -84,7 +85,7 @@ export class App {
       this.applyQuality()
     }
     this.view.onLost = () => this.lost(); this.view.onBack = () => this.mend(); this.input = new Input(canvas); this.stage = new Stage(this.view, canvas, name => this.sound.play(name))
-    this.hud = new Hud(document.body); document.body.append(this.ui, this.typer.root, this.toastBox, this.load.root); line.dropped = () => this.load.waits()
+    this.hud = new Hud(document.body); document.body.append(this.strip.root, this.ui, this.typer.root, this.toastBox, this.load.root); line.dropped = () => this.load.waits()
     this.input.onMenu = () => { if (this.game && !this.paused) this.pause() }
     this.input.onChange = () => { document.body.dataset.using = this.input.using; this.tellMe(); if (this.screen) this.fresh() }
     document.body.dataset.using = this.input.using; onSettings(() => this.paint()); this.paint()
@@ -210,9 +211,9 @@ export class App {
       await sooner.end(); off.throwIfAborted()
       this.stage.close(); document.body.classList.remove('still')
       let link: Net | Alone = this.net
-      if (alone) link = new Alone(core, this.world!.map, settings.gun)
+      if (alone) link = new Alone(core, this.world!.map, settings.gun, settings.kit)
       const game = new Game(this.view, this.world!, core, this.input, this.sound, this.hud, link, info)
-      if (link instanceof Alone) link.onSnapshot = (s, raw) => game.onSnapshot(s, raw)
+      if (link instanceof Alone) { link.onSnapshot = (s, raw) => game.onSnapshot(s, raw); link.onMark = m => game.onMark(m) }
       this.input.only = only; this.game = game; this.ended = null; this.paused = false
       game.onOver = () => { if (this.game === game && this.ended) { this.finishMatchCheck(); this.input.playing = this.paused = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.sound.music('theme'); this.show('results') } }
       await game.prepare(n => this.load.step(0.5 + n * 0.5))
@@ -240,7 +241,7 @@ export class App {
     if (!this.pinned && settings.auto && !settings.auto.corrected && !this.matchRun && this.game && this.game.kind !== 'range') { this.view.pace.forget(); this.matchRun = { dts: [], partSum: 0, partN: 0, seconds: 0, frames: 0, warmup: 3 } }
   }
   private pause() { this.paused = true; this.input.playing = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.show('pause') }
-  private end() { this.finishMatchCheck(); this.matchRun = null; this.game?.dispose(); this.game = null; this.hud.stop(); this.input.playing = false; this.input.only = null; this.input.unlock(); document.body.classList.remove('playing'); this.ended = null; this.paused = false }
+  private end() { this.finishMatchCheck(); this.matchRun = null; this.game?.dispose(); this.game = null; this.strip.frame(); this.hud.stop(); this.input.playing = false; this.input.only = null; this.input.unlock(); document.body.classList.remove('playing'); this.ended = null; this.paused = false }
   private leave() {
     this.coming = null; this.end(); this.lobby = null; this.queue = null; this.stack = []
     void this.home()
@@ -256,7 +257,7 @@ export class App {
   }
   queueUp(queue: Queue) { this.full(); this.catchUp(); this.net.say({ t: 'ranked', queue, input: this.input.using }) }
   host() { this.full(); this.catchUp(); this.net.say({ t: 'host' }) }
-  range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, pad: false, away: false, guest: true }] }, null, true) }
+  range() { this.full(); this.net.say({ t: 'leave' }); this.begin({ map: 'range', mode: L.M_RANGE, limit: 0, kind: 'range', seat: 0, warm: false, who: [{ seat: 0, team: 0, name: this.name || 'You', look: settings.look, gun: settings.gun, kit: settings.kit, pad: false, away: false, guest: true }] }, null, true) }
   full() {
     const doc = document as Document & { webkitFullscreenElement?: Element }, el = document.documentElement as HTMLElement & { webkitRequestFullscreen?(): void }
     if (!settings.full || doc.fullscreenElement || doc.webkitFullscreenElement) return
@@ -354,6 +355,7 @@ export class App {
       // Whoever comes in while the match is still loading is part of it too.
       case 'who': if (this.entry) this.entry[0].who = m.who; this.game?.setWho(m.who); return
       case 'ready': if (this.ended) this.ended.ready = [m.ready, m.of]; return
+      case 'mark': this.game?.onMark(m); return
       case 'result': {
         const g = this.game; if (!g || (this.ended && g.winner >= 0)) return
         g.winner = m.winner; this.ended = { winner: m.winner, result: m.result, until: performance.now() + m.next * 1000, then: m.then, ready: [0, 0], alone: false }; this.look()
@@ -367,7 +369,7 @@ export class App {
   story(): Story | null { return this.game?.story ?? null }
 
   // ---- Who we are ----
-  private wearMine(m: NonNullable<Me>) { this.me = m; settings.name = m.name; if (m.look) settings.look = tidyLook(m.look); settings.gun = m.gun; if (m.camos) settings.camos = m.camos; settings.look.sideCamo = settings.camos[4]; save(); this.stage.dress() }
+  private wearMine(m: NonNullable<Me>) { this.me = m; settings.name = m.name; if (m.look) settings.look = tidyLook(m.look); if (m.camos) settings.camos = m.camos; hold(m.classes ? tidyClasses(m.classes) : settings.classes); save(); this.stage.dress() }
   /** Whoever began a match before the answer came plays it to the end as the guest they were. */
   signedIn(m: NonNullable<Me>) { this.wearMine(m); this.late = true; if (!this.game && !this.coming) this.catchUp() }
   private late = false
@@ -381,12 +383,22 @@ export class App {
   private lastMe = ''
   private tellMe() { const s = JSON.stringify([this.name, settings.look, this.input.using]); if (s === this.lastMe || this.net.state !== 'open') return; this.lastMe = s; this.net.say({ t: 'me', name: settings.name, look: settings.look, pad: this.input.using === 'pad' }) }
   /** Saves here, and with the account a moment later. */
-  changed() { save(); later('keep', () => { this.tellMe(); if (this.me) void api('keep', { look: settings.look, gun: settings.gun, camos: settings.camos }).catch(() => {}) }, 700) }
+  changed() { save(); later('keep', () => { this.tellMe(); if (this.me) void api('keep', { look: settings.look, gun: settings.gun, camos: settings.camos, classes: settings.classes }).catch(() => {}) }, 700) }
   dress() { this.changed(); later('dress', () => this.stage.dress(), 60) }
-  /** Takes a gun, with the camo it was last given. */
-  takeGun(i: number) {
-    settings.gun = i; settings.look.gunCamo = settings.camos[i]; this.dress()
-    if (!this.game) this.net.gun(i); else { this.game.link.gun(i); if (this.game.kind !== 'range') this.toast(`${GUN_NAMES[i]} from your next life.`) }
+  /** When another class is in our hands: in the middle of a life it waits for the next one. */
+  get counts() { const g = this.game; return !g || g.kind === 'range' || (g.alive && g.last?.match[L.Match.phase] === 0) ? 'at once' : 'from your next life' }
+  /** Takes one of the five classes. */
+  takeClass(i: number) {
+    const c = settings.classes, g = this.game
+    if (!c.list[i] || (i === c.at && !g)) return
+    // On the range a gun from the table may be in our hands instead, so the one we have counts as another.
+    this.setClasses({ ...c, at: i }, true)
+  }
+  /** These are the five from now on. Everybody who has to know hears what is in our hands, if that is another gun now. */
+  setClasses(c: Classes, again = false) {
+    const { gun, kit } = settings; hold(c)
+    if (gun === settings.gun && kit === settings.kit && !again) return this.changed()
+    this.dress(); (this.game?.link ?? this.net).gun(settings.gun, settings.kit)
   }
 
   // ---- Every frame ----
@@ -397,7 +409,7 @@ export class App {
     spread.haste = this.load.up
     const g = this.game
     if (g) {
-      if (!this.load.up) g.frame(now, dt); else if (this.load.ask) this.input.poll(dt)
+      if (!this.load.up) { g.frame(now, dt); this.strip.frame() } else if (this.load.ask) this.input.poll(dt)
     } else {
       this.input.poll(dt); this.view.handsOn = false
       const look = this.view.look; look.exposure = this.world?.map.exposure ?? 1; look.hurt = look.blur = look.dark = look.flash = 0
@@ -428,11 +440,12 @@ export class App {
     const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range'
     const d = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, PadButton>)[e.code]
     if (d && !(typing && (d === 'left' || d === 'right'))) { e.preventDefault(); this.steered = true; steer(this.ui, d); return }
-    if (!typing && (e.code === 'KeyQ' || e.code === 'KeyE')) this.turnTab(e.code === 'KeyE' ? 1 : -1)
+    if (typing || e.repeat) return
+    if (e.code === 'KeyQ' || e.code === 'KeyE') this.turnTab(e.code === 'KeyE' ? 1 : -1); else if (this.page.key?.(e.code)) this.steered = true
   }
   private pad(b: PadButton, repeat: boolean) {
     const { ask } = this.load; if (ask) { if (b === 'a') ask.click(); return }
-    if (this.input.playing) { if (b === 'start') this.pause(); return }
+    if (this.input.playing) { if (this.strip.pad(b)) return; if (b === 'start') this.pause(); return }
     this.activeUntil = performance.now() + 1400
     if (this.typer.up) return this.typer.pad(b)
     // No button here can be the key somebody waits for, so any of them calls that off.
@@ -474,7 +487,7 @@ export class App {
   show(name: string, push = true) {
     const now = document.activeElement as HTMLElement | null; if (now && this.ui.contains(now)) this.left[this.screen] = now.dataset.key
     if (push && this.screen && name && this.screen !== name && !['queue', ''].includes(this.screen)) this.stack.push(this.screen)
-    const again = name === this.screen; if (!again && (name === 'pause' || name === 'results')) this.sound.play('open'); this.screen = name; this.put(!again, push ? undefined : this.left[name])
+    const again = name === this.screen; if (!again && (name === 'pause' || name === 'results')) this.sound.play('open'); this.screen = name; if (!again) delete this.tab.class; this.put(!again, push ? undefined : this.left[name])
   }
   /** What was marked on each page when it was left: going back finds it marked again. */
   private left: Record<string, string | undefined> = {}

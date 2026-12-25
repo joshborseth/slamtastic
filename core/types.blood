@@ -53,7 +53,7 @@ pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, vi
 
 /// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
 /// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.
-/// `wall_y` is how high up the wall was that one ran along last. `jam_t` grows while someone is wedged between slopes too steep to stand on.
+/// `kit` is what is on the main gun, see `fit`. `wall_y` is how high up the wall was that one ran along last. `jam_t` grows while someone is wedged between slopes too steep to stand on.
 /// `jump_t` is what is left of the time in which a press of jump still pulls one up a ledge. `cook` is how long a grenade in the hand has left to burn. `fell` is 1 in the very step in which they went down, `cut` is 1 when the last blow met somebody.
 /// `jolt_p` and `jolt_y` are what is left of the flinch from a wound, on its way into the kick. `rest_t` is how long the gun stays up after a shot before one runs on.
 @repr(C) @derive(Copy)
@@ -70,7 +70,7 @@ pub struct Player {
     want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32
     zip: u32, zip_near: u32, zip_at: f32, zip_v: f32, zip_lock: f32, jam_t: f32, wall_y: f32
     jolt_p: f32, jolt_y: f32, rest_t: f32, jump_t: f32, cook: f32, fell: u32, cut: u32
-    obj_a: u32, obj_b: u32
+    obj_a: u32, obj_b: u32, kit: u32
 }
 
 @repr(C) @derive(Copy)
@@ -126,7 +126,7 @@ pub const ON_BODY: u32 = 60000
 @repr(C) @derive(Copy)
 pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, ball: u32 }
 
-/// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target.
+/// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target, 8 a spawn further in, for Team Deathmatch only.
 @repr(C) @derive(Copy)
 pub struct Spot { kind: u32, team: u32, x: f32, y: f32, z: f32, yaw: f32, sx: f32, sy: f32, sz: f32, pad: u32 }
 
@@ -134,6 +134,7 @@ pub const M_ZONE: u32 = 0
 pub const M_FUSE: u32 = 1
 pub const M_DUNK: u32 = 2
 pub const M_RANGE: u32 = 3
+pub const M_TEAM: u32 = 4
 
 /// `phase` 0 is the countdown, 1 is live, 2 is between rounds and 3 is over.
 /// `holder` and `thing_by` are seat numbers or 99, `zone_team` and `winner` are 0, 1, 2 for both and 3 for nobody.

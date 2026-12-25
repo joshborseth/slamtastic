@@ -13,7 +13,7 @@ export class Thumb {
   constructor(core: Core, map = floor) { this.rules = new Rules(core, map) }
   go({ far, gun = 0, ads = 0, help = true, seed = 1, moves = 4.6, walks = 3, idle = false, steps = 420, hidden = false }: Try): Told {
     let dice = seed * 7919 + 13; const rnd = () => (dice = (dice * 48271) % 2147483647) / 2147483647, bell = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73
-    const zoom = 1 + (this.rules.guns[gun][G.zoom] - 1) * ads, near = 40 * (Math.PI / 180) * (1 + (settings.padAds / zoom - 1) * ads), body = { x: bell(), v: 0, to: moves, flip: 0 }, me = { x: 0, v: 0, to: walks, flip: 0 }
+    const zoom = 1 + (this.rules.arsenal.of(gun)[G.zoom] - 1) * ads, near = 40 * (Math.PI / 180) * (1 + (settings.padAds / zoom - 1) * ads), body = { x: bell(), v: 0, to: moves, flip: 0 }, me = { x: 0, v: 0, to: walks, flip: 0 }
     let yaw = 0.26 * (rnd() < 0.5 ? 1 : -1), pitch = 0.03, sx = 0, sy = 0, tx = 0, ty = 0, on = 0, first = -1, jerk = 0, pulled = 0, least = 1; const past: [number, number][] = []
     for (let n = 0; n < steps; n++) {
       const was = [body.x, me.x]

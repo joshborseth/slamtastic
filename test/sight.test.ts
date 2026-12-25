@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { hole } from '../client/gfx/gunskin.ts'
 import { FOE, FRIEND } from '../client/gfx/sides.ts'
 import { SIGHTS, widened } from '../client/gfx/widen.ts'
 import { Feel } from '../client/match/feel.ts'
@@ -26,6 +27,9 @@ test('Whatever colours a player picks, friends and enemies are lit equally stron
   }
   settings.friend = settings.enemy = 0; save()
 })
+
+test('Nothing is cut out of a gun before somebody looks through a scope', () => { expect(hole.value.w).toBe(0) })
+
 test('the crosshair stands where the shots go while the head nods, and the sights stay in the middle', () => {
   const body = { beat: 0, speed: 0, side: 0, up: 0, ground: true, wall: 0, slide: false, jet: false, zip: false, sprint: 0 }, cam = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 200), way = new V(), at = { x: 0, y: 0 }
   for (const ads of [0, 1]) {

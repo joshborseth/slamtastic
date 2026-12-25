@@ -34,7 +34,7 @@ export function account(app: App): Page {
   const name = field('Name', 'name', { class: 'first', value: s.name, placeholder: 'Name', maxLength: 16, autocomplete: 'username', autocapitalize: 'words' }), pass = password(at === LOST ? 'New password' : 'Password', 'pass', at !== KNOWN)
   const code = field('Recovery code', 'code', { placeholder: 'XXXX-XXXX-XXXX-XXXX', maxLength: 24, autocomplete: 'off', autocapitalize: 'characters' })
   const go = async () => {
-    const m = await api<NonNullable<Me> & { code?: string }>(['signup', 'login', 'recover'][at], { name: name.input.value, password: pass.input.value, ...(at === LOST ? { code: code.input.value } : at === NEW ? { look: s.look, gun: s.gun, camos: s.camos } : {}) })
+    const m = await api<NonNullable<Me> & { code?: string }>(['signup', 'login', 'recover'][at], { name: name.input.value, password: pass.input.value, ...(at === LOST ? { code: code.input.value } : at === NEW ? { look: s.look, gun: s.gun, camos: s.camos, classes: s.classes } : {}) })
     const here = app.at === 'account'
     app.signedIn(m); app.tab.account = KNOWN
     app.toast(at === NEW ? `Welcome, ${m.name}.` : `Good to have you back, ${m.name}.`)

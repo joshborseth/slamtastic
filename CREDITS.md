@@ -1,6 +1,6 @@
 # Credits
 
-The maps, camouflages, effects, the grenade, the balaclava, the beanie, the mix, the music and the code were made for Slamtastic. The scripts in `tools/` draw the camouflages from nothing and build every sound out of recordings. Everything below comes from others, with thanks.
+The maps, camouflages, effects, the grenade, the sights, muzzles, grips and laser one can put on a gun, the balaclava, the beanie, the mix, the music and the code were made for Slamtastic. The scripts in `tools/` draw the camouflages from nothing and build every sound out of recordings. Everything below comes from others, with thanks.
 
 The Credits page of the game is made from this file by the build, so keep its shape: `##` is a tab, `###` a group, then a `Licence:` line, a `Changed by us:` line, plain lines, and one `- [Title](link) by Author` for each work. `test/credits.test.ts` checks that shape, and that every model the tools use is named here.
 
@@ -9,7 +9,7 @@ The Credits page of the game is made from this file by the build, so keep its sh
 ### Guns and their sights
 
 Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-Changed by us: taken apart, put on one sheet each, repainted and renamed.
+Changed by us: taken apart, put on one sheet each, repainted and renamed. Their other magazines, longer, doubled and lighter, are made out of their own.
 
 - [SLR AR-15](https://sketchfab.com/3d-models/slr-ar-15-429b6ef8516b46dca8992e78c4bf7a55) by AlexFinsher
 - [Masterpiece Arms 30 SST SMG](https://sketchfab.com/3d-models/masterpiece-arms-30-sst-smg-279c4d07eae4456fa5cc169cc7e00766) by eNse7en

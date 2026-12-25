@@ -28,7 +28,7 @@ export function check(core: Core, map: GameMap, minutes = 20, nav = new Nav(core
 
   // Where people come in, and where they have to go.
   const home = of(1)[0].at, reach = (p: Place) => { const n = nav.near(...p); return n < 0 ? 99 : Math.hypot(nav.spots[n * 3] - p[0], nav.spots[n * 3 + 1] - p[1], nav.spots[n * 3 + 2] - p[2]) }
-  for (const s of [...of(1), ...of(6)]) {
+  for (const s of [...of(1), ...of(6), ...of(8)]) {
     const [x, y, z] = s.at, drop = nav.cast(x, y + 0.5, z, 0, -1, 0, 9) - 0.5
     if (!fits(x, y + 0.02, z, 1.8)) bad.push(`spawn ${say(s.at)} is inside something`)
     else if (drop > 0.6) bad.push(`spawn ${say(s.at)} hangs ${drop.toFixed(1)} m above the floor`)

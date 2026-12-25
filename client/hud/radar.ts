@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { GameMap, Ground } from '../../shared/map.ts'
 import { inset } from './body.ts'
-import { ALARM, HOT, INK, NIGHT, OURS, THEIRS, WHITE, type Ink } from './ink.ts'
+import { HOT, INK, NIGHT, OURS, THEIRS, WHITE, type Ink } from './ink.ts'
 import { ease } from './say.ts'
 import { toneOf } from './top.ts'
 import type { Dot, Frame } from './types.ts'
@@ -65,21 +65,48 @@ export class Radar {
       const dx = q.at.x - f.me.x, dz = q.at.z - f.me.z; let x = cx + dx * cos - dz * sin, y = cy + dx * sin + dz * cos; const far = Math.max(Math.abs(x - cx) / (right - cx), y < cy ? (cy - y) / (cy - top) : (y - cy) / (low - cy)); if (far > 1) { x = cx + (x - cx) / far; y = cy + (y - cy) / far }
       if (q.letter) d.text('lead', q.letter, x, y, toneOf(q.tone), 1, 0.5, 0.85, 1); else d.sign(q.icon, x, y, 1.55 * E, toneOf(q.tone), 1, 1)
     }
+    for (const q of f.pings) {
+      const dx = q.at.x - f.me.x, dz = q.at.z - f.me.z; let x = cx + dx * cos - dz * sin, y = cy + dx * sin + dz * cos; const far = Math.max(Math.abs(x - cx) / (right - cx), y < cy ? (cy - y) / (cy - top) : (y - cy) / (low - cy)); if (far > 1) { x = cx + (x - cx) / far; y = cy + (y - cy) / far }
+      const a = Math.max(0, Math.min(1, (q.life - q.age) / 0.6)), c = q.danger ? THEIRS : OURS
+      if (q.age < 1.2) { const beat = (q.age % 0.6) / 0.6, o = (0.45 + 1.55 * ease(beat)) * E; d.arc(x, y, o - 0.08 * E, o + 0.08 * E, 0, 4, c, (1 - beat) * (1 - q.age / 1.2) * a) }
+      if (q.danger) { d.sign('diamond', x, y, 1.15 * E, c, a, 1); d.sign('fight', x, y, 0.58 * E, 0x1d0503, a, 0) }
+      else d.sign('ping', x, y, 1.3 * E, c, a, 1)
+    }
+    for (const q of f.falls) {
+      const dx = q.x - f.me.x, dz = q.z - f.me.z, x = cx + dx * cos - dz * sin, y = cy + dx * sin + dz * cos, r = 0.45 * E
+      if (x < x0 - r || y < y0 - r || x > x0 + w + r || y > y0 + h + r) continue
+      const fade = Math.max(0, 1 - q.age / 3); this.cross(d, x, y, fade * 0.8); this.deathPulse(d, x, y, q.age)
+    }
     for (const p of f.dots) if (p.ours || p.loud > 0) { const dx = p.x - f.me.x, dz = p.z - f.me.z; this.dot(d, p, cx + dx * cos - dz * sin, cy + dx * sin + dz * cos, yaw, x0, y0, w, h) }
     d.sign('dart', cx, cy, 1.05 * E, WHITE, 1, 1); d.within(false)
     // Which way is north, and four corners.
     const sn = Math.sin(yaw), cs = Math.cos(yaw), r = 1 / Math.max(Math.abs(sn) / (w / 2 - 0.7 * E), cs > 0 ? cs / (cy - y0 - 0.7 * E) : -cs / (y0 + h - cy - 0.7 * E)); d.text('tiny', 'N', cx + sn * r, cy - cs * r, HOT, 1, 0.5, 1, 1)
     const l = 1.4 * E, t = Math.max(1, Math.round(0.11 * E)); d.slab(x0, y0, l, t, INK, 0.7); d.slab(x0, y0, t, l, INK, 0.7); d.slab(x0 + w - l, y0 + h - t, l, t, INK, 0.7); d.slab(x0 + w - t, y0 + h - l, t, l, INK, 0.7)
   }
+  private cross(d: Ink, x: number, y: number, a: number) {
+    const { E } = d
+    d.line(x - 0.26 * E, y - 0.26 * E, x + 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7 * a); d.line(x + 0.26 * E, y - 0.26 * E, x - 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7 * a)
+    d.line(x - 0.24 * E, y - 0.24 * E, x + 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, a); d.line(x + 0.24 * E, y - 0.24 * E, x - 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, a)
+  }
+  /** Three pulse rings over three seconds when a teammate falls. */
+  private deathPulse(d: Ink, x: number, y: number, age: number) {
+    if (age < 0 || age >= 3) return
+    const { E } = d, beat = age % 1, fade = 1 - age / 3, o = (0.45 + 2.35 * ease(beat)) * E
+    d.arc(x, y, o - 0.1 * E, o + 0.1 * E, 0, 4, OURS, (1 - beat) * (0.35 + 0.65 * fade))
+    if (beat < 0.35) { const flash = (1 - beat / 0.35) * fade; d.line(x - 0.28 * E, y - 0.28 * E, x + 0.28 * E, y + 0.28 * E, 0.14 * E, WHITE, flash); d.line(x + 0.28 * E, y - 0.28 * E, x - 0.28 * E, y + 0.28 * E, 0.14 * E, WHITE, flash) }
+  }
   private dot(d: Ink, p: Dot, x: number, y: number, yaw: number, x0: number, y0: number, w: number, h: number) {
     const { E } = d, r = 0.45 * E; if (x < x0 - r || y < y0 - r || x > x0 + w + r || y > y0 + h + r) return
-    if (p.dead) { if (p.ours) { if (p.fell < 1.3) { const k = p.fell / 1.3, o = (0.5 + 2.6 * ease(k)) * E; d.arc(x, y, o - 0.1 * E, o + 0.1 * E, 0, 4, ALARM, 1 - k) } d.line(x - 0.26 * E, y - 0.26 * E, x + 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x + 0.26 * E, y - 0.26 * E, x - 0.26 * E, y + 0.26 * E, 0.24 * E, NIGHT, 0.7); d.line(x - 0.24 * E, y - 0.24 * E, x + 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8); d.line(x + 0.24 * E, y - 0.24 * E, x - 0.24 * E, y + 0.24 * E, 0.11 * E, OURS, 0.8) } return }
-    // Whoever carries something already has its sign on the map. A friend blinks white with every shot and red when hit.
-    if (p.carry) return
+    if (p.dead) { if (p.ours) { this.cross(d, x, y, 0.8); this.deathPulse(d, x, y, p.fell) } return }
+    // A friend flashes white when shooting and in enemy colour when hit (even while carrying).
     if (p.ours) {
-      const shot = Math.max(0, 1 - p.shot / 0.35), hurt = Math.max(0, 1 - p.hurt / 0.6), c = hurt > shot ? ALARM : WHITE, k = Math.max(shot, hurt); d.sign('dart', x, y, (0.86 + 0.3 * k) * E, OURS, 1, 1, yaw - p.yaw)
-      if (k > 0) { const o = (0.65 + (1 - k) * 0.75) * E; d.sign('dart', x, y, (0.86 + 0.3 * k) * E, c, k, 0, yaw - p.yaw); d.arc(x, y, o - 0.07 * E, o + 0.07 * E, 0, 4, c, k) } return
+      const shot = Math.max(0, 1 - p.shot / 0.45), hurt = Math.max(0, 1 - p.hurt / 0.65), c = hurt > shot ? THEIRS : WHITE, k = Math.max(shot, hurt)
+      if (!p.carry) d.sign('dart', x, y, (0.86 + 0.32 * k) * E, OURS, 1, 1, yaw - p.yaw)
+      if (k > 0) { const o = (0.65 + (1 - k) * 0.85) * E; if (!p.carry) d.sign('dart', x, y, (0.86 + 0.32 * k) * E, c, k, 0, yaw - p.yaw); d.arc(x, y, o - 0.08 * E, o + 0.08 * E, 0, 4, c, k) }
+      return
     }
+    // Whoever carries something already has its sign on the map.
+    if (p.carry) return
     // Enemies are diamonds, so they never depend on the colour alone. The ring is the noise they made.
     const a = Math.min(1, p.loud * 1.6), o = (0.4 + (1 - p.loud) * 1.05) * E; d.arc(x, y, o - 0.05 * E, o + 0.05 * E, 0, 4, THEIRS, a * p.loud); d.sign('diamond', x, y, 0.96 * E, THEIRS, a, 1)
     // Higher or lower than we are.

@@ -2,6 +2,7 @@
  *  bun tools/crowd.ts [how many] [mode, -1 for any] [seconds] [lobby code] */
 import { Heard } from '../shared/changes.ts'
 import { Core } from '../shared/core.ts'
+import { anyKit } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { anyLook } from '../shared/look.ts'
 import { MAINS } from '../shared/modes.ts'
@@ -20,7 +21,7 @@ export class Client {
   private brain: Brain | null = null; private heard = new Heard()
   constructor(readonly name: string, readonly say: (c: Client) => void) {
     this.ws = new WebSocket(url); this.ws.binaryType = 'arraybuffer'
-    this.ws.onopen = () => { this.ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name, look: anyLook(), gun: MAINS[Math.floor(Math.random() * MAINS.length)], pad: Math.random() < 0.5 })); say(this) }
+    this.ws.onopen = () => { const gun = MAINS[Math.floor(Math.random() * MAINS.length)]; this.ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name, look: anyLook(), gun, kit: anyKit(gun), pad: Math.random() < 0.5 })); say(this) }
     this.ws.onmessage = e => {
       if (typeof e.data !== 'string') { this.last = readSnapshot(this.heard.read(new Uint8Array(e.data as unknown as ArrayBuffer))); this.snaps++; this.bytes += (e.data as unknown as ArrayBuffer).byteLength; for (const x of this.last.events) if (x.kind === L.E_KILL && x.a === this.info?.seat) this.kills++; return }
       const m = JSON.parse(e.data) as ToClient

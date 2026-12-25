@@ -99,7 +99,7 @@ export class Sound {
   }
   private roomy = false; private refused = false
   /** Fetches what a match needs, and unpacks what must not wait. */
-  async ready() { clearTimeout(this.leaving); await Promise.all([this.bank.warm('game', n => !LATER.test(n)), this.bank.load('voice')]); await this.rooms() }
+  async ready() { clearTimeout(this.leaving); await Promise.all([this.bank.warm('game', n => !LATER.test(n)), this.bank.warm('hush', () => true), this.bank.load('voice')]); await this.rooms() }
   private leaving = 0
   private levels() {
     const c = this.ctx; if (!c) return
@@ -185,7 +185,9 @@ export class Sound {
   private hushed(x: Live, time = 0.012) { const t = this.ctx!.currentTime; x.gain.gain.setTargetAtTime(0, t, time); x.src.stop(t + time * 6); x.ends = Math.min(x.ends, t + time * 6); this.live = this.live.filter(y => y !== x) }
 
   /** A gun going off. Without a place it is the one in our own hands. `left` is how much of its magazine is still there, 0 to 1. */
-  shot(gun: number, o: { at?: At; foe?: boolean; left?: number } = {}) {
+  shot(gun: number, o: { at?: At; foe?: boolean; left?: number; hush?: boolean } = {}) {
+    // Through a suppressor it is a cough and the gun's own works: plain from near by, lost across a yard, and nothing rings.
+    if (o.hush) { this.put(`${GUN_SOUND[gun]}_hush`, o.at ? { as: o.foe === false ? 'hush_mate' : 'hush_near', at: o.at } : { as: 'hush' }); if (!o.at && (o.left ?? 1) < 0.25) this.put('dry', { gain: 0.35 + (0.25 - o.left!) * 2.4 }); return }
     const name = GUN_SOUND[gun], size = SIZE[gun], at = o.at, more = times(OWN[gun]), is = this.space.is, place = PLACES.reduce((a, b) => (is[b] > is[a] ? b : a)); if (!this.ctx) return
     if (!at) {
       this.put(name, { as: 'gun', gain: more })

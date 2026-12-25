@@ -8,9 +8,11 @@ import { brotliDecompressSync } from 'node:zlib'
 import { Net } from '../client/link.ts'
 import { credits } from '../client/ui/credits.ts'
 import { easy, Gate, place, Turns } from '../server/guard.ts'
-import { Store } from '../server/store.ts'
+import { classesOf, Store } from '../server/store.ts'
+import { READY } from '../shared/classes.ts'
+import * as L from '../shared/layout.ts'
 import { plain } from '../shared/look.ts'
-import { hourName, hoursOf, PLAY_MAPS, setupFor, tidySetup } from '../shared/modes.ts'
+import { hourName, hoursOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, setupFor, tidySetup } from '../shared/modes.ts'
 import { Heard } from '../shared/changes.ts'
 import { packCommands, PROTOCOL, readSnapshot, type Snapshot, type ToClient, type ToServer } from '../shared/net.ts'
 
@@ -28,9 +30,9 @@ afterAll(() => server.kill())
 class Guest {
   heard: ToClient[] = []; snaps = 0; last: Snapshot | null = null; closed = false; private lines = new Heard(); private ws: WebSocket; private wait: (() => void)[] = []
   /** `cookie` can be other headers as well. */
-  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string) {
+  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string, gun = 0, kit = 0) {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`, { headers: typeof cookie === 'string' ? (cookie ? { cookie } : {}) : cookie } as never); this.ws.binaryType = 'arraybuffer'
-    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), gun: 0, pad: false, key })
+    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), gun, kit, pad: false, key })
     this.ws.onmessage = e => { if (typeof e.data === 'string') this.heard.push(JSON.parse(e.data)); else { this.last = readSnapshot(this.lines.read(new Uint8Array(e.data as ArrayBuffer))); this.snaps++ } for (const f of this.wait.splice(0)) f() }
     this.ws.onclose = () => { this.closed = true; for (const f of this.wait.splice(0)) f() }
   }
@@ -235,6 +237,31 @@ test('accounts from before there were codes go on working, and can get one', asy
   } finally { s.end(); for (const x of ['', '-wal', '-shm']) rmSync(file + x, { force: true }) }
 })
 
+test('accounts: the five classes are kept and come back on any computer, and strange ones are put right', async () => {
+  const here = await at('198.51.100.7', 'Five Plates', 'signup'), kept = { at: 2, list: READY.map((c, i) => ({ ...c, name: `Mine ${i}` })) }
+  expect(here.got.classes).toBeNull()
+  await here('keep', { look: plain(), gun: 0, camos: [], classes: kept }); expect((await here('me')).body.classes).toEqual(kept)
+  expect((await at('198.51.100.8', 'Five Plates')).got.classes).toEqual(kept)
+  // A page from before there were classes cannot wipe them.
+  await here('keep', { look: plain(), gun: 1, camos: [] }); expect((await here('me')).body.classes).toEqual(kept)
+  await here('keep', { look: plain(), gun: 1, camos: [], classes: { at: 77, list: [{ gun: 4, kit: 1e9, name: ['x'] }] } })
+  expect((await here('me')).body.classes).toEqual({ at: 0, list: [{ name: '', gun: 0, kit: 0 }, ...READY.slice(1)] })
+  const fresh = await post('/api/signup', { name: 'Dotterel', password: 'long enough', look: plain(), gun: 2, camos: [], classes: kept }, { 'x-forwarded-for': '198.51.100.9' }); expect((await fresh.json()).classes).toEqual(kept)
+})
+test('accounts from before there were classes keep their gun, first and in hand', async () => {
+  const file = `${tmpdir()}/slam-guns-${process.pid}.db`, old = new Database(file)
+  old.run('CREATE TABLE account (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, pass TEXT NOT NULL, look TEXT, gun INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL)')
+  const pass = await Bun.password.hash('password'), add = old.query('INSERT INTO account (name, pass, look, gun, made) VALUES (?, ?, ?, ?, 0)')
+  add.run('Marksman', pass, JSON.stringify(plain()), 3); add.run('Nobody yet', pass, null, 0); old.close()
+  const s = new Store(file)
+  try {
+    const a = (await s.logIn('Marksman', 'password'))!, c = classesOf(a)!
+    expect([c.at, c.list[0], c.list.length]).toEqual([0, { name: '', gun: 3, kit: 0 }, 5]); expect(classesOf((await s.logIn('Nobody yet', 'password'))!)).toBeNull()
+    s.keep(a, { look: plain(), gun: 3, camos: [], classes: { ...c, at: 4 } }); const again = (await s.logIn('Marksman', 'password'))!
+    expect(classesOf(again)).toEqual({ ...c, at: 4 }); expect(again.gun).toBe(c.list[4].gun)
+  } finally { s.end(); for (const x of ['', '-wal', '-shm']) rmSync(file + x, { force: true }) }
+})
+
 test('quick play: warms up alone, starts when somebody comes, and eight at once share one match', async () => {
   const a = new Guest('Ada'); await a.until('welcome'); a.say({ t: 'quick', mode: 0 })
   expect((await a.until('match')).warm).toBe(true)
@@ -245,6 +272,30 @@ test('quick play: warms up alone, starts when somebody comes, and eight at once 
   expect(who.who.filter(w => w.team === 0).length).toBe(4)
   await Bun.sleep(500); expect(more.every(g => g.snaps > 15 && g.last!.seen.length === 8)).toBe(true)
   for (const g of [a, ...more]) g.close()
+})
+
+test('quick play: Team Deathmatch is a mode like the others, a number that is none is any of them', async () => {
+  const a = new Guest('Tess'), b = new Guest('Tor'); await a.until('welcome'); await b.until('welcome')
+  a.say({ t: 'quick', mode: 4 }); await a.until('match'); b.say({ t: 'quick', mode: 4 })
+  const m = await b.until('match'); expect(m.mode).toBe(4); expect(m.kind).toBe('casual'); expect(m.warm).toBe(false)
+  for (const g of [a, b]) g.close()
+  for (const mode of [3, 5, -1, 1.5]) { const c = new Guest('Odd'); await c.until('welcome'); c.say({ t: 'quick', mode }); expect(PLAY_MODES).toContain((await c.until('match')).mode); c.close() }
+})
+
+test('a private Team Deathmatch goes to the score its host wants', async () => {
+  const host = new Guest('Count'), pal = new Guest('Pal'); await host.until('welcome'); await pal.until('welcome'); host.say({ t: 'host' })
+  pal.say({ t: 'join', code: (await host.until('lobby')).lobby.code }); await host.until('lobby', x => x.lobby.people.length === 2)
+  host.say({ t: 'setup', setup: { mode: 4, map: 'drydock' } }); expect((await host.until('lobby', x => x.lobby.setup.mode === 4)).lobby.setup).toMatchObject({ limit: 50, minutes: 10 })
+  host.say({ t: 'setup', setup: { limit: 25, minutes: 5 } }); host.say({ t: 'setup', setup: { mode: 3 } }); await host.until('lobby', x => x.lobby.setup.limit === 25)
+  host.say({ t: 'start' }); expect(await host.until('match')).toMatchObject({ mode: 4, limit: 25 })
+  for (const end = Date.now() + 20000; !host.last && Date.now() < end;) await Bun.sleep(50)
+  expect(host.last!.match[L.Match.limit]).toBe(25); expect(host.last!.match[L.Match.mode]).toBe(4)
+  for (const g of [host, pal]) g.close()
+})
+
+test('quick play goes round all four modes and comes back to the first', () => {
+  const seen = [0]; for (let m = modeAfter(0); m !== 0 && seen.length < 9; m = modeAfter(m)) seen.push(m)
+  expect(seen.sort()).toEqual([...PLAY_MODES].sort()); expect(seen).not.toContain(L.M_RANGE); expect(PLAY_MODES.every(m => MODES[m].limit > 0)).toBe(true)
 })
 
 test('where somebody plays next is told ahead, so their page can have the map by then', async () => {
@@ -335,10 +386,30 @@ test('floods are cut off, and one place cannot take every line', async () => {
   for (const g of [...many, other]) g.close()
 })
 
+test('team pings over the wire reach teammates only and never the other side', async () => {
+  const host = new Guest('PingA'), mate = new Guest('PingB'), foe = new Guest('PingC')
+  for (const g of [host, mate, foe]) await g.until('welcome')
+  host.say({ t: 'host' }); const code = (await host.until('lobby')).lobby.code
+  mate.say({ t: 'join', code }); foe.say({ t: 'join', code })
+  await host.until('lobby', x => x.lobby.people.length === 3)
+  // Put host and mate on team 0, foe on team 1.
+  mate.say({ t: 'side', team: 0 }); foe.say({ t: 'side', team: 1 })
+  await host.until('lobby', x => x.lobby.people.filter(p => p.team === 0).length === 2 && x.lobby.people.filter(p => p.team === 1).length === 1)
+  host.say({ t: 'setup', setup: { mode: 0, map: 'drydock' } }); host.say({ t: 'start' })
+  for (const g of [host, mate, foe]) await g.until('match')
+  for (const end = Date.now() + 10000; !host.last && Date.now() < end;) await Bun.sleep(30)
+  // Look down at the ground so the ray is guaranteed to hit solid ground.
+  host.say({ t: 'mark', yaw: 0, pitch: -0.6, danger: false })
+  const gotA = await host.until('mark'), gotB = await mate.until('mark')
+  expect(gotA.by).toBe(gotB.by); expect(gotA.danger).toBe(false)
+  await Bun.sleep(150); expect(foe.heard.some(m => m.t === 'mark')).toBe(false)
+  for (const g of [host, mate, foe]) g.close()
+})
+
 test('noise does not bring it down', async () => {
   const g = new Guest('Loud'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
   g.send(new Uint8Array([9, 9, 9]).buffer); g.send(new Uint8Array([1, 200]).buffer); g.send(packCommands([{ seq: 4e9, keys: 65535, mx: 9, my: -9, yaw: 1e4, pitch: 99, view: 1e9 }]))
-  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
+  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'gun', gun: 0, kit: 'x' }, { t: 'gun', gun: 0, kit: 1e99 }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: 'mark', yaw: 'x', pitch: NaN }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
   await Bun.sleep(300); expect((await fetch(`${HTTP}/api/me`)).status).toBe(200)
   const after = new Guest('After'); await after.until('welcome'); after.say({ t: 'quick', mode: 0 }); await after.until('match'); g.close(); after.close()
 })

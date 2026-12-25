@@ -2,13 +2,14 @@
 import { join, normalize } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
-import { tidyCamos, tidyLook, tidyText } from '../shared/look.ts'
-import { MAINS, mainOr } from '../shared/modes.ts'
+import { tidyLook, tidyText } from '../shared/look.ts'
+import { tidyKit } from '../shared/kits.ts'
+import { isMode, MAINS, mainOr } from '../shared/modes.ts'
 import { Sent } from '../shared/changes.ts'
 import { PROTOCOL, readCommands, type ToServer } from '../shared/net.ts'
 import { Hall, Person, type Line } from './arena.ts'
 import { easy, fold, Gate, place, Turns } from './guard.ts'
-import { Store, type Account } from './store.ts'
+import { classesOf, Store, type Account } from './store.ts'
 
 const root = join(import.meta.dir, '..'), port = Number(process.env.PORT ?? 5190)
 const store = new Store(process.env.SLAM_DB ?? join(root, 'data/slam.db'))
@@ -32,7 +33,7 @@ setInterval(() => { tries.clear(); calls.clear(); gate.clear() }, 600e3)
 const count = (m: Map<string, number>, who: string, by = 1) => { const n = (m.get(who) ?? 0) + by; if (n > 0) m.set(who, n); else m.delete(who); return n }
 
 /** What the page may know about an account. `safe` is whether it has a recovery code; `code` is there only when it is new. */
-const profile = (a: Account & { code?: string }) => ({ name: a.name, look: a.look ? JSON.parse(a.look) : null, gun: a.gun, camos: a.camos ? JSON.parse(a.camos) : null, safe: !!a.safe, ratings: store.ratings(a.id), code: a.code })
+const profile = (a: Account & { code?: string }) => ({ name: a.name, look: a.look ? JSON.parse(a.look) : null, camos: a.camos ? JSON.parse(a.camos) : null, classes: classesOf(a), safe: !!a.safe, ratings: store.ratings(a.id), code: a.code })
 const LATER = 'Too many tries. Wait ten minutes.', LATER_HERE = 'Too many tries for this name. Wait ten minutes, or use your recovery code.', BUSY = 'Very many people are logging in right now. Try again in a moment.'
 /** What is wrong with a new password, if anything is. */
 const wrong = (password: string, name: string) => password.length < 8 ? 'Use a password with 8 characters or more.' : password.length > 200 ? 'That password is too long.' : easy(password, name) ? 'That password is too easy to guess. Pick another.' : ''
@@ -74,7 +75,7 @@ async function api(q: Request, path: string, from: string): Promise<Response> {
     if (path === '/api/recover') { const a = sure ? await turns.take(() => store.recover(name, code, pass), true) : null; if (!a) return json({ error: 'That name and code do not fit together. A code works once.' }, 401); cutOff(a.id); return enter(a) }
     const a = await turns.take(() => store.signUp(name, pass))
     if (!a) return json({ error: 'That name is taken.' }, 409)
-    if (b.look) { a.look = JSON.stringify(tidyLook(b.look)); a.gun = mainOr(b.gun); a.camos = JSON.stringify(tidyCamos(b.camos)); store.keep(a.id, a.look, a.gun, a.camos) }
+    if (b.look) store.keep(a, b)
     return enter(a)
   }
   if (path === '/api/logout') { if (me && b.all === true) store.closeAll(me.id); leave(); return json({}, 200, [bake(q, '', 0)]) }
@@ -87,7 +88,7 @@ async function api(q: Request, path: string, from: string): Promise<Response> {
     if (!(await turns.take(() => store.setPassword(me.id, pass, next, token), true))) return json({ error: 'That is not your old password.' }, 401)
     right(); cutOff(me.id); return json({}, 200, [bake(q, store.mark(me.name), 365, 'slam_known')])
   }
-  if (path === '/api/keep') { if (!me) return json({ error: 'Log in first.' }, 401); store.keep(me.id, JSON.stringify(tidyLook(b.look)), mainOr(b.gun), JSON.stringify(tidyCamos(b.camos))); return json({}) }
+  if (path === '/api/keep') { if (!me) return json({ error: 'Log in first.' }, 401); store.keep(me, b); return json({}) }
   return json({ error: 'Not found' }, 404)
 }
 
@@ -170,7 +171,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     if (p) return
     if (m.v !== PROTOCOL) return void ws.send(JSON.stringify({ t: 'old' }))
     const account = store.who(d.token), who = hall.back(m.key, account) ?? new Person(null)
-    who.account = account; dress(who, m); who.gun = mainOr(m.gun)
+    who.account = account; dress(who, m); who.gun = mainOr(m.gun); who.kit = tidyKit(m.gun, m.kit)
     const old = who.line, sent = new Sent()
     d.person = who; who.gone = 0; hall.people.set(who.key, who)
     d.line = who.line = {
@@ -188,7 +189,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
   if (!p) return
   if ((d.spent += DEAR.get(m.t) ?? 0) > BUDGET) return ws.close(1008, 'Too chatty')
   switch (m.t) {
-    case 'quick': return hall.quick(p, [0, 1, 2].includes(m.mode) ? m.mode : -1)
+    case 'quick': return hall.quick(p, isMode(m.mode) ? m.mode : -1)
     case 'ranked': if ((m.queue === 'duel' || m.queue === 'squad') && (m.input === 'pad' || m.input === 'mouse')) hall.rank(p, m.queue, m.input); return
     case 'leave': hall.free(p); return p.tell({ t: 'home' })
     case 'host': return hall.host(p)
@@ -196,9 +197,10 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     case 'setup': return hall.set(p, m.setup)
     case 'side': return hall.side(p, m.team)
     case 'start': return hall.start(p)
-    case 'gun': if (MAINS.includes(m.gun)) { p.gun = m.gun; p.arena?.sim.gun(p.seat, m.gun) } return
+    case 'gun': if (MAINS.includes(m.gun)) { p.gun = m.gun; p.kit = tidyKit(m.gun, m.kit); p.arena?.sim.gun(p.seat, p.gun, p.kit); p.arena?.tellWho(); p.lobby?.spread() } return
     case 'ready': return p.arena?.done(p)
     case 'me': dress(p, m); p.arena?.tellWho(); p.lobby?.spread(); return
+    case 'mark': if (Number.isFinite(m.yaw) && Number.isFinite(m.pitch)) p.arena?.mark(p, m.yaw, m.pitch, m.danger === true); return
     case 'ping': return p.tell({ t: 'pong', at: typeof m.at === 'number' && Number.isFinite(m.at) ? m.at : 0, online: hall.online, modes: hall.modes, soon: hall.soon(p) })
   }
 }

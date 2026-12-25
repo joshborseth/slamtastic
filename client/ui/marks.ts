@@ -11,6 +11,8 @@ const MARKS = [
   `${ring(33, 41, 100, 260, 50, 50)}M50 8 66 17V35L50 44 34 35V17ZM50 52 60 62H54V78H46V62H40Z`,
   // Range: a target
   `${ring(38, 46)}${ring(20, 28)}${disc(9)}`,
+  // Team Deathmatch: a skull between two sides
+  `${ring(41, 48, 20, 160)}${ring(41, 48, 200, 340)}M50 20.6C67.2 20.6 77.7 32.5 77.7 47 77.7 56.3 73.8 62.2 67.2 65.5L65.8 78.7H56.6V70.8H52.6V78.7H47.4V70.8H43.4V78.7H34.2L32.8 65.5C26.2 62.2 22.3 56.3 22.3 47 22.3 32.5 32.8 20.6 50 20.6ZM28.9 47 44.7 51C44.7 58.9 31.5 60.2 28.9 47ZM71.1 47 55.3 51C55.3 58.9 68.5 60.2 71.1 47ZM50 57.6 53.3 64.9H46.7Z`,
 ]
 export function modeMark(mode: number, cls = 'sign') {
   const box = document.createElement('div'); box.className = cls

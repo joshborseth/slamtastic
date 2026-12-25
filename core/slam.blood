@@ -197,7 +197,7 @@ pub fn shows_out(world: [u32], x: f32, y: f32, z: f32, body: [Pose]) -> u32 { if
 pub fn fits_out(world: [u32], x: f32, y: f32, z: f32, h: f32) -> u32 { if fits(open(world), x, y, z, h) { 1 } else { 0 } }
 
 @export("slam_gun")
-pub fn gun_out(id: u32, mut out: [Gun]) { out[0] = gun(id) }
+pub fn gun_out(id: u32, kit: u32, mut out: [Gun]) { out[0] = fit(id, kit) }
 
 /// Help for a stick: how much to slow the turn while the sight is on somebody, and how far to turn along with how they pass by.
 /// It is strongest where most fights are, from 8 to 26 metres, and weak at arm's length. It fades as a strong scope comes up, only knows whom the

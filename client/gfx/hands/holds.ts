@@ -1,4 +1,5 @@
 /** How each gun is held, how it kicks, and which moves belong to it. Lengths in metres, turns in radians, frames 30 a second. */
+import { FOREGRIP, GRIP, partOf, QUICKDRAW, SIGHT } from '../../../shared/kits.ts'
 import type { SetName, Spot } from './moves.ts'
 
 export type N3 = readonly [number, number, number]
@@ -74,3 +75,14 @@ export const HOLDS: Hold[] = [
   { set: 'lmg', cup: 'carbine', rest: { at: [0, 0, 0], turn: [0.1, 0.15, -0.25], arm: [0.3, 0.6, -0.75], thumb: [[-0.518, 0.281, -0.075], [0.095, -0.173, -0.008]], curl: [1, 1.6, 1.5] }, fit: { grip: [0, 0.014, 0] }, hip: [0.13, -0.19, -0.4], turn: [0.04, 0.1, -0.08], eye: 0.085, show: LIFT, kick: { back: 0.031, up: 0.034, side: 0.016, twist: 0.028, home: 0.09, push: 0.005, calm: 0.064 },
   acts: { reload: [[0, 'reload', 0], [1, 'reload', 172]], empty: [[0, 'reload', 0], [1, 'reload', 172]], raise: [[0, 'raise', 0], [1, 'raise', 28]], check: [[0, 'reload', 2], [0.6, 'reload', 24], [1, 'reload', 2]] } },
 ]
+/** The left hand on a grip under the fore end: a fist round an upright one, or laid against an angled one. The same on every gun, for the grip is. */
+export const FISTS: Rest[] = [
+  { at: [-0.0218, -0.0102, 0.0003], turn: [0.768, -0.664, -1.81], arm: [0.35, 0.65, -0.7], thumb: [[0.3, 0.1, -0.05], [0.2, 0, 0]], curl: [1.9, 1.8, 1.3] },
+  { at: [0.0016, -0.0142, 0.0003], turn: [0.562, 0.107, -0.225], arm: [0.35, 0.65, -0.7], thumb: [[-0.5, 0.24, -0.07], [0.1, -0.2, 0]], curl: [1.5, 1.45, 1.3] },
+]
+/** How a gun is held with these parts on it. */
+export function holdOf(id: number, kit: number): Hold {
+  const grip = partOf(kit, GRIP), hold = grip === FOREGRIP || grip === QUICKDRAW ? { ...HOLDS[id], cup: 'carbine' as const, rest: FISTS[grip - 1] } : HOLDS[id]
+  // These sights have wide windows as they are: from a little further back more of the world is seen beside them.
+  return partOf(kit, SIGHT) ? { ...hold, eye: Math.max(hold.eye, 0.095) } : hold
+}
