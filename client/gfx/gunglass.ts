@@ -48,3 +48,5 @@ export const darkGlass = lit(new THREE.MeshStandardMaterial({ color: 0xffffff, m
     ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.25;'],
   ],
 })
+/** A pane of each kind. The full guns of others bring theirs in the middle of a match, and by then the card should know them. */
+export const panes = () => { const g = new THREE.PlaneGeometry(), all = new THREE.Group(); all.add(...[sightGlass[0], frontGlass, darkGlass].map(m => new THREE.Mesh(g, m))); return { all, dispose() { all.removeFromParent(); g.dispose() } } }

@@ -9,6 +9,7 @@ import type { Story } from './app.ts'
 import type { Sound } from './audio.ts'
 import { Effects } from './gfx/fx.ts'
 import { picturesReady } from './gfx/fx/pictures.ts'
+import { panes } from './gfx/gunglass.ts'
 import { stock } from './gfx/guns.ts'
 import { spread } from './gfx/spread.ts'
 import { shared } from './gfx/materials.ts'
@@ -91,11 +92,11 @@ export class Game {
     this.stocked = stock([settings.look, ...this.who.map(w => w.look)], [settings.gun, ...this.who.map(w => w.gun)], this.begun, this.view.sharedMemory || this.view.quality === 'competitive')
     await Promise.all([picturesReady(), this.stocked, this.sound.ready(), this.eyes.ready, this.pov.ready, this.trainer?.ready, ...[...this.people.all.values()].flatMap(o => [o.man.ready, o.man.arm(o.who?.gun ?? 0, o.who?.look)])])
     step(0.5)
-    this.group.add(slug); slug.visible = true; this.fx.rehearse(this.view.camera.position)
+    const glass = panes(); this.group.add(slug, glass.all); slug.visible = true; this.fx.rehearse(this.view.camera.position)
     const shown: THREE.Object3D[] = []; this.group.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o) } })
     await this.view.warm(); step(0.8); await this.view.rehearse(this.group); step(0.95)
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
-    for (const o of shown) o.visible = false; slug.visible = false; this.fx.clear()
+    for (const o of shown) o.visible = false; slug.visible = false; glass.dispose(); this.fx.clear()
     if (this.last && this.alive && !this.trainer) await wayAhead(this)
     letGo(); this.late = []; this.ready = true; spread.gentle = true; this.begin()
   }
