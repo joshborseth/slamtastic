@@ -1,9 +1,9 @@
 /** The bars and the plain words of the class page, against the rules themselves: every kit a gun can carry, and every part tried on it. */
 import { expect, test } from 'bun:test'
-import { cap, STATS } from '../client/ui/bars.ts'
+import { against, cap, STATS } from '../client/ui/bars.ts'
 import { Arsenal } from '../shared/arsenal.ts'
 import { Core } from '../shared/core.ts'
-import { kitsFor, partInfo, partOf, partsFor, SLOTS, withPart } from '../shared/kits.ts'
+import { kitsFor, partInfo, partsFor, SLOTS, withPart } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { MAINS } from '../shared/modes.ts'
@@ -34,10 +34,8 @@ const moved = (now: Numbers, was: Numbers) => STATS.flatMap(s => { const d = Mat
 test('with every part on every kit, the sentences are true and the bars show just what they say', () => {
   let tried = 0
   for (const gun of MAINS) for (const kit of kitsFor(gun)) for (const slot of SLOTS.keys()) {
-    if (partOf(kit, slot)) continue
-    const was = guns.of(gun, kit)
     for (const part of partsFor(gun, slot).slice(1)) {
-      const now = guns.of(gun, withPart(kit, slot, part)), { name, gives, takes } = partInfo(gun, slot, part), at = `${name} on gun ${gun} with ${kit.toString(16)}`; tried++
+      const now = guns.of(gun, withPart(kit, slot, part)), was = guns.of(gun, against(kit, slot, part)), { name, gives, takes } = partInfo(gun, slot, part), at = `${name} on gun ${gun} with ${kit.toString(16)}`; tried++
       for (const says of [gives, takes]) { expect([at, says, says in MEANS]).toEqual([at, says, true]); expect([at, says, MEANS[says]?.(now, was) ?? true]).toEqual([at, says, true]) }
       // Fewer shells are also loaded sooner, one by one: the bar may say so by itself.
       const want = [gives, takes].flatMap(x => SHOWS[x]?.split(/ (?=[+-])/) ?? []), got = moved(now, was).filter(x => !(was[G.each] && x === '+Reload' && !want.includes(x)))
@@ -46,7 +44,7 @@ test('with every part on every kit, the sentences are true and the bars show jus
     // The words that compare: nothing comes up sooner than with a reflex, nothing is closer than with the scope.
     if (slot === 0) { const all = partsFor(gun, 0).map(p => guns.of(gun, withPart(kit, 0, p))); expect(Math.min(...all.map(x => x[G.ads]))).toBe(all[1][G.ads]) }
   }
-  expect(tried).toBeGreaterThan(3000)
+  expect(tried).toBeGreaterThan(10000)
 })
 test('a bar that moves says another number beside it, and none sticks out', () => {
   for (const gun of MAINS) for (const kit of kitsFor(gun)) {

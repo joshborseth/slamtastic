@@ -5,7 +5,7 @@ import { Arsenal } from '../../../shared/arsenal.ts'
 import { partInfo, partOf, partsFor, SLOTS, tidyKit, withPart } from '../../../shared/kits.ts'
 import { MAINS } from '../../../shared/modes.ts'
 import { GUN_NAMES } from '../../gfx/guns.ts'
-import { Bars } from '../bars.ts'
+import { against, Bars } from '../bars.ts'
 import { GUN_LINES, gunSide, wears, writeName } from '../classcard.ts'
 import { button, h, write } from '../kit.ts'
 import { bar, top, type Page } from './page.ts'
@@ -22,10 +22,10 @@ export function classes(app: App, nav: HTMLElement | null): Page {
   let ask = 0, was: typeof s.classes | null = null
   /** The bars and the line under the gun, for the class as it is or with one part tried on. */
   const tell = (slot = -1, part = 0) => {
-    const c = mine(), now = slot < 0 ? c.kit : withPart(c.kit, slot, part), tried = now !== c.kit, x = ++ask, p = slot < 0 ? null : partInfo(c.gun, slot, part)
+    const c = mine(), now = slot < 0 ? c.kit : withPart(c.kit, slot, part), x = ++ask, p = slot < 0 ? null : partInfo(c.gun, slot, part)
     gun.textContent = GUN_NAMES[c.gun]; side.style.setProperty('--pic', `var(--gun${c.gun})`); line.replaceChildren(...(p ? [h('b', {}, p.name), h('span', { class: part ? 'good' : '' }, p.gives), h('span', { class: 'bad' }, p.takes)] : [h('span', {}, GUN_LINES[c.gun])]))
-    void numbers(app).then(a => { if (x === ask) bars.show(a.of(c.gun, now), a.of(c.gun, tried ? c.kit : 0), tried) })
-    app.stage.tries = tried ? now : -1; app.stage.regard(slot)
+    void numbers(app).then(a => { if (x === ask) bars.show(a.of(c.gun, now), a.of(c.gun, against(c.kit, slot, part)), slot >= 0) })
+    app.stage.tries = now === c.kit ? -1 : now; app.stage.regard(slot)
   }
   const change = (x: Partial<Class>) => { const c = s.classes; was = null; undo.hidden = true; app.setClasses({ ...c, list: c.list.map((y, i) => (i === c.at ? { ...y, ...x } : y)) }); name() }
   const name = () => {

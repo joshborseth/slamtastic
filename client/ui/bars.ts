@@ -1,5 +1,6 @@
 /** What a gun can do, as bars that come straight from the rules. A long bar is always the better one. */
 import * as L from '../../shared/layout.ts'
+import { withPart } from '../../shared/kits.ts'
 import { h } from './kit.ts'
 
 const G = L.Gun
@@ -26,13 +27,15 @@ export const STATS: readonly Stat[] = [
   { name: 'Pace, aiming', size: g => (g[G.move_by] * g[G.aim_by] - 0.35) / 0.65, say: g => `${Math.round(g[G.move_by] * g[G.aim_by] * 100)}%` },
 ]
 export const cap = (x: number) => Math.max(0.03, Math.min(1, x))
+/** The kit a part is held against: the same one with that place as issued, so the bars say what the words beside them say. A whole class is held against the bare gun. */
+export const against = (kit: number, slot = -1, part = 0) => (slot < 0 ? 0 : part ? withPart(kit, slot, 0) : kit)
 export class Bars {
   readonly root = h('div', { class: 'bars' }); private rows
   constructor() {
     this.rows = STATS.map(s => { const base = h('i'), more = h('i', { class: 'more' }), said = h('em'), row = h('div', { class: 'stat' }, h('span', {}, s.name), h('s', { class: 'meter' }, base, more), said); this.root.append(row); return { row, base, more, said } })
   }
-  /** `now` against `was`: what got better is green, what got worse is red. While something is only tried, all that stays the same steps back. */
-  show(now: Numbers, was: Numbers, tried: boolean) {
+  /** `now` against `was`: what got better is green, what got worse is red. For a single part, all that stays the same steps back. */
+  show(now: Numbers, was: Numbers, one: boolean) {
     let better = 0, worse = 0
     STATS.forEach((s, i) => {
       const { row, base, more, said } = this.rows[i], a = cap(s.size(now)), b = cap(s.size(was)), d = Math.abs(a - b) < 0.002 ? 0 : Math.sign(a - b), lo = Math.min(a, b)
@@ -40,6 +43,6 @@ export class Bars {
       base.style.setProperty('--at', `${(d ? lo : a) * 100}%`); more.style.setProperty('--from', `${lo * 100}%`); more.style.setProperty('--at', `${d ? Math.max(1.2, Math.abs(a - b) * 100) : 0}%`)
       row.className = `stat ${d > 0 ? 'up' : d < 0 ? 'down' : ''}`; said.textContent = s.say(now)
     })
-    this.root.classList.toggle('tried', tried && better + worse > 0)
+    this.root.classList.toggle('one', one && better + worse > 0)
   }
 }
