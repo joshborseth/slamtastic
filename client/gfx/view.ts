@@ -173,7 +173,7 @@ export class View {
     shade.draw(p, stage, place, cam, this.near)
     if (this.cut) { moving.forget(); lens.fresh = true; this.cut = false }
     // Films smear more, but nobody should have to guess what they show. As the player finds it, a fast turn leaves a hint of it near the edges and no more: what one looks for must stay to be seen. Down the sights nothing does.
-    const wish = this.motion ? Math.max(this.motion, k.cine * 0.45) : 0
+    const wish = this.motion ? Math.max(this.motion, k.cine * 0.3) : 0
     moving.watch(cam, dt, wish * q.motion * 0.04 * (1 - k.aim), 0.2 * wish * wish, Math.max(k.cine * 0.5, Math.min(1, Math.max(0, wish * 2 - 1))))
     if (moving.on) moving.draw(p, stage, shade)
     this.join(); this.air()

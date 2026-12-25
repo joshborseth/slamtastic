@@ -61,6 +61,7 @@ function* seek(g: Game, far: boolean, feet: V, yaw: number): Generator<void, Way
 }
 
 export class Entrance implements Scene {
+  readonly plain = true
   private time = 0; private glide: number; private path: THREE.CatmullRomCurve3 | null = null; private from = new V(); private side = 1; private over = false
   private feet = new V(); private yaw = 0; private front = 0; private set = false
   constructor(private g: Game, private far: boolean) {

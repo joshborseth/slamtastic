@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
 import { CALM, eyes } from '../air.ts'
 import { lit } from '../materials.ts'
-import { DYES, lum, OURS, THEIRS } from '../sides.ts'
+import { DYES, LIGHT, lum, OURS, THEIRS } from '../sides.ts'
 import { sheets } from './sheets.ts'
 import { asset } from '../../file.ts'
 import { ask } from '../../helper.ts'
@@ -62,9 +62,9 @@ function sided(look: Look, side: number) {
 
 const VERTEX = /* glsl */ `#include <common>
   attribute vec2 cuv; attribute vec4 kind;
-  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar; ${CALM}`
+  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar, vEdge; uniform float uLight; ${CALM}`
 const FRAGMENT = /* glsl */ `#include <common>
-  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar; uniform float uSided; uniform vec3 uDye;
+  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar, vEdge; uniform float uSided; uniform vec3 uDye;
   uniform highp sampler2DArray uColour, uSlope, uWhat, uCamos; uniform sampler2D uBadge;
   uniform vec3 uCloth, uVest, uGear, uSkin, uTone, uTeam, uTints[ 3 ]; uniform vec4 uHits[ ${HITS} ]; uniform int uCamo; uniform float uWet, uFlash, uRim, uBare, uLive;
   /** The pattern's outlines are kept as distances, so its edges stay sharp however close one looks. */
@@ -127,9 +127,9 @@ const NORMAL = /* glsl */ `
     if ( l > 0.0 ) normal = normalize( ( T * s.x - B * s.y ) * inversesqrt( l ) * faceDirection + normal * sqrt( max( 0.04, 1.0 - dot( s, s ) ) ) ); }`
 const GLOW = /* glsl */ `
   { float edge = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
-    // Friend or foe has to be seen at once, in the shade as well: as if a lamp of the side's colour stood behind them, up on the right. More of it from afar, and a little more light on all of them than the place gives. It stays at the edge: they are people in cloth and not made of light.
+    // Friend or foe has to be seen at once, in the shade as well: as if a lamp of the side's colour stood behind them, up on the right. More of it from afar, and a little more light on all of them than the place gives. It stays at the edge, and close by there is none: they are people in cloth and not made of light.
     vec3 body = normalize( vNormal ); float side = 1.0 - saturate( dot( body, normalize( vViewPosition ) ) ), from = 0.25 + 0.75 * saturate( dot( body, vec3( 0.45, 0.8, -0.4 ) ) * 1.2 + 0.25 ), up = 0.4 + 0.6 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 );
-    if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 4.0, 2.2, vFar ) ) * from * mix( 0.5, 1.5, vFar ) ) + diffuseColor.rgb * 0.4 * up );
+    if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 4.0, 2.2, vFar ) ) * from * vEdge ) + diffuseColor.rgb * 0.4 * up );
     else totalEmissiveRadiance += uTeam * uRim * 0.1 * edge * edge * edge * up;
     totalEmissiveRadiance += uTeam * uLive * ( line * 0.55 + ( ( type & ${LAMP} ) != 0 ? 1.6 : 0.0 ) ) 
       // A hit runs over the edges. All in white they would be a ghost for as long as one keeps hitting them.
@@ -149,8 +149,8 @@ export function paint(): Paint {
   m.own = own
   m.wear = (look, side) => { const { cloth, vest, gear } = sided(look, side); own.uCloth.value.copy(cloth); own.uVest.value.copy(vest); own.uGear.value.copy(gear); own.uCamo.value = look.camo; own.uTints.value = tints(cloth, look.camo); own.uSided.value = side < 0 ? 0 : 1; own.uDye.value.copy(DYES[Math.max(0, side)]) }
   return lit(m, false, {
-    key: 'soldier', uniforms: { ...own, ...eyes, uColour: { value: sheets.colour }, uSlope: { value: sheets.slope }, uWhat: { value: sheets.what }, uCamos: camos },
-    vertex: [['#include <common>', VERTEX], ['#include <uv_vertex>', `#include <uv_vertex>\nvSheet = uv; vCut = cuv * ${(32767 / 8000).toFixed(5)}; vBody = position; vKind = ivec2( kind.xy + 0.5 ); vMarks = kind.zw / 255.0; vCalm = calm() / uEyesAt;`], ['#include <project_vertex>', `#include <project_vertex>\nvFar = smoothstep( 4.0, 34.0, length( mvPosition.xyz ) * 1.78 / projectionMatrix[ 1 ][ 1 ] );`]],
+    key: 'soldier', uniforms: { ...own, ...eyes, uLight: LIGHT, uColour: { value: sheets.colour }, uSlope: { value: sheets.slope }, uWhat: { value: sheets.what }, uCamos: camos },
+    vertex: [['#include <common>', VERTEX], ['#include <uv_vertex>', `#include <uv_vertex>\nvSheet = uv; vCut = cuv * ${(32767 / 8000).toFixed(5)}; vBody = position; vKind = ivec2( kind.xy + 0.5 ); vMarks = kind.zw / 255.0; vCalm = calm() / uEyesAt;`], ['#include <project_vertex>', `#include <project_vertex>\nfloat off = length( mvPosition.xyz ) * 1.78 / projectionMatrix[ 1 ][ 1 ]; vFar = smoothstep( 4.0, 34.0, off ); vEdge = uLight * mix( 0.5, 1.5, vFar ) * smoothstep( 3.0, 8.0, off );`]],
     fragment: [['#include <common>', FRAGMENT], ['#include <map_fragment>', COLOUR],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = ( type & ${EYE} ) != 0 ? 0.12 : mix( what.a, 0.3, blood * 0.8 );`],
       ['#include <metalnessmap_fragment>', `float metalnessFactor = ( type & ${METAL} ) != 0 ? 0.75 : 0.0;`],
