@@ -130,11 +130,15 @@ const ropes = (bare.zips ?? []).flatMap(({ a, b }) => Array.from({ length: 60 },
 const solid = solidsOf(bare), blocks = kept.filter(({ mat, r: [ax, ay, az, bx, by, bz] }) => {
   if (ropes.some(([x, y, z]) => x > ax - 1 && x < bx + 1 && z > az - 1 && z < bz + 1 && y - 3 < by && y + 0.3 > ay)) return false
   if (mat !== 'cliff' && by - ay < 0.35 && (bx - ax) * (bz - az) < 0.1) return false
+  // A cone or a table leg gives way.
+  if (mat !== 'cliff' && by - ay < 0.75 && (bx - ax) * (bz - az) < 0.05) return false
   const mx = (ax + bx) / 2, mz = (az + bz) / 2
   // Nobody may come into play inside one.
   if (bare.spots.some(({ kind, at: [x, y, z] }) => (kind === 1 || kind === 6) && x > ax - 0.6 && x < bx + 0.6 && z > az - 0.6 && z < bz + 0.6 && by > y && ay < y + 1.9)) return false
   if (!floor.some(s => { const x = nav.spots[s], y = nav.spots[s + 1], z = nav.spots[s + 2]; return x > ax - 0.7 && x < bx + 0.7 && z > az - 0.7 && z < bz + 0.7 && by > y + 0.5 && ay < y + (mat === 'cliff' ? 2.2 : 1.3) })) return false
   const near = solid.filter(s => { const r = Math.hypot(s.b[0] - s.a[0], s.b[2] - s.a[2]) / 2 + 0.2; return Math.abs((s.a[0] + s.b[0]) / 2 - mx) < r + (bx - ax) / 2 && Math.abs((s.a[2] + s.b[2]) / 2 - mz) < r + (bz - az) / 2 })
+  // Steps drawn a little above the slope people walk on are not in anybody's way.
+  if (near.some(s => { if (s.kind < 1 || s.kind > 4 || ax > s.b[0] || bx < s.a[0] || az > s.b[2] || bz < s.a[2]) return false; const x = s.kind === 1 ? Math.min(bx, s.b[0]) : s.kind === 2 ? Math.max(ax, s.a[0]) : mx, z = s.kind === 3 ? Math.min(bz, s.b[2]) : s.kind === 4 ? Math.max(az, s.a[2]) : mz; return within(s, x, by - 0.4, z, 0.02) })) return false
   // A beam that hangs over stairs, lower than a head, would pin whoever is carried up into it.
   const over = (v: number, lo: number, hi: number) => Math.min(hi - 0.05, Math.max(lo + 0.05, v))
   if (near.some(s => { if (s.kind < 1 || s.kind > 4 || ax > s.b[0] + 0.4 || bx < s.a[0] - 0.4 || az > s.b[2] + 0.4 || bz < s.a[2] - 0.4) return false; let y = s.b[1]; while (y > s.a[1] && !within(s, over(mx, s.a[0], s.b[0]), y, over(mz, s.a[2], s.b[2]), 0.02)) y -= 0.05; return ay > y + 0.4 && ay < y + 1.9 })) return false
