@@ -151,6 +151,13 @@ test('a guess does not lead through a wall', () => {
   const l = walk(40, 60, 42, (o, d) => (d.z > 0.9 ? 4.3 - o.z : 1e9)); expect(Math.max(...l.map(v => v.z))).toBeLessThan(4.31)
 })
 
+test('a step is climbed and not leapt, and a slope is walked as it is', () => {
+  const go = (high: (n: number) => number) => { const w = new Walk(), at = (n: number) => ({ x: 0, y: high(n), z: n * 0.1, vx: 0, vy: 0, vz: 6, h: 1.8, ground: true, alive: true }) as unknown as Seen; return Array.from({ length: 50 }, (_, i) => { const t = 10 + i * 0.6; return w.go(at(Math.floor(t)), at(Math.floor(t) + 1), t % 1, 0, 0.01).y }) }
+  const most = (l: number[]) => Math.max(...l.slice(1).map((y, i) => Math.abs(y - l[i])))
+  for (const [from, to] of [[0, 0.35], [0.35, 0]]) { const l = go(n => (n > 20 ? to : from)); expect(l[0]).toBe(from); expect(most(l)).toBeLessThan(0.12); expect(l[33]).toBeCloseTo(to, 1); expect(l.at(-1)).toBeCloseTo(to, 2) }
+  go(n => n * 0.06).forEach((y, i) => expect(y).toBeCloseTo((10 + i * 0.6) * 0.06, 6))
+})
+
 test('whoever has been behind cover for a sixth of a second is safe there, however long the line, and the page of whoever shoots knows it', () => {
   const b = new Builder(); b.box('concrete', -20, -1, -20, 20, 0, 20).box('concrete', 0, 0, -2, 9, 3, -1.6).spawn(0, 0, 8, 0).spawn(1, -1, -4, 0).spot(2, 0, [15, 1, 15], [1, 1, 1])
   const map: GameMap = { id: 'cover', name: '', place: '', sky: 'dawn', sun: [0.5, 0.5, 0.5], sunColor: [1, 1, 1], skyPower: 1, haze: 0, hazeFar: 300, exposure: 1, bounds: [-20, -20, 20, 20], zones: [''], sites: ['A', 'B'], solids: b.solids, props: [], lights: [], spots: b.spots, signs: [] }
