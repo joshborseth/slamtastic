@@ -1,7 +1,8 @@
 /** Shows a piece of the match again: moves through its own time, as fast or slow as it is told. */
 import * as L from '../../shared/layout.ts'
-import { readSnapshot, TICK, type Happening, type Snapshot } from '../../shared/net.ts'
+import { readSnapshot, TICK, type Happening, type Seen, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
+import type { Piece } from '../gfx/hands.ts'
 import type { Clip, Deed } from './tape.ts'
 
 /** Metres a second a tracer flies, so what it hits waits for it when time runs slowly. */
@@ -23,8 +24,15 @@ export class Replay {
   start(c: Clip, eyes: number, before: number) {
     this.snaps = c.raw.map(readSnapshot); this.deed = c.deed
     if (this.snaps.length < 20) return false
+    this.stayDown(c.deed)
     this.seek(before, eyes); this.speed = 1; this.on = true
     return true
+  }
+  /** Whoever it happened to may be back in the match before the clip ends. Shown again they stay where they fell, or the camera would go after them. */
+  private stayDown({ kind, to, tick }: Deed) {
+    if (kind !== 'kill') return
+    let lies: Seen | undefined
+    for (const s of this.snaps) { if (s.tick < tick) continue; const i = s.seen.findIndex(x => x.seat === to); if (i < 0) continue; if (!s.seen[i].alive) lies = s.seen[i]; else if (lies) s.seen[i] = lies }
   }
   /** Jumps to so many steps before it happened. */
   seek(before: number, eyes: number) {
@@ -39,6 +47,8 @@ export class Replay {
     for (const s of this.snaps) { if (s.tick > tick) break; a = s }
     return a?.seen.find(x => x.seat === seat)?.hp
   }
+  /** The guns somebody has in hand in this clip, with what is on them. */
+  guns(seat: number) { const all = new Map<string, Piece>(); for (const s of this.snaps) for (const x of s.seen) if (x.seat === seat && x.alive) all.set(`${x.gun}/${x.kit}`, [x.gun, x.kit]); return [...all.values()] }
   frame(dt: number) {
     const g = this.g
     this.tick = Math.min(this.end, this.tick + (dt * this.speed) / TICK)

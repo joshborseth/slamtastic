@@ -20,7 +20,7 @@ export class KillCam implements Scene {
     const hp = c.deed.hp ?? g.replay.hpAt(c.deed.tick, c.deed.by)
     const deed = hp !== undefined ? { ...c.deed, hp } : c.deed
     this.want = skipNow
-    g.pov.enter(o!); g.sound.play('replay'); g.cine.open('killcam', deed)
+    g.pov.enter(o!, g.replay.guns(c.deed.by)); g.sound.play('replay'); g.cine.open('killcam', deed)
   }
   frame(dt: number) {
     const g = this.g, r = g.replay, o = g.people.get(r.eyes)
@@ -46,7 +46,7 @@ export class FinalKill implements Scene {
   constructor(private g: Game, private c: Clip, private room: number) {
     const o = g.people.get(c.deed.by); this.short = room < 7
     if (!o || !g.replay.start(c, c.deed.by, (this.short ? 1.4 : 2.9) * RATE)) { this.over = true; return }
-    g.pov.enter(o); g.sound.play('final'); g.sound.music('last_kill', true); g.sound.say('final_kill', 6); g.cine.open('final', c.deed)
+    g.pov.enter(o, g.replay.guns(c.deed.by)); g.sound.play('final'); g.sound.music('last_kill', true); g.sound.say('final_kill', 6); g.cine.open('final', c.deed)
   }
   /** From beside it, it is a film. */
   get plain() { return this.part === 'shot' }

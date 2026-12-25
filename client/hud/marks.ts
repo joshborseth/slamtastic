@@ -21,7 +21,8 @@ export class Marks {
     let x = v.x, y = v.y + (foot * 2) / H, edge = false, crowded = false
     if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
     const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H; if (m.borne && !edge) { d.sign(m.icon, px, py - 2.9 * E, 1.7 * E, FIGHT, f.scope ? 0.3 : 1, 1); return }
-    for (let i = 0; i < this.taken.length; i += 2) if (Math.abs(this.taken[i] - px) < H * 0.06 && Math.abs(this.taken[i + 1] - py) < H * 0.075) { if (edge) py = this.taken[i + 1] + (this.taken[i + 1] > H * 0.6 ? -1 : 1) * H * 0.08; else crowded = true }
+    // At the edge signs stand over one another, and one that makes way for a second may not land on a third.
+    for (let i = this.on(px, py, H), way = 0, n = 0; i >= 0 && n < 5; i = this.on(px, py, H), n++) { if (!edge) { crowded = true; break } way ||= this.taken[i + 1] > H * 0.6 ? -1 : 1; py = this.taken[i + 1] + way * H * 0.08 }
     if (!m.here) this.taken.push(px, py)
     // Under the sights a sign must never hide who stands there, and whoever stands in the place needs no sign to it.
     const mid = Math.hypot((x * W) / H, Math.max(y - (foot * 2) / H, Math.min(0, y))), wish = m.here || (m.far < 3 && !edge) ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
@@ -81,6 +82,8 @@ export class Marks {
       if (Math.hypot(tx - cx, dy - cy) > 3.8 * E) d.text('tiny', this.far(p.far), tx, dy, SOFT, iconA * 0.9, 0.5)
     }
   }
+  /** Which sign already stands there, or -1. */
+  private on(x: number, y: number, H: number) { for (let i = 0; i < this.taken.length; i += 2) if (Math.abs(this.taken[i] - x) < H * 0.06 && Math.abs(this.taken[i + 1] - y) < H * 0.075) return i; return -1 }
   private far(n: number) { let s = this.meters.get(n); if (!s) this.meters.set(n, (s = `${n} m`)); return s }
 
   private tag(d: Ink, t: Tag, f: Frame, dt: number) {

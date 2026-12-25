@@ -9,10 +9,37 @@ export type Shot = (dt: number) => boolean
 /** Steps a bullet needs for so many metres. */
 export const flight = (far: number) => (far / 420) * 60
 
-const none = new V(), t1 = new V(), t2 = new V(), aim = new V(), turn = new THREE.Quaternion(), m = new THREE.Matrix4()
+const none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), aim = new V(), turn = new THREE.Quaternion(), m = new THREE.Matrix4()
 function look(cam: THREE.PerspectiveCamera, at: V, k = 1) { turn.setFromRotationMatrix(m.lookAt(cam.position, at, UP as V)); if (k >= 1) cam.quaternion.copy(turn); else cam.quaternion.slerp(turn, k) }
 /** The middle of somebody's chest, standing, falling or fallen. */
-function chest(g: Game, seat: number, out: V, or: V) { const o = g.people.get(seat); if (!o || o.gone) return out.copy(or); const y = o.man.root.position.y; if (!o.man.dead) return out.copy(o.man.root.position).setY(y + 1.25); o.man.headTop(out); return out.setY(Math.max(out.y - 0.4, y > out.y ? out.y : y + 0.12)) }
+function chest(g: Game, seat: number, out: V, or: V) { const o = g.people.get(seat); if (!o || o.gone) return out.copy(or); if (!o.man.dead) return out.copy(o.man.root.position).setY(o.man.root.position.y + 1.25); o.man.headTop(out); return out.add(o.man.nozzle(0, t3)).multiplyScalar(0.5) }
+
+/** How much of the way from `at` to a camera so far away is open, 1 for all of it. Looked at from a little above, where a kerb or a step does not count. */
+function clear(g: Game, at: V, way: V, far: number, up: number) { t3.copy(way).multiplyScalar(far).setY(up - 0.3); const l = t3.length(); t4.copy(at).setY(at.y + 0.3); return clamp((g.cast(t4, t3.multiplyScalar(1 / l), l + 0.35, none) - 0.35) / l, 0, 1) }
+const AROUND = [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, Math.PI]
+/** Stays with whoever fell: goes a little round them, or higher, when something comes between them and the camera, and cuts to another side when there is no way round. */
+class Beside {
+  private angle = 0; private bend = 0; private lift = 0; private raise = 0; private wait = 0; private near = -1
+  /** The last answer is another picture and not the way there. */
+  cut = false
+  constructor(private g: Game) {}
+  /** Where the camera belongs, `far` from `at` on the side `way` and `up` above it. */
+  place(at: V, way: V, far: number, up: number, dt: number, out: V) {
+    const g = this.g, from = (a: number, h: number) => clear(g, at, t1.copy(way).applyAxisAngle(UP as V, a), far, up + h); this.wait -= dt; this.cut = false
+    const free = from(this.bend, this.lift)
+    if (free * far < Math.min(1.8, far * 0.8) && (this.wait <= 0 || (free * far < 1.2 && this.wait < 0.3))) {
+      let best = free + 0.08, by = 0, lift = this.lift; this.wait = 0.5
+      for (const h of [0, 0.6, 1.3]) for (const [i, a] of AROUND.entries()) { const k = from(this.bend + a, h) - i * 0.03 - h * 0.12; if (k > best) { best = k; by = a; lift = h } }
+      this.bend += by; this.lift = lift
+      // A short way is gone, if it is open. Anything else is a cut, as in any film.
+      if (Math.abs(by) > 0.9 || (by && from(this.bend - by / 2, lift) * far < 1.6)) { this.angle = this.bend; this.raise = lift; this.near = -1; this.cut = true }
+    }
+    this.angle = mix(this.angle, this.bend, part(dt, 5)); this.raise = mix(this.raise, this.lift, part(dt, 5))
+    // Never through a wall, but back out of a corner without a jerk.
+    const l = from(this.angle, this.raise); this.near = this.near < 0 ? l : Math.min(l, mix(this.near, l, part(dt, 5)))
+    return out.copy(at).addScaledVector(t1, far * this.near).setY(at.y + 0.3 + (up + this.raise - 0.3) * this.near)
+  }
+}
 
 /** Whoever else walks between the camera and what it looks at is left out of the picture. */
 function aside(g: Game, d: Deed, cam: V, to: V) {
@@ -55,8 +82,8 @@ function vantage(g: Game, at: V, from: V, far: number, turns: readonly number[],
 
 /** Flies beside the bullet from the muzzle to whoever it is meant for, then stays to watch them fall. */
 export function ride(g: Game, d: Deed, steps: number, short = false): Shot {
-  const r = g.replay, cam = g.view.camera, slug = round(), from = new V(), to = new V(), way = new V(), side = new V(), off = new V(), end = new V(), near = new V()
-  let along = 0, far = 1, time = 0, set = false, aimed = false, after = 0, room = 1, sees = false, left = 1
+  const r = g.replay, cam = g.view.camera, slug = round(), from = new V(), to = new V(), way = new V(), side = new V(), off = new V(), end = new V(), near = new V(), stay = new V(), beside = new Beside(g)
+  let along = 0, far = 1, time = 0, set = false, aimed = false, after = 0, room = 1, sees = false, left = 1, back = 2.5, high = 0.2
   r.seek(7, -1); r.speed = 0.22; g.group.add(slug); r.quiet = true
   const place = () => {
     const a = g.people.get(d.by), b = g.people.get(d.to)
@@ -93,10 +120,10 @@ export function ride(g: Game, d: Deed, steps: number, short = false): Shot {
       cam.position.copy(t2).lerp(end, last); aim.lerp(to, last); look(cam, aim)
     } else {
       chest(g, d.to, aim, to); if (!sees) end.copy(t2)
-      // Whoever was high up is followed on the way down.
-      if (aim.y + 0.5 < end.y) end.y = mix(end.y, aim.y + 0.5, part(dt, 2.2))
-      t1.copy(end).sub(to).setY(0).normalize(); cam.position.lerp(t2.copy(end).addScaledVector(t1, after * 0.12), part(dt, 9))
-      look(cam, aim, part(dt, 5)); const k = g.fx.shake * 0.04; cam.rotateX((Math.random() - 0.5) * k); cam.rotateY((Math.random() - 0.5) * k)
+      if (after === 0 || !stay.length()) { stay.copy(end).sub(aim); back = clamp(Math.hypot(stay.x, stay.z), 1.9, 2.8); high = stay.y; stay.setY(0); if (stay.lengthSq() < 0.01) stay.copy(side); stay.normalize() }
+      // Whoever goes down is followed, from a little higher the lower they lie.
+      beside.place(aim, stay, back + after * 0.12, mix(clamp(high, 0.2, 0.8), 0.95, ease(after / 0.9)), dt, t2); if (beside.cut) g.view.cut = true; cam.position.lerp(t2, beside.cut ? 1 : part(dt, 9))
+      look(cam, aim, beside.cut ? 1 : part(dt, 5)); const k = g.fx.shake * 0.04; cam.rotateX((Math.random() - 0.5) * k); cam.rotateY((Math.random() - 0.5) * k)
     }
     if (along > 0.7) aside(g, d, cam.position, to)
     // Sharp on the shooter, the round, and then on whoever it met.
@@ -109,26 +136,30 @@ export function ride(g: Game, d: Deed, steps: number, short = false): Shot {
 
 /** Turns slowly around the two of them, or around the ring, while it happens. */
 export function orbit(g: Game, d: Deed, short = false): Shot {
-  const r = g.replay, cam = g.view.camera, mid = new V(), a = new V(), b = new V(), way = new V(0, 0, 1), at = new V(...d.at)
-  let time = 0, after = 0, side = 1, set = false, wide = 3, near = 9
+  const r = g.replay, cam = g.view.camera, mid = new V(), a = new V(), b = new V(), way = new V(0, 0, 1), at = new V(...d.at), goal = new V(), beside = new Beside(g)
+  let time = 0, after = 0, set = false, wide = 3, from = 0.75, turn = 1
   const score = d.kind === 'score'
   r.seek(score ? 46 : short ? 18 : 26, -1); r.speed = score ? 0.42 : 0.25
-  const spot = (turnBy: number, out: V) => out.copy(way).applyAxisAngle(UP as V, turnBy * side)
+  const spot = (angle: number, out: V) => out.copy(way).applyAxisAngle(UP as V, angle)
   return dt => {
     time += dt
     r.speed = score ? (r.since < 2 ? 0.42 : 0.6) : r.since < -8 ? 0.45 : r.since < 3 ? 0.16 : mix(0.3, 1, ease((r.since - 3) / 26))
     r.frame(dt)
     if (score) { a.copy(at); b.copy(g.things.ball.visible ? g.things.ball.position : chest(g, d.by, t1, at)); if (r.since > 4) b.lerp(at, 0.6) } else { chest(g, d.by, a, at); chest(g, d.to, b, at) }
-    mid.copy(b).lerp(a, score ? 0.6 : clamp(0.42 - time * 0.1, 0.1, 0.42))
+    // Both of them at first, then more and more whoever falls.
+    const down = score ? 0 : ease((r.since - 2) / 24); mid.copy(b).lerp(a, score ? 0.6 : clamp(0.42 - time * 0.1, 0.1, 0.42) * (1 - down))
     if (!set) {
       set = true; way.copy(b).sub(a).setY(0); if (way.lengthSq() < 0.01) way.set(0, 0, 1); way.normalize()
       wide = score ? 4.6 : clamp(a.distanceTo(b) * 0.7 + 1.5, 2.1, 4.4)
-      // The side with more room.
-      const free = (s: number) => { side = s; let n = 0; for (const k of [0.9, 1.3, 1.7]) n += Math.min(wide, g.cast(mid, spot(k, t1), wide, none)); return n }
-      side = free(1) >= free(-1) ? 1 : -1
+      // The way round with the most room, for the two who stand and for the one who will lie there. From the side if there is a choice.
+      let best = -9; const low = score ? mid : t2.copy(b).setY(b.y - 0.95)
+      for (const [i, s] of [0.75, 1.2, 0.35, 1.7, 2.2].entries()) for (const w of [1, -1]) {
+        let n = -i * 0.12; for (const k of [0, 0.5, 1]) { const dir = spot((s + k) * w, goal); n += clear(g, mid, dir, wide, 0.25) + (score ? 0 : 0.8 * clear(g, low, dir, Math.max(2.3, wide * 0.8), 0.95)) }
+        if (n > best) { best = n; from = s; turn = w }
+      }
     }
-    const l = Math.min(wide, g.cast(mid, spot(mix(0.75, 1.75, ease(time / 3.4)), t1), wide + 0.3, none) - 0.3); near = near === 9 ? l : mix(near, l, part(dt, 6))
-    cam.position.copy(mid).addScaledVector(t1, Math.max(0.6, near)).setY(mid.y + (score ? -0.6 : 0.25)); look(cam, mid, time < 0.05 ? 1 : part(dt, 12))
+    const far = score ? wide : mix(wide, Math.max(2.3, wide * 0.8), down), up = score ? -0.6 : mix(0.25, 0.95, down)
+    beside.place(mid, spot(mix(from, from + 1, ease(time / 3.4)) * turn, t2), far, up, dt, goal); if (beside.cut) g.view.cut = true; const now = beside.cut || time < 0.05; cam.position.lerp(goal, now ? 1 : part(dt, 14)); look(cam, mid, now ? 1 : part(dt, 12))
     aside(g, d, cam.position, mid); g.view.setFov(score ? 78 : 66); g.view.look.slow = 1; g.view.look.focus = cam.position.distanceTo(mid)
     // Long enough to see them fall, also from high up, and to read who did it.
     if (r.since > 4) after += dt

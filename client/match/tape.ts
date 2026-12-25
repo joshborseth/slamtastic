@@ -31,8 +31,8 @@ export class Tape {
   cut(from: number, to: number) { return this.raw.filter((_, i) => this.ticks[i] >= from && this.ticks[i] <= to) }
   clip(d: Deed): Clip { return { deed: d, raw: this.cut(d.tick - BEFORE, d.tick + AFTER) } }
   private close(d: Deed, team: number) { this.done[team] = this.clip(d) }
-  /** Who did it, while its end may still be on the way. */
-  last(team: number) { const i = this.side.lastIndexOf(team); return (i >= 0 ? this.open[i] : (this.done[team] ?? this.done[1 - team])?.deed)?.by ?? -1 }
+  /** The last thing this side did, while its end may still be on the way. */
+  last(team: number) { const i = this.side.lastIndexOf(team); return i >= 0 ? this.open[i] : (this.done[team] ?? this.done[1 - team])?.deed }
   /** The last thing this side did, also when it happened just now. */
   final(team: number): Clip | null {
     while (this.open.length) this.close(this.open.shift()!, this.side.shift()!)
