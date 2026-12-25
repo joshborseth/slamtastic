@@ -3,6 +3,9 @@
 Places are read off the downloaded model once it is turned upright: +x right, +y along the barrel, +z up, metres.
 Numbers in `cut`, `parts`, `paint` are its loose pieces, counted in the order arsenal.py finds them. Pieces of a
 borrowed sight start at 1000. `ride` says which part moves along with which. Sources and authors are in CREDITS.md.
+`loose` names what comes off when a part of a kit takes its place (client/gfx/kit3d.ts): whole pieces, or `(piece, low corner, high corner)`.
+`seats` is where those parts go: on the rail, where the barrel ends, under the fore end and beside it.
+`mags` are the other magazines. Each is this one with a stretch of it, between two planes across `along`, laid in once more or taken out.
 """
 
 RMR = dict(src='db09de50', turn=('Z', -90), keep=r'body_low001', scale=0.0000245, first=1000)
@@ -20,6 +23,10 @@ GUNS = {
         marks=dict(eye=(0, .06, .0652), muzzle=(0, .515, 0), grip=(0, .012, -.095), fore=(0, .32, -.03), eject=(.022, .145, .003), well=(0, .155, -.075), bolt=(0, .008, .024)),
         moves=dict(bolt=[('bolt', 0, 1, (0, -.062, 0))], mag=[('mag', 0, 1, (0, .035, -.2))], trigger=[('trigger', 0, 1, None, ('X', -16, (0, .083, -.045)))], handle=[('handle', 0, 1, (0, -.07, 0))]),
         text=[('RIPSAW', 'L', -.15, .001, .009), ('RW-4  04172236', 'L', .155, -.0612, .0038), ('RIPSAW', 'R', .144, -.0435, .0072), ('RW-4  04172236', 'R', .144, -.0535, .0034)],
+        seats=dict(rail=(0, .105, .0306), nose=(0, .4577, 0), under=(0, .30, -.0288), side=(-.0254, .405, 0)),
+        loose=dict(sight=[25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 37], muzzle=[60], stop=[43, 48, 58]),
+        # Its magazine is bent about a point far in front of it.
+        mags=dict(about=(.80, -.04), extended=(-.115, -.165), fast=(-.115, -.145), light=(-.105, -.160)),
         scrub=[
             [(.885, .30, .945, .53), (.05, .045, .145, .07), (.535, .965, .62, .995), (.195, .225, .245, .245), (.19, .37, .25, .39), (.795, .155, .84, .17), (.81, .67, .855, .69), (.86, .705, .875, .735), (.245, .61, .27, .625), (.615, .505, .64, .52)],
             [(.52, .545, .61, .575)],
@@ -34,6 +41,8 @@ GUNS = {
         marks=dict(eye=(-.0635, -.17, -.0145), muzzle=(-.0635, .143, -.063), grip=(-.0635, -.108, -.14), fore=(-.0635, .055, -.081), eject=(-.045, -.075, -.055), well=(-.0635, -.095, -.178), bolt=(-.095, .005, -.057)),
         moves=dict(bolt=[('bolt', 0, 1, (0, -.075, 0))], mag=[('mag', 0, 1, (0, 0, -.2))], trigger=[('trigger', 0, 1, None, ('X', -16, (0, -.052, -.092)))]),
         text=[('HORNET', 'L', -.038, -.081, .0075), ('HN-9  11038804', 'L', -.095, -.0815, .004), ('HORNET', 'R', -.19, -.078, .0075)],
+        seats=dict(rail=(-.0635, -.085, -.0357), nose=(-.0635, .036, -.0652), under=(-.0635, .002, -.0966), side=(-.0635, .002, -.0966)),
+        loose=dict(sight=[1001, 1002, 1003, 1005, 1006, 1007], muzzle=[4]), mags=dict(extended=(-.24, -.285), fast=(-.24, -.275), light=(-.215, -.285)),
         scrub=[[(0, .43, .10, .515), (.41, .46, .51, .54), (.19, .525, .285, .555), (.09, .54, .17, .55), (.145, .38, .19, .395), (.785, .775, .81, .955)], [], [(.635, .705, .68, .875)], 'rmr']),
     'verdict': dict(
         name='VERDICT', take=[dict(src='cdefd833', turn=('Z', 180), scale=.0072)], atlas=(2048, 2048), slots=[('cdefd833', 'sniper', 0, 0, 2048, 2048)],
@@ -42,6 +51,8 @@ GUNS = {
         marks=dict(eye=(0, -.075, .137), muzzle=(0, .917, .08), grip=(0, -.008, -.02), fore=(0, .27, .02), eject=(.015, .13, .085), well=(0, .147, .01), bolt=(.045, .05, .035)),
         moves=dict(bolt=[('bolt', 0, .3, None, ('Y', -62, (0, 0, .080))), ('bolt', .3, 1, (0, -.085, 0)), ('tail', .3, 1, (0, -.085, 0))], mag=[('mag', 0, 1, (0, .01, -.2))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, .052, .036)))]),
         text=[('VERDICT', 'L', .14, .047, .011), ('VX-338  00071519', 'L', .14, .0355, .005), ('VERDICT', 'R', .26, .047, .009)],
+        seats=dict(rail=(0, .14, .1023), nose=(0, .84, .080), under=(0, .36, .0354), side=(-.0166, .40, .055)),
+        loose=dict(sight=[43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54]), mags=dict(extended=(.026, -.012), fast=(.0, -.006), light=(.012, -.012)),
         scrub=[[]]),
     'anvil': dict(
         name='ANVIL', take=[dict(src='2de2a57a', like='Gun_Low', axes=((0, 0, -1), (1, 0, 0), (0, -1, 0)), drop='Bullet', scale=.29), dict(src='50d33435', turn=('Z', 0), keep='acog', scale=.13, first=1000, around=(-.0015, -.086, .030), to=(-.0105, -.186, .0995))],
@@ -54,6 +65,8 @@ GUNS = {
         marks=dict(eye=(-.0105, -.255, .1465), muzzle=(-.0105, .599, .047), grip=(-.0105, -.20, -.075), fore=(-.0105, .19, .012), eject=(.012, -.04, .047), well=(-.0105, -.03, -.045), bolt=(-.06, .087, .08)),
         moves=dict(bolt=[('bolt', 0, 1, (0, -.08, 0))], mag=[('mag', 0, 1, (0, .015, -.2))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, -.123, -.012)))]),
         text=[('ANVIL', 'L', -.051, .052, .012), ('AV-7  52081163', 'L', -.051, .0395, .005), ('ANVIL', 'R', -.345, .045, .013)],
+        seats=dict(rail=(-.0105, -.11, .1042), nose=(-.0105, .4953, .0468), under=(-.0105, .15, .0136), side=(-.0427, .20, .047)),
+        loose=dict(sight=[i for i in range(1000, 1032) if i != 1019], muzzle=[4, 5]), mags=dict(extended=(-.060, -.108), fast=(-.075, -.100), light=(-.058, -.108)),
         scrub=[[(.165, .115, .235, .14), (.11, .125, .145, .135), (.045, .315, .07, .345), (.025, .47, .07, .56), (.053, .425, .076, .449), (.96, .625, .98, .645), (.26, .43, .34, .46)], [(.155, .055, .23, .135), (.14, .23, .225, .275), (.065, .90, .13, .97)]]),
     'sidekick': dict(
         name='SIDEKICK', most=2.2e6, take=[dict(src='db09de50', turn=('Z', -90), keep=r'body_low003|body_low001|Falsh', scale=.0000245)], atlas=(2560, 1536),
@@ -73,6 +86,10 @@ GUNS = {
         marks=dict(eye=(.0045, -.41, .1505), muzzle=(.0045, .5, .089), grip=(.0045, -.44, -.04), fore=(.0045, .12, .03), eject=(.022, -.2, .1), well=(.0045, -.2, .05), bolt=(.03, -.19, .095)),
         moves=dict(pump=[('pump', 0, 1, (0, -.1, 0)), ('bolt', 0, 1, (0, -.1, 0))], bolt=[('bolt', 0, 1, (0, -.1, 0))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, -.36, .05)))]),
         text=[('BREAKER', 'L', -.285, .0665, .0115), ('BK-12  33900458', 'L', -.285, .0555, .0045), ('BREAKER', 'R', -.33, .06, .011)],
+        seats=dict(rail=(.0045, -.30, .1251), nose=(.0045, .46, .089), under=(.0045, .135, .0267), side=(-.0085, .33, .0572)),
+        loose=dict(sight=[1001, 1002, 1003, 1005, 1006, 1007], muzzle=[61], tube=[9, 10, 29, 56, 59, 60], shells=[1, 2, 3, 4, 5, 23, 24, 25, 26, 27, 58]),
+        # Shells go into a tube under the barrel, and more of them wait in a second row on the receiver.
+        mags=dict(of='tube', along=1, extended=(.316, .362), fast=dict(ids=[1, 2, 3, 4, 5, 23, 24, 25, 26, 27, 58], by=(.0022, 0, -.0365)), light=(.316, .358)),
         scrub=[[(.385, .03, .425, .295)], [(.28, .66, .325, .725)], [], [(.645, .475, .68, .515)], 'rmr']),
     'mauler': dict(
         name='MAULER', take=[dict(src='8c24d737', turn=('Z', 180), scale=1.0), dict(DOT, spin=90, size=.62, around=(.078, 0, .138), to=(0, .03, .1225))],
@@ -82,6 +99,8 @@ GUNS = {
         marks=dict(eye=(0, -.055, .1735), muzzle=(0, .673, .087), grip=(0, -.035, -.02), fore=(0, .28, .008), eject=(.025, .13, .06), well=(0, .13, .035), bolt=(.05, .15, .09)),
         moves=dict(cover=[('cover', 0, 1, None, ('X', 75, (0, -.07, .112)))], belt=[('belt', 0, 1, (.0123, 0, 0))], bolt=[('bolt', 0, 1, (0, -.09, 0))], mag=[('mag', 0, 1, (-.03, 0, -.2)), ('belt', 0, 1, (-.03, 0, -.2))], trigger=[('trigger', 0, 1, None, ('X', -14, (0, .012, .03)))]),
         text=[('MAULER', 'R', .004, .068, .011), ('ML-60  70261948', 'R', .004, .056, .005), ('MAULER', 'L', .022, .066, .012), ('100', 'L', .13, -.03, .016)],
+        seats=dict(rail=(0, .03, .1214), nose=(0, .595, .087), under=(0, .25, .004), side=(-.0224, .345, .075)),
+        loose=dict(sight=[i for i in range(1000, 1014) if i not in (1009, 1010)], muzzle=[(19, (-1, .590, -1), (1, 1, 1))]), mags=dict(extended=(-.042, -.076), fast=(-.050, -.070), light=(-.040, -.078)),
         # The shadow of a back sight that is no longer there: on top, between these two places along the barrel.
         unshade=[(-.06, .045, .1195)], scrub=[[], [(.45, .82, .615, 1)]]),
     'knife': dict(

@@ -2,8 +2,8 @@
 import * as THREE from 'three'
 import { lit } from './materials.ts'
 
-/** What is drawn inside a sight: a dot, a dot in a broken ring, or an arrow over lines for far shots. */
-const DOT = 0, RING = 1, ARROW = 2
+/** What is drawn inside a sight: a dot, a dot in a broken ring, an arrow over lines for far shots, or a fine cross with a lit middle. */
+const DOT = 0, RING = 1, ARROW = 2, CROSS = 3
 /** Mirrors at full strength while what lies behind shows through. `tube` glass turns dark for whoever does not look along it. */
 function clear(tint: number, veil: number, mark = -1, tube = 0) {
   const m = new THREE.MeshStandardMaterial({ color: tint, metalness: 1, roughness: 0.03, transparent: true, opacity: veil, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })
@@ -21,15 +21,23 @@ function clear(tint: number, veil: number, mark = -1, tube = 0) {
           float d = abs( off.y + abs( off.x ) * 1.1 - 0.0005 ) * 0.67, arrow = ( 1.0 - smoothstep( 0.0015, 0.0015 + w, d ) ) * step( abs( off.x ), 0.0105 );
           float post = ( 1.0 - smoothstep( 0.0009, 0.0009 + w, abs( off.x ) ) ) * step( off.y, -0.017 ) * step( -0.052, off.y ), rung = ( 1.0 - smoothstep( 0.0009, 0.0009 + w, abs( fract( ( - off.y - 0.017 ) / 0.0117 + 0.5 ) - 0.5 ) * 0.0117 ) ) * step( abs( off.x ), 0.008 + off.y * 0.09 ) * step( off.y, -0.02 ) * step( -0.054, off.y );
           on = max( arrow, max( post, rung ) * 0.8 ); near = smoothstep( 0.0065, 0.0015, d ) * step( abs( off.x ), 0.013 ); }
+        float etched = 0.0;
+        if ( uMark == 3 ) {
+          vec2 a = abs( off ); float rung = ( 1.0 - smoothstep( 0.0009, 0.0009 + w, abs( fract( - off.y / 0.02 + 0.5 ) - 0.5 ) * 0.02 ) ) * step( a.x, 0.0075 ) * step( off.y, -0.03 ) * step( -0.09, off.y );
+          etched = max( rung, max( ( 1.0 - smoothstep( 0.0009, 0.0009 + w, a.y ) ) * step( 0.014, a.x ), ( 1.0 - smoothstep( 0.0009, 0.0009 + w, a.x ) ) * step( 0.014, a.y ) ) );
+          etched = max( etched, max( ( 1.0 - smoothstep( 0.0034, 0.0034 + w, a.y ) ) * step( 0.095, a.x ), ( 1.0 - smoothstep( 0.0034, 0.0034 + w, a.x ) ) * step( 0.095, a.y ) ) );
+          on = 1.0 - smoothstep( 0.0027 - w, 0.0027 + w, r ); near = smoothstep( 0.0085, 0.0027, r ); }
         // Hottest in the middle, with a little shade around it: it has to be seen on snow and on a red wall.
         float hot = ( 1.0 - smoothstep( 0.0, big * 0.75, r ) ) * step( float( uMark ), 1.5 );
         totalEmissiveRadiance += mix( vec3( 2.8, 0.016, 0.008 ), vec3( 4.4, 0.55, 0.3 ), hot ) * on + vec3( 1.7, 0.012, 0.006 ) * exp( - r * 300.0 ) * 0.35 * step( float( uMark ), 1.5 );
-        diffuseColor.a = mix( mix( max( diffuseColor.a, near * 0.5 ), 0.97, uTube * smoothstep( 0.04, 0.17, r ) ), 1.0, on );`],
+        diffuseColor.a = mix( mix( max( diffuseColor.a, max( near * 0.5, etched * 0.94 ) ), 0.97, uTube * ( uMark == 3 ? smoothstep( 0.17, 0.215, r ) : smoothstep( 0.04, 0.17, r ) ) ), 1.0, on );`],
     ],
   })
 }
 /** Sights by gun: open ones, the Ripsaw's short tube, the Anvil's scope. */
 export const sightGlass = [clear(0x1d2430, 0.06, RING), clear(0x1d2430, 0.06, DOT), clear(0x1d2430, 0.06, DOT), clear(0x1d2430, 0.08, ARROW, 1), clear(0x1d2430, 0.06, DOT), clear(0x1d2430, 0.06, DOT), clear(0x1d2430, 0.06, RING)]
+/** The same for what is put on a gun. */
+export const kitGlass = { reflex: clear(0x1d2430, 0.04, DOT), holo: clear(0x1d2430, 0.05, RING), scope: clear(0x1d2430, 0.05, CROSS, 1) }
 export const frontGlass = clear(0x8a3a1c, 0.16)
 /** A scope's lens: a bulging mirror with a violet and green coating, and behind it the dark tube with a small bright round at its end. */
 export const darkGlass = lit(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.17 }), false, {

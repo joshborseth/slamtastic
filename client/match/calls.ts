@@ -13,6 +13,8 @@ export class Calls {
   private alone = 0; private lead = 0; private points = [false, false]; private soon = false; private over = false; private extra = false; private left = 0; private hot = 0; private few = false
   /** For each seat, how often we took them down and they us. */
   private duels = new Map<number, [number, number]>()
+  /** Team Deathmatch: who was said to be ahead, since when it is as it is, when something was last said, and how near each side was to the end (1 ten to go, 2 one), and which end is ours. */
+  private said = 0; private since = 0; private told = -99; private near: number[] | null = null; private end = 0
   constructor(private g: Game) { this.medals = new Medals(g) }
   private ours(t: number) { return t === this.g.team }
   duel(seat: number) { let d = this.duels.get(seat); if (!d) this.duels.set(seat, (d = [0, 0])); return d }
@@ -22,7 +24,7 @@ export class Calls {
     const g = this.g, m = MODES[g.mode], round = g.last!.match[M.round], attack = this.ours(g.last!.match[M.attack])
     this.alone = 0; this.few = false; this.medals.round(); g.fx.clear()
     if (g.mode === L.M_RANGE) return
-    if (g.mode === L.M_FUSE) g.sound.say(round ? (attack ? 'attack' : 'defend') : 'fuse', 3); else g.sound.say(g.warm ? 'warm' : m.name.toLowerCase(), 3)
+    if (g.mode === L.M_FUSE) g.sound.say(round ? (attack ? 'attack' : 'defend') : 'fuse', 3); else g.sound.say(g.warm ? 'warm' : g.mode === L.M_TEAM ? 'team' : m.name.toLowerCase(), 3)
   }
 
   heard(e: Happening) {
@@ -32,6 +34,7 @@ export class Calls {
     if (e.kind === L.E_KILL) {
       if (e.a === me && e.b !== me) { this.duel(e.b)[0]++; g.story.streak = Math.max(g.story.streak, e.ny); g.story.longest = Math.max(g.story.longest, e.nz); g.input.shake(0.2, 0.7, 80); g.eyes.punch() } else if (e.b === me && e.a !== me) this.duel(e.a)[1]++
       if (g.mode !== L.M_RANGE) { hud.fell({ by: g.name(e.a), byOurs: by, who: g.name(e.b), whoOurs: this.ours(g.side(e.b)), how: e.v, mine: e.a === me || e.b === me, alone: e.a === e.b, signs: this.medals.signs(e) }); this.medals.fell(e) }
+      if (g.mode === L.M_TEAM && e.a === me && e.b === me && !g.warm) hud.banner('Their point', 'You took yourself down', 1900, 'bad')
     }
     if (g.warm && e.kind !== L.E_LIVE) return
     switch (e.kind) {
@@ -88,7 +91,7 @@ export class Calls {
     const g = this.g, phase = m[M.phase], fuse = g.mode === L.M_FUSE, planted = fuse && m[M.thing] === 3, near = (n: number) => (us >= limit - n || them >= limit - n ? 0.3 : 0); let k = 0
     if (!g.warm && g.mode !== L.M_RANGE && !g.over) {
       if (phase === 0) k = 0.42
-      else if (phase === 1) k = Math.max(planted ? 0.45 + 0.55 * (1 - clamp(floats(m)[M.thing_t] / 40)) : clock < 30 ? 0.35 + 0.65 * (1 - clamp(clock / 30)) : 0, m[M.overtime] ? 0.85 : 0, this.alone ? 0.4 : 0, fuse ? 0 : near(g.mode === L.M_ZONE ? 15 : 2))
+      else if (phase === 1) k = Math.max(planted ? 0.45 + 0.55 * (1 - clamp(floats(m)[M.thing_t] / 40)) : clock < 30 ? 0.35 + 0.65 * (1 - clamp(clock / 30)) : 0, m[M.overtime] ? 0.85 : 0, this.alone ? 0.4 : 0, fuse ? 0 : g.mode === L.M_TEAM ? clamp((Math.max(us, them) - limit + 11) / 10) * 0.7 : near(g.mode === L.M_ZONE ? 15 : 2))
     }
     if (Math.abs(k - this.hot) > 0.02 || (k === 0) !== (this.hot === 0)) { this.hot = k; g.sound.heat(k) }
   }
@@ -96,6 +99,20 @@ export class Calls {
   last(against: number) { if (this.alone) return; this.alone = against; this.g.sound.say('last', 2); this.g.hud.banner('Last one standing', against > 1 ? `One against ${['', 'one', 'two', 'three', 'four'][against]}` : '', 2000) }
   /** One of theirs still stands, and more than one of ours. */
   nearly() { if (this.few) return; this.few = true; this.g.sound.say('last_enemy', 2) }
+  /** Team Deathmatch, where every kill moves the score: who is ahead, once it has stood for a moment, then ten to go, then the last one. */
+  private race(us: number, them: number, limit: number, extra: boolean, end: number) {
+    const { sound, hud, time } = this.g, lead = Math.sign(us - them), now = [us, them].map(n => (n >= limit - 1 ? 2 : limit >= 20 && n >= limit - 10 ? 1 : 0))
+    // Whoever comes in late hears nothing old.
+    if (!this.near) { this.near = now; this.lead = this.said = lead; this.end = end }
+    if (end !== this.end) { this.end = end; sound.say('turned'); hud.banner('Sides changed', 'They come from the other end now', 2200) }
+    for (const i of [1, 0]) if (now[i] > this.near[i]) {
+      this.near[i] = now[i]; this.told = time; if (extra) continue
+      if (now[i] === 2) { sound.say(i ? 'last_theirs' : 'last_ours', 4); hud.banner(i ? 'They need one more' : 'One more', i ? 'Stay up' : 'The next kill wins', 2600, i ? 'bad' : 'good') }
+      else { sound.say(i ? 'ten_theirs' : 'ten_ours', 3); hud.banner(i ? 'They need ten more' : 'Ten to go', '', 2200, i ? 'bad' : 'good') }
+    }
+    if (lead !== this.lead) { this.lead = lead; this.since = time }
+    if (lead !== this.said && time - this.since > 1 && time - this.told > 9) { this.said = lead; this.told = time; sound.say(lead > 0 ? 'lead' : lead < 0 ? 'behind' : 'tied') }
+  }
   /** What the score and the clock are worth saying. */
   score(us: number, them: number, limit: number, clock: number, m: Uint32Array) {
     const g = this.g, { sound, hud, mode } = g
@@ -110,11 +127,12 @@ export class Calls {
     }
     if (m[M.phase] !== 1) return
     const lead = Math.sign(us - them)
-    if (lead !== this.lead && mode !== L.M_FUSE) { if (g.time > 8) sound.say(lead > 0 ? 'lead' : lead < 0 ? 'behind' : 'tied'); this.lead = lead }
-    const point = mode === L.M_ZONE ? limit - 15 : limit - (mode === L.M_DUNK ? 2 : 1)
+    if (mode === L.M_TEAM) this.race(us, them, limit, !!m[M.overtime], m[M.zone])
+    else if (lead !== this.lead && mode !== L.M_FUSE) { if (g.time > 8) sound.say(lead > 0 ? 'lead' : lead < 0 ? 'behind' : 'tied'); this.lead = lead }
+    const point = mode === L.M_TEAM ? 1e9 : mode === L.M_ZONE ? limit - 15 : limit - (mode === L.M_DUNK ? 2 : 1)
     if (us >= point && !this.points[0]) { this.points[0] = true; sound.say('match_ours', 2) }
     if (them >= point && !this.points[1]) { this.points[1] = true; sound.say('match_theirs', 2) }
-    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say('overtime', 4); hud.banner('Overtime', mode === L.M_ZONE ? 'First to 10 points' : 'Next score wins', 3000) }
+    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say(mode === L.M_TEAM ? 'overtime_kill' : 'overtime', 4); hud.banner('Overtime', mode === L.M_TEAM ? 'Next kill wins' : mode === L.M_ZONE ? 'First to 10 points' : 'Next score wins', 3000) }
     const left = mode === L.M_FUSE && m[M.thing] === 3 ? 0 : Math.ceil(clock)
     if (left !== this.left) { this.left = left; if (left === 60) sound.say('minute', 2); if (left === 10) sound.say('ten', 3); if (left <= 10 && left > 0) sound.play('tick', { gain: 1.2 - left / 16 }) }
     if ((clock < 30 || us >= point || them >= point) && mode !== L.M_FUSE && !this.soon) { this.soon = true; if (clock < 30) sound.say('soon', 2) }

@@ -98,6 +98,8 @@ export class Game {
   get over() { return this.last?.match[M.phase] === 3 || this.winner >= 0 }
   get alive() { return this.self.alive }
   get team() { return this.who.find(w => w.seat === this.me)?.team ?? this.rules.own.u[P.team] }
+  /** The score this match goes to. */
+  get limit() { return this.warm || !this.last ? MODES[this.mode].limit : this.last.match[M.limit] }
   side(seat: number) { return this.who.find(w => w.seat === seat)?.team ?? this.people.get(seat)?.seen?.team ?? (this.trainer ? 1 : 0) }
   name(seat: number) { return this.who.find(w => w.seat === seat)?.name ?? 'Someone' }
   setWho(who: Who[]) { this.who = who; this.people.setWho(who); this.hud.setWho(who) }

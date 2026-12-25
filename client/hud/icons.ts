@@ -37,7 +37,7 @@ export const ICONS = {
   air: `${line('M2.5 21.5L9.5 14.5', 1.8)}${fill('M15 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z')}${line('M15 1v2M15 15v2M8 9h2M20 9h2', 1.6)}`,
   naked: `<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="8.6 4" transform="rotate(26 12 12)"/>${line('M12 8v8M8 12h8', 2)}`,
   last: `${fill(bullet(18.4, 4))}${line('M4 19.5V9.5l1.6-3.3L7.2 9.5v10zM10.3 19.5V9.5l1.6-3.3 1.6 3.3v10z', 1.3)}`, close: fill(`${HEART}M12.7 7.5L9.5 12.3h2.7l-1.3 4 4.2-5.5h-2.7z`),
-  zoneguard: fill('M12 1.8L22.2 12 12 22.2 1.8 12zM12 6.5l-4.5 1.7v3.5c0 2.7 1.8 4.7 4.5 5.7 2.7-1 4.5-3 4.5-5.7V8.2z'), assist: fill('M8 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM16 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2.5 19c0-4 2.3-7 5.5-7 1.6 0 3 .8 4 2 1-1.2 2.4-2 4-2 3.2 0 5.5 3 5.5 7z'),
+  zoneguard: fill('M12 1.8L22.2 12 12 22.2 1.8 12zM12 6.5l-4.5 1.7v3.5c0 2.7 1.8 4.7 4.5 5.7 2.7-1 4.5-3 4.5-5.7V8.2z'), flag: fill('M4.5 2h2.3v20H4.5zM8.2 3.4c3.6-1.7 6.6 1.9 11.3-.1l-2.4 5 2.4 4.9c-4.7 2-7.7-1.6-11.3.1z'), assist: fill('M8 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM16 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2.5 19c0-4 2.3-7 5.5-7 1.6 0 3 .8 4 2 1-1.2 2.4-2 4-2 3.2 0 5.5 3 5.5 7z'),
 } as const
 export type Icon = keyof typeof ICONS
 export const icon = (n: Icon, cls = '') => `<svg viewBox="0 0 24 24" class="icon ${cls}" aria-hidden="true">${ICONS[n]}</svg>`
@@ -49,7 +49,7 @@ export const MEDALS = {
   double: ['Double kill', 'two', 1], triple: ['Triple kill', 'three', 2], quad: ['Quad kill', 'four', 3], streak5: ['Five in a row', 'run', 1], streak10: ['Ten in a row', 'run10', 2], streak15: ['Fifteen in a row', 'run15', 3],
   head: ['Headshot', 'head', 1], far: ['Long shot', 'far', 1], one: ['One shot', 'one', 1], first: ['First blood', 'first', 2], payback: ['Payback', 'payback', 1], stop: ['Streak ended', 'stop', 1], blade: ['Blade', 'blade', 1], boom: ['Grenade', 'boom', 1],
   jet: ['Jet kill', 'jet', 1], rope: ['Rope kill', 'rope', 2], slide: ['Slide kill', 'slide', 1], wall: ['Wall kill', 'wall', 2], skeet: ['Out of the air', 'air', 1], naked: ['No scope', 'naked', 2], last: ['Last round', 'last', 1], close: ['Close call', 'close', 1],
-  save: ['Lifesaver', 'save', 1], guard: ['Zone guard', 'zoneguard', 1], dunk: ['Dunk', 'dunk', 2], toss: ['Long throw', 'toss', 2], plant: ['Planted', 'plant', 1], safe: ['Defused', 'safe', 2], clutch: ['Clutch', 'clutch', 3], assist: ['Assist', 'assist', 1],
+  save: ['Lifesaver', 'save', 1], guard: ['Zone guard', 'zoneguard', 1], dunk: ['Dunk', 'dunk', 2], toss: ['Long throw', 'toss', 2], plant: ['Planted', 'plant', 1], safe: ['Defused', 'safe', 2], clutch: ['Clutch', 'clutch', 3], assist: ['Assist', 'assist', 1], winner: ['Winning kill', 'flag', 3],
 } as const satisfies Record<string, readonly [string, Icon, 1 | 2 | 3]>
 export type Medal = keyof typeof MEDALS
 const METAL = { 1: ['#f2f5f7', '#93a1ab', '#2c353c', '#dfe7ec'], 2: ['#ffe88a', '#d3921b', '#3a2807', '#ffe9a0'], 3: ['#ffb09a', '#d92e17', '#3a0a05', '#ffe3da'] } as const

@@ -28,8 +28,10 @@ Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: n
   glint(...list: number[][]) { const g = new Glints(); view.scene.add(g.mesh); for (const [x, y, z, k] of list) g.add(new THREE.Vector3(x, y, z), k) },
   clear() { for (const m of men.splice(0)) m.root.removeFromParent() } })
 w.shot(0, 1.5, 9, 0, 0)
+// `bare`: the light of the place without the place, and drawn only when asked. For looking at guns without a graphics card.
+if (q.has('bare')) { view.scene.traverse(o => { if (!(o as THREE.Light).isLight) o.layers.set(9) }); view.scene.background = new THREE.Color(0x7d858c) }
 if (q.has('guns')) w.arsenal = arsenal(view)
 if (q.has('hands')) w.lab = handsLab(view)
 let n = 0
-const loop = (t: number) => { shared.time.value = t / 1000; w.each?.(t / 1000); if (w.live) for (const m of men) m.update(1 / 60, view.camera.position); view.draw(t / 1000); if (++n === 3) w.ready = true; requestAnimationFrame(loop) }
+const loop = (t: number) => { shared.time.value = t / 1000; w.each?.(t / 1000); if (w.live) for (const m of men) m.update(1 / 60, view.camera.position); if (!q.has('bare') || n < 3) view.draw(t / 1000); if (++n === 3) w.ready = true; requestAnimationFrame(loop) }
 requestAnimationFrame(loop)

@@ -35,7 +35,7 @@ export class Sim {
   private face() {
     const hit = this.core.room(L.HitWords)
     this.map.spots.forEach((s, i) => {
-      if (s.kind !== 1 && s.kind !== 6) return
+      if (s.kind !== 1 && s.kind !== 6 && s.kind !== 8) return
       const free = (yaw: number) => { this.core.call.slam_cast(this.w.at, this.w.count, s.at[0], s.at[1] + 1.62, s.at[2], -Math.sin(yaw), 0, -Math.cos(yaw), 25, L.CLIP, hit.at, 1); return hit.u[L.Hit.hit] ? hit.f[L.Hit.t] : 25 }
       const wide = (yaw: number) => Math.min(...[-0.3, -0.15, 0, 0.15, 0.3].map(a => free(yaw + a)))
       let best = wide(s.yaw), turn = 0

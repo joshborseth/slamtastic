@@ -197,5 +197,6 @@ def make(name):
             save(f'{name}_far_{n_}', half(a, w // 4, h // 4), q, 70)
 
 
-for gun in sys.argv[3:] or plan.GUNS:
-    make(gun)
+if __name__ == '__main__':
+    for gun in sys.argv[3:] or plan.GUNS:
+        make(gun)

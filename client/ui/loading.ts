@@ -15,6 +15,7 @@ const MODE_TIPS: [string, string][][] = [
   [['Fuse', 'One life a round. Listen before you round a corner.'], ['Fuse', 'A defuse takes a while. Clear the site first.']],
   [['Dunk', 'You cannot shoot with the core. Throw it to someone who is open.'], ['Dunk', 'Fly through the ring with it for two. A throw is worth one.']],
   [['Range', 'Targets stand up again. The walls are there to run on.']],
+  [['Team Deathmatch', 'Stay near one of your own. Two guns win against one.'], ['Team Deathmatch', 'Push too far and they come in behind you. Look at the map now and then.'], ['Team Deathmatch', 'A fall costs a point just like a bullet does.']],
 ]
 const HOURS: Record<string, string> = { gold: 'Late sun', dusk: 'Sundown', noon: 'Midday', dawn: 'First light', storm: 'Storm coming in', night: 'Night', mist: 'Morning fog' }
 /** Long enough to read where you are. A screen that only flashes is worse than none. */
