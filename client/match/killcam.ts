@@ -48,6 +48,8 @@ export class FinalKill implements Scene {
     if (!o || !g.replay.start(c, c.deed.by, (this.short ? 1.4 : 2.9) * RATE)) { this.over = true; return }
     g.pov.enter(o); g.sound.play('final'); g.sound.music('last_kill', true); g.sound.say('final_kill', 6); g.cine.open('final', c.deed)
   }
+  /** From beside it, it is a film. */
+  get plain() { return this.part === 'shot' }
   frame(dt: number) {
     const g = this.g, r = g.replay, look = g.view.look
     this.time += dt

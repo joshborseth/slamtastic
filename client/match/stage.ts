@@ -51,6 +51,7 @@ export function findStage(g: Game): Place {
 }
 
 export class Stage implements Scene {
+  readonly plain = true
   private time = 0; private over = false; private right: V; private face: V
   static make(g: Game, winner: number) {
     const rows = g.table().filter(r => winner > 1 || r.team === winner).slice(0, 4), men = rows.map(r => g.people.get(r.seat)).filter(o => !!o) as Other[]

@@ -1,6 +1,7 @@
 /** Decides when the picture leaves our own eyes: the way in, killcams, the final kill, the winners and the last scoreboard. */
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
+import { LIGHT } from '../gfx/sides.ts'
 import { Entrance } from './entrance.ts'
 import { FinalKill, KillCam } from './killcam.ts'
 import { Stage } from './stage.ts'
@@ -8,8 +9,8 @@ import type { Clip } from './tape.ts'
 import { floats } from './util.ts'
 
 const M = L.Match, P = L.Player
-/** A filmed moment. `frame` moves the camera and answers false when it is over. */
-export interface Scene { frame(dt: number): boolean; end(): void; skip?(): void }
+/** A filmed moment. `frame` moves the camera and answers false when it is over. `plain` is one to look at people and not to tell friend from foe. */
+export interface Scene { frame(dt: number): boolean; end(): void; skip?(): void; readonly plain?: boolean }
 
 export class Director {
   private scene: Scene | null = null; private round = -1; private waited = 0; private played = false; private after = 0; private step = 0; private seen = false; private wasAlive = true; private skipEarly = false
@@ -28,7 +29,7 @@ export class Director {
 
   /** True while a scene has the picture. */
   frame(dt: number): boolean {
-    this.choose(dt)
+    this.choose(dt); LIGHT.value = this.scene?.plain ? 0 : Math.min(1, LIGHT.value + dt * 2)
     if (!this.scene) return false
     if (this.g.input.took()) this.skip()
     if (this.scene && !this.scene.frame(dt)) this.cut(null)
@@ -84,5 +85,5 @@ export class Director {
   }
   /** Gets the hands and the gun of whoever ends it, before their film starts. */
   private ready(w: number) { const o = this.g.people.get(this.g.tape.last(w > 1 ? 0 : w)); if (o) this.g.pov.dress(o) }
-  dispose() { this.cut(null) }
+  dispose() { this.cut(null); LIGHT.value = 1 }
 }

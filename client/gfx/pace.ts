@@ -1,4 +1,4 @@
-/** Keeps the card from falling behind. Never more than two frames are on their way to it, so what the mouse does is seen at once and the page never has to wait in the middle of a frame.
+/** Keeps the card from falling behind. Never more than two frames wait for it when the next one begins, so what the mouse does is seen soon and the page never has to stop in the middle of a frame.
  *  And the world is drawn with fewer pixels when the card needs too long for them, with more again when there is room. A frame that is late because the page or the browser was busy says nothing about pixels: only the card's own clock counts, or, where it has none, how often it is behind. */
 
 import { GpuTimer } from './auto.ts'
@@ -17,7 +17,7 @@ export class Pace {
   /** As many frames a second as anyone needs here. */
   goal = 100
   private gl: WebGL2RenderingContext | null = null; private clock: GpuTimer | null = null
-  private way: { done: WebGLSync; at: number }[] = []; private count = 0
+  private way: { done: WebGLSync; at: number }[] = []; private count = 0; private from = 0
   /** What the last frames would have taken the card at full size, and how long they were apart, in milliseconds. */
   private costs = new Float32Array(48); private known = 0; private gaps = new Float32Array(48); private had = 0; private sorted = new Float32Array(48)
   private bell = new MessageChannel()
@@ -25,7 +25,8 @@ export class Pace {
 
   start(gl: WebGL2RenderingContext) {
     this.gl = gl; this.way = []; this.clock = new GpuTimer(gl); this.reset()
-    this.clock.heard = (ms, part) => { this.costs[this.known++ % this.costs.length] = ms / share(part) }
+    // The clock runs on while the card waits for a slow page to say more. A frame that took it no longer than the page needed to describe it says that the card kept up, and no more than that.
+    this.clock.heard = (ms, part, page) => { this.costs[this.known++ % this.costs.length] = ms > page * 1.2 + 1 ? ms / share(part) : 0 }
   }
   reset() { this.part = 1; this.known = this.had = this.behind = this.ticks = this.look = this.calm = 0; this.beat = 16.7; this.patience = 2.5 }
 
@@ -33,7 +34,8 @@ export class Pace {
   ready(now: number) {
     const { gl, way } = this; if (!gl) return true
     while (way.length && (gl.getSyncParameter(way[0].done, gl.SYNC_STATUS) === gl.SIGNALED || now - way[0].at > 250)) gl.deleteSync(way.shift()!.done)
-    if (way.length < 2) return true
+    // One would do for a card that is quick enough. On a fast screen one that is nearly so would then miss every second picture.
+    if (way.length < 3) return true
     this.held = true; return false
   }
   /** Calls back as soon as it can. A timer alone would soon be held to four milliseconds, so every other step is a message. */
@@ -41,14 +43,15 @@ export class Pace {
     this.bell.port1.onmessage = () => setTimeout(() => { if (this.ready(performance.now())) go(); else this.bell.port2.postMessage(0) }, 1)
     this.bell.port2.postMessage(0)
   }
-  begin() {
+  begin(now: number) {
+    this.from = now
     if (this.held) { this.behind++; this.held = false }
     // Every other frame is enough.
-    if (this.count++ % 2) this.clock?.begin(this.part)
+    if (this.count++ % 2) this.clock?.begin()
   }
   end(now: number) {
     const { gl } = this; if (!gl) return
-    this.clock?.end()
+    this.clock?.end(this.part, now - this.from)
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (done) this.way.push({ done, at: now })
     // Whoever draws without asking first does not care.
     if (this.way.length > 4) gl.deleteSync(this.way.shift()!.done)
@@ -74,7 +77,6 @@ export class Pace {
     const quick = this.of(this.gaps, this.had, 0.1); this.beat = quick < this.beat ? quick : this.beat + (quick - this.beat) * 0.05
     const time = Math.max(1000 / this.goal, this.beat) * FULL
     let cost: number
-    // The clock runs on while the card waits for a slow page to say more. So its time only counts when the page had to wait for the card.
     if (this.known > 12) cost = this.of(this.costs, this.known, 0.8)
     else if (this.clock?.available && this.known) return
     // Without a clock: a card that is always behind takes as long as the frames are apart. One that is not has some room, nobody knows how much.
@@ -83,7 +85,7 @@ export class Pace {
     // Less than two thirds is only for whoever would not even get sixty frames.
     if (fits < 0.7) fits = Math.max(0.5, Math.min(0.7, fitting(Math.max(time, 16.7 * FULL), cost)))
     fits = Math.min(1, fits)
-    if (fits < this.part - 0.02) { if (late < 0.25) return; this.part = fits; this.calm = 0; if (!this.known) this.patience = Math.min(60, this.patience * 2); return }
+    if (fits < this.part - 0.02) { this.part = fits; this.calm = 0; if (!this.known) this.patience = Math.min(60, this.patience * 2); return }
     // Up again only after a while, and in steps too small to see.
     this.calm = fits > this.part + (fits < 1 ? 0.04 : 0) ? this.calm + past : 0
     if (this.calm > this.patience) this.part = Math.min(fits, this.part + 0.03)

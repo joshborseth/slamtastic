@@ -6,6 +6,8 @@ import { onSettings, sides } from '../settings.ts'
 export const OURS = new THREE.Color(), THEIRS = new THREE.Color()
 /** The light on people. Whatever the colour, both sides are equally bright. */
 export const FRIEND = new THREE.Color(), FOE = new THREE.Color()
+/** How much of that light is on: 1 in the fight, 0 in films. */
+export const LIGHT = { value: 1 }
 /** What cloth and gear take on, light and dark as they are: ours, theirs. */
 export const DYES = [new THREE.Color(), new THREE.Color()] as const
 /** How bright a colour is on cloth. */

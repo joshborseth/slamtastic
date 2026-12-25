@@ -25,6 +25,7 @@ import { Cine } from './hud/cine.ts'
 import { Calls } from './match/calls.ts'
 import { Clock } from './match/clock.ts'
 import { Director } from './match/director.ts'
+import { standing } from './match/down.ts'
 import { wayAhead } from './match/entrance.ts'
 import { Eyes } from './match/eyes.ts'
 import { Hits } from './match/hits.ts'
@@ -101,6 +102,7 @@ export class Game {
     await this.view.warm(); step(0.8); await this.view.rehearse(this.group); step(0.95)
     this.view.handsOn = true; this.view.draw(0); this.view.handsOn = false
     for (const o of shown) o.visible = false; slug.visible = false; glass.dispose(); this.fx.clear()
+    this.people.rehearse(); standing(this.map)
     if (this.last && this.alive && !this.trainer) await wayAhead(this)
     letGo(); this.late = []; this.ready = true; spread.gentle = true; this.begin()
   }
