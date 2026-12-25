@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { MODES } from '../shared/modes.ts'
-import type { Happening, Snapshot, Who } from '../shared/net.ts'
+import type { Happening, Snapshot, ToClient, Who } from '../shared/net.ts'
 import type { Story } from './app.ts'
 import type { Sound } from './audio.ts'
 import { Effects } from './gfx/fx.ts'
@@ -68,6 +68,8 @@ export class Game {
   time = 0; get tick() { return this.clock.tick }
   private clock = new Clock()
   private ready = false
+  /** Active team pings, one per seat, kept for six seconds. */
+  readonly pings = new Map<number, { seat: number; at: THREE.Vector3; danger: boolean; atTime: number }>()
   /** The last steps the server told us, oldest first. */
   snaps: Snapshot[] = []; private late: { tick: number; e: Happening }[] = []; private phase = -1
 
@@ -111,14 +113,27 @@ export class Game {
   get limit() { return this.warm || !this.last ? MODES[this.mode].limit : this.last.match[M.limit] }
   side(seat: number) { return this.who.find(w => w.seat === seat)?.team ?? this.people.get(seat)?.seen?.team ?? (this.trainer ? 1 : 0) }
   name(seat: number) { return this.who.find(w => w.seat === seat)?.name ?? 'Someone' }
-  setWho(who: Who[]) { this.who = who; this.people.setWho(who); this.hud.setWho(who) }
+  setWho(who: Who[]) {
+    this.who = who; this.people.setWho(who); this.hud.setWho(who)
+    const team = this.team
+    for (const seat of this.pings.keys()) if (!who.some(w => w.seat === seat && w.team === team)) this.pings.delete(seat)
+  }
+  /** A teammate (or ourselves) marked a spot or danger. */
+  onMark(m: Extract<ToClient, { t: 'mark' }>) {
+    this.pings.set(m.by, { seat: m.by, at: new THREE.Vector3(m.x, m.y, m.z), danger: m.danger, atTime: this.time })
+    if (!this.over && !this.director.on) {
+      if (m.danger) { this.sound.play('tick', { as: 'danger', rate: 1.35 }); this.sound.play('beep', { as: 'danger', rate: 1.1, delay: 0.065 }) }
+      else this.sound.play('tick', { as: 'mark', rate: 1.15 })
+    }
+    if (m.by === this.me) { this.hud.hints.did('ping'); this.input.shake(0, m.danger ? 0.35 : 0.2, m.danger ? 70 : 45) }
+  }
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {
     const first = !this.last; this.clock.heard(s, performance.now() / 1000)
     this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
     if (this.self.take(s, first)) this.back()
-    if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); this.phase = s.match[M.phase] }
+    if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); if (s.match[M.phase] === 0 || s.match[M.phase] === 3) this.pings.clear(); this.phase = s.match[M.phase] }
     this.tape.add(raw, s.tick)
     this.hits.settle(s); this.things.own.heard(s); let blast = false
     for (const e of s.events) {
@@ -145,6 +160,8 @@ export class Game {
     if (!this.last) return
     this.clock.frame(now / 1000, dt)
     self.frame(dt)
+    const pm = input.pinged()
+    if (pm && self.alive && !this.over && !this.director.on) this.link.mark(Math.fround(input.yaw + self.P(P.kick_y)), Math.fround(input.pitch + self.P(P.kick_p)), pm === 2)
     this.trainer?.frame(dt)
     if (this.director.frame(dt)) { if (this.replay.on) this.miss(); this.eyes.dead?.leave(); this.eyes.rest(dt) }
     else {

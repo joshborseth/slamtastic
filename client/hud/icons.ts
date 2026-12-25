@@ -10,6 +10,7 @@ const HEART = 'M12 20.5C5 15.3 2.8 12 2.8 8.6A4.9 4.9 0 0 1 12 6.2a4.9 4.9 0 0 1
 export const ICONS = {
   // Places and things.
   zone: fill('M12 1.8L22.2 12 12 22.2 1.8 12zM12 5.6L5.6 12l6.4 6.4 6.4-6.4zM12 8.8l3.2 3.2-3.2 3.2L8.8 12z'),
+  ping: fill('M12 2a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zm0 2.8a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zm0 2.3a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2zM8.2 17.6h7.6L12 22.8z'),
   fight: fill('M10.3 3h3.4l-.6 11.2h-2.2zM10.3 16.6h3.4V20h-3.4z'),
   defend: fill(`${SHIELD}M12 5.7L7 7.3v4.1c0 3.2 1.9 5.6 5 6.9z`),
   attack: `<circle cx="12" cy="12" r="6.3" fill="none" stroke="currentColor" stroke-width="2.2"/>${line('M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6', 2.2)}<circle cx="12" cy="12" r="1.5" fill="currentColor"/>`,

@@ -1,18 +1,18 @@
-/** Signs that stand over places in the world, the names over friends, and the name of the enemy in the sights. */
+/** Signs that stand over places in the world, team pings, the names over friends, and the name of the enemy in the sights. */
 import { Vector3 } from 'three'
-import { FIGHT, INK, NIGHT, OURS, OUR_NAME, SOFT, THEIR_NAME, WHITE, type Ink } from './ink.ts'
-import { part } from './say.ts'
+import { FIGHT, INK, NIGHT, OURS, OUR_NAME, SOFT, THEIRS, THEIR_NAME, WHITE, type Ink } from './ink.ts'
+import { ease, part } from './say.ts'
 import { toneOf } from './top.ts'
-import type { Frame, Marker, Tag } from './types.ts'
+import type { Frame, Marker, Ping, Tag } from './types.ts'
 
 const v = new Vector3()
 export class Marks {
-  private seen = new Map<string, number>(); private meters = new Map<number, string>(); private taken: number[] = []; private near = new Map<number, number>()
+  private seen = new Map<string, number>(); private meters = new Map<number, string>(); private taken: number[] = []; private near = new Map<number, number>(); private looked = new Map<number, number>()
   private foe = ''; private foeAt = new Vector3(); private foeShown = 0; private foeAge = 0; private lift = 4
-  clear() { this.seen.clear(); this.near.clear(); this.foe = ''; this.foeShown = 0 }
+  clear() { this.seen.clear(); this.near.clear(); this.looked.clear(); this.foe = ''; this.foeShown = 0 }
 
   frame(d: Ink, f: Frame, dt: number) {
-    this.taken.length = 0; for (const t of f.tags) this.tag(d, t, f, dt); for (const m of f.marks) this.mark(d, m, f, dt); this.enemy(d, f, dt)
+    this.taken.length = 0; for (const t of f.tags) this.tag(d, t, f, dt); for (const m of f.marks) this.mark(d, m, f, dt); for (const p of f.pings) this.ping(d, p, f, dt); this.enemy(d, f, dt)
   }
   private mark(d: Ink, m: Marker, f: Frame, dt: number) {
     const { E, W, H } = d; v.copy(m.at).project(f.camera)
@@ -30,6 +30,46 @@ export class Marks {
     const up = m.tone === 'ours' ? -0.03 * s : 0; if (m.letter) d.text('lead', m.letter, px, py + up, ink, a, 0.5, 1.02, m.tone === 'open' ? 0.85 : 0); else d.sign(m.icon, px, py + up, s * (m.tone === 'theirs' ? 0.52 : 0.6), ink, a, m.tone === 'open' ? 0.85 : 0)
     if (crowded) return
     let ty = py + size * 0.5 + (ring ? 0.98 : 0.78) * E; if (!edge) { d.text('bold', m.label, px, ty, WHITE, a, 0.5, 0.94); ty += 1.16 * E } d.text('tiny', this.far(m.far), px, ty, SOFT, a, 0.5)
+  }
+  /** A teammate's spot or danger ping. Stays clear of the 3.4-step centre and shows who placed it when looked at. */
+  private ping(d: Ink, p: Ping, f: Frame, dt: number) {
+    const { E, W, H } = d, cx = W / 2, cy = H / 2; v.copy(p.at).project(f.camera)
+    let x = v.x, y = v.y, edge = false
+    if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
+    if (p.far < 2 && !edge) return
+    const px = (x * 0.5 + 0.5) * W, py = (-y * 0.5 + 0.5) * H, dist = Math.hypot(px - cx, py - cy), nearMid = !edge && dist < 3.4 * E
+    const end = Math.max(0, Math.min(1, (p.life - p.age) / 0.6)), a = end * (nearMid ? (f.scope || f.ads > 0.6 ? 0.1 : 0.22) : f.scope ? 0.25 : f.ads > 0.6 ? 0.58 : 1)
+    if (a < 0.02) return
+    const c = p.danger ? THEIRS : OURS, pop = 1 + 0.3 * (1 - ease(p.age / 0.18)), size = 2.0 * E * pop * (p.far > 45 ? 0.88 : 1)
+    // Arrival ring, never drawn inside the clear centre.
+    if (!nearMid && p.age < (p.danger ? 0.7 : 0.45)) {
+      const span = p.danger ? 0.35 : 0.45, k = (p.age % span) / span, r = (0.7 + 1.9 * ease(k)) * E
+      d.arc(px, py, r - 0.09 * E, r + 0.09 * E, 0, 4, c, (1 - k) * end)
+    }
+    if (p.danger) {
+      d.sign('diamond', px, py - (edge ? 0 : 0.1 * size), size * 1.05, c, a, 0.8)
+      d.sign('fight', px, py - (edge ? 0 : 0.1 * size), size * 0.52, 0x1d0503, a, 0)
+      if (!edge) d.sign('down', px, py + 0.66 * size, size * 0.42, c, a, 0.85)
+    } else {
+      d.sign('disc', px, py - (edge ? 0 : 0.14 * size), size * 0.74, NIGHT, 0.55 * a, 0)
+      d.sign('ping', px, py, size * 1.15, c, a, 0.9)
+    }
+    if (edge) {
+      const ang = Math.atan2(py - cy, px - cx)
+      d.sign('dart', px + Math.cos(ang) * size * 0.85, py + Math.sin(ang) * size * 0.85, 0.68 * E, c, a, 1, ang + Math.PI / 2)
+      return
+    }
+    const la = part(this.looked.get(p.seat) ?? 0, dist < 8.5 * E ? 1 : 0, dt, 16); this.looked.set(p.seat, la)
+    const tx = Math.max(6 * E, Math.min(W - 6 * E, px))
+    if (la > 0.02) {
+      const clear = f.ads > 0.6 && !f.scope ? 10.4 : 4.4, below = py > cy + 2.2 * E, ty = below ? Math.max(py + size * 0.95 + 0.5 * E, cy + clear * E) : Math.min(py - size * 0.85 - 0.6 * E, cy - (f.target ? clear + 1.4 : clear) * E)
+      const na = la * end * (f.scope ? 0.5 : 1)
+      d.text('bold', p.name, tx, ty, p.danger ? THEIR_NAME : OUR_NAME, na, 0.5, 0.9)
+      d.text('tiny', this.far(p.far), tx, ty + (below ? 1.05 : -1.05) * E, SOFT, na, 0.5)
+    } else if (!nearMid) {
+      const dy = py + size * 0.9 + 0.35 * E
+      if (Math.hypot(tx - cx, dy - cy) > 3.8 * E) d.text('tiny', this.far(p.far), tx, dy, SOFT, a * 0.9, 0.5)
+    }
   }
   private far(n: number) { let s = this.meters.get(n); if (!s) this.meters.set(n, (s = `${n} m`)); return s }
 

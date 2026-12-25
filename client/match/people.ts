@@ -78,7 +78,7 @@ export class People {
       o.seen = s; o.shot += dt
       const q = leapt(p, s) ? s : p, yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); on.copy(o.at.copy(o.walk.go(p, s, k, live ? late : 0, dt, g.cast)))
       if (s.alive && !(man.dead && b.tick < o.fell)) { o.gone = false; if (man.dead) man.rise() }
-      else if (!man.dead && !o.gone && s.seat !== hide) man.die(UP, way.set(s.vx, s.vy, s.vz), g.cast)
+      else if (!man.dead && !o.gone && s.seat !== hide) { o.down = 0; man.die(UP, way.set(s.vx, s.vy, s.vz), g.cast) }
       if (o.gone) { man.root.visible = false; this.quiet(o); continue }
       if (!man.dead) {
         const sin = Math.sin(yaw), cos = Math.cos(yaw), d = man.doing

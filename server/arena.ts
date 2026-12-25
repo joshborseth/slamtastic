@@ -48,6 +48,8 @@ export class Arena {
   private alone = 0; private over = 0; private began = 0; private run = 0
   /** What everybody was told at the end. */
   private ends = new Map<Person, Extract<ToClient, { t: 'result' }>>()
+  /** Recent team pings per seat, to hold each player to three in five seconds (with one quick danger upgrade per spot). */
+  private marks = new Map<number, { times: number[]; lastDanger: boolean; lastAt: number; upgraded: boolean }>()
   constructor(readonly hall: Hall, readonly kind: Kind, public setup: Setup, readonly playlist: number, readonly lobby: Lobby | null, readonly ranked: { queue: Queue; input: Input } | null, /** The map at the hour this match is played. */ public place: string) { this.sim = new Sim(hall.core(), wholeMap(place)) }
   /** Where somebody who comes in now will play. */
   get soon() { return this.after?.map ?? this.place }
@@ -80,7 +82,7 @@ export class Arena {
     if (p.arena !== this) return
     const t = this.all.get(p.id)
     if (t) { if (this.ranked) t.left = this.stats(p.seat); else this.all.delete(p.id) }
-    this.sim.stand(p.seat); this.people.delete(p.seat)
+    this.sim.stand(p.seat); this.people.delete(p.seat); this.marks.delete(p.seat)
     p.arena = null; p.seat = -1; this.ready.delete(p)
     this.tellWho()
     if (this.over) this.tellReady()
@@ -94,7 +96,7 @@ export class Arena {
       this.sim.team(last, 1 - big)
     }
     this.warm = this.kind === 'casual' && (!this.count(0) || !this.count(1))
-    this.over = 0; this.ready.clear(); this.ends.clear(); this.began = Date.now(); this.run = ++runs
+    this.over = 0; this.ready.clear(); this.ends.clear(); this.marks.clear(); this.began = Date.now(); this.run = ++runs
     const { mode, limit, minutes } = this.setup
     if (this.warm) this.sim.start(mode === L.M_FUSE ? L.M_ZONE : mode, 1e6, 5999, Math.random() * 2 ** 31)
     else this.sim.start(mode, limit, minutes * 60, Math.random() * 2 ** 31)
@@ -115,6 +117,23 @@ export class Arena {
   }
   /** Once everybody has seen enough, nobody waits for the clock. */
   done(p: Person) { if (!this.over || p.arena !== this) return; this.ready.add(p); this.tellReady() }
+  /** Casts a team ping from `p`'s live eyes, limited to three in five seconds, and tells only their own side. */
+  mark(p: Person, yaw: number, pitch: number, danger: boolean, now = Date.now()) {
+    if (p.arena !== this || this.over || p.seat < 0) return null
+    let rec = this.marks.get(p.seat)
+    if (!rec) this.marks.set(p.seat, (rec = { times: [], lastDanger: false, lastAt: -1e9, upgraded: false }))
+    rec.times = rec.times.filter(t => now - t < 5000)
+    const upgrade = danger && !rec.lastDanger && !rec.upgraded && now - rec.lastAt <= 450
+    if (!upgrade && rec.times.length >= 3) return null
+    const hit = this.sim.castMark(p.seat, yaw, pitch, danger)
+    if (!hit) return null
+    if (upgrade) { rec.upgraded = true; rec.lastDanger = true; rec.lastAt = now }
+    else { rec.times.push(now); rec.lastDanger = hit.danger; rec.lastAt = now; rec.upgraded = false }
+    const team = this.sim.player(p.seat, 'team')
+    const msg: Extract<ToClient, { t: 'mark' }> = { t: 'mark', by: p.seat, x: hit.x, y: hit.y, z: hit.z, danger: hit.danger }
+    for (const [seat, o] of this.people) if (this.sim.player(seat, 'team') === team) o.tell(msg)
+    return msg
+  }
   private tellReady() { this.spread({ t: 'ready', ready: this.ready.size, of: this.people.size }) }
   private next() {
     if (this.kind === 'ranked') { for (const p of [...this.people.values()]) { this.leave(p); p.tell({ t: 'home' }) } return }

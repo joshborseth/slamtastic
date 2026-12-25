@@ -20,7 +20,7 @@ export type ToServer =
   | { t: 'hello'; v: number; name: string; look: Look; gun: number; kit: number; pad: boolean; key?: string }
   | { t: 'quick'; mode: number } | { t: 'ranked'; queue: Queue; input: Input } | { t: 'leave' }
   | { t: 'host' } | { t: 'join'; code: string } | { t: 'setup'; setup: Partial<Setup> } | { t: 'side'; team: number } | { t: 'start' }
-  | { t: 'gun'; gun: number; kit: number } | { t: 'ready' } | { t: 'me'; name: string; look: Look; pad: boolean } | { t: 'ping'; at: number }
+  | { t: 'gun'; gun: number; kit: number } | { t: 'ready' } | { t: 'me'; name: string; look: Look; pad: boolean } | { t: 'ping'; at: number } | { t: 'mark'; yaw: number; pitch: number; danger?: boolean }
 export type ToClient =
   | { t: 'welcome'; key: string; name: string; account: boolean } | { t: 'old' } | { t: 'home'; why?: string }
   | { t: 'queue'; queue: Queue; input: Input; waiting: number; since: number }
@@ -31,6 +31,7 @@ export type ToClient =
   /** `next` is in how many seconds everybody moves on, `then` what is played there, at which hour. */
   | { t: 'result'; winner: number; result: Result; next: number; then: { map: string; mode: number } | null }
   | { t: 'ready'; ready: number; of: number } | { t: 'pong'; at: number; online: number; modes: number[]; /** Where whoever asks most likely plays next. */ soon: string }
+  | { t: 'mark'; by: number; x: number; y: number; z: number; danger: boolean }
 
 /** A key nobody has: this move was made while its player was down. It does nothing, not even turn the body, should they be back in play when the server gets to it. */
 export const IDLE = 1024

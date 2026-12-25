@@ -1,6 +1,6 @@
 /** Mouse, keyboard and controller, turned into the same few keys the rules know. */
 import * as K from '../shared/layout.ts'
-import { SCOPES, settings, type Action } from './settings.ts'
+import { PAD_PING, SCOPES, settings, type Action } from './settings.ts'
 
 export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'back' | 'start' | 'l3' | 'r3' | 'up' | 'down' | 'left' | 'right'
 const ORDER: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right']
@@ -12,7 +12,9 @@ const LAYOUT: Partial<Record<PadButton, Action>>[] = [
   { a: 'use', b: 'melee', x: 'reload', y: 'swap', lb: 'jump', rb: 'nade', lt: 'ads', rt: 'fire', l3: 'sprint', r3: 'crouch', back: 'scores', up: 'inspect' },
 ]
 export function padBinds() {
-  const l = { ...LAYOUT[settings.layout] }
+  const l = { ...LAYOUT[settings.layout] }, p = PAD_PING[settings.padPing] ?? 'left'
+  if (l[p]) l[p === 'up' ? 'left' : 'up'] = l[p]
+  l[p] = 'ping'
   return settings.flip ? { ...l, lb: l.lt, rb: l.rt, lt: l.lb, rt: l.rb } : l
 }
 const SKIP: Action[] = ['jump', 'use', 'fire']
@@ -73,7 +75,7 @@ export class Input {
   private low = false; private slideTap = 0; private up = false; private sprinting = false; private aimed = false; private wheel = 0
   private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
   private caught: ((code: string) => void) | null = null
-  mx = 0; my = 0; private skip = false; private look = false; private asked = false; private watchStep = 0; private watchView = false
+  mx = 0; my = 0; private skip = false; private look = false; private asked = false; private watchStep = 0; private watchView = false; private pingAt = -1e9; private pingMode: 0 | 1 | 2 = 0
   onMenu = () => {}
   onChange = () => {}
 
@@ -124,6 +126,8 @@ export class Input {
   used() { const a = this.asked; this.asked = false; return a }
   /** True once after a press to look the gun over. */
   peeked() { const p = this.look; this.look = false; return p }
+  /** 0 none, 1 mark spot, 2 mark danger (two quick presses). */
+  pinged() { const m = this.pingMode; this.pingMode = 0; return m }
   private use(u: 'pad' | 'mouse') { if (this.using !== u && this.only !== (u === 'pad' ? 'mouse' : 'pad')) { this.using = u; this.onChange() } }
   turn(y: number, p: number) { this.yaw = ((this.yaw + y + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + p)) }
   face(yaw: number, pitch = 0) { this.yaw = yaw; this.pitch = pitch }
@@ -189,9 +193,10 @@ export class Input {
     let k = 0
     const pad = this.pad && this.only !== 'mouse' ? this.pad : null, [handX, handY] = hands(pad?.axes ?? []), [lx, ly] = stick(handX, handY, false), kx = +this.on('right') - +this.on('left'), ky = +this.on('forward') - +this.on('back')
     this.mx = kx || lx; this.my = ky || -ly
-    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = this.aimed = false; return 0 }
+    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = this.aimed = false; this.pingMode = 0; return 0 }
     this.watchStep = 0; this.watchView = false
     if (this.hit('inspect')) this.look = true
+    if (this.hit('ping')) { const now = performance.now(), twice = now - this.pingAt < 360; this.pingAt = twice ? -1e9 : now; this.pingMode = twice ? 2 : 1 }
     if (this.hit('use') || (this.near && this.tapped.has('pad:reload'))) this.asked = true
     const jump = this.on('jump') || this.padDown('jump') || this.hit('jump')
     if (jump) k |= K.JUMP

@@ -3,9 +3,10 @@ import type { Quality } from './gfx/view.ts'
 import { tidyClasses, type Classes } from '../shared/classes.ts'
 import { plain, tidyCamos, tidyLook, type Look } from '../shared/look.ts'
 
-export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' | 'sprint' | 'fire' | 'ads' | 'reload' | 'swap' | 'melee' | 'nade' | 'use' | 'inspect' | 'scores'
-export const ACTIONS: Record<Action, string> = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump, hold for jetpack', crouch: 'Crouch, slide', sprint: 'Sprint', fire: 'Fire', ads: 'Aim', reload: 'Reload', swap: 'Switch gun', melee: 'Melee', nade: 'Grenade, hold to burn the fuse', use: 'Plant, defuse, ride a rope', inspect: 'Look at your gun', scores: 'Scoreboard' }
-const KEYS: Record<Action, string> = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', sprint: 'ShiftLeft', fire: 'Mouse0', ads: 'Mouse2', reload: 'KeyR', swap: 'KeyQ', melee: 'KeyV', nade: 'KeyG', use: 'KeyE', inspect: 'KeyT', scores: 'Tab' }
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' | 'sprint' | 'fire' | 'ads' | 'reload' | 'swap' | 'melee' | 'nade' | 'use' | 'ping' | 'inspect' | 'scores'
+export const ACTIONS: Record<Action, string> = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump, hold for jetpack', crouch: 'Crouch, slide', sprint: 'Sprint', fire: 'Fire', ads: 'Aim', reload: 'Reload', swap: 'Switch gun', melee: 'Melee', nade: 'Grenade, hold to burn the fuse', use: 'Plant, defuse, ride a rope', ping: 'Ping, twice for danger', inspect: 'Look at your gun', scores: 'Scoreboard' }
+const KEYS: Record<Action, string> = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', sprint: 'ShiftLeft', fire: 'Mouse0', ads: 'Mouse2', reload: 'KeyR', swap: 'KeyQ', melee: 'KeyV', nade: 'KeyG', use: 'KeyE', ping: 'Mouse1', inspect: 'KeyT', scores: 'Tab' }
+export const PAD_PING = ['left', 'right', 'down', 'up'] as const
 export const LAYOUTS = ['Default', 'Tactical', 'Bumper jumper', 'Bumper jumper tactical'] as const
 export const CURVES = ['Linear', 'Standard', 'Dynamic'] as const
 /** What each side can be painted in: names a player reads, and the colour. Yellow and orange tell enemies from blue friends for eyes that take red for green, pink from green for eyes that take blue for green. */
@@ -23,7 +24,7 @@ export const defaults = {
   /** `gun` and `kit` are always those of the class in hand: see `hold`. */
   ...held(tidyClasses(null)),
   sens: 4, sensAds: 1, sensMid: 1, sensFar: 1, invert: false, keys: KEYS, autoSprint: false, aimToggle: false, crouchHold: false, sprintToggle: false,
-  padX: 6, padY: 5, padAds: 0.85, padMid: 0.85, padFar: 0.85, dead: 0.08, deadMove: 0.08, edge: 0.98, trigger: 0.12, curve: 2, layout: 0, flip: false, southpaw: false, padInvert: false, assist: true, rumble: true, padAutoSprint: false, padAimToggle: false, padCrouchHold: false,
+  padX: 6, padY: 5, padAds: 0.85, padMid: 0.85, padFar: 0.85, dead: 0.08, deadMove: 0.08, edge: 0.98, trigger: 0.12, curve: 2, layout: 0, padPing: 0, flip: false, southpaw: false, padInvert: false, assist: true, rumble: true, padAutoSprint: false, padAimToggle: false, padCrouchHold: false,
   fov: 100, quality: 'balanced' as Quality, bright: 1, cap: 0, friend: 0, enemy: 0, smooth: true, smear: 0.2, bob: 1, shake: 1, ping: true, fps: false, dot: true, full: true,
   volume: 0.8, effects: 1, marks: 1, ambient: 1, music: 0.45, voice: 0.9, headphones: true,
 }

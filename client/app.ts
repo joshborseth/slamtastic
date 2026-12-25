@@ -161,7 +161,7 @@ export class App {
       let link: Net | Alone = this.net
       if (alone) link = new Alone(core, this.world!.map, settings.gun, settings.kit)
       const game = new Game(this.view, this.world!, core, this.input, this.sound, this.hud, link, info)
-      if (link instanceof Alone) link.onSnapshot = (s, raw) => game.onSnapshot(s, raw)
+      if (link instanceof Alone) { link.onSnapshot = (s, raw) => game.onSnapshot(s, raw); link.onMark = m => game.onMark(m) }
       this.input.only = only; this.game = game; this.ended = null; this.paused = false
       game.onOver = () => { if (this.game === game && this.ended) { this.input.playing = this.paused = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.sound.music('theme'); this.show('results') } }
       await game.prepare(n => this.load.step(0.5 + n * 0.5))
@@ -224,6 +224,7 @@ export class App {
       }
       case 'match': { if (this.goesOn(m)) return; if (this.queue) { this.sound.say('found', 4); this.sound.play('found') } this.queue = null; this.lobby = null; this.stage.lobby(null); this.begin(m, m.input); return }
       case 'who': this.game?.setWho(m.who); return
+      case 'mark': this.game?.onMark(m); return
       case 'ready': if (this.ended) this.ended.ready = [m.ready, m.of]; return
       case 'result': {
         const g = this.game; if (!g || (this.ended && g.winner >= 0)) return
