@@ -91,7 +91,7 @@ export class People {
         o.last.copy(man.root.position); if (o.last.distanceToSquared(on) > 9) o.last.copy(on)
         g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
         if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
-        const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; if ((s.ground || s.wall) && s.h > 1.5) this.step(man.root.position, Math.hypot(s.vx, s.vz), s.team !== g.team) }
+        const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; const v = Math.hypot(s.vx, s.vz); if ((s.ground || s.wall) && s.h > 1.5 && v > 0.7) this.step(man.root.position, v, s.team !== g.team) }
         o.flame.set(s.jet ? 0.8 : 0, { x: on.x, y: on.y + 1, z: on.z })
         if (s.jet) for (const i of [0, 1]) g.fx.thrust(man.nozzle(i, foot), way.set(sin * 0.25, -1, cos * 0.25).normalize(), s.team === g.team ? OURS : THEIRS, dt)
         this.stir(s, on, sin, cos, dt)
