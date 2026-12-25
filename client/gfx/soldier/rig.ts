@@ -228,7 +228,7 @@ export class Rig {
     this.lean(run, -0.08 - 0.06 * fast * ahead, -0.13 - 0.13 * fast * Math.max(-0.3, ahead), mix(-0.3, -0.24, aim), 0, -0.055); this.lean(this.sprint * run, -0.22, -0.44, -0.26, 0, -0.085)
     this.lean(air, -0.04, -0.14, -0.3, 0, -0.05); this.lean(this.jet * air, -0.2, -0.3, -0.24, 0, -0.07); this.lean(zip, 0, -0.04, -0.16, 0, -0.03); this.lean(wall, -0.06, -0.2, -0.2, 0, -0.06)
     this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, -0.3, -0.72, -0.08, 0, -0.08)
-    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.42, 0.16, -0.1, 0, 0.055)
+    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.2, -0.3, -0.1, 0, 0.0)
     this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(this.toss.hold(0.16, 0.45, 0.95), -0.12, -0.3, -0.85, 0, -0.075)
     const side = -push.x * 0.14 - go.x * 0.008 * run + this.roll, start = -push.y * 0.16 * (1 - c), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.
@@ -244,7 +244,7 @@ export class Rig {
     euler(s.pitch * 0.82 - 0.03 - tuck * 0.1 + down * 0.06 + l.pitch - this.reload.bump * 0.3, l.yaw - tuck * 0.05, -tuck * 0.2 + side * 0.35, rot[I.head]); rot[I.neck].copy(chest).slerp(rot[I.head], 0.55)
     // The head is where the rules look for it. Whatever the back does, the hips make up for it.
     const up = a1.set(0, 0, 0); for (let i = 0; i < 6; i++) up.add(a2.copy(BACKBONE[i]).applyQuaternion(rot[i]))
-    const free = 1 - this.calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872, t.hips[1] - 0.012, run) + air * 0.03, height = Math.max(0.2, mix(own, s.h - CROWN + HIGH - up.y + bob * 0.5, low))
+    const free = 1 - this.calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872, t.hips[1] - 0.012, run), height = Math.max(0.2, mix(own, s.h - CROWN + HIGH - up.y + bob * 0.5, low))
     pos[0].set(mix(0.012, p.x - up.x, free), Math.min(height, 0.9) + breath * 0.0022 * still + this.dip.at * (1 - 0.4 * c) - this.sink + this.rise + SOLE, mix(0.015, p.z - up.z, free))
     this.going.hips.copy(pos[0])
     // What strikes the body and what the gun gives back come on top.
@@ -288,7 +288,7 @@ export class Rig {
         if (this.climb > 0.01) { a.lerp(right ? a2.set(0.12, 0.07, 0.1) : a2.set(-0.13, clamp(this.edge - 0.42, 0.12, 0.62), -0.28), this.climb); q.slerp(euler(right ? -0.7 : -0.15, 0, 0, q1), this.climb) }
         a.x += hips.x; a.z += hips.z * 0.8
         // Sliding: one leg ahead, the other folded under.
-        if (down > 0.01) { a.lerp(right ? a2.set(0.2, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.13, hips.z - 0.7), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
+        if (down > 0.01) { a.lerp(right ? a2.set(0.2, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.13, hips.z - 0.72), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
         feet.hang(f, dt, g, a, q, s.slide ? 26 : 11)
       }
       this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg, s.ground ? KNEE : -9)
