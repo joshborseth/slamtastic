@@ -37,7 +37,7 @@ export class Lasers {
   own(seat: number, team: number) { const cam = this.g.view.camera; from.copy(cam.position); way.set(0, 0, -1).applyQuaternion(cam.quaternion); this.point(seat, seat, team === this.g.team ? OURS : THEIRS) }
   /** The dot where the way from `from` along `way` meets something. */
   private point(holder: number, eyes: number, hue: THREE.Color) {
-    const { g } = this; let far = g.cast(from, way, FAR, none) * FAR, skin = 0.015
+    const { g } = this; let far = g.cast(from, way, FAR, none), skin = 0.015
     for (const o of g.people.all.values()) {
       if (o.seat === holder || !o.seen?.alive || o.man.dead) continue
       const t = post(o.at, o.man.doing.h); if (t < far) { if (o.seat === eyes) return; far = t; skin = 0.06 }
