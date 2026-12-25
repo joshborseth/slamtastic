@@ -1,19 +1,23 @@
 /** What the match is about: zones, rings, the core, the bomb, and grenades in the air. */
 import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
-import type { Snapshot } from '../../shared/net.ts'
+import { TICK, type Snapshot } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { free } from '../gfx/free.ts'
 import { lit } from '../gfx/fx/blasts.ts'
 import { Bomb, core as coreModel, FOUGHT, grenade, NOBODY, OURS, Ring, THEIRS, Zone } from '../gfx/things.ts'
-import { clamp, floats, part, V } from './util.ts'
+import { Own } from './own.ts'
+import { clamp, floats, mix, part, V } from './util.ts'
+import { around } from './walk.ts'
 
 const M = L.Match, at = new V(), was = new V(), any = (n: number) => (Math.random() - 0.5) * 2 * n, GOLD = new THREE.Color(1, 0.5, 0.08)
 type Nade = { o: THREE.Group; age: number; lit: boolean }
 export class Things {
   readonly zones: Zone[] = []; readonly rings: Ring[] = []; readonly ball = coreModel(); readonly bomb = new Bomb()
   private nades = new Map<number, Nade>(); private spare: Nade['o'][] = []; private nextBeep = 0; private gap = 1; private hums
+  readonly own: Own
   constructor(private g: Game) {
+    this.own = new Own(g)
     for (const s of g.map.spots) {
       if (s.kind === 2) { const z = new Zone(s.at, s.size, g.cast); z.mesh.visible = false; this.zones.push(z); g.group.add(z.mesh) }
       if (s.kind === 4 && g.mode === L.M_DUNK) { const r = new Ring(s.size[0], s.team === g.team ? OURS : THEIRS); r.group.position.set(...s.at); this.rings.push(r); g.group.add(r.group) }
@@ -22,8 +26,8 @@ export class Things {
     this.ball.visible = this.bomb.visible = false
     g.group.add(this.ball, this.bomb)
   }
-  /** `s` is the match, or a moment of it being shown again. `eyes` is the seat we look out of. */
-  show(s: Snapshot, dt: number, eyes: number) {
+  /** `s` is the match, or a moment of it being shown again, and `tick` where the picture is among `snaps`. `eyes` is the seat we look out of. */
+  show(s: Snapshot, dt: number, eyes: number, snaps: readonly Snapshot[], tick: number, now = false) {
     const g = this.g, { fx } = g, m = s.match, f = floats(m), mode = g.mode, live = m[M.phase] <= 1, warmZone = g.warm && mode === L.M_FUSE
     this.zones.forEach((z, i) => {
       z.mesh.visible = !this.bare && (mode === L.M_ZONE || warmZone) && m[M.zone] === i; if (!z.mesh.visible) return
@@ -58,14 +62,25 @@ export class Things {
         b.show(Math.max(0, left), clamp(beat))
       } else b.show(-1, 0)
     }
-    for (const n of s.nades) {
-      let q = this.nades.get(n.k); at.set(n.x, n.y, n.z)
-      if (!q) { q = { o: this.spare.pop() ?? grenade(), age: 0, lit: false }; q.o.visible = true; q.o.position.copy(at); q.o.scale.setScalar(1.35); this.nades.set(n.k, q); g.group.add(q.o) }
-      const o = q.o; was.copy(o.position); o.position.lerp(at, part(dt, 28)); q.age += dt; o.rotation.x += dt * Math.hypot(n.vx, n.vz) * 1.4; o.rotation.z += dt * 4; fx.trail(was, o.position, q.age)
-      // One hears it blink, so there is time to get away from it.
-      const on = lit(q.age); if (on && !q.lit) g.sound.play('fuse', { at: o.position, foe: g.news.thrown[n.k] }); q.lit = on
+    this.flying(s, dt, snaps, tick, now)
+  }
+  private flying(s: Snapshot, dt: number, snaps: readonly Snapshot[], tick: number, now: boolean) {
+    const [a, b, k, late] = around(snaps, tick), over = now ? Math.min(late, 6) * TICK : 0, seen = new Set<number>()
+    for (const n of b.nades) {
+      // What has burst is told at once, before the picture gets there.
+      if (now && (this.own.has(n.k) || !s.nades.some(x => x.k === n.k))) continue
+      const o = a.nades.find(x => x.k === n.k), p = o && Math.abs(o.x - n.x) + Math.abs(o.z - n.z) < 3 ? o : n; seen.add(n.k); this.nade(n.k, at.set(mix(p.x, n.x, k) + n.vx * over, mix(p.y, n.y, k) + n.vy * over, mix(p.z, n.z, k) + n.vz * over), Math.hypot(n.vx, n.vz), dt)
     }
-    for (const [k, q] of this.nades) if (!s.nades.some(n => n.k === k)) { g.group.remove(q.o); this.spare.push(q.o); this.nades.delete(k) }
+    if (now) for (const [name, fast] of this.own.all(at)) { seen.add(name); this.nade(name, at, fast, dt) }
+    for (const [name, q] of this.nades) if (!seen.has(name)) { this.g.group.remove(q.o); this.spare.push(q.o); this.nades.delete(name) }
+  }
+  private nade(name: number, at: V, fast: number, dt: number) {
+    const g = this.g
+    let q = this.nades.get(name)
+    if (!q) { q = { o: this.spare.pop() ?? grenade(), age: 0, lit: false }; q.o.visible = true; q.o.position.copy(at); q.o.scale.setScalar(1.35); this.nades.set(name, q); g.group.add(q.o) }
+    const o = q.o; was.copy(o.position); o.position.copy(at); q.age += dt; o.rotation.x += dt * fast * 1.4; o.rotation.z += dt * Math.min(4, fast); g.fx.trail(was, o.position, q.age)
+    // One hears it blink, so there is time to get away from it.
+    const on = lit(q.age); if (on && !q.lit) g.sound.play('fuse', { at: o.position, foe: g.news.thrown[name] }); q.lit = on
   }
   /** A film leaves the walls of light around a zone out: they would veil whoever falls. */
   bare = false

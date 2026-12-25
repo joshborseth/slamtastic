@@ -91,6 +91,23 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
     ps[0] = p
 }
 
+/// The page's own grenade, which leaves the hand in its own step and not when the server says so. `cook` is what its fuse had left before that step.
+@export("slam_throw")
+pub fn throw_out(ps: [Player], cook: f32, mut pr: [Proj], mut ev: [Event], mut log: [u32]) { lob(ps, mut pr, 0, down(cook), mut ev, mut log) }
+
+/// One step for each of them. When its fuse has burnt down one lies still: that it bursts is for the server to say.
+@export("slam_roll")
+pub fn roll_out(mut pr: [Proj], world: [u32], mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    for k in 0..pr.len() {
+        let q = pr[k]
+        if q.on == 0 || q.t <= 0.0 { continue }
+        let hard = roll(mut q, w)
+        if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), 0, hard.to_u32(), q.x, q.y, q.z)) }
+        pr[k] = q
+    }
+}
+
 @export("slam_tick")
 pub fn tick(mut m: [Match], mut ps: [Player], mut past: [Pose], mut pr: [Proj], keys: [u32], spots: [Spot], world: [u32], mut ev: [Event], mut log: [u32]) {
     let w = open(world)

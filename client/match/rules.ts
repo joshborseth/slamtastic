@@ -7,6 +7,8 @@ import type { Cast } from '../gfx/soldier.ts'
 import { V } from './util.ts'
 
 const H = L.Hit
+/** So many grenades of ours can be in the air at once. */
+export const OWN = 4
 /** What shows most of the ground at a place. */
 function groundMat(map: GameMap, at: V) {
   const g = map.ground!, k = (Math.round((at.z - g.z0) / g.step) * g.nx + Math.round((at.x - g.x0) / g.step)) * 4
@@ -16,6 +18,8 @@ function groundMat(map: GameMap, at: V) {
 }
 export class Rules {
   readonly own: Room; readonly ev: Room; readonly cast: Cast
+  /** Our own grenades in the air, one `Proj` each. */
+  readonly air: Room
   /** What each gun can do, as floats, the whole numbers too. */
   readonly guns: Float32Array[] = []
   /** The paint on each solid. */
@@ -23,7 +27,7 @@ export class Rules {
   private w; private cmd: Room; private log: Room; private hit: Room; /** The bodies one could hit, one `Pose` for each seat. */ readonly them: Room; /** The same bodies at a later moment, for `hide`. */ readonly later: Room; private foes: Room; private aid: Room; private mats: string[]; private out: [number, number, number] = [1, 0, 0]; private end = new V()
 
   constructor(readonly core: Core, private map: GameMap) {
-    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.later = core.room(8 * L.PoseWords); this.foes = core.room(64); this.aid = core.room(3)
+    this.w = core.world(map); this.own = core.room(L.PlayerWords); this.cmd = core.room(L.CmdWords); this.ev = core.room(L.EventWords * 32); this.log = core.room(1); this.hit = core.room(L.HitWords); this.them = core.room(8 * L.PoseWords); this.later = core.room(8 * L.PoseWords); this.air = core.room(OWN * L.ProjWords); this.foes = core.room(64); this.aid = core.room(3)
     for (let i = 0; i < L.GUNS; i++) { const r = core.room(L.GunWords); core.call.slam_gun(i, r.at, 1); this.guns.push(Float32Array.from(r.u, (n, k) => (L.GunFloats.includes(k) ? r.f[k] : n))) }
     const solids = solidsOf(map); this.mats = solids.map(s => s.mat); this.tints = solids.map(s => s.tint)
     this.cast = (o, d, max, n) => { core.call.slam_cast(this.w.at, this.w.count, o.x, o.y, o.z, d.x, d.y, d.z, max, L.THIN | L.CLIP, this.hit.at, 1); const f = this.hit.f; n.set(f[H.nx], f[H.ny], f[H.nz]); this.end.copy(d).multiplyScalar(f[H.t]).add(o); return this.hit.u[H.hit] ? f[H.t] : 1e9 }
@@ -41,6 +45,10 @@ export class Rules {
     this.core.call.slam_predict(this.own.at, 1, this.w.at, this.w.count, this.cmd.at, 1, seat, held ? 1 : 0, this.them.at, aim ? 8 : 0, this.ev.at, 32, this.log.at, 1)
     return this.log.u[0]
   }
+  /** A grenade leaves our hand. `cook` is what its fuse had left before the step in which it did. Returns its place in `air`, or nothing. */
+  throw(cook: number) { this.log.u[0] = 0; this.core.call.slam_throw(this.own.at, 1, cook, this.air.at, OWN, this.ev.at, 32, this.log.at, 1); return this.log.u[0] ? this.ev.u[2] : -1 }
+  /** One step for all that are in the air. Returns how many things happened, which are then in `ev`. */
+  roll() { this.log.u[0] = 0; this.core.call.slam_roll(this.air.at, OWN, this.w.at, this.w.count, this.ev.at, 32, this.log.at, 1); return this.log.u[0] }
   /** Takes everyone out of `them` who could not be seen from our eyes any more at that later moment. */
   hide() {
     const p = this.own.f, t = this.them.f, P = L.Player

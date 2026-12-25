@@ -2,6 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { Clock } from '../client/match/clock.ts'
 import { Hits } from '../client/match/hits.ts'
+import { Own } from '../client/match/own.ts'
 import { Rules } from '../client/match/rules.ts'
 import { V } from '../client/match/util.ts'
 import { around, Walk } from '../client/match/walk.ts'
@@ -136,4 +137,23 @@ test('whoever has been behind cover for a sixth of a second is safe there, howev
     }
   }
     expect(counted.length).toBeGreaterThan(5); expect(counted.at(-1)).toBeLessThan(10); expect(shown).toEqual(counted)
+})
+
+test('a grenade leaves the hand in the step in which it is thrown, flies as the one on the server does, and gives way to it', () => {
+  const map = wholeMap('foundry'), LINE = 9; let bounces = 0, both = 0, worst = 0
+  for (const cooked of [2, 40]) {
+    const sim = new Sim(Core.now(rules), map); sim.sit(0, 0, 0, false); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 200, 480, 7); for (let n = 0; n < 400; n++) sim.tick()
+    const page = new Rules(Core.now(rules), map), g = { rules: page, me: 0, self: { behind: 0 }, news: { shown: () => { bounces++ } } }, own = new Own(g as never), up: Command[] = [], down: Snapshot[] = [], mine = new Map<number, V>(), at = new V(), yaw = sim.player(0, 'yaw')
+    const tell = () => { const l = [...sim.news()].map(([, d]) => readSnapshot(d.buffer as ArrayBuffer))[0]; return l }; page.own.u.set(tell().own); let thrown = 0
+    for (let n = 1; n < 260; n++) {
+      const c: Command = { seq: n, keys: L.SPRINT | (n >= 5 && n < 5 + cooked ? L.NADE : 0), mx: 0, my: n < 60 ? 1 : 0, yaw, pitch: 0.2, view: 0 }, cook = page.own.f[P.cook]; let threw = false
+      for (let k = 0, m = page.step(c, 0, false); k < m; k++) if (page.ev.u[k * L.EventWords] === L.E_THROW) { threw = true; thrown = n }
+      own.step(threw ? cook : -1); for (const _ of own.all(at)) mine.set(n, at.clone())
+      up.push(c); if (up.length > LINE) sim.input(0, [up.shift()!]); sim.tick(); down.push(tell()); if (down.length <= LINE) continue
+      const s = down.shift()!; own.heard(s); for (const q of s.nades) { expect(own.has(q.k)).toBe(true); const p = mine.get(s.ack); if (p) { both++; worst = Math.max(worst, p.distanceTo(new V(q.x, q.y, q.z))) } }
+      if (thrown && !s.nades.length && s.ack > thrown + 5) expect([...own.all(at)].length).toBe(0)
+    }
+    expect(mine.keys().next().value).toBe(thrown)
+  }
+  expect(both).toBeGreaterThan(150); expect(worst).toBeLessThan(0.02); expect(bounces).toBeGreaterThan(1)
 })
