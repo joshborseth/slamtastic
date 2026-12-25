@@ -165,11 +165,21 @@ export class Game {
   private miss() { while (this.late.length && this.late[0].tick <= this.tick + 0.5) this.late.shift() }
   /** The end has been told. Now the numbers. */
   finished() { this.onOver?.() }
+  /** Smoke of blasts that nobody looks through, by the moment it has gone. */
+  readonly smoke: { at: THREE.Vector3; wide: number; till: number }[] = []; private stood = new THREE.Vector3(); private ray = new THREE.Line3(); private spot = new THREE.Vector3()
+  /** What the rules' help for a stick needs to know: where the others are, and how they went by since the last frame, our own way included. */
   private help(yaw: number, pitch: number, busy: number, dt: number): readonly [number, number, number] {
-    let n = 0
-    for (const o of this.people.rest) if (o.seen?.alive && o.seen.team !== this.team && n < 8) { const p = o.man.root.position; this.rules.foe(n++, p.x, p.y, p.z, o.seen.h, p.x - o.last.x, p.y - o.last.y, p.z - o.last.z) }
-    for (const t of this.trainer?.targets.list ?? []) if (t.up) this.rules.foe(n++, t.at.x, t.at.y, t.at.z, 1.8, t.at.x - t.last.x, 0, t.at.z - t.last.z)
-    return n && this.alive ? this.rules.aim(n, this.view.camera.position, yaw + this.self.P(P.kick_y), pitch + this.self.P(P.kick_p), this.self.P(P.ads), busy, dt) : NO_HELP
+    const eye = this.view.camera.position, { stood, rules, smoke } = this, x = eye.x - stood.x, z = eye.z - stood.z, y = this.self.f[P.vy] * dt; let n = 0; stood.copy(eye)
+    while (smoke.length && smoke[0].till < this.time) smoke.shift()
+    // After a leap of the picture nothing went by.
+    if (!this.alive || x * x + z * z > 1) return NO_HELP
+    const foe = (p: THREE.Vector3, last: THREE.Vector3, h: number) => {
+      this.ray.set(eye, this.spot.set(p.x, p.y + h * 0.7, p.z)); const hidden = smoke.some(s => this.ray.closestPointToPoint(s.at, true, this.spot).distanceTo(s.at) < s.wide)
+      rules.foe(n++, p.x, p.y, p.z, h, p.x - last.x - x, p.y - last.y - y, p.z - last.z - z, hidden)
+    }
+    for (const o of this.people.rest) if (o.seen?.alive && o.seen.team !== this.team && n < 8) foe(o.man.root.position, o.last, o.seen.h)
+    for (const t of this.trainer?.targets.list ?? []) if (t.up && n < 8) foe(t.at, t.last, 1.8)
+    return n ? rules.aim(n, eye, yaw + this.self.P(P.kick_y), pitch + this.self.P(P.kick_p), this.self.P(P.ads), this.input.body.zoom, busy, dt) : NO_HELP
   }
 
   /** Everyone's numbers, best first. */

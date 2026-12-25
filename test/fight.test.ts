@@ -150,3 +150,7 @@ test('a sight held down against the kick stays where it was held, and one left a
     expect(after(id, shots, 0, -0.2).most).toBeLessThan(0.02)
   }
 })
+test('a blow that met somebody lets go of the hands sooner than one into the air', () => {
+  const again = (z: number) => { const { put, step } = pair(); put(0); put(1, 0, z); for (let n = 0; n < 3; n++) step(); let first = -1; for (let n = 0; n < 80; n++) { if (step([n % 4 < 2 ? L.MELEE : 0, 0]).some(e => e.kind === L.E_MELEE)) { if (first >= 0) return n - first; first = n } } return -1 }
+  expect(again(3.4)).toBeWithin(27, 31); expect(again(-5)).toBeWithin(37, 41)
+})

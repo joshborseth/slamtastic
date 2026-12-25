@@ -47,10 +47,10 @@ export class Rules {
     for (let o = L.Pose.h; o < t.length; o += L.PoseWords) if (t[o] && !this.core.call.slam_shows(this.w.at, this.w.count, p[P.x], p[P.y] + p[P.height] - 0.14, p[P.z], this.later.at + (o - L.Pose.h) * 4, 1)) t[o] = 0
   }
   /** Tells the rules about one enemy the stick may lean toward. */
-  foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number) { const t = this.foes.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = 0 }
+  foe(n: number, x: number, y: number, z: number, h: number, vx: number, vy: number, vz: number, hidden = false) { const t = this.foes.f, o = n * 8; t[o] = x; t[o + 1] = y; t[o + 2] = z; t[o + 3] = h; t[o + 4] = vx; t[o + 5] = vy; t[o + 6] = vz; t[o + 7] = +hidden }
   /** How much slower the stick turns, and how far it is pulled along. */
-  aim(n: number, eye: V, yaw: number, pitch: number, ads: number, busy: number, dt: number): readonly [number, number, number] {
-    this.core.call.slam_assist(this.w.at, this.w.count, eye.x, eye.y, eye.z, yaw, pitch, ads, busy, dt, this.foes.at, n * 8, this.aid.at, 3)
+  aim(n: number, eye: V, yaw: number, pitch: number, ads: number, zoom: number, busy: number, dt: number): readonly [number, number, number] {
+    this.core.call.slam_assist(this.w.at, this.w.count, eye.x, eye.y, eye.z, yaw, pitch, ads, zoom, busy, dt, this.foes.at, n * 8, this.aid.at, 3)
     const a = this.aid.f, o = this.out; o[0] = a[0]; o[1] = a[1]; o[2] = a[2]
     return o
   }

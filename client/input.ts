@@ -43,8 +43,8 @@ export function stick(x: number, y: number, look: boolean): [number, number] {
 /** How far the view turns with the stick in `dt` seconds. `slow` is what aim assist makes of it. */
 export function padTurn(x: number, y: number, ads: number, zoom: number, dt: number, slow = 1): [number, number] {
   const [rx, ry] = stick(x, y, true), near = 1 + (sight(ads, zoom, settings.padAds, settings.padMid, settings.padFar) / Math.max(1, zoom) - 1) * ads
-  // At the very edge of the stick the turn speeds up, but not while aiming.
-  const edge = Math.hypot(rx, ry) > 0.97 ? 1 + 0.35 * (1 - ads) : 1, k = (Math.PI / 180) * 40 * near * dt * slow
+  // Toward the very edge of the stick the turn speeds up, but not while aiming.
+  const edge = 1 + 0.35 * (1 - ads) * Math.max(0, (Math.hypot(rx, ry) - 0.85) / 0.15), k = (Math.PI / 180) * 40 * near * dt * slow
   return [-rx * settings.padX * k * edge, -ry * settings.padY * 0.82 * k * (settings.padInvert ? -1 : 1)]
 }
 

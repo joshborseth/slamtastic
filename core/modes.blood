@@ -70,6 +70,7 @@ pub fn dress(mut p: Player) {
     p.jump_t = 0.0
     p.cook = 0.0
     p.fell = 0
+    p.cut = 0
 }
 
 /// How bad it is to come back at `q` with enemy `o` about: how near he is, whether he looks upon it now, and whether he will in a second.

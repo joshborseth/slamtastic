@@ -9,6 +9,8 @@ const EARLY: f32 = 0.2
 const BOLTED: f32 = 0.86
 /// How long the gun stays up after a shot before one runs on. Taps in a row do not bring it down in between.
 const REST: f32 = 0.18
+/// How much of a blow is left out when it met somebody.
+const FREED: f32 = 0.17
 /// The most a flinch lifts the sight, in radians, however many hits come at once.
 const FLINCH: f32 = 0.009
 
@@ -56,12 +58,15 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         }
     }
 
+    // A blow that met somebody lets go of the hands a little sooner.
+    let cutting = p.melee_t > (if p.cut == 1 { FREED } else { 0.0 })
     if p.carry == 1 {
         p.ads = 0.0
         p.reload_t = 0.0
-        if ask & MELEE != 0 && p.melee_t <= 0.0 {
+        if ask & MELEE != 0 && !cutting {
             p.want = 0
             p.melee_t = 0.55
+            p.cut = 0
             say(mut ev, mut log, at(E_MELEE, id, 1, 0, p.x, p.y, p.z))
             return 2
         }
@@ -76,7 +81,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         return 0
     }
 
-    let busy = p.swap_t > 0.0 || p.melee_t > 0.0 || p.nade_t > 0.0 || p.cook > 0.0
+    let busy = p.swap_t > 0.0 || cutting || p.nade_t > 0.0 || p.cook > 0.0
     if p.reload_t > 0.0 {
         p.reload_t = down(p.reload_t)
         if g.each == 0 { if p.reload_t <= g.reload * (1.0 - (if p.ammo() == 0 { BOLTED } else { g.seat })) { p.set_ammo(g.mag) } }
@@ -88,7 +93,7 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
             }
         }
     }
-    if ask & SWAP != 0 && p.melee_t <= 0.0 && p.cook <= 0.0 {
+    if ask & SWAP != 0 && !cutting && p.cook <= 0.0 {
         p.want = 0
         p.slot = 1 - p.slot
         p.reload_t = 0.0
@@ -98,9 +103,10 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         say(mut ev, mut log, at(E_SWAP, id, p.gun_id(), 0, p.x, p.y, p.z))
         return 0
     }
-    if ask & MELEE != 0 && p.melee_t <= 0.0 && p.nade_t <= 0.0 && p.cook <= 0.0 {
+    if ask & MELEE != 0 && !cutting && p.nade_t <= 0.0 && p.cook <= 0.0 {
         p.want = 0
         p.melee_t = 0.62
+        p.cut = 0
         p.reload_t = 0.0
         p.safe_t = 0.0
         say(mut ev, mut log, at(E_MELEE, id, 0, 0, p.x, p.y, p.z))
@@ -378,6 +384,7 @@ pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, vie
     aimed_at(m, ps, past, w, i, view, mut them)
     let who = knifed(p, i, them, w)
     if who >= SEATS { return }
+    ps[i].cut = 1
     let o = ps[who]
     let behind = std.f32.sin(p.yaw) * std.f32.sin(o.yaw) + std.f32.cos(p.yaw) * std.f32.cos(o.yaw) > 0.5
     hurt(mut m, mut ps, i, who, if behind || p.carry == 1 { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)

@@ -42,7 +42,7 @@ fn nobody() -> Player {
         kills: 0, deaths: 0, assists: 0, score: 0, damage: 0, run: 0, dummy: 0, mantle_t: 0.0, jet: 0
         want: 0, want_t: 0.0, wet: 0.0, deep_t: 0.0, hop_t: 0.0
         zip: 0, zip_near: 0, zip_at: 0.0, zip_v: 0.0, zip_lock: 0.0, jam_t: 0.0, wall_y: 1000.0
-        jolt_p: 0.0, jolt_y: 0.0, rest_t: 0.0, jump_t: 0.0, cook: 0.0, fell: 0
+        jolt_p: 0.0, jolt_y: 0.0, rest_t: 0.0, jump_t: 0.0, cook: 0.0, fell: 0, cut: 0
         obj_a: 0, obj_b: 0
     }
 }
