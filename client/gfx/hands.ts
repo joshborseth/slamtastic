@@ -148,7 +148,7 @@ export class Hands {
     this.lastMelee = s.melee; const blade = this.blade
     let loose = 0
     if (blade) {
-      blade.root.visible = Math.max(cutting, knife) > 0.02
+      blade.root.visible = Math.max(cutting, knife) > 0.02 && !(s.melee > 0.5 && cutting < 0.5)
       if (cutting > 0) blade.cut(CUTS[this.cuts % CUTS.length], through(s.melee), hump(s.melee, 0.08, 0.18, 0.4, 0.66)); else if (knife > 0) { loose = blade.spin(over.t); if (arms) arms.bent('L', blade.turn, SPUN, blade.bend) } else blade.trail.mesh.visible = false
     }
 
@@ -164,7 +164,9 @@ export class Hands {
       const arm = side === 'R' ? hold.arm : hold.rest?.arm; if (arm) bend.slerp(arms.bent(side, hand, along.set(...arm).normalize().applyQuaternion(g.quaternion), qa), side === 'R' ? 1 : play.home)
       if (way.k > 0) { wrist.lerp(way.wrist, way.k); way.aim(arms); bend.slerp(arms.bent(side, way.turn, way.fore, qa), way.k); hand.slerp(way.turn, way.k); shoulder.lerp(way.from, way.k) }
       const armed = side === 'L' && blade ? Math.max(cutting, knife) : 0
-      if (armed > 0) { wrist.lerp(blade!.wrist, armed); hand.slerp(blade!.turn, armed); bend.slerp(blade!.bend, armed); shoulder.lerp(p3.set(-0.17, -0.21, 0.1), armed) }
+      if (armed > 0) { wrist.lerp(blade!.wrist, armed); hand.slerp(blade!.turn, armed); bend.slerp(blade!.bend, armed); shoulder.lerp(p3.set(-0.17, -0.21, 0.1), armed)
+        // The knife is put away below the picture, and the hand comes back to the gun without it.
+        if (s.melee > 0.5) wrist.y -= Math.sin(cutting * Math.PI) * 0.26 }
       arms.place(side, wrist, hand, bend, shoulder, qv.copy(BODY[side]).add(p3.set(0, hold.set === 'pistol' ? -0.22 : 0, 0)).lerp(way.body, way.k))
       if (armed > 0) blade!.held(wrist, hand)
       if (side === 'L' && this.nade.visible) { const f = p3.copy(BACK).applyQuaternion(qa.copy(hand).multiply(qb.copy(arms.limbs.L.frame).invert())), u = p2.set(0, 1, 0).applyQuaternion(qa); this.nade.quaternion.copy(qa); this.nade.position.copy(wrist).addScaledVector(f, 0.085).addScaledVector(u, -0.045) }
