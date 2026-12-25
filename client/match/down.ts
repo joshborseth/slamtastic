@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
+import { across, upright } from '../gfx/angle.ts'
 import { settings } from '../settings.ts'
 import { between, clutter, within, type Box } from './filled.ts'
 import type { Other } from './people.ts'
@@ -9,7 +10,7 @@ import type { Deed } from './tape.ts'
 import { clamp, DOWN, ease, mix, part, UP, V } from './util.ts'
 
 /** How long the look back lasts before we join a mate, when there is no coming back. */
-const LOOK = 2.6, NEAR = 1.6, none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), t5 = new V(), t6 = new V(), t7 = new V(), t8 = new V(), aim = new V(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4()
+const LOOK = 2.6, NEAR = 1.6, ROOM = 0.4, SIDE = 0.2, none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), t5 = new V(), t6 = new V(), t7 = new V(), t8 = new V(), aim = new V(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4()
 const ANGLES = [0, 0.42, -0.42, 0.85, -0.85, 1.3, -1.3, 1.8, -1.8, 2.35, -2.35, Math.PI]
 const TIERS: readonly (readonly [number, number])[] = [[1.35, 2.55], [2.25, 3.2], [3.35, 3.85], [4.3, 3.2]]
 const CONE: readonly (readonly [number, number])[] = [[0, 0], [0.28, 0], [-0.28, 0], [0, 0.18], [0, -0.18], [0, -0.26]]
@@ -26,9 +27,10 @@ export class Down {
   readyWatch = false
   /** First person through the mate's eyes by default; over the shoulder as a second choice. */
   third = false
-  private to = new V(); private via: V | null = null; private picked = false; private recheck = 0
+  /** Where the camera goes, and where our body was when that was chosen. */
+  private to = new V(); private stood = new V(); private goal = new V(); private via: V | null = null; private picked = false; private recheck = 0
   private feet = new V(); private bodyPt = new V(); private killerPt = new V(); private killerAt = new V(); private hasKiller = false; private pushDir = new V()
-  private speed = new V(); private roll = 0; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[]
+  private speed = new V(); private roll = 0; private wide: number; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[]
 
   /** `by` is the seat that did it, `deed` what there is to show of it, `push` which way it threw us. */
   constructor(private g: Game, readonly at: V, readonly by: number, moving: V, push: V, readonly deed?: Deed) {
@@ -37,7 +39,7 @@ export class Down {
     this.pushDir.set(push.x, 0, push.z)
     if (this.pushDir.lengthSq() > 1e-4) this.pushDir.normalize(); else this.pushDir.set(Math.sin(yaw), 0, Math.cos(yaw))
     this.roll = clamp((push.x * Math.cos(yaw) - push.z * Math.sin(yaw)) * -0.06, -0.1, 0.1)
-    this.look.copy(g.view.camera.quaternion)
+    this.look.copy(g.view.camera.quaternion); this.wide = across(g.view.camera.fov)
     // Any prop already touching our eye is left out.
     this.things = standing(g.map).filter(b => !within(b, at, 0.15))
     const fl = this.floorBelow(at.x, at.y, at.z)
@@ -89,7 +91,9 @@ export class Down {
     uK.normalize()
     const dot = clamp(uB.dot(uK), -1, 1)
     // Favor the killer slightly while keeping our body in the lower foreground whenever both fit.
-    const w = dot > 0.65 ? 0.56 : dot > 0.3 ? mix(0.66, 0.56, (dot - 0.3) / 0.35) : mix(0.84, 0.66, clamp((dot + 0.4) / 0.7, 0, 1))
+    const want = dot > 0.65 ? 0.56 : dot > 0.3 ? mix(0.66, 0.56, (dot - 0.3) / 0.35) : mix(0.84, 0.66, clamp((dot + 0.4) / 0.7, 0, 1))
+    // But never so far that our body leaves the picture: less room above and below than at the sides.
+    const wide = Math.sqrt(1 - dot * dot), flat = wide > 1e-3 ? Math.min(1, Math.hypot(uK.x - uB.x * dot, uK.z - uB.z * dot) / wide) : 0, room = Math.tan(ROOM + SIDE * flat ** 4), w = Math.min(want, room / Math.max(1e-3, wide + room * (1 - dot)))
     out.copy(uB).lerp(uK, w)
     return out.lengthSq() > 1e-4 ? out.normalize() : out.copy(uK)
   }
@@ -109,13 +113,13 @@ export class Down {
     }
     return { center, worst, blocked }
   }
-  /** Whether a world point lies comfortably inside the 16:9 camera frustum from `pos` looking along `fwd`. */
-  private inFrame(pos: V, fwd: V, pt: V, fovDeg: number) {
+  /** Whether a world point lies comfortably inside the 16:9 camera frustum from `pos` looking along `fwd`, so many degrees across. */
+  private inFrame(pos: V, fwd: V, pt: V, wide: number) {
     const right = t6.crossVectors(fwd, UP as V)
     if (right.lengthSq() < 1e-4) right.set(1, 0, 0); else right.normalize()
     const up = t3.crossVectors(right, fwd).normalize(), v = t4.copy(pt).sub(pos), z = v.dot(fwd)
     if (z <= 0.35) return false
-    const tY = Math.tan((fovDeg * Math.PI) / 360), tX = tY * (16 / 9)
+    const tY = Math.tan((upright(wide) * Math.PI) / 360), tX = tY * (16 / 9)
     return Math.abs(v.dot(right) / z) < tX * 0.86 && Math.abs(v.dot(up) / z) < tY * 0.86
   }
   /** Searches behind, beside and above the body for an unobstructed vantage that shows body + killer without near surfaces. */
@@ -188,6 +192,7 @@ export class Down {
         if (free > 2.4) { cand.copy(launch).addScaledVector(dir, free * 0.62); evalCand(cand, launch, a, rise) }
       }
     }
+    this.stood.copy(body)
     if (best > -1e8) { this.to.copy(bestPos); this.via = useVia ? bestVia.clone() : null }
     else { this.to.copy(pivot).setY(Math.max(pivot.y + 0.5, lowWater)); this.via = null }
   }
@@ -241,7 +246,8 @@ export class Down {
       if (this.third) this.along(dt, this.watch)
       return
     }
-    g.view.setFov(mix(cam.fov, settings.fov - 8, part(dt, 5)))
+    // Out of the sight we may have looked through, to a little closer than usual.
+    this.wide = mix(this.wide, settings.fov - 8, part(dt, 9)); g.view.setFov(this.wide)
 
     const us = g.people.get(g.me), body = us?.man.dead ? this.lies(us) : this.feet
     const killer = this.by >= 0 && this.by !== g.me ? g.people.get(this.by) : undefined
@@ -262,14 +268,16 @@ export class Down {
     } else if (this.recheck > 0) {
       this.recheck -= dt
     } else if (this.time > 0.28) {
-      // Re-pick if a moving killer ducked behind cover or a surface drifted too close in front of the lens.
+      // Again if a surface drifted too close in front of the lens, or our body slid out of the picture.
       const fwd = this.aimDir(cam.position, bodyPt, killerPt, aim)
-      if (this.coneClear(cam.position, fwd, near).center < NEAR) { this.pickVantage(body, bodyPt, killerPt, near); this.recheck = 0.3 }
+      if (this.coneClear(cam.position, fwd, near).center < NEAR || !this.inFrame(cam.position, fwd, bodyPt, settings.fov - 8)) { this.pickVantage(body, bodyPt, killerPt, near); this.recheck = 0.3 }
     }
 
-    if (this.via && (cam.position.distanceTo(this.via) < 0.45 || this.segClear(cam.position, this.to, near, 0.25))) this.via = null
+    // The shot throws our body away from whoever fired it, and so towards the camera behind it: the camera makes room as far as the body goes.
+    const goal = this.goal.copy(this.to); goal.x += body.x - this.stood.x; goal.z += body.z - this.stood.z; goal.y += Math.min(0, body.y - this.stood.y + 1.2)
+    if (this.via && (cam.position.distanceTo(this.via) < 0.45 || this.segClear(cam.position, goal, near, 0.25))) this.via = null
     const prev = t2.copy(cam.position)
-    this.glide(this.via ?? this.to, dt, 11)
+    this.glide(this.via ?? goal, dt, 11)
     this.keepSafe(prev, cam.position, near)
 
     const fwd = this.aimDir(cam.position, bodyPt, killerPt, aim)
