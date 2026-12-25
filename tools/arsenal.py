@@ -312,7 +312,7 @@ def make(name):
         parts[p] = disc(place(c), r * size, way)
     if 'copy' in g:
         one = s[np.isin(s.piece, g['copy']['ids'])]; one.p -= (one.p.reshape(-1, 3).min(0) + one.p.reshape(-1, 3).max(0)) / 2; parts[g['copy']['part']] = one[seen(one)]
-    marks = {k: game(place(v)) for k, v in g['marks'].items()}
+    marks = {k: game(place(v)) for k, v in {**g['marks'], **g.get('seats', {})}.items()}
     moves = {}
     for k, steps in g['moves'].items():
         moves[k] = [dict(part=x[0], of=[x[1], x[2]], **(dict(by=game(np.array(x[3]) * size)) if x[3] else {}), **(dict(axis=game(dict(X=(1, 0, 0), Y=(0, 1, 0), Z=(0, 0, 1))[x[4][0]]), turn=math.radians(x[4][1]), about=game(place(x[4][2]))) if len(x) > 4 else {})) for x in steps]
