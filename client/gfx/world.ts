@@ -50,8 +50,10 @@ export async function* samples(of?: Plan): AsyncGenerator<THREE.Object3D> {
   if (!of && !early) return
   const { map, mesh } = of ?? await early!.got, lies = liesIn(map), light = new THREE.DataTexture(new Uint8Array(4), 1, 1), dot = new THREE.BufferGeometry(); light.channel = 1
   for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['color', 3], ['aFace', 4]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n))
-  for (const name of mesh.groups.keys()) { const m = new THREE.Mesh(dot, outside(lies, () => surface(name, light))); m.castShadow = m.receiveShadow = true; yield m }
-  yield* Props.samples(map, mesh, light, lies)
+  try {
+    for (const name of mesh.groups.keys()) { const m = new THREE.Mesh(dot, outside(lies, () => surface(name, light))); m.castShadow = m.receiveShadow = true; yield m }
+    yield* Props.samples(map, mesh, light, lies)
+  } finally { light.dispose(); dot.dispose() }
 }
 const liesIn = (map: GameMap) => map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : ''
 

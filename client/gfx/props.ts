@@ -21,7 +21,7 @@ type Part = { geo: THREE.BufferGeometry; name: string; look: Look }
 type Shape = { near: Part[]; far: Part[] }
 
 const gltf = new GLTFLoader()
-const shapes = new Map<string, Promise<Shape>>()
+const shapes = new Map<string, Promise<Shape>>(), pinned = new Set<string>()
 function shape(name: string) {
   let p = shapes.get(name)
   if (!p) shapes.set(name, (p = again(() => gltf.loadAsync(`/props/${name}.glb`)).then(async g => {
@@ -71,6 +71,7 @@ function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }:
 
 /** One of a prop, to hold or to move about. */
 export async function model(name: string) {
+  pinned.add(name)
   const s = await shape(name), g = new THREE.Group()
   for (const p of s.near) { const m = new THREE.Mesh(p.geo, skin(p, false, null)); m.castShadow = m.receiveShadow = true; g.add(m) }
   return g
@@ -109,21 +110,27 @@ export class Props {
   static async *samples(map: GameMap, mesh: Patches, light: THREE.Texture, lies: typeof cover.of) {
     const known = new Set<string>(), heap = new Heap(), dot = new THREE.BufferGeometry()
     for (const k of ['position', 'normal']) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(9), 3))
-    heap.add(dot); await heap.close()
-    for (const [i, { name, tint }] of map.props.entries()) {
-      const mapped = mesh.props.has(i), key = `${name}${mapped}${tint !== undefined}`; if (known.has(key)) continue
-      known.add(key); const { near, far } = await shape(name), info = PROPS[name]
-      for (const p of [...near, ...far]) {
-        const m = outside(lies, () => skin(p, mapped || 'own', mapped ? light : null, info, true, tint !== undefined)); if (known.has(m.uuid)) continue
-        known.add(m.uuid); const o = new Pack(heap, m); o.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? m.map : null); yield o
+    try {
+      heap.add(dot); await heap.close()
+      for (const [i, { name, tint }] of map.props.entries()) {
+        const mapped = mesh.props.has(i), key = `${name}${mapped}${tint !== undefined}`; if (known.has(key)) continue
+        known.add(key); const { near, far } = await shape(name), info = PROPS[name]
+        for (const p of [...near, ...far]) {
+          const m = outside(lies, () => skin(p, mapped || 'own', mapped ? light : null, info, true, tint !== undefined)); if (known.has(m.uuid)) continue
+          known.add(m.uuid); const o = new Pack(heap, m); o.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? m.map : null); yield o
+        }
       }
-    }
+    } finally { dot.dispose(); heap.geo.dispose() }
   }
   /** In pieces, so that the page goes on meanwhile. */
   async load(off: AbortSignal, lies: typeof cover.of) {
     const kinds = new Map<string, number[]>(), here = new Set(this.map.props.map(p => p.name))
     // The last place's shapes and pictures go. Its materials are only forgotten: their programs stay compiled for the next one like them.
-    skins.clear(); for (const k of shapes.keys()) if (!here.has(k)) shapes.delete(k)
+    skins.clear()
+    for (const [k, p] of shapes) if (!here.has(k) && !pinned.has(k)) {
+      shapes.delete(k)
+      void p.then(s => { for (const x of [...s.near, ...s.far]) x.geo.dispose() }, () => {})
+    }
     // The shadow of a tree or a buoy moves only where somebody can stand in it. Of those beyond the walls it is drawn once.
     const [x0, z0, x1, z1] = this.map.bounds, near = (p: Prop) => p.at[0] > x0 && p.at[0] < x1 && p.at[2] > z0 && p.at[2] < z1, live = (p: Prop) => p.move?.kind === 'sail' || p.move?.kind === 'slide' || (p.move || PROPS[p.name]?.wind === 'tree') && near(p)
     this.map.props.forEach((p, i) => {
