@@ -91,6 +91,8 @@ export class Calls {
     g.hud.hit(head, false); this.tick(head, false); if (g.rules.own.f[P.melee_t] > 0) g.sound.play('knifehit')
     if (o) o.hitAt = g.time
   }
+  /** Our shot met somebody who has only just come back and cannot be hurt yet: a dull knock and a grey mark, or it would look like a miss. */
+  blocked() { this.g.hud.blocked(); this.g.sound.play('hit', { rate: 0.5, gain: 0.7 }) }
   private scored(e: Happening) {
     const g = this.g, good = this.ours(e.a), { hud, sound } = g
     if (g.mode === L.M_FUSE) {

@@ -56,6 +56,7 @@ export class Hud {
 
   // ---- What happens ----
   hit(head: boolean, dead: boolean) { this.body.hit(head, dead) }
+  blocked() { this.body.blocked() }
   /** From where, and how hard from 0 to 1. */
   hurt(yaw: number, power: number) { this.body.hurt(yaw, power) }
   fell(f: Fell) { this.ticker.fell(f) }

@@ -47,7 +47,7 @@ const LEVELS: Record<string, Partial<Level>> = {
   tail: { loud: -19, rank: 3, most: 3, vary: 0.02, wet: -99, back: true }, tail_far: { loud: -29, near: 10, far: 240, fall: 0.6, rank: 1, most: 3, vary: 0.02, wet: -99, back: true },
   // Feet and bodies.
   step: { loud: -20, near: 2.6, far: 34, fall: 1.05, rank: 3, most: 10, vary: 0.05, wet: -17, foe: { loud: -18, near: 4, far: 40 }, ...mine(-33) }, land: { loud: -17, near: 2.6, far: 38, rank: 3, vary: 0.04, wet: -16, ...mine(-25) },
-  slide: { ...body(-22, 32), ...mine(-29) }, jump: { ...body(-27, 22), ...mine(-31) }, mantle: body(-24, 24), wallrun: body(-25, 24), wade: body(-23, 26), splash: { ...body(-15, 60), near: 4 }, breath: hand(-33, 1),
+  slide: { ...body(-22, 32), ...mine(-29) }, jump: { ...body(-27, 22), ...mine(-31) }, mantle: body(-24, 24), wallrun: body(-25, 24), wade: body(-23, 26), splash: { ...body(-15, 60), near: 4 }, breath: { ...hand(-33, 1), back: true },
   jeton: { ...body(-18, 50), near: 3.5, ...mine(-24) }, jetoff: { ...body(-26, 34), ...mine(-30) }, jet: { loud: -21, near: 3, far: 60, rank: 3, wet: -16, ...mine(-28) }, zip: { loud: -23, near: 3, far: 45, rank: 3, wet: -17, ...mine(-25) }, zipon: body(-20, 36), zipoff: body(-23, 32), whizair: { loud: -28, near: 1, far: 8, rank: 1, wet: -99 },
   bodyfall: { ...body(-21, 34), vary: 0.05 },
   // Hands.

@@ -1,6 +1,7 @@
 /** A bullet meets something solid. Every kind of surface answers in its own way. */
 import { FLAT, JET, STREAK } from './bits.ts'
 import { any, CROWN, EMBER, FRONT, GLINT, JETS, KICK, pick, PUFF, RING, rnd, SHARD, SHOCK, SOFT, SPARK, SPIKES, SPRAY, V, type Kit } from './kit.ts'
+import { spawn } from './air.ts'
 import type { MarkKind } from './marks.ts'
 import { dustOf, surfaceOf, type Surface } from './surface.ts'
 
@@ -39,6 +40,15 @@ export function sparks(k: Kit, at: V, way: V, n: number, speed: number, wide: nu
   }
 }
 
+/** Places that were hit just now, and how many rounds still hang there as dust. */
+const hung = Array.from({ length: 8 }, () => ({ at: new V(), much: 0, last: 0 }))
+/** How thick the dust of one more round may be: it adds to what hangs there already, or a burst into one spot would hide what we shoot at. */
+function thin(at: V) {
+  for (const h of hung) { h.much *= Math.exp(Math.min(0, h.last - spawn.now) / 0.9); h.last = spawn.now }
+  const h = hung.find(x => x.much > 0.05 && x.at.distanceToSquared(at) < 0.5) ?? hung.reduce((a, b) => (b.much < a.much ? b : a)), k = 1 / (1 + 0.45 * h.much)
+  h.at.copy(at); h.much++; return k
+}
+
 /** `way` is how the bullet flew, `tint` the paint on what it hit, `power` 1 for a rifle. */
 export function impact(k: Kit, at: V, n: V, mat: string, way: V, tint = 0xffffff, power = 1) {
   const kind = surfaceOf(mat), w = WAYS[kind], c = dustOf(mat, tint), far = k.eye.position.distanceTo(at)
@@ -46,7 +56,7 @@ export function impact(k: Kit, at: V, n: V, mat: string, way: V, tint = 0xffffff
   p.copy(at).addScaledVector(n, 0.02); const sun = k.sun(back.copy(at).addScaledVector(n, 0.15)), floor = k.floor(p), wall = Math.abs(n.y) < 0.6
   // Most of it comes back along the wall's normal, some goes on the way a ball would bounce.
   back.copy(way).addScaledVector(n, -2 * way.dot(n)); out.copy(n).multiplyScalar(1.4).add(back).normalize()
-  const dust = { r: c[0], g: c[1], bl: c[2], sun }
+  const dust = { r: c[0], g: c[1], bl: c[2], sun }, less = thin(at)
   if (w.mark && far < 70) k.holes.put(at, n, rnd(...w.size) * (0.75 + power * 0.25), kind === 'metal' && power > 1.4 ? 'dent' : w.mark, { hot: kind === 'metal' ? 1 : 0, up: kind === 'wood' && wall ? up.set(0, 1, 0) : undefined, life: 45, tint: kind === 'metal' || kind === 'glass' || kind === 'cloth' ? undefined : [0.42 + c[0], 0.42 + c[1], 0.42 + c[2]] })
   // One bright instant, so the eye goes there.
   if (kind === 'metal') {
@@ -58,11 +68,11 @@ export function impact(k: Kit, at: V, n: V, mat: string, way: V, tint = 0xffffff
   if (w.jet) {
     // Streams of dust to every side at once, then a thin cloud that is soon gone: whoever is shot at must not vanish in it.
     const big = w.jet * (0.7 + power * 0.3)
-    for (let i = 0; i < (wall ? 2 : 1); i++) k.smoke.add(v.copy(p).addScaledVector(n, 0.05 + i * 0.12), n.x * i * 1.4, n.y * i * 1.4, n.z * i * 1.4, { life: rnd(0.4, 0.55) + i * 0.14, a: (0.54 - i * 0.15) * big, b: rnd(0.68, 0.84) * (1 - i * 0.2) * big, pic: SPIKES[i] + 2, many: 14, ...dust, k: 0.74 - i * 0.24, drag: 4, soft: 0.04, fall: i })
-    k.smoke.add(p, out.x * 0.4, out.y * 0.4, out.z * 0.4, { life: rnd(0.34, 0.5), a: 0.27 * big, b: rnd(0.36, 0.5) * big, how: JET, long: rnd(2.2, 3), pic: JETS[pick(0, 2)] + 3, many: 29, ...dust, k: 0.5, drag: 3, rot: Math.random() < 0.5 ? 0 : 3, soft: 0.05 })
-    if (!wall) k.smoke.add(v.copy(p).addScaledVector(n, 0.1 * w.jet), 0, 0, 0, { life: rnd(0.7, 1), a: 0.35 * w.jet, b: 0.62 * w.jet, pic: KICK, many: 32, rot: 0, ...dust, k: 0.34, soft: 0.1 })
+    for (let i = 0; i < (wall ? 2 : 1); i++) k.smoke.add(v.copy(p).addScaledVector(n, 0.05 + i * 0.12), n.x * i * 1.4, n.y * i * 1.4, n.z * i * 1.4, { life: rnd(0.4, 0.55) + i * 0.14, a: (0.54 - i * 0.15) * big, b: rnd(0.68, 0.84) * (1 - i * 0.2) * big, pic: SPIKES[i] + 2, many: 14, ...dust, k: (0.74 - i * 0.24) * less, drag: 4, soft: 0.04, fall: i })
+    k.smoke.add(p, out.x * 0.4, out.y * 0.4, out.z * 0.4, { life: rnd(0.34, 0.5), a: 0.27 * big, b: rnd(0.36, 0.5) * big, how: JET, long: rnd(2.2, 3), pic: JETS[pick(0, 2)] + 3, many: 29, ...dust, k: 0.5 * less, drag: 3, rot: Math.random() < 0.5 ? 0 : 3, soft: 0.05 })
+    if (!wall) k.smoke.add(v.copy(p).addScaledVector(n, 0.1 * w.jet), 0, 0, 0, { life: rnd(0.7, 1), a: 0.35 * w.jet, b: 0.62 * w.jet, pic: KICK, many: 32, rot: 0, ...dust, k: 0.34 * less, soft: 0.1 })
   }
-  for (let i = 0; i < k.some(p, 2) && w.dust > 0.1; i++) k.smoke.add(p, out.x * rnd(0.8, 2.6) + any(0.4), out.y * rnd(0.8, 2.6) + any(0.4), out.z * rnd(0.8, 2.6) + any(0.4), { life: rnd(0.6, 1.3), a: 0.4 * w.dust ** 0.5, b: rnd(0.6, 1) * w.dust ** 0.5, pic: PUFF[i & 1] + 11, many: 21, ...dust, k: 0.2 * Math.min(1.25, w.dust), drag: 4, spin: any(0.7), windy: 0.8, soft: 0.25, fall: kind === 'sand' || kind === 'dirt' ? 0.3 : 0 })
+  for (let i = 0; i < k.some(p, 2) && w.dust > 0.1; i++) k.smoke.add(p, out.x * rnd(0.8, 2.6) + any(0.4), out.y * rnd(0.8, 2.6) + any(0.4), out.z * rnd(0.8, 2.6) + any(0.4), { life: rnd(0.6, 1.3), a: 0.4 * w.dust ** 0.5, b: rnd(0.6, 1) * w.dust ** 0.5, pic: PUFF[i & 1] + 11, many: 21, ...dust, k: 0.2 * Math.min(1.25, w.dust) * less, drag: 4, spin: any(0.7), windy: 0.8, soft: 0.25, fall: kind === 'sand' || kind === 'dirt' ? 0.3 : 0 })
   // Grit that shoots out in straight lines.
   if (w.dust > 0.3) for (let i = 0, m = k.some(p, 9); i < m; i++) { const s = rnd(4, 11); k.smoke.add(p, out.x * s + any(6), out.y * s + any(6), out.z * s + any(6), { life: rnd(0.08, 0.22), a: rnd(0.014, 0.03), b: 0.03, how: STREAK, long: rnd(0.035, 0.06), pic: PUFF[1] + 20, ...dust, k: 0.55, drag: 6, soft: 0.02 }) }
   if (far < 50) for (let i = 0, m = k.some(p, w.chips * (0.6 + power * 0.4)); i < m; i++) { const s = rnd(0.8, 6); chip(k, w.chip, p, out.x * s + any(1.5), out.y * s + any(1.2) + 0.9, out.z * s + any(1.5), c, floor) }

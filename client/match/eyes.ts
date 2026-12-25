@@ -27,7 +27,7 @@ export class Eyes {
   /** Our look, with the camouflage of every gun we have. */
   private wears: Look & Paint = settings.look
   private armed: (number | string)[] = []; private readout = { ammo: 0, mag: 1, hp: 100, clock: 0, yaw: 0 }
-  private flame; private rail; private air; private noise; private mags; private jet = false; private dry = false; private through = -1; private beat = 0; private puff = 0; private tap = 0
+  private flame; private rail; private air; private noise; private mags; private jet = false; private dry = false; private through = -1; private beat = 0; private puff = 0; private life = 0; private mends = false; private tap = 0
 
   constructor(private g: Game) {
     this.hands = new Hands(settings.look); const held = coreModel(1); held.userData.light.value = OURS; this.hands.ball.add(held); this.hands.nade.add(grenade(1)); this.ready = this.arm()
@@ -114,9 +114,12 @@ export class Eyes {
     const g = this.g, look = g.view.look, hp = alive ? g.rules.own.f[P.hp] : 0
     this.beat -= dt; if (alive && hp < 40 && this.beat < 0) { this.beat = 0.55 + hp / 90; g.sound.play('heart', { gain: 1.3 - hp / 50 }) }
     this.puff -= dt; if (alive && hp < 40 && this.puff < 0) { this.puff = 1.7 + hp / 50; g.sound.play('breath') }
+    // The moment it gets better is a breath and a picture that clears, so nobody has to look at the number.
+    if (hp > this.life && this.life > 0 && hp < 92) { if (!this.mends) { g.sound.play('breath', { gain: 1.5, rate: 0.82 }); this.puff = 2.4 } this.mends = true } else if (hp < this.life || hp >= 100) this.mends = false
+    this.life = hp
     const work = alive && g.rules.own.f[P.work] > 0; this.tap = work ? this.tap - dt : 0; if (work && this.tap <= 0) { this.tap = 0.2 + Math.random() * 0.2; g.sound.play('key') }
     this.hurt *= Math.exp(-dt * 3.2)
-    look.hurt = mix(look.hurt, alive ? clamp((78 - hp) / 78) * 0.85 + this.hurt * 0.4 : over || (this.dead?.time ?? 0) > 2.6 && g.mode === L.M_FUSE ? 0 : 0.35, part(dt, 10)); look.exposure = g.map.exposure
+    look.hurt = mix(look.hurt, alive ? clamp((78 - hp) / 78) * (this.mends ? 0.45 : 0.85) + this.hurt * 0.4 : over || (this.dead?.time ?? 0) > 2.6 && g.mode === L.M_FUSE ? 0 : 0.35, part(dt, 10)); look.exposure = g.map.exposure
     look.dying = mix(look.dying, alive ? clamp((34 - hp) / 30) : 0, part(dt, 6)); look.gone = mix(look.gone, alive || over ? 0 : 1, part(dt, alive ? 12 : 2.5)); look.aim = alive && !over ? ads : 0
     look.blur = mix(look.blur, over && g.director.done ? 1 : 0, part(dt, 4)); look.dark = mix(look.dark, 0, part(dt, 5)); look.flash = mix(look.flash, 0, part(dt, 12)); look.slow = mix(look.slow, 0, part(dt, 10)); look.cine = mix(look.cine, 0, part(dt, 10)); look.focus = 0
   }
