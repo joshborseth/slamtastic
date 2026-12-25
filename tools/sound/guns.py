@@ -80,6 +80,24 @@ def far(name, g):
     for x in xs:
         x = mono(x); x = match(hp(x, 60), goal, 0.6, 10, (0, 0.3)); out.append(fade(limit(press(norm(x), -14, 2.5, 0.004, 0.1) * 1.3, 0.96, 0.001, 0.05) * env(len(x), 0.0008, 0.05, L * 1.5), 0, L * 0.5))
     return out
+# Through a suppressor: whose breath it has, how long that lasts, and its octaves. What is left of a gun is its push, dull, and its own works.
+HUSH = {
+    'ripsaw': (['gun_pistol_shot_silenced_04'], 0.1, [-16, -5, 0, -1, -4, -7, -9, -12, -17, -26]), 'hornet': (['gun_pistol_shot_silenced_04'], 0.075, [-24, -12, -4, 0, -2, -4, -7, -10, -14, -23]),
+    'verdict': (['gun_silenced_sniper1_shot_01'], 0.2, [-8, 0, -1, -3, -6, -9, -11, -13, -17, -25]), 'anvil': (['gun_silenced_sniper1_shot_01'], 0.13, [-11, -1, 0, -2, -5, -9, -11, -13, -18, -27]),
+    'breaker': (['gun_silenced_sniper1_shot_01'], 0.17, [-9, 0, 0, -1, -3, -7, -10, -13, -18, -27]), 'mauler': (['TRG_silencer_1m_right'], 0.11, [-12, -2, 0, -1, -4, -8, -9, -12, -17, -26]),
+}
+def hushed():
+    """The same guns with a suppressor. One set for our own hands and for others: without a bang there is little to tell apart."""
+    out = {}; hiss = shots(['TRG_silencer_1m_right'], 0.2, gap=1)
+    for name, (breath, decay, goal) in HUSH.items():
+        g = GUNS[name]; r = np.random.default_rng(len(name)); crack, body, L = pool(g['crack'], 0.09, 4), pool(g['body'], decay * 2.4, 5), decay * 2.4; puff = starts(take(breath, 0, 0.5)); out[f'{name}_hush'] = []
+        for i in range(5):
+            k = 1 + r.uniform(-0.03, 0.03); c, b, h = mono(crack[i % len(crack)]), mono(body[(i + 1) % len(body)]), mono(hiss[i % len(hiss)]); f0, f1, drop, dec, lv = g['push']
+            x = mix((norm(lp(b, 1400, 4)) * env(len(b), 0.0015, 0.012, decay), 0), (norm(wide(puff)) * env(len(puff), 0, 0.02, decay * 1.5), -5 + r.uniform(-1, 1), 0.001), (norm(hp(h, 900)) * env(len(h), 0.001, 0.008, decay * 1.1), -13 + r.uniform(-1.5, 1.5), 0.002),
+                # The bolt runs back and home again, which the bang usually covers.
+                (norm(bp(c, 1600, 7000)) * env(len(c), 0.0005, 0.002, 0.03), -15), (norm(bp(b[::-1], 1500, 6000)[:int(0.05 * R)]) * env(int(0.05 * R), 0.02, 0.004, 0.05), -20, 0.03), (low(f0 * k, f1 * k, drop, dec * 0.6), lv - 5, 0.0008), n=int(L * R))
+            x = match(rate(x, k), goal, 0.85, 12); out[f'{name}_hush'].append(fade(hp(limit(norm(press(norm(x), -14, 2.2, 0.004, 0.05)) * 1.1, 0.95, 0.001, 0.03), 35), 0.0006, L * 0.5))
+    return out
 def tails():
     """What the place gives back, by how big the gun is. The bang itself is cut away so it can lie under any shot."""
     src = {
