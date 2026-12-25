@@ -129,7 +129,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, baked: From = fa
       .replace('#include <lights_fragment_maps>', (baked === 'own' ? OWNED : baked ? BAKED : PROBED) + FLARES).replace('#include <fog_fragment>', HAZE)
     if (lies) s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `${WET_HEAD}\n#include <clipping_planes_pars_fragment>`).replace('#include <lights_physical_fragment>', `${lies === 'wet' ? WET : SNOWY}\n#include <lights_physical_fragment>`)
     if (baked === 'own') {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLit0, aLit1, aLit2; attribute float aSky; varying vec4 vLit0, vLit1, vLit2; varying float vSky;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit0 = aLit0; vLit1 = aLit1; vLit2 = aLit2; vSky = aSky;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vLit0, vLit1, vLit2; varying float vSky;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit0 = aLit0; vLit1 = aLit1; vLit2 = aLit2; vSky = aSky;')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLit0, vLit1, vLit2; varying float vSky;')
     }
     for (const [a, b] of extra.vertex ?? []) s.vertexShader = s.vertexShader.replace(a, b)
@@ -275,7 +275,7 @@ const REPAINTED: [string, string] = ['#include <color_vertex>', `#include <color
 /** Under a roof a prop has no sky to mirror. Blue tells how much of the light there is the sky's: a fire does not open the roof. */
 const ROOFED: [string, string] = ['float open = smoothstep( 0.0, 1.0, dot( mean, vec3( 1.3 ) ) );', 'float open = min( 1.0, mean.b * 1.4 ); open *= open;']
 /** Props with a patch of the light map: where in it each copy looks. */
-const PATCHED: [string, string][] = [['#include <common>', '#include <common>\nattribute vec4 aPatch;'], ['#include <uv_vertex>', '#include <uv_vertex>\nvLightMapUv = aPatch.xy + LIGHTMAP_UV * aPatch.zw;']]
+const PATCHED: [string, string][] = [['#include <uv_vertex>', '#include <uv_vertex>\nvLightMapUv = aPatch.xy + LIGHTMAP_UV * aPatch.zw;']]
 
 /** One of the materials of a map. `prop` draws it on a prop, whose UVs count in repeats and whose vertex colours are paint. */
 export function surface(name: string, lightMap: THREE.Texture | null, from: From = !!lightMap, prop = false) {
