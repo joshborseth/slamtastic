@@ -9,7 +9,7 @@ import { Caps } from './hud/caps.ts'
 import { again, el } from './hud/dom.ts'
 import type { Medal } from './hud/icons.ts'
 import { Hints, LESSONS } from './hud/hints.ts'
-import { HOT, Ink, INK, LEAN, NIGHT, OURS, SOFT, WHITE } from './hud/ink.ts'
+import { dye, HOT, Ink, INK, LEAN, NIGHT, OURS, SOFT, WHITE } from './hud/ink.ts'
 import { KillShow } from './hud/killcard.ts'
 import { Marks } from './hud/marks.ts'
 import { Radar } from './hud/radar.ts'
@@ -19,7 +19,7 @@ import { Ticker, type Fell } from './hud/ticker.ts'
 import { Top } from './hud/top.ts'
 import { TrainerHud, type Training } from './hud/trainer.ts'
 import type { Frame } from './hud/types.ts'
-import { settings, type Action } from './settings.ts'
+import { onSettings, settings, sides, type Action } from './settings.ts'
 import { paint, patchId } from './ui/emblems.ts'
 import { scores } from './ui/pages/pause.ts'
 
@@ -32,7 +32,7 @@ export class Hud {
   private board = el('div', 'board'); private rows = ''; private frames = 0; private mode = 0; private who: Who[] = []; private pad = false
   private free = 1; private live = 1; private counted = 0; private countAge = 9; private stats = ''; private mate = ''; private mateHp = 0
   private wide = innerWidth; private high = innerHeight; private making = 0; private cap = (a: Action) => (this.ink.sheet ? this.caps.now(this.ink.sheet, this.view!.renderer, a, this.pad) : '')
-  constructor(parent: HTMLElement) { this.root.append(this.board); this.root.hidden = true; parent.append(this.root); addEventListener('resize', () => { this.wide = innerWidth; this.high = innerHeight }) }
+  constructor(parent: HTMLElement) { this.root.append(this.board); this.root.hidden = true; parent.append(this.root); addEventListener('resize', () => { this.wide = innerWidth; this.high = innerHeight }); dye(...sides()); onSettings(() => dye(...sides())) }
 
   start(map: GameMap, mode: string, _kind: string, id: number) {
     this.root.hidden = false; this.mode = id; this.radar.draw(map); this.marks.clear(); this.ticker.clear(); this.body.start(); this.top.start(mode); this.trainer.clear(); this.kill.clear(); this.filmed = ''; this.free = this.live = 1; this.counted = 0; this.mate = ''; this.board.className = 'board'

@@ -4,7 +4,7 @@ import * as L from '../../shared/layout.ts'
 import type { GameMap, Ground } from '../../shared/map.ts'
 import { inset } from './body.ts'
 import { FIGHT, HOT, INK, NIGHT, OURS, THEIRS, WHITE, type Ink } from './ink.ts'
-import { TONE } from './top.ts'
+import { toneOf } from './top.ts'
 import type { Dot, Frame } from './types.ts'
 
 /** Pixels of the plan for a metre, and how large the map is in ems. */
@@ -62,7 +62,7 @@ export class Radar {
     // Places, held at the edge when they are farther away.
     for (const q of f.marks) {
       const dx = q.at.x - f.me.x, dz = q.at.z - f.me.z; let x = cx + dx * cos - dz * sin, y = cy + dx * sin + dz * cos; const far = Math.max(Math.abs(x - cx) / (right - cx), y < cy ? (cy - y) / (cy - top) : (y - cy) / (low - cy)); if (far > 1) { x = cx + (x - cx) / far; y = cy + (y - cy) / far }
-      if (q.letter) d.text('lead', q.letter, x, y, TONE[q.tone], 1, 0.5, 0.85, 1); else d.sign(q.icon, x, y, 1.55 * E, TONE[q.tone], 1, 1)
+      if (q.letter) d.text('lead', q.letter, x, y, toneOf(q.tone), 1, 0.5, 0.85, 1); else d.sign(q.icon, x, y, 1.55 * E, toneOf(q.tone), 1, 1)
     }
     for (const p of f.dots) if (p.ours || p.loud > 0) { const dx = p.x - f.me.x, dz = p.z - f.me.z; this.dot(d, p, cx + dx * cos - dz * sin, cy + dx * sin + dz * cos, yaw, x0, y0, w, h) }
     d.sign('dart', cx, cy, 1.05 * E, WHITE, 1, 1); d.within(false)

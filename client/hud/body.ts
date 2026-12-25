@@ -1,7 +1,7 @@
 /** What belongs to the player: the sights, where it hurts from, health, the gun in hand, the jet, and what can be done here.
  *  The middle of the screen belongs to the enemy: whatever has to stand near it is small, below the sights, and gone at once. */
 import { GUN_NAMES } from '../gfx/guns.ts'
-import { FIGHT, HOT, INK, LEAN, NIGHT, SOFT, THEIRS, WHITE, type Ink } from './ink.ts'
+import { ALARM, FIGHT, HOT, INK, LEAN, NIGHT, SOFT, THEIR_NAME, WHITE, type Ink } from './ink.ts'
 import { ease, part, say } from './say.ts'
 import type { Frame } from './types.ts'
 
@@ -33,7 +33,7 @@ export class Body {
     const { E, px } = d, x = Math.round(d.W / 2), y = Math.round(d.H / 2), wish = f.scope || f.ads > 0.6 || f.carry ? 0 : Math.max(0, 1 - f.sprint * 0.75 - f.ads * 1.4)
     this.cross = part(this.cross, wish, dt, wish < this.cross ? 40 : 22); this.gap = part(this.gap, Math.min(5.8 * E, (f.spread * d.H) / 2 + f.sprint * 0.6 * E), dt, 45)
     if (this.cross > 0.02) {
-      const c = f.target ? 0xff6a55 : WHITE, a = this.cross, l = Math.round(0.62 * E), g = Math.round(this.gap), t = Math.max(2, Math.round(E / 7.4)), s = Math.floor(t / 2)
+      const c = f.target ? THEIR_NAME : WHITE, a = this.cross, l = Math.round(0.62 * E), g = Math.round(this.gap), t = Math.max(2, Math.round(E / 7.4)), s = Math.floor(t / 2)
       for (const [w, col, k] of [[px, 0, 0.6 * a], [0, c, a]] as const) {
         d.slab(x + g - w, y - s - w, l + 2 * w, t + 2 * w, col, k); d.slab(x - g - l - w + (t & 1), y - s - w, l + 2 * w, t + 2 * w, col, k)
         d.slab(x - s - w, y + g - w, t + 2 * w, l + 2 * w, col, k); d.slab(x - s - w, y - g - l - w + (t & 1), t + 2 * w, l + 2 * w, col, k)
@@ -62,7 +62,7 @@ export class Body {
     const wish = f.fuel < 0.995 || f.burning ? 1 : 0; this.fuel = part(this.fuel, wish, dt, wish ? 30 : 5); if (this.fuel < 0.02) return
     const { E } = d, x = d.W / 2, y = d.H / 2, r = 7.2 * E, a = this.fuel * (f.burning ? 0.95 : 0.7) * (1 - 0.6 * f.ads), half = 25 * RAD, t = 0.15 * E, low = f.fuel < 0.2
     d.arc(x, y, r - t * 1.7, r + t * 1.7, Math.PI, half + 0.01, NIGHT, 0.55 * a, 1.2); const on = half * Math.max(0, f.fuel)
-    if (on > 0.004) d.arc(x, y, r - t, r + t, Math.PI - half + on, on, low ? THEIRS : f.burning ? HOT : INK, a, 1.2)
+    if (on > 0.004) d.arc(x, y, r - t, r + t, Math.PI - half + on, on, low ? ALARM : f.burning ? HOT : INK, a, 1.2)
   }
 
   /** Health steps back while nothing is wrong. */
@@ -72,7 +72,7 @@ export class Body {
     const a = this.calm > 2.5 ? Math.max(0.6, 1 - (this.calm - 2.5) * 1.2) : 1, c = low ? 0xff6552 : INK, w = 13.6 * E, h = 0.62 * E, k = this.struck / 0.3, mid = base - h - 1.85 * E
     const beat = low ? 1 + 0.16 * Math.max(0, Math.sin(performance.now() / 95)) : 1
     d.sign('cross', x + 0.75 * E, mid, 1.3 * E * beat, c, a); d.text('count', say(hp), x + 1.75 * E, mid, k < 0.5 ? 0xff5a46 : c, a, 0, 1 + 0.18 * (1 - ease(k)))
-    for (let i = 0; i < 4; i++) { const l = x + (i * (w + 0.18 * E)) / 4, q = (w - 0.54 * E) / 4, full = Math.max(0, Math.min(1, (f.hp / 100) * 4 - i)); d.slab(l, base - h, q, h, NIGHT, 0.62 * a, LEAN); if (full > 0) d.slab(l, base - h, q * full, h, low ? THEIRS : INK, a, LEAN) }
+    for (let i = 0; i < 4; i++) { const l = x + (i * (w + 0.18 * E)) / 4, q = (w - 0.54 * E) / 4, full = Math.max(0, Math.min(1, (f.hp / 100) * 4 - i)); d.slab(l, base - h, q, h, NIGHT, 0.62 * a, LEAN); if (full > 0) d.slab(l, base - h, q * full, h, low ? ALARM : INK, a, LEAN) }
     if (f.streak > 1) { const hot = f.streak >= 5, n = say(f.streak), l = x + w + 1.1 * E, wide = 2.35 * E + d.wide('lead', n, 0.84), y = base - 1.72 * E; d.slab(l, y, wide, 1.72 * E, hot ? HOT : NIGHT, hot ? 1 : 0.6, LEAN); d.sign('flame', l + 1.05 * E, y + 0.86 * E, 1.1 * E, hot ? 0x0b0f14 : FIGHT, 1, hot ? 0 : 0.85); d.text('lead', n, l + 1.8 * E, y + 0.88 * E, hot ? 0x0b0f14 : INK, 1, 0, 0.84, hot ? 0 : 0.85) }
   }
 
@@ -89,7 +89,7 @@ export class Body {
     // One stroke for each round, or for each few.
     const many = Math.min(40, f.mag), step = (w + 0.12 * E) / many, left = Math.ceil((f.ammo / f.mag) * many)
     if (busy) { d.slab(r - w, base - h, w, h, NIGHT, 0.62, LEAN); d.slab(r - w, base - h, w * f.reload, h, HOT, 1, LEAN) }
-    else for (let i = 0; i < many; i++) d.slab(r - w + i * step, base - h, step - 0.12 * E, h, i < left ? (low ? THEIRS : INK) : NIGHT, i < left ? 1 : 0.6, LEAN)
+    else for (let i = 0; i < many; i++) d.slab(r - w + i * step, base - h, step - 0.12 * E, h, i < left ? (low ? ALARM : INK) : NIGHT, i < left ? 1 : 0.6, LEAN)
     const a = this.held < 2.4 ? ease(this.held / 0.12) : Math.max(0, 1 - (this.held - 2.4) / 0.5)
     if (a > 0) { const y = mid - 3.9 * E, wide = d.across(`held${f.gun}`, 4.55 * E); d.flipped(`held${f.gun}`, r - wide / 2 + (1 - ease(this.held / 0.16)) * 2 * E, y, 4.55 * E, WHITE, a); d.text('bold', GUN_NAMES[f.gun], r - wide - 0.7 * E, y, INK, a, 1) }
     // The other one waits beside it.

@@ -2,7 +2,13 @@
 import * as THREE from 'three'
 import { Sheet, type FaceName, type Piece } from './sheet.ts'
 
-export const INK = 0xf4f1ea, WHITE = 0xffffff, SOFT = 0xc9d0d4, OURS = 0x4db8ff, THEIRS = 0xff4a33, FIGHT = 0xffb02e, HOT = 0xffe11a, NIGHT = 0x080c10, BLACK = 0
+export const INK = 0xf4f1ea, WHITE = 0xffffff, SOFT = 0xc9d0d4, ALARM = 0xff4a33, FIGHT = 0xffb02e, HOT = 0xffe11a, NIGHT = 0x080c10, BLACK = 0
+/** The two sides, as the player chose them, and both a little lighter for names over the picture. `sides` in settings.ts has the choice. */
+export let OURS = 0x4db8ff, THEIRS = 0xff4a33, OUR_NAME = 0x9fdaff, THEIR_NAME = 0xff6652
+export function dye(ours: string, theirs: string) {
+  const light = (c: number, k: number) => [16, 8, 0].reduce((o, at) => o | (Math.round(((c >> at) & 255) * (1 - k) + 255 * k) << at), 0)
+  OURS = parseInt(ours.slice(1), 16); THEIRS = parseInt(theirs.slice(1), 16); OUR_NAME = light(OURS, 0.44); THEIR_NAME = light(THEIRS, 0.16)
+}
 /** Slabs lean like the big letters do. */
 export const LEAN = Math.tan((10 * Math.PI) / 180)
 const MANY = 1500, WORDS = 16, KIND = { ink: 0, own: 1, slab: 2, arc: 3, plan: 4, lens: 5 } as const

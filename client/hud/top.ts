@@ -3,7 +3,7 @@ import { BLACK, FIGHT, HOT, INK, LEAN, NIGHT, OURS, SOFT, THEIRS, WHITE, type In
 import { ease, part, say } from './say.ts'
 import type { Frame, Mate, Tone } from './types.ts'
 
-export const TONE: Record<Tone, number> = { open: INK, ours: OURS, theirs: THEIRS, fight: FIGHT }
+export const toneOf = (t: Tone) => (t === 'ours' ? OURS : t === 'theirs' ? THEIRS : t === 'fight' ? FIGHT : INK)
 export class Top {
   private mode = ''; private was = [-1, -1]; private bump = [9, 9]; private hp = new Map<number, number>(); private clock = -1; private clockText = ''
   start(mode: string) { this.mode = mode; this.was = [-1, -1]; this.bump = [9, 9]; this.hp.clear() }
@@ -24,7 +24,7 @@ export class Top {
     }
     // What it is about.
     const t = f.status; if (!t) return
-    const c = TONE[t.tone], tw = d.wide('body', t.text), nw = t.time ? Math.max(1.3 * E, d.wide('bold', t.time)) + 0.6 * E : 0, w = 2.5 * E + tw + nw + 0.8 * E, sy = y + h + 0.72 * E, sh = 1.86 * E, l = x - w / 2
+    const c = toneOf(t.tone), tw = d.wide('body', t.text), nw = t.time ? Math.max(1.3 * E, d.wide('bold', t.time)) + 0.6 * E : 0, w = 2.5 * E + tw + nw + 0.8 * E, sy = y + h + 0.72 * E, sh = 1.86 * E, l = x - w / 2
     d.slab(l, sy, w, sh, NIGHT, 0.64, LEAN); d.sign(t.icon, l + 1.35 * E, sy + sh / 2, 1.24 * E, c); d.text('body', t.text, l + 2.35 * E, sy + sh / 2, INK); if (t.time) d.text('bold', t.time, l + w - 0.75 * E, sy + sh / 2, c, 1, 1)
     if (t.part > 0) d.slab(l - 0.12 * E, sy + sh - 0.15 * E, w * Math.min(1, t.part), 0.15 * E, c, 1, LEAN)
   }
