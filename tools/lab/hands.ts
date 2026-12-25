@@ -1,10 +1,11 @@
 /** The player's hands on their own: `/lab.html?hands`. Draws many moments of a move into one picture, from the eye or from beside it. */
 import * as THREE from 'three'
 import type { View } from '../../client/gfx/view.ts'
-import { Hands, type HandsState } from '../../client/gfx/hands.ts'
+import { Hands, LENS, type HandsState } from '../../client/gfx/hands.ts'
 import { ropeFrom } from '../../client/gfx/hands/ride.ts'
 import { HOLDS } from '../../client/gfx/hands/holds.ts'
 import { core, grenade } from '../../client/gfx/things.ts'
+import { partOf, SCOPE, SIGHT } from '../../shared/kits.ts'
 import { plain, type Look } from '../../shared/look.ts'
 
 const calm: HandsState = { gun: 0, ads: 0, sprint: 0, speed: 0, ground: true, slide: false, wall: 0, jet: false, carry: false, work: 0, reload: -1, empty: false, melee: -1, nade: -1, swap: -1, shot: 9, bolt: -1, turnX: 0, turnY: 0, low: 0, up: 0 }
@@ -68,7 +69,7 @@ export function handsLab(view: View) {
       const cam = view.camera, side = EYES[o.eye ?? ''], [spot, from2] = (o.eye ?? '').split('-'), close = FROM[from2]
       if (close) { const h = hands.hold, at = (hands.gun!.at as Record<string, THREE.Vector3>)[spot].clone().applyMatrix4(h.matrixWorld); cam.up.set(0, 1, 0); cam.position.set(...(close as [number, number, number])).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).add(at); cam.lookAt(at) } else
       if (side) { cam.position.set(...(side[0] as [number, number, number])).applyMatrix4(eye.matrixWorld); cam.up.set(0, 1, 0); cam.lookAt(new THREE.Vector3(...(side[1] as [number, number, number])).applyMatrix4(eye.matrixWorld)) } else { cam.position.copy(eye.position); cam.quaternion.copy(eye.quaternion) }
-      view.near.fov = o.fov ?? (close ? 30 : side ? 40 : aimed ? 44 : 54); view.near.updateProjectionMatrix(); view.setFov(103, aimed ? ZOOM[gun] : 1); cam.updateMatrixWorld()
+      view.near.fov = o.fov ?? (close ? 30 : side ? 40 : LENS[+aimed]); view.near.updateProjectionMatrix(); view.setFov(103, aimed ? (partOf(o.kit ?? 0, SIGHT) === SCOPE ? 2.5 : ZOOM[gun]) : 1); cam.updateMatrixWorld()
       view.draw(t); const c = view.renderer.domElement, j = i + first, x = (j % cols) * cw, y = Math.floor(j / cols) * ch
       const [zx, zy, zk] = o.zoom ?? [0.5, 0.5, 1], sw = c.width / zk, sh = c.height / zk
       pen.drawImage(c, Math.min(c.width - sw, Math.max(0, zx * c.width - sw / 2)), Math.min(c.height - sh, Math.max(0, zy * c.height - sh / 2)), sw, sh, x, y, cw, ch); pen.fillStyle = '#fff'; pen.font = '12px monospace'; pen.fillText(o.label ?? `${o.what} ${gun} ${at.toFixed(2)}`, x + 6, y + 14)

@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import type { View } from '../../client/gfx/view.ts'
 import { gun3D, knife3D, type Gun3D, type PartName } from '../../client/gfx/guns.ts'
+import { LENS } from '../../client/gfx/hands.ts'
 import { fitKit } from '../../client/gfx/kit3d.ts'
 import { grenade } from '../../client/gfx/things.ts'
 
@@ -45,11 +46,11 @@ export function arsenal(view: View) {
   }
   /** A page of guns, each drawn on its own: `{ id, pose, kit, camo, label }` and what else `show` takes. */
   type Cell = { id: number; pose: Pose; camo?: number; color?: string; label?: string; zoom?: number } & NonNullable<Parameters<typeof show>[4]>
-  async function sheet(cells: Cell[], cols: number, ratio = 9 / 16) {
-    const page = document.querySelector<HTMLCanvasElement>('#sheet') ?? document.createElement('canvas'), pen = page.getContext('2d')!, w = Math.floor(innerWidth / cols), h = Math.floor(w * ratio), c = view.renderer.domElement
-    page.id = 'sheet'; page.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:9'; page.width = innerWidth; page.height = innerHeight; document.body.append(page)
+  async function sheet(cells: Cell[], cols: number, ratio = 9 / 16, wide = innerWidth, tall = innerHeight) {
+    const page = document.querySelector<HTMLCanvasElement>('#sheet') ?? document.createElement('canvas'), pen = page.getContext('2d')!, w = Math.floor(wide / cols), h = Math.floor(w * ratio), c = view.renderer.domElement
+    page.id = 'sheet'; page.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:9'; page.width = wide; page.height = tall; document.body.append(page)
     for (const [i, o] of cells.entries()) {
-      await show(o.id, o.pose, o.camo, o.color ?? '#5b6470', o); view.near.fov = o.pose === 'aim' ? 44 : 54; view.near.updateProjectionMatrix(); view.draw(i)
+      await show(o.id, o.pose, o.camo, o.color ?? '#5b6470', o); view.near.fov = LENS[o.pose === 'aim' ? 1 : 0]; view.near.updateProjectionMatrix(); view.draw(i)
       const k = o.zoom ?? 1, sw = c.width / k, sh = Math.min(c.height / k, sw * ratio), x = (i % cols) * w, y = Math.floor(i / cols) * h; pen.drawImage(c, (c.width - sw) / 2, (c.height - sh) / 2, sw, sh, x, y, w, h)
       pen.fillStyle = '#fff'; pen.font = '11px monospace'; pen.fillText(o.label ?? `${o.id} ${o.pose} ${(o.kit ?? 0).toString(16)}`, x + 5, y + 12)
     }
