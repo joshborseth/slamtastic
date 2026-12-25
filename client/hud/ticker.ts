@@ -67,7 +67,8 @@ export class Ticker {
     this.bannerAge += dt; if (this.left <= 0) return
     this.left -= dt; const { E } = d, k = ease(this.bannerAge / 0.2), a = Math.min(k, this.left / 0.25) * (this.large ? 1 : 1 - 0.35 * aim)
     if (this.large) { const y = d.H * 0.385; d.slab(d.W * 0.2, y - 5.4 * E, d.W * 0.6, 11.8 * E, NIGHT, 0.62 * a, 0, 0, 0.35); d.text('huge', this.a, d.W / 2, y - 0.6 * E, this.tone, a, 0.5, 1.6 - 0.5 * k); d.text('word', this.b, d.W / 2, y + 4.4 * E, INK, a, 0.5, 0.95); return }
-    const y = d.H * 0.148, w = Math.max(d.wide('word', this.a, 0.94), d.wide('body', this.b)) + 9 * E, h = (this.b ? 4.3 : 2.9) * E
+    // In a low window the line about the match reaches further down than its share.
+    const y = Math.max(d.H * 0.148, d.H * 0.017 + 6.95 * E), w = Math.max(d.wide('word', this.a, 0.94), d.wide('body', this.b)) + 9 * E, h = (this.b ? 4.3 : 2.9) * E
     d.slab(d.W / 2 - w / 2, y - 1.45 * E, w, h, NIGHT, 0.6 * a, 0, 0, 0.3); d.text('word', this.a, d.W / 2, y, this.tone, a, 0.5, 0.94 * (1.35 - 0.35 * k)); d.text('body', this.b, d.W / 2, y + 1.95 * E, INK, a, 0.5)
   }
 }
