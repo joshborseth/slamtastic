@@ -61,3 +61,27 @@ test('the server tells everybody about kits, and drops what does not fit', () =>
   const m = b.heard.find(x => x.t === 'match')!; expect(m.who.find(w => w.seat === a.seat)).toMatchObject({ gun: 5, kit: kit(1, 3) })
   expect(a.arena!.sim.player(a.seat, 'kit')).toBe(kit(1, 3))
 })
+
+test('with every kind of kit the page plays ahead to the very same body and the very same shots', () => {
+  // One who strafes, aims, shoots, reloads and swaps at random, with another kit each time.
+  let seed = 5; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, floats = new Set<number>(L.PlayerFloats), shots = { page: 0, server: 0 }
+  // What only the server knows: what others did, and the clocks of the match.
+  const theirs = new Set<number>([P.hp, P.regen_t, P.alive, P.spawn_t, P.safe_t, P.hurt_by, P.kills, P.deaths, P.assists, P.score, P.damage, P.run, P.carry, P.work, P.zip_near])
+  for (const gun of MAINS) for (let turn = 0; turn < 6; turn++) {
+    const k = anyKit(gun, rnd), map = mapOf('foundry'), sim = new Sim(Core.now(rules), map), core = Core.now(rules), w = core.world(map), own = core.room(L.PlayerWords), cmd = core.room(L.CmdWords), ev = core.room(L.EventWords * 32), log = core.room(1), told: string[] = []
+    sim.sit(0, 0, gun, false, k); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 1e6, 6000, 7); while (sim.get('phase') === 0) sim.tick()
+    let keys = 0, mx = 0, yaw = 0
+    for (let n = 0; n < 420; n++) {
+      if (n % 12 === 0) { keys = (rnd() < 0.6 ? L.ADS : 0) | (rnd() < 0.6 ? L.FIRE : 0) | (rnd() < 0.12 ? L.RELOAD : 0) | (rnd() < 0.06 ? L.SWAP : 0); mx = Math.round(rnd() * 2 - 1); yaw = rnd() * 6 }
+      own.u.set(readSnapshot([...sim.news()].find(([s]) => s === 0)![1].buffer as ArrayBuffer).own); expect(own.u[P.kit]).toBe(k)
+      const c = readCommands(packCommands([{ seq: n + 1, keys: n % 3 ? keys : keys & ~L.FIRE, mx, my: 0, yaw, pitch: 0, view: sim.get('tick') }]))![0]
+      sim.input(0, [c]); sim.tick(); told.length = 0
+      cmd.u[0] = c.seq; cmd.u[1] = c.keys; cmd.f[2] = c.mx; cmd.f[3] = c.my; cmd.f[4] = c.yaw; cmd.f[5] = c.pitch; cmd.f[6] = c.view; log.u[0] = 0
+      core.call.slam_predict(own.at, 1, w.at, w.count, cmd.at, 1, 0, 0, ev.at, 32, log.at, 1)
+      const mine = Array.from({ length: log.u[0] }, (_, i) => i * L.EventWords).filter(o => ev.u[o] === L.E_SHOT || ev.u[o] === L.E_PELLET).map(o => [ev.u[o + 3], ev.f[o + 4], ev.f[o + 5], ev.f[o + 6]]), real = sim.events.filter(e => e.a === 0 && (e.kind === L.E_SHOT || e.kind === L.E_PELLET)).map(e => [e.v, e.x, e.y, e.z])
+      shots.page += mine.length; shots.server += real.length; expect(mine).toEqual(real)
+      for (const [name, i] of Object.entries(P)) if (!theirs.has(i)) { const got = floats.has(i) ? own.f[i] : own.u[i], is = sim.player(0, name as keyof typeof P); if (got !== is) throw new Error(`${name} with gun ${gun} and kit ${k.toString(16)} in step ${n}: page ${got}, server ${is}`) }
+    }
+  }
+  expect(shots.page).toBe(shots.server); expect(shots.page).toBeGreaterThan(1000)
+}, 60000)
