@@ -29,7 +29,7 @@ Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: n
   clear() { for (const m of men.splice(0)) m.root.removeFromParent() } })
 w.shot(0, 1.5, 9, 0, 0)
 // `bare`: the light of the place without the place, and drawn only when asked. For looking at guns without a graphics card.
-if (q.has('bare')) { view.scene.traverse(o => { if (!(o as THREE.Light).isLight) o.layers.set(9) }); view.scene.background = new THREE.Color(0x7d858c) }
+if (q.has('bare')) view.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) o.layers.set(9) })
 if (q.has('guns')) w.arsenal = arsenal(view)
 if (q.has('hands')) w.lab = handsLab(view)
 let n = 0

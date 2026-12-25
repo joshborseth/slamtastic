@@ -56,7 +56,7 @@ export async function fitKit(gun: Gun3D, kit: number, layer = 0) {
   if (sight) {
     gone.push('sight', 'post'); const on = parts.cover, m = m4.makeTranslation(at.rail!).clone(), mark = put(sight, on, m); at.eye.copy(mark('eye')!)
     for (const k of ['lens', 'pane', 'glass'] as const) if (parts[k as 'lens']) { const o = parts[k as 'lens']!; o.visible = false; undo.push(() => { o.visible = true }) }
-    for (const [k, g] of lib) if (k.startsWith(`${sight}.`) && !k.endsWith('pane')) { const own = g.clone().applyMatrix4(m), what = k.slice(sight.length + 1); glass.push([on ?? parts.body, own, what === 'lens' ? kitGlass[sight as 'reflex'] : darkGlass]); if (sight === 'scope' && what === 'lens') { own.computeBoundingBox(); const b = own.boundingBox!; gun.window = { at: b.getCenter(new V()), wide: (b.max.y - b.min.y) / 2 + 0.0012 } } }
+    for (const [k, g] of lib) if (k.startsWith(`${sight}.`)) { const own = g.clone().applyMatrix4(m), what = k.slice(sight.length + 1); glass.push([on ?? parts.body, own, what === 'lens' ? kitGlass[sight as 'reflex'] : darkGlass]); if (sight === 'scope' && what === 'lens') { own.computeBoundingBox(); const b = own.boundingBox!; gun.window = { at: b.getCenter(new V()), wide: (b.max.y - b.min.y) / 2 + 0.0012 } } }
     gun.front = mark('front')
   }
   if (muzzle) {

@@ -182,10 +182,10 @@ def scope():
     o.append(turned([(-52, 18.6), (-58.2, 18.8), (-59.4, 19.8), (-59.4, 21.8), (-58, 23), (-50.5, 23), (-49.6, 21.6), (-46, 21.6)], RUBBER, n, 'y', at, open_=True))
     o.append(turned([(-46.4, 22.3), (-30, 22.3), (-28.6, 21.2), (-22, 18), (30, 18), (36, 19.6), (41, 22), (60, 22), (61.6, 21), (61.6, 19.4), (56, 19.2)], BLACK, n, 'y', at, open_=True))
     # The ring one turns to focus, the block the turrets stand on, and the caps.
-    ring = turned([(-41, 23.4), (-40.2, 24.2), (-33.8, 24.2), (-33, 23.4)], BLACK, 24, 'y', at, False); o.append(ring)
+    ring = turned([(-41, 23.4), (-40.2, 24.2), (-33.8, 24.2), (-33, 23.4)], BLACK, 20, 'y', at, False); o.append(ring)
     o.append(solid([(u, v + hc) for u, v in round_box(39, 39, 8, 3)], 'y', -12, 16, BLACK, 1.6))
     for axis, way in (('z', (0, 2, hc)), ('x', (0, 2, hc))):
-        o.append(turned([(18.5, 9.6), (21.4, 9.6), (22.2, 10.4), (29.4, 10.4), (30.4, 9.4), (30.4, 0)], BLACK, 20, axis, way))
+        o.append(turned([(18.5, 9.6), (21.4, 9.6), (22.2, 10.4), (29.4, 10.4), (30.4, 9.4), (30.4, 0)], BLACK, 18, axis, way))
     o.append(turned([(-18.5, 8), (-20.6, 8), (-21.2, 9.4), (-26.4, 9.4), (-27.2, 8.6), (-27.2, 0)], BLACK, 20, 'x', (0, 2, hc)))
     # Two legs with a gap between them carry the tube.
     legs = solid([(-26, 5.6), (-24, 24), (28, 24), (30, 5.6)], 'x', -11, 11, BLACK, 1); cut(legs, box((-20, 20), (-11, 15), (9.5, 17.5), DARK, 0, 0)); o.append(legs)
@@ -201,7 +201,7 @@ def short():
     o.append(turned([(-98, 0), (-98, 16.4), (-99.4, 17.6), (-99.4, 19.6), (-98, 20.6), (-90, 20.6), (-89, 19.8), (-66, 19.8), (-60, 16.5), (-52, 15), (40, 15), (52, 16.2), (74, 21), (100, 21), (101.4, 20), (101.4, 18.4), (97, 18), (97, 0)], BLACK, n, 'y', at))
     o.append(turned([(-82, 21), (-81, 22), (-72, 22), (-71, 21)], BLACK, 20, 'y', at, False)); o.append(solid([(u, v + hc) for u, v in round_box(35, 35, 8, 3)], 'y', -13, 15, BLACK, 1.6))
     for axis in 'zx':
-        o.append(turned([(17, 9), (20, 9), (20.6, 10), (28.6, 10), (29.6, 9), (29.6, 0)], BLACK, 20, axis, (0, 1, hc)))
+        o.append(turned([(17, 9), (20, 9), (20.6, 10), (28.6, 10), (29.6, 9), (29.6, 0)], BLACK, 18, axis, (0, 1, hc)))
     o.append(turned([(-17, 8), (-19, 8), (-19.6, 9.2), (-24.6, 9.2), (-25.4, 8.4), (-25.4, 0)], BLACK, 20, 'x', (0, 1, hc)))
     for y in (-26, 30):
         o.append(box((-9, 9), (y - 8, y + 8), (5.6, 24), BLACK, .8)); o.append(turned([(y - 8, 16.6), (y - 7.2, 17.4), (y + 7.2, 17.4), (y + 8, 16.6)], BLACK, n, 'y', at))
