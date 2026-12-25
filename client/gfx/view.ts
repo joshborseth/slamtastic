@@ -7,6 +7,7 @@ import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
+import { mendNumbers } from './numbers.ts'
 import { Pace } from './pace.ts'
 import { compile, compiled, HELD, linked, Painter, probeTargets, Stage } from './passes.ts'
 import { Shade } from './shade.ts'
@@ -74,14 +75,14 @@ export class View {
     probeTargets(this.renderer)
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
     this.near.layers.set(1)
-    press.start(this.renderer); sheets.start(this.renderer)
+    press.start(this.renderer); sheets.start(this.renderer); this.pace.start(this.renderer.getContext() as WebGL2RenderingContext)
     this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth(this.place?.map.water !== undefined)
     this.scene.add(this.mark)
     // Somebody who pulls at the window gets the picture stretched until they stop, and then one of the right size.
     let pulled = 0; addEventListener('resize', () => { clearTimeout(pulled); pulled = window.setTimeout(() => this.resize(), 80) })
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
     // Three.js brings itself back first, because it listened first.
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; probeTargets(this.renderer); press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; probeTargets(this.renderer); press.start(this.renderer); sheets.start(this.renderer); this.pace.start(this.renderer.getContext() as WebGL2RenderingContext); this.place = null; this.resize(); this.onBack?.() })
     this.setQuality(this.quality)
   }
   /** Sets quality and picture-size ceiling together, resizing only if something actually changed. */
@@ -122,6 +123,7 @@ export class View {
     const { shade, moving, lens, painter: p } = this
     p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
     await Promise.all([this.compile(this.scene).then(m => this.compiled(m)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})
+    mendNumbers(this.renderer)
   }
   /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
   compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }
@@ -154,6 +156,7 @@ export class View {
   draw(time: number) {
     if (this.lost) return
     const r = this.renderer, { stage, shade, moving, lens, painter: p, camera: cam, look: k, place } = this, q = QUALITY[this.quality], dt = Math.min(0.1, Math.max(0, time - this.last)); this.last = time
+    this.pace.begin()
     if (place) { place.fixed.visible = true; place.update(dt, time, cam) }
     stage.part(this.pace.part)
     // Rain hangs in the air in slow motion.
@@ -182,7 +185,7 @@ export class View {
     this.feel(); lens.bright(this.bright)
     const ratio = stage.w / Math.max(1, r.domElement.width), sharp = ratio < 0.98 ? Math.min(0.18, 0.09 + (1 - ratio) * 0.22) : 0.09
     lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, sharp, q.grain)
-    this.over?.(r)
+    this.over?.(r); this.pace.end(performance.now())
   }
   private solid() {
     this.renderer.shadowMap.needsUpdate = true

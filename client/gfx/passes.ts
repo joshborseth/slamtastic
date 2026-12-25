@@ -5,7 +5,9 @@ import { spread } from './spread.ts'
 import { press } from './squeeze.ts'
 
 type Uniforms = Record<string, THREE.IUniform>
-const QUAD = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }'
+/** One triangle over the whole picture, made of nothing but its corners' numbers. */
+export const OVER = 'vUv = vec2( ( gl_VertexID << 1 ) & 2, gl_VertexID & 2 ); gl_Position = vec4( vUv * 2.0 - 1.0, 0.0, 1.0 );'
+const QUAD = `varying vec2 vUv; void main() { ${OVER} }`
 /** A shader for the whole picture. `vUv` runs from 0 to 1 over the part that is drawn. */
 export const pass = (fragmentShader: string, uniforms: Uniforms, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
   new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: `varying vec2 vUv;\n${fragmentShader}`, uniforms, depthTest: false, depthWrite: false, ...more })
@@ -86,15 +88,36 @@ function safeKind(kind: THREE.RenderTargetOptions): THREE.RenderTargetOptions {
 }
 export const sheet = (w: number, h: number, kind: THREE.RenderTargetOptions = SLIM) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { depthBuffer: false, ...safeKind(kind) })
 
+type Uniform = { id: string; setValue(gl: WebGL2RenderingContext, v: unknown, textures: Pictures): void }
+type Known = { currentProgram?: { program: WebGLProgram }; uniformsList?: Uniform[] | null; uniforms: Uniforms; __version: number; outputColorSpace: string }
+/** Puts the pictures of a pass in place. This is all Three.js asks of whoever does that. */
+class Pictures {
+  private n = 0; private gl: WebGL2RenderingContext
+  constructor(private r: THREE.WebGLRenderer) { this.gl = r.getContext() as WebGL2RenderingContext }
+  start() { this.n = 0 }
+  allocateTextureUnit() { return this.n++ }
+  isReversedDepthBuffer() { return false }
+  private put(kind: number, t: THREE.Texture, unit: number) {
+    const known = this.r.properties.get(t) as { __webglTexture?: WebGLTexture | null; __version?: number }
+    if (!t.isRenderTargetTexture && !(t as THREE.ExternalTexture).isExternalTexture && t.version > 0 && known.__version !== t.version) this.r.initTexture(t)
+    this.r.state.bindTexture(kind, (t as THREE.ExternalTexture).isExternalTexture ? (t as THREE.ExternalTexture).sourceTexture as WebGLTexture : known.__webglTexture ?? null!, this.gl.TEXTURE0 + unit)
+  }
+  setTexture2D(t: THREE.Texture, unit: number) { this.put(this.gl.TEXTURE_2D, t, unit) }
+  setTexture3D(t: THREE.Texture, unit: number) { this.put(this.gl.TEXTURE_3D, t, unit) }
+}
+
 export class Painter {
-  private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  constructor(readonly renderer: THREE.WebGLRenderer) { this.quad.frustumCulled = false }
-  /** Runs a pass over the lower left `w` by `h` pixels of a target, or all of it. */
+  private quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3))); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private pictures: Pictures
+  constructor(readonly renderer: THREE.WebGLRenderer) { this.quad.frustumCulled = this.quad.matrixAutoUpdate = this.flat.matrixAutoUpdate = false; this.pictures = new Pictures(renderer) }
+  /** Runs a pass over the lower left `w` by `h` pixels of a target, or all of it. The first time Three.js does it, with all its care for scenes and cameras. After that it is one call, and there are twenty-odd passes a frame. */
   draw(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, w = 0, h = 0) {
+    const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, known = r.properties.get(m) as Known
     if (to && w) to.viewport.set(0, 0, w, h)
-    this.quad.material = m
-    this.renderer.setRenderTarget(to)
-    this.renderer.render(this.quad, this.flat)
+    r.setRenderTarget(to)
+    if (!known.uniformsList || known.__version !== m.version || known.outputColorSpace !== (to ? THREE.ColorManagement.workingColorSpace : r.outputColorSpace)) { this.quad.material = m; r.render(this.quad, this.flat); return }
+    r.state.useProgram(known.currentProgram!.program); r.state.setMaterial(m, false, 0); this.pictures.start()
+    for (const u of known.uniformsList) u.setValue(gl, known.uniforms[u.id].value, this.pictures)
+    gl.drawArrays(gl.TRIANGLES, 0, 3); r.info.update(3, gl.TRIANGLES, 1)
   }
   /** Compiles passes ahead of time. They need a target: a program for the screen is another one. */
   warm(all: THREE.ShaderMaterial[], to: THREE.WebGLRenderTarget | null) {

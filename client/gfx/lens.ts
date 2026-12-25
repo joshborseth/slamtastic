@@ -4,7 +4,7 @@ import { ask } from '../helper.ts'
 import type { Sheet } from '../helper/glass.ts'
 import { FILM, noFilm } from './film.ts'
 import { retire } from './free.ts'
-import { pass, SLIM, sheet, type Painter } from './passes.ts'
+import { OVER, pass, SLIM, sheet, type Painter } from './passes.ts'
 
 const v2 = () => ({ value: new THREE.Vector2() }), none = () => ({ value: null as THREE.Texture | null }), num = (n = 0) => ({ value: n })
 
@@ -109,7 +109,7 @@ const print = () => new THREE.ShaderMaterial({
   uniforms: { uTex: none(), uGlow: none(), uEye: none(), uSoft: none(), uDirt: none(), uDeep: none(), uNear2: none(), uFilm: { value: null as THREE.Data3DTexture | null }, uPart: v2(), uTexel: v2(), uPartG: v2(), uTexelG: v2(), uPart2: v2(), uTexel2: v2(), uSize2: v2(), uSunAt: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFocus: { value: new THREE.Vector3() }, uExposure: num(1), uAspect: num(1), uTime: num(), uAdapt: num(1), uHurt: num(), uNearDeath: num(), uFlash: num(), uDark: num(), uWater: num(), uGone: num(), uSlow: num(), uCine: num(), uBlur: num(), uDrops: num(), uWarp: none(), uBlood: none(), uRain: none(), uWarps: num(), uAround: none(), uPartA: v2(), uEven: { value: new THREE.Vector4(...EVEN) } },
   vertexShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uEye; uniform highp sampler2D uDeep; uniform vec3 uSunAt; uniform vec2 uPart; uniform float uExposure, uAdapt, uAspect;
     void main() {
-      vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 );
+      ${OVER}
       // Eyes open up in the dark and close a little in glare, but never all the way: night stays night.
       vBright = uExposure * mix( 1.0, clamp( pow( 0.3 / max( texelFetch( uEye, ivec2( 0 ), 0 ).r * uExposure, 0.002 ), 0.42 ), 0.72, 3.0 ), uAdapt );
       vSun = 0.0;

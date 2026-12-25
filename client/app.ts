@@ -8,7 +8,7 @@ import { early } from './match/early.ts'
 import { Sound } from './audio.ts'
 import { line } from './file.ts'
 import { Game, type GameInfo } from './game.ts'
-import { DEFAULT_FIT, describeChoice, GpuTimer, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, stableHz } from './gfx/auto.ts'
+import { DEFAULT_FIT, describeChoice, initialChoice, manualFit, probeMachine, quantile, refineAfterMatch, refineFromProbe, stableHz } from './gfx/auto.ts'
 import { GUN_NAMES } from './gfx/guns.ts'
 import { isCompiling } from './gfx/passes.ts'
 import { breath } from './gfx/breath.ts'
@@ -62,14 +62,13 @@ export class App {
   /** What is on its way behind the loading screen: the range, which is the page's own, or a match of the server's. */
   private coming: 'range' | 'match' | null = null
   private loading: Promise<void> = Promise.resolve(); private task = new AbortController(); private paused = false; private drawing = false; private frames = 0; private fpsAt = 0; private fps = 0
-  private timer: GpuTimer; private hz = 0; private rawDts: number[] = []; private activeUntil = 0; private menuBusy = false; private pinned = false
+  private hz = 0; private rawDts: number[] = []; private activeUntil = 0; private menuBusy = false; private pinned = false
   private probe: { dts: number[]; quietMs: number; collecting: boolean; since: number } | null = null
   private matchRun: { dts: number[]; partSum: number; partN: number; seconds: number; frames: number; warmup: number } | null = null
 
   constructor(readonly core: () => Promise<Core>, canvas: HTMLCanvasElement) {
     this.view = new View(canvas)
     const gl = this.view.renderer.getContext() as WebGL2RenderingContext
-    this.timer = new GpuTimer(gl)
     const machine = probeMachine(gl, press.compressed)
     const pinned = this.readPin()
     if (pinned) {
@@ -123,6 +122,9 @@ export class App {
     let last = performance.now(), rawLast = last
     // A cap leaves out whole frames of the screen, on an even beat. A tiny grace prevents losing every other tick on a screen of that exact rate.
     let due = last
+    let waiting = false
+    const inPlay = () => !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
+    const turn = (now: number) => { const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = Math.max(last, now); this.frame(now, dt, inPlay()) }
     const loop = (now: number) => {
       requestAnimationFrame(loop)
       const rawDt = now - rawLast; rawLast = now
@@ -134,17 +136,18 @@ export class App {
         this.rawDts.push(rawDt); if (this.rawDts.length > 30) this.rawDts.shift()
         if (this.rawDts.length >= 20) { const seen = stableHz(this.rawDts); if (seen > 0) this.hz = seen }
       }
-      const inPlay = !!this.game && !this.paused && !this.load.up && this.screen !== 'results'
       // Battery/heat throttling in menus applies to shared-memory laptops; discrete cards draw at full display rate.
       const menuCap = this.view.sharedMemory ? (this.stage.busy || now < this.activeUntil ? 60 : 30) : 0
       const probing = !!this.probe && !this.menuBusy && !press.busy && !isCompiling()
-      const cap = inPlay ? settings.cap : probing ? 0 : menuCap ? (settings.cap ? Math.min(settings.cap, menuCap) : menuCap) : settings.cap
+      const cap = inPlay() ? settings.cap : probing ? 0 : menuCap ? (settings.cap ? Math.min(settings.cap, menuCap) : menuCap) : settings.cap
       if (!document.hidden && cap > 0 && (!this.hz || cap < this.hz - 3)) {
         // Buttons are read all the same: a menu answers with the next frame of the screen.
-        if (now < due - 1.5) { if (!inPlay) this.input.poll(0); return }
+        if (now < due - 1.5) { if (!inPlay()) this.input.poll(0); return }
         due = Math.max(due + 1000 / cap, now)
       } else due = now
-      const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now; this.frame(now, dt, inPlay)
+      if (waiting) return
+      // The card is still at the last two. The game goes on when it has one of them done, and not only with the screen's next picture.
+      if (this.drawing && !this.view.pace.ready(performance.now())) { waiting = true; this.view.pace.then(() => { waiting = false; turn(performance.now()) }) } else turn(now)
     }
     requestAnimationFrame(loop)
     void this.load.hide()
@@ -164,7 +167,7 @@ export class App {
       if (off.aborted) return
       document.body.classList.remove('still')
       this.menuBusy = true
-      if (!this.pinned && settings.auto && !settings.auto.probed && !this.game) { this.timer.reset(); this.probe = { dts: [], quietMs: 0, collecting: false, since: performance.now() } }
+      if (!this.pinned && settings.auto && !settings.auto.probed && !this.game) { this.view.pace.forget(); this.probe = { dts: [], quietMs: 0, collecting: false, since: performance.now() } }
       void this.stage.rack().then(() => drawArms(this.view.renderer)).catch(() => {}).finally(() => { this.menuBusy = false })
     }).catch(e => { if (off.aborted) return; console.error(e); setTimeout(() => { if (!off.aborted) void this.home() }, 8000) })
   }
@@ -192,7 +195,7 @@ export class App {
   }
   /** The card is back, and empty. The place is built again, and whoever was in a match gets back into it. The second time in a while means it was too much for the card. */
   private mend() {
-    this.timer.reset()
+    this.view.pace.forget()
     if (this.losses[1] - this.losses[0] < 180000) { const q = this.view.quality === 'cinematic' ? 'balanced' : 'competitive'; if (q !== this.view.quality) { this.view.setQuality(q); this.toast('Quality lowered: the graphics card could not keep up.') } }
     this.drawing = true; this.task.abort()
     this.loading = this.loading.then(() => { this.view.world(null); this.world?.dispose(); this.world = null })
@@ -237,7 +240,7 @@ export class App {
   /** Hands the controls to the match. */
   play() {
     this.coming = null; this.paused = false; this.input.playing = true; this.show(''); document.body.classList.add('playing'); if (this.input.using === 'mouse') this.input.lock()
-    if (!this.pinned && settings.auto && !settings.auto.corrected && !this.matchRun && this.game && this.game.kind !== 'range') { this.timer.reset(); this.matchRun = { dts: [], partSum: 0, partN: 0, seconds: 0, frames: 0, warmup: 3 } }
+    if (!this.pinned && settings.auto && !settings.auto.corrected && !this.matchRun && this.game && this.game.kind !== 'range') { this.view.pace.forget(); this.matchRun = { dts: [], partSum: 0, partN: 0, seconds: 0, frames: 0, warmup: 3 } }
   }
   private pause() { this.paused = true; this.input.playing = false; this.input.unlock(); document.body.classList.remove('playing'); this.stack = []; this.show('pause') }
   private end() { this.finishMatchCheck(); this.matchRun = null; this.game?.dispose(); this.game = null; this.hud.stop(); this.input.playing = false; this.input.only = null; this.input.unlock(); document.body.classList.remove('playing'); this.ended = null; this.paused = false }
@@ -300,26 +303,26 @@ export class App {
     if (!p.collecting) {
       if (busy || ms > 33) { p.quietMs = 0; return }
       p.quietMs += ms
-      if (p.quietMs >= 1000) { p.collecting = true; p.since = now; p.dts = []; this.timer.reset() }
+      if (p.quietMs >= 1000) { p.collecting = true; p.since = now; p.dts = []; this.view.pace.forget() }
       return
     }
     // If background loading or compilation starts mid-probe, reset rather than letting a stall brand a fast laptop slow.
-    if (busy) { p.collecting = false; p.quietMs = 0; p.dts = []; this.timer.reset(); return }
+    if (busy) { p.collecting = false; p.quietMs = 0; p.dts = []; this.view.pace.forget(); return }
     if (ms > 2 && ms < 120) p.dts.push(ms)
     if (p.dts.length < 28 && now - p.since < 2000) return
     this.probe = null
-    const a = settings.auto; if (!a || a.probed) { this.timer.reset(); return }
+    const a = settings.auto; if (!a || a.probed) { this.view.pace.forget(); return }
     const hz = stableHz(p.dts) || this.hz
     if (hz > 0) this.hz = hz
-    const next = refineFromProbe(a, { medianMs: quantile(p.dts, 0.5), gpuMs: this.timer.medianMs(), hz, frames: p.dts.length }, { quality: settings.pickedQuality, cap: settings.pickedCap })
-    this.timer.reset()
+    const next = refineFromProbe(a, { medianMs: quantile(p.dts, 0.5), gpuMs: this.view.pace.medianMs(), hz, frames: p.dts.length }, { quality: settings.pickedQuality, cap: settings.pickedCap })
+    this.view.pace.forget()
     settings.auto = { ...next, renderer: a.renderer, probed: true, corrected: a.corrected }
     if (!settings.pickedQuality) settings.quality = next.quality
     if (!settings.pickedCap) settings.cap = next.cap
     save(); this.applyQuality()
     if (this.screen === 'settings') this.fresh()
   }
-  /** Quiet one-time adjustment after the first real match using frame times and Pace alone (zero GPU queries during play). */
+  /** Quiet one-time adjustment after the first real match using frame times and Pace alone. */
   private finishMatchCheck() {
     const run = this.matchRun, a = settings.auto; this.matchRun = null
     if (!run || this.pinned || !a || a.corrected) return
@@ -401,13 +404,7 @@ export class App {
       this.stage.frame(dt)
     }
     if (this.screen) { if (setPad(this.input.padName) && this.input.using === 'pad') this.fresh(); this.page.frame?.(dt); this.scroll(dt) }
-    if (this.drawing && !document.hidden) {
-      // Only sample GPU timer during the quiet menu probe (never during a live match: sync query polling stalls frame rate).
-      const timed = !!this.probe?.collecting && this.probe.dts.length % 3 === 0
-      if (timed) this.timer.begin()
-      this.view.draw(now / 1000)
-      if (timed) this.timer.end()
-    }
+    if (this.drawing && !document.hidden) this.view.draw(now / 1000)
     if (this.probe) this.stepProbe(now, dt)
     if (inPlay && this.matchRun && !document.hidden) {
       const r = this.matchRun
