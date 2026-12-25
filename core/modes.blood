@@ -53,8 +53,8 @@ pub fn dress(mut p: Player) {
     p.hop_t = 0.0
 }
 
-/// Puts a player on the safest spot: far from enemies and out of their sight, near friends.
-pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev: [Event], mut log: [u32]) {
+/// The safest spot: far from enemies and out of their sight, near friends.
+fn safest(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
     let me = ps[i]
     let best: f32 = -100000.0
     let pick: u64 = 0
@@ -85,7 +85,14 @@ pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev
             pick = s
         }
     }
-    let q = spots[pick]
+    pick
+}
+
+/// Puts a player back into the match.
+pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev: [Event], mut log: [u32]) {
+    let open = m.mode != M_FUSE && m.phase == 1
+    let q = spots[if open && m.mode == M_TEAM { behind(m, ps, spots, w, i) } else { safest(m, ps, spots, w, i) }]
+    let me = ps[i]
     dress(mut me)
     me.x = q.x
     me.y = q.y
@@ -451,6 +458,7 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
         0 => zone_rules(mut m, mut ps, spots, mut ev, mut log)
         1 => fuse_rules(mut m, mut ps, keys, spots, w, mut ev, mut log)
         2 => dunk_rules(mut m, mut ps, spots, w, mut ev, mut log)
+        4 => team_rules(mut m, ps, spots)
         _ => range_rules(mut m, mut ps, spots)
     }
     if m.phase != 1 || m.mode == M_FUSE || m.mode == M_RANGE { return }
@@ -461,7 +469,7 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
             // Level at the end: the next point wins.
             m.overtime = 1
             m.clock = 120.0
-            if m.mode == M_ZONE { m.limit = m.score_a + 1 }
+            if m.mode == M_ZONE || m.mode == M_TEAM { m.limit = m.score_a + 1 }
         } else { finish(mut m, mut ev, mut log) }
     }
 }

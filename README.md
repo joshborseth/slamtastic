@@ -37,6 +37,7 @@ One processor core holds about 50 full matches, 400 players, at 0.3 Mbit/s each.
 
 ## Modes
 
+- **Team Deathmatch**: every enemy who goes down is a point. First to 50, or whoever is ahead after ten minutes.
 - **Lockdown**: hold the zone. It moves every minute.
 - **Fuse**: one life. Plant the bomb, or stop them.
 - **Dunk**: take the core through their ring. Two points if you fly through with it, one for a throw.

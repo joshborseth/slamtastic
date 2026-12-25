@@ -27,6 +27,10 @@ export class Screen {
       if (carrier !== g.me) mark('core', g.things.ball.position.clone().add(new V(0, held ? 1.1 : 0.7, 0)), 'core', held ? (ours ? 'ours' : 'theirs') : 'fight', held ? (ours ? 'Escort' : 'Stop') : 'Core')
       if (!g.warm) status = { icon: 'core', text: held ? (carrier === g.me ? 'You have the core' : `${g.name(carrier)} has the core`) : 'Core is loose', time: '', tone: held ? (ours ? 'ours' : 'theirs') : 'fight', part: 0 }
     }
+    if (mode === L.M_TEAM && !g.warm) {
+      const by = Math.abs(us - them), top = Math.max(us, them), go = limit - top
+      status = { icon: 'skull', text: m[M.overtime] ? 'Next kill wins' : !top ? `First to ${limit}` : us === them ? 'Level' : `${us > them ? 'Ahead' : 'Behind'} by ${by}`, time: top && go <= 10 && !m[M.overtime] ? `${go} to go` : '', tone: m[M.overtime] ? 'fight' : us > them ? 'ours' : us < them ? 'theirs' : 'open', part: 0 }
+    }
     const attack = m[M.attack] === team, train = g.trainer, gate = train?.run?.mark(); if (gate) mark('gate', gate.at, 'zone', 'fight', gate.label)
     if (mode === L.M_FUSE && !g.warm) {
       const p = new V(mf[M.thing_x], mf[M.thing_y] + 0.6, mf[M.thing_z])

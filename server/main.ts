@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { tidyLook, tidyText } from '../shared/look.ts'
 import { tidyKit } from '../shared/kits.ts'
-import { MAINS, mainOr } from '../shared/modes.ts'
+import { isMode, MAINS, mainOr } from '../shared/modes.ts'
 import { Sent } from '../shared/changes.ts'
 import { PROTOCOL, readCommands, type ToServer } from '../shared/net.ts'
 import { Hall, Person, type Line } from './arena.ts'
@@ -184,7 +184,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
   if (!p) return
   d.spent += DEAR[m.t] ?? 0
   switch (m.t) {
-    case 'quick': return hall.quick(p, [0, 1, 2].includes(m.mode) ? m.mode : -1)
+    case 'quick': return hall.quick(p, isMode(m.mode) ? m.mode : -1)
     case 'ranked': if ((m.queue === 'duel' || m.queue === 'squad') && (m.input === 'pad' || m.input === 'mouse')) hall.rank(p, m.queue, m.input); return
     case 'leave': hall.free(p); return p.tell({ t: 'home' })
     case 'host': return hall.host(p)

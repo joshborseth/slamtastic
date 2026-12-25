@@ -43,7 +43,7 @@ test('what goes over a line is small, and whole again at the other end', () => {
   expect(small / whole).toBeLessThan(0.35)
 })
 
-for (const id of FIELDS) for (const mode of [L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
+for (const id of FIELDS) for (const mode of [L.M_TEAM, L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
   const map = mapOf(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), s = { ...setupFor(mode, id), ...(mode !== L.M_FUSE && { minutes: 4 }) }
   NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false, anyKit(MAINS[i % 6]))); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
   let over = 0, kills = 0

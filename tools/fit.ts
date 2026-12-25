@@ -132,7 +132,7 @@ const solid = solidsOf(bare), blocks = kept.filter(({ mat, r: [ax, ay, az, bx, b
   if (mat !== 'cliff' && by - ay < 0.35 && (bx - ax) * (bz - az) < 0.1) return false
   const mx = (ax + bx) / 2, mz = (az + bz) / 2
   // Nobody may come into play inside one.
-  if (bare.spots.some(({ kind, at: [x, y, z] }) => (kind === 1 || kind === 6) && x > ax - 0.6 && x < bx + 0.6 && z > az - 0.6 && z < bz + 0.6 && by > y && ay < y + 1.9)) return false
+  if (bare.spots.some(({ kind, at: [x, y, z] }) => (kind === 1 || kind === 6 || kind === 8) && x > ax - 0.6 && x < bx + 0.6 && z > az - 0.6 && z < bz + 0.6 && by > y && ay < y + 1.9)) return false
   if (!floor.some(s => { const x = nav.spots[s], y = nav.spots[s + 1], z = nav.spots[s + 2]; return x > ax - 0.7 && x < bx + 0.7 && z > az - 0.7 && z < bz + 0.7 && by > y + 0.5 && ay < y + (mat === 'cliff' ? 2.2 : 1.3) })) return false
   const near = solid.filter(s => { const r = Math.hypot(s.b[0] - s.a[0], s.b[2] - s.a[2]) / 2 + 0.2; return Math.abs((s.a[0] + s.b[0]) / 2 - mx) < r + (bx - ax) / 2 && Math.abs((s.a[2] + s.b[2]) / 2 - mz) < r + (bz - az) / 2 })
   // A beam that hangs over stairs, lower than a head, would pin whoever is carried up into it.

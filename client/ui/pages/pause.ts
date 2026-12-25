@@ -1,6 +1,6 @@
 /** The match goes on behind this one: resume, change something, or leave. */
 import type { App } from '../../app.ts'
-import { MODES, TEAMS } from '../../../shared/modes.ts'
+import { MODES, TEAMS, told } from '../../../shared/modes.ts'
 import type { Look } from '../../../shared/look.ts'
 import { patch } from '../card.ts'
 import { classPick, mark } from '../classcard.ts'
@@ -24,7 +24,7 @@ export function pause(app: App): Page {
   table(); let wait = 0
   return {
     body: [
-      top(app, g.map.name, `${MODES[g.mode].name}. ${MODES[g.mode].how}`),
+      top(app, g.map.name, `${MODES[g.mode].name}. ${told(MODES[g.mode].how, g.mode, g.limit)}`),
       h('div', { class: 'pause-page' }, h('main', { class: 'home', style: 'padding:0' }, inTurn(h('nav', {}, nav('Resume', 'Back into it.', () => { app.full(); app.play() }, 'first'), nav('Settings', 'Controller, mouse, picture and sound.', () => app.show('settings')), nav('Leave', g.kind === 'ranked' ? 'Leaving a ranked match counts as a loss.' : 'Back to the menu.', () => app.quit()))), line),
         h('section', { class: 'panel up' }, box, h('h3', {}, 'Your class', h('span', {}, app.atOnce ? 'Counts at once' : 'Counts from your next life'), h('button', { type: 'button', class: 'plain', key: 'build', onclick: () => app.show('locker') }, 'Change classes')), pick)),
       bar(app, [['Resume', 'start']]),

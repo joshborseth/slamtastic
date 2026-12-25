@@ -329,6 +329,124 @@ test "every gun has a range where it is the one to have" {
     for i in 0..GUNS { assert i == 6 || gun(i).mag * 2 < gun(6).mag }
 }
 
+fn deaths(limit: u32) -> Match {
+    let m = Match { mode: M_TEAM, phase: 1, tick: 100, clock: 300.0, phase_t: 0.0, score_a: 0, score_b: 0, limit, round: 0, attack: 0, zone: 0, zone_t: 0.0, zone_team: 3, zone_acc: 0.0, winner: 0, seed: 1, thing: 0, thing_by: 99, thing_x: 0.0, thing_y: 0.0, thing_z: 0.0, thing_vx: 0.0, thing_vy: 0.0, thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0 }
+    m
+}
+
+fn eight() -> Vec<Player> {
+    let ps: Vec<Player> = [nobody(), nobody(), nobody(), nobody(), nobody(), nobody(), nobody(), nobody()]
+    for i in 0..SEATS { ps[i].team = (i % 2).to_u32() }
+    ps
+}
+
+test "in Team Deathmatch every death is a point for the others" {
+    let ev: Vec<Event> = [none(), none(), none(), none(), none(), none(), none(), none()]
+    let log: Vec<u32> = [0]
+    let m = deaths(50)
+    let ps = eight()
+    // Seat 0 takes seat 1 down, seat 3 blows itself up, and a wound alone is worth nothing.
+    hurt(mut m, mut ps, 0, 1, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    hurt(mut m, mut ps, 3, 3, 200.0, 21, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    hurt(mut m, mut ps, 5, 2, 40.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    assert m.score_a == 2 && m.score_b == 0 && ps[0].kills == 1 && ps[3].kills == 0
+    // Nobody goes down twice.
+    hurt(mut m, mut ps, 0, 1, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    assert m.score_a == 2
+    m.mode = M_ZONE
+    hurt(mut m, mut ps, 0, 5, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    assert m.score_a == 2 && ps[5].alive == 0
+}
+
+test "the last point of Team Deathmatch decides, and never two at once" {
+    let m = deaths(50)
+    let ps = eight()
+    m.score_a = 49
+    m.score_b = 49
+    team_rules(mut m, ps, [])
+    assert m.limit == 50 && m.overtime == 0
+    // Both take each other down with the same step: the next one decides.
+    fell(mut m, 0)
+    fell(mut m, 1)
+    team_rules(mut m, ps, [])
+    assert m.score_a == 50 && m.score_b == 50 && m.limit == 51 && m.overtime == 1
+    fell(mut m, 1)
+    team_rules(mut m, ps, [])
+    assert m.score_a == 51 && m.limit == 51
+    // One grenade takes two: the score still ends on fifty.
+    let n = deaths(50)
+    n.score_b = 49
+    fell(mut n, 0)
+    fell(mut n, 0)
+    team_rules(mut n, ps, [])
+    assert n.score_b == 50 && n.score_a == 0
+}
+
+fn come(kind: u32, team: u32, x: f32, z: f32) -> Spot { Spot { kind, team, x, y: 0.0, z, yaw: 0.0, sx: 0.0, sy: 0.0, sz: 0.0, pad: 0 } }
+
+test "a side that is overrun at its own end changes ends with the other, and not twice at once" {
+    let m = deaths(50)
+    let ps = eight()
+    let spots: [Spot; 2] = [come(1, 0, 0.0, 40.0), come(1, 1, 0.0, -40.0)]
+    // Even seats are side 0 at their end, one of theirs is with them: that is a fight and no rout.
+    for i in 0..SEATS {
+        ps[i].active = 1
+        ps[i].z = if i % 2 == 0 { 38.0 } else { -38.0 }
+    }
+    ps[1].z = 38.0
+    for i in 0..90 { team_rules(mut m, ps, spots) }
+    assert m.zone == 0
+    // Three of side 0 are down, three of theirs stand where they would come back.
+    ps[2].alive = 0
+    ps[4].alive = 0
+    ps[6].alive = 0
+    ps[3].z = 35.0
+    ps[5].z = 35.0
+    for i in 0..30 { team_rules(mut m, ps, spots) }
+    assert m.zone == 0
+    for i in 0..30 { team_rules(mut m, ps, spots) }
+    assert m.zone == 1
+    // Now it is their end. They leave it, somebody follows them home: for a while it stays as it is.
+    for i in 0..SEATS {
+        ps[i].alive = 1
+        ps[i].z = 38.0
+    }
+    ps[1].alive = 0
+    ps[3].alive = 0
+    ps[5].alive = 0
+    for i in 0..600 { team_rules(mut m, ps, spots) }
+    assert m.zone == 1
+    for i in 0..180 { team_rules(mut m, ps, spots) }
+    assert m.zone == 0
+}
+
+test "nobody comes back before the eyes of an enemy, and everybody on their own side" {
+    let world = yard()
+    let w = open(world)
+    let ps = eight()
+    for i in 0..SEATS {
+        ps[i].active = 1
+        ps[i].alive = 0
+        ps[i].x = -30.0
+        ps[i].z = 45.0
+    }
+    // The wall at x = 3 hides what is behind it. Seat 1 stands to the left of it and looks down its length.
+    ps[1].alive = 1
+    ps[1].x = 0.0
+    ps[1].z = 20.0
+    let spots: [Spot; 4] = [come(1, 0, -4.0, -20.0), come(1, 0, 8.0, -20.0), come(1, 1, 8.0, 30.0), come(1, 1, -8.0, 30.0)]
+    for i in 0..64 {
+        let m = deaths(50)
+        m.tick = 100 + i.to_u32()
+        assert behind(m, ps, spots, w, 0) == 1
+    }
+    // With the ends changed it is the far one, and still the one that is hidden.
+    let m = deaths(50)
+    m.zone = 1
+    ps[1].z = -20.0
+    assert behind(m, ps, spots, w, 0) == 2
+}
+
 test "a win against someone better is worth more" {
     assert rate(1000.0, 1200.0, 1.0, 20) - 1000.0 > rate(1000.0, 800.0, 1.0, 20) - 1000.0
 }

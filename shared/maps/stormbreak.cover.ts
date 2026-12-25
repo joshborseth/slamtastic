@@ -1,5 +1,6 @@
 /** Everything one can hide behind, and where the modes happen. Heights are taken from the ground, so things stand on it. */
 import { CLIP, SMOOTH } from '../layout.ts'
+import { returns } from './returns.ts'
 import type { Kit } from './stormbreak.kit.ts'
 import { DECK, height, YARD } from './stormbreak.land.ts'
 import { MAST, NEST, PIER } from './stormbreak.shore.ts'
@@ -70,6 +71,7 @@ export function places(b: Kit) {
   b.spawn(2, -14.4, -21.4, yawTo(-14.4, -21.4, -14, -16), PIER + 0.02); b.spawn(2, 14.6, 19.4, yawTo(14.6, 19.4, 6, 12), height(14.6, 19.4) + 0.02); b.spawn(2, -14.4, 19.8, yawTo(-14.4, 19.8, -6, 12), height(-14.4, 19.8) + 0.02); b.spawn(2, 23, -15, yawTo(23, -15, 20, -12), 1.37)
   for (const [x, z] of [[-28.6, -2.4], [-29.4, -4.6], [-28.4, 0.6], [-29.6, 1.8]] as const) b.spawn(0, x, z, yawTo(x, z, -16, -3), height(x, z) + 0.02, 6)
   for (const [x, z] of [[28.4, -2.4], [29.4, -4.8], [28.8, 1.9], [29.8, -0.2]] as const) b.spawn(1, x, z, yawTo(x, z, 16, 2), height(x, z) + 0.02, 6)
+  returns(b, 'stormbreak')
   b.spot(2, 0, [0, Y, -2.7], [2.8, 2.6, 2.6]).spot(2, 0, [-2.6, D, 10.6], [5, 2.8, 2.6]).spot(2, 0, [4.6, 0.35, -17.4], [3.6, 2.6, 2.7]).spot(2, 0, [-0.6, Y, 10.5], [4.6, 2.8, 2.2])
   b.spot(3, 0, [0.8, D, 17.6], [2.8, 2.4, 2.8]).spot(3, 1, [22.4, 1.35, -15.7], [2.6, 2.4, 1.9])
   b.spot(4, 0, [-24.4, 7.4, -3.75], [1.35, 0, 0]).spot(4, 1, [24.4, 7.4, 2.25], [1.35, 0, 0])

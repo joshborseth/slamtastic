@@ -52,6 +52,7 @@ export const M_ZONE = 0
 export const M_FUSE = 1
 export const M_DUNK = 2
 export const M_RANGE = 3
+export const M_TEAM = 4
 export const GUNS = 7
 export const SIDEARM = 4
 export const WIDE = 0.34

@@ -5,6 +5,7 @@ import { dress } from './drydock.dress.ts'
 import { house } from './drydock.house.ts'
 import { quay } from './drydock.quay.ts'
 import { yards } from './drydock.yards.ts'
+import { returns } from './returns.ts'
 import fits from './drydock.fits.json'
 
 const b = new Builder()
@@ -24,7 +25,7 @@ for (const s of [-1, 1]) {
   b.spawn(2, s * 12.4, -20.4, s < 0 ? -2.4 : 2.4); b.spawn(2, s * 19.4, 15, yaw)
   for (const [x, z] of [[30.9, 11.2], [28.6, 13.4], [30.2, 15.6], [27.4, 16.6]] as const) b.spawn(team, s * x, z, yaw, 0, 6)
 }
-b.spawn(2, 0, 7.6, 0); b.spawn(2, -5.2, 21.4, 0)
+b.spawn(2, 0, 7.6, 0); b.spawn(2, -5.2, 21.4, 0); returns(b, 'drydock')
 b.spot(2, 0, [0, 0, 0], [4.2, 2.6, 2.6]).spot(2, 0, [0, 0, 14.6], [6.2, 3, 3.4]).spot(2, 0, [20.6, 0, -4.4], [3, 2.6, 3.6])
 b.spot(2, 0, [0, 0, -15.3], [6, 3, 1.4]).spot(2, 0, [-20.6, 0, -4.4], [3, 2.6, 3.6])
 b.spot(3, 0, [6.4, 0, 21.2], [3.4, 2.4, 1.8]).spot(3, 1, [21.6, 0, -18.4], [3.4, 2.4, 2.2])

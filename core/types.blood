@@ -106,7 +106,7 @@ pub const ON_BODY: u32 = 60000
 @repr(C) @derive(Copy)
 pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, pad: u32 }
 
-/// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target.
+/// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target, 8 a spawn further in, for Team Deathmatch only.
 @repr(C) @derive(Copy)
 pub struct Spot { kind: u32, team: u32, x: f32, y: f32, z: f32, yaw: f32, sx: f32, sy: f32, sz: f32, pad: u32 }
 
@@ -114,6 +114,7 @@ pub const M_ZONE: u32 = 0
 pub const M_FUSE: u32 = 1
 pub const M_DUNK: u32 = 2
 pub const M_RANGE: u32 = 3
+pub const M_TEAM: u32 = 4
 
 /// `phase` 0 is the countdown, 1 is live, 2 is between rounds and 3 is over.
 /// `holder` and `thing_by` are seat numbers or 99, `zone_team` and `winner` are 0, 1, 2 for both and 3 for nobody.

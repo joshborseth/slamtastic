@@ -9,8 +9,9 @@ import { credits } from '../client/ui/credits.ts'
 import { easy, Gate, place, Turns } from '../server/guard.ts'
 import { classesOf, Store } from '../server/store.ts'
 import { READY } from '../shared/classes.ts'
+import * as L from '../shared/layout.ts'
 import { plain } from '../shared/look.ts'
-import { hourName, hoursOf, PLAY_MAPS, setupFor, tidySetup } from '../shared/modes.ts'
+import { hourName, hoursOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, setupFor, tidySetup } from '../shared/modes.ts'
 import { Heard } from '../shared/changes.ts'
 import { packCommands, PROTOCOL, readSnapshot, type Snapshot, type ToClient, type ToServer } from '../shared/net.ts'
 
@@ -267,6 +268,30 @@ test('quick play: warms up alone, starts when somebody comes, and eight at once 
   expect(who.who.filter(w => w.team === 0).length).toBe(4)
   await Bun.sleep(500); expect(more.every(g => g.snaps > 15 && g.last!.seen.length === 8)).toBe(true)
   for (const g of [a, ...more]) g.close()
+})
+
+test('quick play: Team Deathmatch is a mode like the others, a number that is none is any of them', async () => {
+  const a = new Guest('Tess'), b = new Guest('Tor'); await a.until('welcome'); await b.until('welcome')
+  a.say({ t: 'quick', mode: 4 }); await a.until('match'); b.say({ t: 'quick', mode: 4 })
+  const m = await b.until('match'); expect(m.mode).toBe(4); expect(m.kind).toBe('casual'); expect(m.warm).toBe(false)
+  for (const g of [a, b]) g.close()
+  for (const mode of [3, 5, -1, 1.5]) { const c = new Guest('Odd'); await c.until('welcome'); c.say({ t: 'quick', mode }); expect(PLAY_MODES).toContain((await c.until('match')).mode); c.close() }
+})
+
+test('a private Team Deathmatch goes to the score its host wants', async () => {
+  const host = new Guest('Count'), pal = new Guest('Pal'); await host.until('welcome'); await pal.until('welcome'); host.say({ t: 'host' })
+  pal.say({ t: 'join', code: (await host.until('lobby')).lobby.code }); await host.until('lobby', x => x.lobby.people.length === 2)
+  host.say({ t: 'setup', setup: { mode: 4, map: 'drydock' } }); expect((await host.until('lobby', x => x.lobby.setup.mode === 4)).lobby.setup).toMatchObject({ limit: 50, minutes: 10 })
+  host.say({ t: 'setup', setup: { limit: 25, minutes: 5 } }); host.say({ t: 'setup', setup: { mode: 3 } }); await host.until('lobby', x => x.lobby.setup.limit === 25)
+  host.say({ t: 'start' }); expect((await host.until('match')).mode).toBe(4)
+  for (const end = Date.now() + 20000; !host.last && Date.now() < end;) await Bun.sleep(50)
+  expect(host.last!.match[L.Match.limit]).toBe(25); expect(host.last!.match[L.Match.mode]).toBe(4)
+  for (const g of [host, pal]) g.close()
+})
+
+test('quick play goes round all four modes and comes back to the first', () => {
+  const seen = [0]; for (let m = modeAfter(0); m !== 0 && seen.length < 9; m = modeAfter(m)) seen.push(m)
+  expect(seen.sort()).toEqual([...PLAY_MODES].sort()); expect(seen).not.toContain(L.M_RANGE); expect(PLAY_MODES.every(m => MODES[m].limit > 0)).toBe(true)
 })
 
 test('a dropped line comes back to the same seat', async () => {

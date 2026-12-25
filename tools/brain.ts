@@ -25,6 +25,8 @@ export class Brain {
   private ring: Spot | null = null; private way: ReturnType<Nav['launch']> = null; private lined = false
   private leg: Leg = { x: 0, y: 0, z: 0, how: 'there', rope: 0, jet: false, from: -1, to: -1, left: 0, eye: [0, 0, 0] }; private hard: Leg | null = null; private least = 1e9; private mark = 0; private aimed: P3 = [0, 0, 0]; private again = 0; private gaze = 0; private bored = 0; private wall = 0; private dull = -1; private reach = 0; private fancy = false
   private prey = -1; private since = 0; private last: { at: P3; tick: number } | null = null
+  /** Where the other side was heard last, and when: a shot shows on the radar. */
+  private noise: { at: P3; tick: number } | null = null
   /** A place out of sight to wait in with the shotgun, until when, and when it may be thought about again. */
   private nook: P3 | null = null; private lurk = 0; private restless = 0
   private readonly nerve = Math.random(); private readonly phase = Math.random() * 100
@@ -98,7 +100,7 @@ export class Brain {
     } else if (!carry && !use) {
       if (slot && quiet > 80 && f[P.swap_t] <= 0 && now % 30 === 0) keys |= L.SWAP
       if (!slot && quiet > 45 && ammo < g.mag(id, u[P.kit]) * 0.5 && f[P.reload_t] <= 0 && now % 20 === 0) keys |= L.RELOAD
-      if (quiet > 8 && quiet < 60 && off < 0.2 && Math.random() < 0.012) keys |= L.NADE
+      if (quiet > 8 && quiet < 60 && off < 0.2 && Math.random() < 0.012 && this.free(eye, this.yaw) > 9) keys |= L.NADE
     }
 
     // What the feet do.
@@ -224,6 +226,16 @@ export class Brain {
       }
       if (m[M.thing] === 3) return { goal: thing, use: off(thing) < 1.2 && Math.abs(thing[1] - me[1]) < 1.2, hurry: true }
       return { goal: settle(sites[this.name.length % 2].at, 8) }
+    }
+    if (i.mode === L.M_TEAM) {
+      // Toward the shots, or on from where the others of the side are, and sooner or later into the other side's half.
+      if (this.noise && (now < this.noise.tick || now - this.noise.tick > 60 * 9)) this.noise = null
+      let heard = 45
+      for (const e of s.events) if (e.kind === L.E_SHOT && e.a !== i.seat) { const o = s.seen.find(x => x.seat === e.a); if (o && o.team !== team && off([o.x, o.y, o.z]) < heard) { heard = off([o.x, o.y, o.z]); this.noise = { at: [o.x, o.y, o.z], tick: now }; if (Math.hypot(this.post[0] - o.x, this.post[2] - o.z) > 14) this.till = Math.min(this.till, now + 30) } }
+      if (this.noise) return { goal: settle(this.noise.at, this.nerve > 0.35 ? 4 : 11) }
+      const mates = s.seen.filter(x => x.alive && x.team === team && x.seat !== i.seat), foes = spots.filter(x => x.kind === 1 && x.team !== team && x.team < 2), far = foes[this.name.length % foes.length].at
+      const from: P3 = mates.length ? [mates.reduce((n, x) => n + x.x, 0) / mates.length, me[1], mates.reduce((n, x) => n + x.z, 0) / mates.length] : me, k = 0.25 + this.nerve * 0.6
+      return { goal: settle([from[0] + (far[0] - from[0]) * k, me[1], from[2] + (far[2] - from[2]) * k], 12) }
     }
     return { goal: settle() }
   }

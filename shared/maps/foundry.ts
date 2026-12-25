@@ -4,6 +4,7 @@ import { dress } from './foundry.dress.ts'
 import { hall } from './foundry.hall.ts'
 import { valley } from './foundry.valley.ts'
 import { works } from './foundry.works.ts'
+import { returns } from './returns.ts'
 import fits from './foundry.fits.json'
 
 const b = new Builder()
@@ -19,7 +20,7 @@ for (const s of [-1, 1]) {
   for (const [x, z] of [[31, -3], [31, 0], [31, 3], [29, 6]] as const) b.spawn(team, s * x, z, yaw, 0, 6)
   b.spot(4, team, [s * 18.6, 5.5, 0], [1.35, 0, 0])
 }
-b.spawn(2, 0, -10.6, 0); b.spawn(2, 0, 11.4, Math.PI)
+b.spawn(2, 0, -10.6, 0); b.spawn(2, 0, 11.4, Math.PI); returns(b, 'foundry')
 b.spot(2, 0, [0, 0, 4.6], [5, 3, 2.8]).spot(2, 0, [0, 0, -15], [5.4, 3, 1.9]).spot(2, 0, [-19, 0, 10], [2.2, 2.6, 3.6])
 b.spot(2, 0, [0, 1.3, 17.4], [4.6, 3, 2.2]).spot(2, 0, [19, 0, -10], [3.6, 2.6, 2.4])
 b.spot(3, 0, [8.6, 0, 0.4], [2.6, 2.6, 1.9]).spot(3, 1, [3, 1.3, 17.6], [2.6, 2.4, 1.9])

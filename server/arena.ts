@@ -2,7 +2,7 @@
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { plain, type Look } from '../shared/look.ts'
-import { hoursOf, mapOf, PLAY_MAPS, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
+import { hoursOf, mapOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, QUEUES, setupFor, tidySetup } from '../shared/modes.ts'
 import type { Command, Input, LobbyState, Queue, Result, Setup, ToClient, Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { START, type Account, type Store } from './store.ts'
@@ -105,7 +105,7 @@ export class Arena {
   private then() {
     if (this.kind !== 'casual') return null
     const i = PLAY_MAPS.indexOf(this.setup.map as 'drydock')
-    return { map: PLAY_MAPS[(i + 1) % PLAY_MAPS.length], mode: this.playlist >= 0 ? this.playlist : (this.setup.mode + 1) % 3 }
+    return { map: PLAY_MAPS[(i + 1) % PLAY_MAPS.length], mode: this.playlist >= 0 ? this.playlist : modeAfter(this.setup.mode) }
   }
   /** Once everybody has seen enough, nobody waits for the clock. */
   done(p: Person) { if (!this.over || p.arena !== this) return; this.ready.add(p); this.tellReady() }
@@ -184,7 +184,7 @@ export class Hall {
   /** Those with a line open right now. */
   get online() { let n = 0; for (const p of this.people.values()) if (!p.gone) n++; return n }
   /** How many are in a match of each mode, ranked and private ones too. */
-  get modes() { const n = [0, 0, 0]; for (const a of this.arenas) n[a.setup.mode] += a.people.size; return n }
+  get modes() { const n: number[] = MODES.map(() => 0); for (const a of this.arenas) n[a.setup.mode] += a.people.size; return n }
   private lobbies = new Map<string, Lobby>()
   private queue: Person[] = []
   constructor(readonly store: Store, private rules: WebAssembly.Module) {}
@@ -213,7 +213,7 @@ export class Hall {
     const fits = (a: Arena) => a.kind === 'casual' && a.people.size < 8 && (mode < 0 || a.playlist === mode)
     const best = [...this.arenas].filter(fits).sort((a, b) => b.people.size - a.people.size)[0]
     if (best) { best.enter(p); best.welcome(p); return }
-    const a = this.arena('casual', setupFor(mode >= 0 ? mode : Math.floor(Math.random() * 3), PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]), mode)
+    const a = this.arena('casual', setupFor(mode >= 0 ? mode : PLAY_MODES[Math.floor(Math.random() * PLAY_MODES.length)], PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]), mode)
     a.enter(p); a.begin()
   }
   rank(p: Person, queue: Queue, input: Input) {

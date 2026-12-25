@@ -16,7 +16,7 @@ export class Net implements Link {
   state: 'closed' | 'opening' | 'open' = 'closed'
   ping = 0; online = 0
   /** How many play each mode right now. */
-  modes = [0, 0, 0]
+  modes: number[] = []
   get playing() { return this.modes.reduce((a, b) => a + b, 0) }
   onMessage: (m: ToClient) => void = () => {}
   onSnapshot: (s: Snapshot, raw: ArrayBuffer) => void = () => {}
