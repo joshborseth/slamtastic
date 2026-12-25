@@ -1,0 +1,474 @@
+/// Shooting, melee, grenades and getting hurt.
+namespace slam
+
+const EYE: f32 = 0.14
+const NADE_REACH: f32 = 6.2
+/// How long a press waits for the gun to be ready, in seconds.
+const EARLY: f32 = 0.2
+/// An empty gun needs its bolt pulled as well, so its rounds only count from this part of the reload on.
+const BOLTED: f32 = 0.86
+/// How long the gun stays up after a shot before one runs on. Taps in a row do not bring it down in between.
+const REST: f32 = 0.18
+/// How much of a blow is left out when it met somebody.
+const FREED: f32 = 0.17
+/// The most a flinch lifts the sight, in radians, however many hits come at once.
+const FLINCH: f32 = 0.009
+
+/// Runs a player's hands for one step: swapping, reloading, aiming and firing. Returns 1 when a shot
+/// leaves the gun, 2 for a melee, 3 for a grenade and 4 for a thrown ball.
+pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) -> u32 {
+    let g = gun(p.gun_id())
+    let press = c.keys & (c.keys ^ p.held)
+    // A press that comes a moment too early still counts, as soon as it can.
+    let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE)
+    // A shot asked for in a run waits until the gun is up, however long that takes, and a reload until the bolt is home.
+    let loaded = p.ammo() > 0 || p.carry == 1
+    let waits = p.want & FIRE != 0 && p.sprint > 0.0 && loaded || p.want & RELOAD != 0 && p.fire_cd > 0.0
+    if !waits { p.want_t = down(p.want_t) }
+    if fresh != 0 {
+        p.want = fresh
+        p.want_t = EARLY
+    } else if p.want_t <= 0.0 { p.want = 0 }
+    // A guess goes on with what is under way and begins nothing. The move that is still to come does that, or it would be done twice.
+    let ask = if c.guess == 1 { 0 } else { p.want }
+    p.swap_t = down(p.swap_t)
+    p.melee_t = down(p.melee_t)
+    if p.fire_cd > 0.0 { p.fire_cd -= DT }
+
+    let calm: f32 = if p.fire_cd > 0.0 { 5.0 } else { 11.0 }
+    p.kick_p -= p.kick_p * calm * DT
+    p.kick_y -= p.kick_y * calm * DT
+    // A flinch comes in over a few steps, so the eye can follow it.
+    p.kick_p += p.jolt_p * 0.4
+    p.kick_y += p.jolt_y * 0.4
+    p.jolt_p *= 0.6
+    p.jolt_y *= 0.6
+    p.rest_t = if c.keys & FIRE != 0 && loaded { REST } else { down(p.rest_t) }
+    if p.fire_cd <= 0.0 && c.keys & FIRE == 0 { p.streak = 0 }
+    // Whoever does something can be hurt.
+    if c.keys & ADS != 0 { p.safe_t = 0.0 }
+
+    // A grenade stays in the hand for as long as its key is held, and burns all the while.
+    p.nade_t = down(p.nade_t)
+    if p.cook > 0.0 && c.guess == 1 {
+        // Only a real move lets go of it, even when its time is up.
+        p.cook = hi(p.cook - DT, DT)
+    } else if p.cook > 0.0 {
+        p.cook = down(p.cook)
+        if p.nade_t <= 0.0 && (c.keys & NADE == 0 || p.cook <= 0.0) { p.nade_t = THROW }
+        if p.nade_t > 0.0 && p.nade_t <= OPEN || p.cook <= 0.0 {
+            p.cook = 0.0
+            return 3
+        }
+    }
+
+    // A blow that met somebody lets go of the hands a little sooner.
+    let cutting = p.melee_t > (if p.cut == 1 { FREED } else { 0.0 })
+    if p.carry == 1 {
+        p.ads = 0.0
+        p.reload_t = 0.0
+        if ask & MELEE != 0 && !cutting {
+            p.want = 0
+            p.melee_t = 0.55
+            p.cut = 0
+            say(mut ev, mut log, at(E_MELEE, id, 1, 0, p.x, p.y, p.z))
+            return 2
+        }
+        if ask & FIRE != 0 && p.swap_t <= 0.0 {
+            p.want = 0
+            return 4
+        }
+        if press & ADS != 0 && p.swap_t <= 0.0 {
+            p.want = 0
+            return 5
+        }
+        return 0
+    }
+
+    let busy = p.swap_t > 0.0 || cutting || p.nade_t > 0.0 || p.cook > 0.0
+    if p.reload_t > 0.0 {
+        p.reload_t = down(p.reload_t)
+        if g.each == 0 { if p.reload_t <= g.reload * (1.0 - (if p.ammo() == 0 { BOLTED } else { g.seat })) { p.set_ammo(g.mag) } }
+        else if p.reload_t <= 0.0 {
+            p.set_ammo(p.ammo() + 1)
+            if p.ammo() < g.mag {
+                p.reload_t = g.reload
+                say(mut ev, mut log, at(E_RELOAD, id, p.gun_id(), p.ammo(), p.x, p.y, p.z))
+            }
+        }
+    }
+    if ask & SWAP != 0 && !cutting && p.cook <= 0.0 {
+        p.want = 0
+        p.slot = 1 - p.slot
+        p.reload_t = 0.0
+        p.swap_t = gun(p.gun_id()).raise
+        p.fire_cd = 0.0
+        p.streak = 0
+        say(mut ev, mut log, at(E_SWAP, id, p.gun_id(), 0, p.x, p.y, p.z))
+        return 0
+    }
+    if ask & MELEE != 0 && !cutting && p.nade_t <= 0.0 && p.cook <= 0.0 {
+        p.want = 0
+        p.melee_t = 0.62
+        p.cut = 0
+        p.reload_t = 0.0
+        p.safe_t = 0.0
+        say(mut ev, mut log, at(E_MELEE, id, 0, 0, p.x, p.y, p.z))
+        return 2
+    }
+    if ask & NADE != 0 && !busy && p.nades > 0 {
+        p.want = 0
+        p.nades -= 1
+        p.cook = FUSE
+        p.reload_t = 0.0
+        p.safe_t = 0.0
+        return 0
+    }
+
+    // Once the rounds are in, the rest of the move is for show: shooting or aiming cuts it short, as swapping, a blow and a throw do anyway.
+    if g.each == 0 && p.reload_t > 0.0 && p.ammo() == g.mag && (c.keys | ask) & (FIRE | ADS) != 0 { p.reload_t = 0.0 }
+    let up = c.keys & ADS != 0 && !busy && p.reload_t <= 0.0
+    p.ads = if up { lo(p.ads + DT / g.ads, 1.0) } else { hi(p.ads - DT / (g.ads * 0.8), 0.0) }
+
+    let empty = p.ammo() == 0
+    // Pulling the trigger again breaks a reload off.
+    let pull = ask & FIRE != 0 || g.auto == 1 && c.keys & FIRE != 0 && p.reload_t <= 0.0
+    if (ask & RELOAD != 0 && p.ammo() < g.mag || empty) && p.reload_t <= 0.0 && !busy && p.fire_cd <= 0.0 {
+        if empty && press & FIRE != 0 { say(mut ev, mut log, at(E_DRY, id, 0, 0, p.x, p.y, p.z)) }
+        p.want = 0
+        p.reload_t = g.reload
+        say(mut ev, mut log, at(E_RELOAD, id, p.gun_id(), 0, p.x, p.y, p.z))
+        return 0
+    }
+    if pull && !busy && p.fire_cd <= 0.0 && p.sprint <= 0.0 && !empty {
+        p.want = 0
+        p.reload_t = 0.0
+        p.fire_cd = hi(p.fire_cd, 0.0 - DT) + g.gap
+        p.set_ammo(p.ammo() - 1)
+        p.safe_t = 0.0
+        return 1
+    }
+    0
+}
+
+/// The kick of the shot that just went. It is the same every time, so it can be learned: the first shots climb straight up, then the gun
+/// hangs there and drifts, first to its own side for about ten shots, then back to the other. Aiming takes a third off.
+pub fn recoil(mut p: Player) {
+    let g = gun(p.gun_id())
+    let steady = 1.0 - p.ads * 0.3
+    p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.2 } else if p.streak < 9 { 1.0 } else { g.calm })
+    let n = p.streak.to_f32() - 4.0
+    p.kick_y += g.kick_y * steady * g.drift * (if n < 0.0 { 0.12 } else { std.f32.sin(n * 0.32 + 0.12) })
+    p.streak += 1
+}
+
+/// Distance along a ray to an upright cylinder, or FAR.
+fn ray_post(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, x: f32, z: f32, r: f32, y0: f32, y1: f32) -> f32 {
+    let fx = ox - x
+    let fz = oz - z
+    let a = dx * dx + dz * dz
+    let c = fx * fx + fz * fz - r * r
+    if a < 0.00001 { return if c < 0.0 { cap(y0 - oy, 0.0, FAR) } else { FAR } }
+    let b = fx * dx + fz * dz
+    let d = b * b - a * c
+    if d < 0.0 { return FAR }
+    let s = std.f32.sqrt(d)
+    let near = hi((0.0 - b - s) / a, 0.0)
+    let far = (0.0 - b + s) / a
+    if far < 0.0 { return FAR }
+    let ya = oy + dy * near
+    let yb = oy + dy * far
+    if ya >= y0 && ya <= y1 { return near }
+    if ya > y1 && yb <= y1 { return (y1 - oy) / dy }
+    if ya < y0 && yb >= y0 { return (y0 - oy) / dy }
+    FAR
+}
+
+fn ray_ball(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, x: f32, y: f32, z: f32, r: f32) -> f32 {
+    let fx = ox - x
+    let fy = oy - y
+    let fz = oz - z
+    let b = fx * dx + fy * dy + fz * dz
+    let c = fx * fx + fy * fy + fz * fz - r * r
+    let d = b * b - c
+    if d < 0.0 || (b > 0.0 && c > 0.0) { return FAR }
+    hi(0.0 - b - std.f32.sqrt(d), 0.0)
+}
+
+/// Where a ray meets a body, and whether that is the head (2), the trunk (1) or the legs (0).
+/// Everyone has the same outline here, whatever their character looks like.
+pub fn ray_body(b: Pose, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> (f32, u32) {
+    let head = ray_ball(ox, oy, oz, dx, dy, dz, b.x, b.y + b.h - 0.2, b.z, 0.25)
+    let trunk = ray_post(ox, oy, oz, dx, dy, dz, b.x, b.z, 0.33, b.y + b.h * 0.44, b.y + b.h - 0.38)
+    let legs = ray_post(ox, oy, oz, dx, dy, dz, b.x, b.z, 0.26, b.y, b.y + b.h * 0.44)
+    let t = lo(head, lo(trunk, legs))
+    (t, if t >= FAR { 0 } else if t == head { 2 } else if t == trunk { 1 } else { 0 })
+}
+
+/// Where everyone was at the moment the shooter saw.
+fn seen(past: [Pose], j: u64, view: f32) -> Pose {
+    let t = view.to_u32()
+    let k = view - t.to_f32()
+    let a = past[(t.to_u64() % PAST) * SEATS + j]
+    let b = past[((t + 1).to_u64() % PAST) * SEATS + j]
+    if std.f32.abs(a.x - b.x) + std.f32.abs(a.y - b.y) + std.f32.abs(a.z - b.z) > 3.0 { return b }
+    Pose { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, h: a.h + (b.h - a.h) * k }
+}
+
+/// The same, or where they are now while the match is too young to remember.
+fn where_was(m: Match, ps: [Player], past: [Pose], j: u64, view: f32) -> Pose {
+    if m.tick > 30 { seen(past, j, view) } else { Pose { x: ps[j].x, y: ps[j].y, z: ps[j].z, h: ps[j].height } }
+}
+
+/// Whether anything of a body can be seen from (x, y, z): the head, or one side of the chest.
+pub fn shows(w: World, x: f32, y: f32, z: f32, b: Pose) -> bool {
+    let far = hi(len2(b.x - x, b.z - z), 0.1)
+    let sx = (b.z - z) / far * 0.3
+    let sz = (x - b.x) / far * 0.3
+    let chest = b.y + b.h * 0.65
+    sees(w, x, y, z, b.x, b.y + b.h - 0.15, b.z) || sees(w, x, y, z, b.x + sx, chest, b.z + sz) || sees(w, x, y, z, b.x - sx, chest, b.z - sz)
+}
+
+/// Everyone player `i` may hit, where they stood on that player's screen.
+fn aimed_at(m: Match, ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut them: [Pose]) {
+    let now = m.tick.to_f32()
+    let when = cap(view, now - 26.0, now)
+    let p = ps[i]
+    for j in 0..SEATS {
+        if j == i || ps[j].active == 0 || ps[j].alive == 0 || ps[j].team == p.team { continue }
+        if now - when > GRACE && !shows(w, p.x, p.y + p.height - EYE, p.z, where_was(m, ps, past, j, now - GRACE)) { continue }
+        them[j] = where_was(m, ps, past, j, when)
+    }
+}
+
+pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32, zone: u32, x: f32, y: f32, z: f32, mut ev: [Event], mut log: [u32]) {
+    if ps[j].alive == 0 || m.phase != 1 { return }
+    if ps[j].safe_t > 0.0 {
+        if by != j { say(mut ev, mut log, at(E_SAFE, by.to_u32(), j.to_u32(), 0, x, y, z)) }
+        return
+    }
+    let dmg = if ps[j].carry == 1 && how != 23 { much * HARDY } else { much }
+    let took = lo(ps[j].hp, dmg)
+    ps[j].hp -= dmg
+    ps[j].regen_t = 4.0
+    if by != j {
+        ps[by].damage += took.to_u32()
+        ps[j].hurt_by = ps[j].hurt_by | (1u32 << by.to_u32())
+    }
+    let dead = ps[j].hp <= 0.0
+    // Whoever is hit flinches: up, and a little away from where it came from. Always the same for the same wound.
+    if by != j && ps[j].dummy == 0 {
+        let d = hi(len2(ps[by].x - ps[j].x, ps[by].z - ps[j].z), 0.1)
+        let right = ((ps[by].x - ps[j].x) * std.f32.cos(ps[j].yaw) - (ps[by].z - ps[j].z) * std.f32.sin(ps[j].yaw)) / d
+        let k = lo(0.0028 + took * 0.00006, FLINCH - lo(ps[j].jolt_p, FLINCH))
+        ps[j].jolt_p += k
+        ps[j].jolt_y += k * 0.4 * right
+    }
+    let e = at(E_HIT, by.to_u32(), j.to_u32(), dmg.to_u32(), x, y, z)
+    e.nx = zone.to_f32()
+    e.ny = if dead { 1.0 } else { 0.0 }
+    say(mut ev, mut log, e)
+    if !dead { return }
+    if ps[j].carry == 1 { let_go(mut m, mut ps, j, 0.0, 2.0, 0.0, mut ev, mut log) }
+    ps[j].alive = 0
+    ps[j].fell = 1
+    ps[j].zip = 0
+    ps[j].hp = 0.0
+    ps[j].deaths += 1
+    ps[j].run = 0
+    ps[j].spawn_t = spawn_wait(m.mode, ps[j].dummy)
+    if by != j {
+        ps[by].kills += 1
+        ps[by].score += 100
+        ps[by].run += 1
+        for k in 0..SEATS {
+            if k != by && k != j && ps[j].hurt_by & (1u32 << k.to_u32()) != 0 {
+                ps[k].assists += 1
+                ps[k].score += 25
+            }
+        }
+    }
+    let n = at(E_KILL, by.to_u32(), j.to_u32(), how, ps[j].x, ps[j].y, ps[j].z)
+    n.nx = zone.to_f32()
+    n.ny = ps[by].run.to_f32()
+    n.nz = len2(ps[by].x - ps[j].x, ps[by].z - ps[j].z)
+    say(mut ev, mut log, n)
+}
+
+/// Nobody to hit: a body without height is not there.
+pub const NOBODY: Pose = Pose { x: 0.0, y: 0.0, z: 0.0, h: 0.0 }
+/// What one shot did to one body, and where its last pellet went in.
+@derive(Copy)
+pub struct Wound { much: f32, n: u32, heads: u32, trunks: u32, x: f32, y: f32, z: f32 }
+pub const NO_WOUND: Wound = Wound { much: 0.0, n: 0, heads: 0, trunks: 0, x: 0.0, y: 0.0, z: 0.0 }
+/// The part that is told: the head (2), the trunk (1) or the legs (0).
+pub fn part_of(b: Wound) -> u32 { if b.heads * 2 >= b.n { 2 } else if b.trunks > 0 { 1 } else { 0 } }
+
+/// Follows each pellet of a shot to the first thing in its way and adds up what it does to the bodies in `them`, one for each seat.
+/// One blast is one wound, however many pellets it takes. The server and the page both ask this, so they agree on who is hit.
+pub fn volley(p: Player, i: u64, them: [Pose], w: World, mut got: [Wound], mut ev: [Event], mut log: [u32]) {
+    let g = gun(p.gun_id())
+    let oy = p.y + p.height - EYE
+    for k in 0..g.pellets {
+        let (dx, dy, dz) = aim(p, g, k)
+        let wall = cast(w, p.x, oy, p.z, dx, dy, dz, FAR, THIN | CLIP)
+        let best = wall.t
+        let who: u64 = 99
+        let zone: u32 = 0
+        for j in 0..them.len() {
+            if j == i || them[j].h <= 0.0 { continue }
+            let (t, part) = ray_body(them[j], p.x, oy, p.z, dx, dy, dz)
+            if t < best {
+                best = t
+                who = j
+                zone = part
+            }
+        }
+        let e = shot(p, i.to_u32(), k, wall, dx, dy, dz)
+        if who < SEATS {
+            e = at(e.kind, e.a, e.b, ON_BODY + who.to_u32(), p.x + dx * best, oy + dy * best, p.z + dz * best)
+            let b = got[who]
+            b.much += damage_at(g, best) * (if zone == 2 { g.head } else if zone == 0 { g.legs } else { 1.0 })
+            b.n += 1
+            if zone == 2 { b.heads += 1 }
+            if zone == 1 { b.trunks += 1 }
+            b.x = e.x
+            b.y = e.y
+            b.z = e.z
+            got[who] = b
+        }
+        say(mut ev, mut log, e)
+    }
+}
+
+/// Fires one shot and hurts whoever is first in the way of each pellet.
+pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
+    let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
+    aimed_at(m, ps, past, w, i, view, mut them)
+    let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
+    volley(ps[i], i, them, w, mut got, mut ev, mut log)
+    for j in 0..SEATS {
+        let b = got[j]
+        if b.n > 0 { hurt(mut m, mut ps, i, j, b.much, ps[i].gun_id(), part_of(b), b.x, b.y, b.z, mut ev, mut log) }
+    }
+}
+
+/// What is told about pellet `k` of a shot that ended at `h`.
+pub fn shot(p: Player, id: u32, k: u32, h: Hit, dx: f32, dy: f32, dz: f32) -> Event {
+    let e = at(if k == 0 { E_SHOT } else { E_PELLET }, id, p.gun_id(), h.brush, p.x + dx * h.t, p.y + p.height - EYE + dy * h.t, p.z + dz * h.t)
+    e.nx = h.nx
+    e.ny = h.ny
+    e.nz = h.nz
+    e
+}
+
+/// Whom the knife reaches: whoever of `them` stands nearest in front. SEATS or more is nobody.
+pub fn knifed(p: Player, i: u64, them: [Pose], w: World) -> u64 {
+    let fx = 0.0 - std.f32.sin(p.yaw)
+    let fz = 0.0 - std.f32.cos(p.yaw)
+    let best: f32 = 2.3
+    let who: u64 = 99
+    for j in 0..them.len() {
+        let o = them[j]
+        if j == i || o.h <= 0.0 || std.f32.abs(o.y - p.y) > 1.5 { continue }
+        let d = len2(o.x - p.x, o.z - p.z)
+        if d < best && ((o.x - p.x) * fx + (o.z - p.z) * fz) / hi(d, 0.01) > 0.72 && sees(w, p.x, p.y + 1.2, p.z, o.x, o.y + 1.0, o.z) {
+            best = d
+            who = j
+        }
+    }
+    who
+}
+const CUT: f32 = 65.0
+
+/// The knife. It reaches whoever stood in front of it on the attacker's screen, like a shot does.
+pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
+    let p = ps[i]
+    let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
+    aimed_at(m, ps, past, w, i, view, mut them)
+    let who = knifed(p, i, them, w)
+    if who >= SEATS { return }
+    ps[i].cut = 1
+    let o = ps[who]
+    let behind = std.f32.sin(p.yaw) * std.f32.sin(o.yaw) + std.f32.cos(p.yaw) * std.f32.cos(o.yaw) > 0.5
+    hurt(mut m, mut ps, i, who, if behind || p.carry == 1 { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
+}
+
+/// Throws a grenade that has `t` seconds left to burn.
+pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut log: [u32]) {
+    let p = ps[i]
+    let c = std.f32.cos(p.pitch + 0.12)
+    let dx = 0.0 - std.f32.sin(p.yaw) * c
+    let dy = std.f32.sin(p.pitch + 0.12)
+    let dz = 0.0 - std.f32.cos(p.yaw) * c
+    for k in 0..pr.len() {
+        if pr[k].on == 1 { continue }
+        let y = p.y + p.height - 0.2
+        pr[k] = Proj { on: 1, by: i.to_u32(), t, x: p.x, y, z: p.z
+            vx: dx * 17.0 + p.vx * 0.4, vy: dy * 17.0 + 1.5, vz: dz * 17.0 + p.vz * 0.4, ball: 0 }
+        say(mut ev, mut log, at(E_THROW, i.to_u32(), k.to_u32(), 0, p.x, y, p.z))
+        return
+    }
+}
+
+/// One step of a grenade's way. Says how hard it hit something, or 0.
+pub fn roll(mut q: Proj, w: World) -> f32 {
+    q.t -= DT
+    let (r, keep): (f32, f32) = if q.ball == 1 { (0.2, 0.62) } else { (0.07, 0.42) }
+    bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, r, keep)
+}
+
+pub fn fly(mut m: Match, mut ps: [Player], mut pr: [Proj], w: World, mut ev: [Event], mut log: [u32]) {
+    for k in 0..pr.len() {
+        let q = pr[k]
+        if q.on == 0 { continue }
+        let hard = roll(mut q, w)
+        if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), 0, hard.to_u32(), q.x, q.y, q.z)) }
+        if q.t <= 0.0 {
+            q.on = 0
+            pr[k] = q
+            say(mut ev, mut log, at(E_BLAST, q.by, 0, 0, q.x, q.y, q.z))
+            blast(mut m, mut ps, w, q.by.to_u64(), q.x, q.y + 0.1, q.z, NADE_REACH, 145.0, 21, mut ev, mut log)
+        } else { pr[k] = q }
+    }
+}
+
+pub fn blast(mut m: Match, mut ps: [Player], w: World, by: u64, x: f32, y: f32, z: f32, reach: f32, most: f32, how: u32, mut ev: [Event], mut log: [u32]) {
+    for j in 0..SEATS {
+        let o = ps[j]
+        if o.active == 0 || o.alive == 0 || (j != by && o.team == ps[by].team && how == 21) { continue }
+        let mid = o.y + o.height * 0.55
+        let d = std.f32.sqrt((o.x - x) * (o.x - x) + (mid - y) * (mid - y) + (o.z - z) * (o.z - z))
+        if d > reach || !(sees(w, x, y, z, o.x, mid, o.z) || sees(w, x, y, z, o.x, o.y + o.height - 0.1, o.z)) { continue }
+        let much = most * (1.0 - 0.8 * d / reach)
+        hurt(mut m, mut ps, by, j, much, how, 1, o.x, mid, o.z, mut ev, mut log)
+        let k = 6.0 * (1.0 - d / reach) / hi(d, 0.3)
+        ps[j].vx += (o.x - x) * k
+        ps[j].vz += (o.z - z) * k
+        ps[j].vy += 3.0 * (1.0 - d / reach)
+    }
+}
+
+/// How fast the core leaves the hands of whoever throws it.
+pub fn toss(p: Player) -> (f32, f32, f32) {
+    let c = std.f32.cos(p.pitch + 0.1)
+    (0.0 - std.f32.sin(p.yaw) * c * 17.5 + p.vx * 0.5, std.f32.sin(p.pitch + 0.1) * 17.5 + 1.0, 0.0 - std.f32.cos(p.yaw) * c * 17.5 + p.vz * 0.5)
+}
+
+/// Puts the ball or the bomb back into the world.
+pub fn let_go(mut m: Match, mut ps: [Player], i: u64, vx: f32, vy: f32, vz: f32, mut ev: [Event], mut log: [u32]) {
+    let p = ps[i]
+    ps[i].carry = 0
+    ps[i].swap_t = 0.35
+    m.thing = 2
+    m.thing_by = 99
+    m.worker = i.to_u32()
+    m.thing_t = 0.0
+    m.thing_x = p.x
+    m.thing_y = p.y + p.height * 0.75
+    m.thing_z = p.z
+    m.thing_vx = vx
+    m.thing_vy = vy
+    m.thing_vz = vz
+    say(mut ev, mut log, at(E_DROP, i.to_u32(), 0, 0, p.x, p.y, p.z))
+}

@@ -1,0 +1,36 @@
+/* ---- During a match ----
+   What stands over the picture while people play is drawn by the game itself (client/hud). Here are only the scoreboard and the films at the start and the end.
+   One em is a step that grows with the screen, so 1080p and 4K look alike. While something moves, only its place and how faint it is change: nothing here may have a filter, a mask or a shadow that is drawn again. */
+.hud { font: 600 max(13px, min(1.72vh, .97vw))/1.1 var(--head); font-variant-numeric: tabular-nums; position: fixed; inset: 0; pointer-events: none; z-index: 2; color: var(--ink) }
+body:not(.playing) .hud { opacity: 0 }
+.hud .board { display: none; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(58em, 92vw); padding: 1.2em 1.8em 1.6em; background: rgba(8, 12, 16, .93); &.on { display: block; animation: lift .14s ease-out } }
+
+/* ---- Filmed moments ---- */
+@keyframes slam { from { scale: 1.6; opacity: 0 } }
+.cine { position: absolute; inset: 0; overflow: hidden; text-shadow: 0 .06em .18em rgba(0, 0, 0, .75); --c: var(--ours) } .cine .theirs { --c: var(--theirs) } .cine .ours { --c: var(--ours) }
+.cine .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #050607; transition: transform .38s cubic-bezier(.2, .8, .2, 1) } .cine .up { top: 0; transform: translateY(-100%) } .cine .low { bottom: 0; transform: translateY(100%) } .cine.on .bar { transform: none; animation: none } .cine.on .up { animation: up .38s cubic-bezier(.2, .8, .2, 1) } .cine.on .low { animation: low .38s cubic-bezier(.2, .8, .2, 1) } @keyframes up { from { transform: translateY(-100%) } } @keyframes low { from { transform: translateY(100%) } }
+.cine.at-entrance .bar { height: 9vh }
+.cine.out > :not(.bar) { opacity: 0; transition: opacity .16s }
+.cine .skip { position: absolute; right: 4vh; bottom: 0; height: 11vh; display: flex; align-items: center; gap: .6em; font-weight: 700; font-size: 1.15em; color: #cfd3d4 }
+
+.cine .killer { position: absolute; color: var(--ink); left: 50%; bottom: 6.4vh; translate: -50% 0; display: flex; align-items: stretch; animation: slab .34s cubic-bezier(.2, .9, .2, 1) backwards .1s } @keyframes slab { from { opacity: 0; translate: calc(-50% - 5em) 0 } }
+.killer .pic { width: 7.4em; display: grid; place-items: center; background: linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 45%, #05080a)); transform: skewX(-10deg); position: relative; z-index: 1 } .killer .pic canvas { width: 5.8em; height: 5.8em; transform: skewX(10deg) }
+.killer .txt { min-width: 25em; padding: .75em 2.2em .7em 1.7em; background: linear-gradient(90deg, rgba(9, 12, 14, .94), rgba(9, 12, 14, .82)); transform: skewX(-10deg); border-bottom: .28em solid var(--c) } .killer .txt > * { transform: skewX(10deg) }
+.killer h2 { font: 800 italic 3.1em/.95 var(--head); white-space: nowrap } .killer p { display: flex; align-items: center; gap: .7em; font-weight: 600; font-size: 1.15em; margin-top: .25em; white-space: nowrap } .killer p b { font-weight: 700 } .killer p span { color: #b9c0c3 } .killer .hot { color: var(--fight) }
+.killer .arm { width: 4.6em; height: 1.5em; background: #fff; mask: var(--gun) center / contain no-repeat } .killer .sum { font-size: 1em } .killer .sum s { width: 6em; height: .42em; background: rgba(255, 255, 255, .18) } .killer .sum s i { display: block; height: 100%; background: var(--c) }
+
+.cine.at-final .word { position: absolute; left: 0; right: 0; top: 50%; translate: 0 calc(-50% - 44.4vh); scale: .3; display: flex; justify-content: center; gap: .16em; font: 800 italic 15em/.8 var(--head); text-transform: uppercase; letter-spacing: -.02em; animation: settle 2s cubic-bezier(.7, 0, .2, 1) forwards; transform-origin: 50% 50% }
+.cine.at-final .word b { animation: left .3s cubic-bezier(.1, .9, .2, 1) } .cine.at-final .word b + b { color: var(--hot); animation-name: right } @keyframes left { from { translate: -60vw 0 } } @keyframes right { from { translate: 60vw 0 } }
+@keyframes settle { 0%, 52% { translate: 0 -50%; scale: 1 } }
+.cine.at-final .killer { bottom: 13.5vh; font-size: 1.22em }
+.cine.at-final::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(0, 0, 0, .55)); }
+
+.cine .intro { position: absolute; left: 6vw; bottom: 14vh; display: flex; align-items: center; gap: 1.8em; animation: from .5s cubic-bezier(.2, .8, .2, 1) backwards .15s } @keyframes from { from { opacity: 0; translate: -4em 0 } } .cine .intro canvas { width: 9em; height: 9em } .cine .intro span { font-weight: 600; font-size: 1.3em; color: #dfe3e4 } .cine .intro h2 { font: 800 italic 6.6em/.86 var(--head); text-transform: uppercase; letter-spacing: -.01em } .cine .intro p { font-weight: 600; font-size: 1.6em }
+.cine .intro ul { list-style: none; padding: 0 0 0 1.8em; margin-left: .6em; font-weight: 700; font-size: 1.3em; border-left: .16em solid var(--ours); display: grid; gap: .1em } .cine .intro li { animation: from .3s backwards } .cine .intro li:nth-child(2) { animation-delay: .4s } .cine .intro li:nth-child(1) { animation-delay: .32s } .cine .intro li:nth-child(3) { animation-delay: .48s } .cine .intro li:nth-child(4) { animation-delay: .56s } .cine .intro .me { color: var(--hot) }
+
+.cine.at-stage .bar { height: 7vh } .cine.at-stage { --c: var(--ours) } .cine.at-stage[data-team='1'] { --c: var(--theirs) } .cine.at-stage[data-team='2'] { --c: var(--ink) } .cine.at-stage .skip { height: 7vh }
+.cine.at-stage .word { position: absolute; left: 0; right: 0; bottom: 13vh; display: flex; justify-content: center; align-items: center; gap: .18em; font: 800 italic 8.4em/.8 var(--head); text-transform: uppercase; letter-spacing: -.02em; animation: slam .34s cubic-bezier(.2, 1.4, .4, 1) .25s backwards, leave .22s 1.35s forwards } .cine.at-stage .word.small { top: 0; bottom: auto; height: 7vh; font-size: 2.75em; animation: fade .3s 1.5s backwards } @keyframes leave { to { opacity: 0; translate: 0 -.12em; visibility: hidden } } .cine.at-stage .word canvas { width: 1.15em; height: 1.15em } .cine.at-stage .word b:nth-of-type(1) { color: var(--c) }
+.cine .win { position: absolute; left: 0; bottom: 10vh; translate: calc(var(--x, 50vw) - 50%) 0; width: 15.6em; background: rgba(9, 12, 14, .86); border-top: .26em solid var(--c); padding: .7em 1em .75em; animation: rise .4s cubic-bezier(.2, .9, .2, 1) backwards; animation-delay: calc(1.5s + var(--n) * .16s) } @keyframes rise { from { opacity: 0; transform: translateY(3em) } }
+.cine .win .id { display: flex; align-items: center; gap: .5em } .cine .win .id canvas { width: 2.7em; height: 2.7em } .cine .win .id b { font: 800 italic 1.75em/1 var(--head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cine .win .nums { display: flex; justify-content: space-between; margin-top: .45em } .cine .win .nums span { font-weight: 600; font-size: .92em; color: #aab1b4; display: grid } .cine .win .nums b { color: #fff; font-weight: 800; font-size: 1.8em; line-height: 1 }
+.cine .win em { position: absolute; left: -1px; bottom: 100%; margin-bottom: .26em; background: var(--hot); color: var(--on-hot, #101200); font-weight: 800; font-size: 1em; padding: .1em .7em; text-shadow: none } .cine .win.first { background: rgba(9, 12, 14, .94) }

@@ -1,0 +1,23 @@
+/** What tools/props.py found out about each prop: how big it is, and which boxes would fill it. Every track of maps has its own table. */
+import common from './props/common.json'
+import front from './props/front.json'
+import island from './props/island.json'
+import range from './props/range.json'
+import yards from './props/yards.json'
+
+export type PropInfo = {
+  /** Corners of the box around it at size 1, with its origin at 0. */
+  min: number[]; max: number[]
+  /** Triangles close by, and far away if it has a simpler shape for that. */
+  tris: number[]; mats: number
+  /** Side of its patch of the light map in texels, at size 1. */
+  light?: number
+  wind?: 'tree' | 'plant' | 'hang'
+  /** The surface whose grain it shows close by. */
+  grain?: string
+  /** From how many metres on the simple shape will do, and where it is not worth drawing at all. */
+  near?: number; gone?: number
+  /** x0, y0, z0, x1, y1, z1 of a few boxes that fill it. */
+  boxes: number[][]
+}
+export const PROPS = { ...common, ...front, ...island, ...range, ...yards } as unknown as Record<string, PropInfo>

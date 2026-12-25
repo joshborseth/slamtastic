@@ -1,0 +1,453 @@
+/// Ground, turned and round solids, ropes, water, and the grid that finds them.
+namespace slam
+
+/// Ground of 40 by 40 m whose height is `rise` metres for each metre toward +x, from x = 2 on.
+fn hill(rise: f32) -> Vec<f32> { [hi((i % 41).to_f32() - 20.0 - 2.0, 0.0) * rise for i in 0u64..1681] }
+fn meadow(rise: f32) -> Vec<u32> { packed([], hill(rise), 40, [], -100.0) }
+
+fn at_place(x: f32, y: f32, z: f32) -> Player {
+    let p = nobody()
+    p.x = x
+    p.y = y
+    p.z = z
+    p
+}
+/// Faces +x.
+fn east(keys: u32, my: f32) -> Cmd {
+    let c = cmd(keys, my)
+    c.yaw = -1.5707964
+    c
+}
+fn west(keys: u32, my: f32) -> Cmd {
+    let c = cmd(keys, my)
+    c.yaw = 1.5707964
+    c
+}
+
+test "a slope is walked up and down without leaving the ground" {
+    let w = meadow(0.7)
+    let p = at_place(0.0, 0.0, 0.0)
+    let _ = hold(mut p, w, east(SPRINT, 1.0), 90)
+    assert p.x > 8.0 && std.f32.abs(p.y - (p.x - 2.0) * 0.7) < 0.02 && p.ground == 1
+    for i in 0..60 {
+        let _ = hold(mut p, w, west(SPRINT, 1.0), 1)
+        assert p.ground == 1
+        assert std.f32.abs(p.y - open(w).land_at(p.x, p.z)) < 0.001
+    }
+}
+
+test "uphill is slower, and a slide downhill goes further and faster" {
+    let w = meadow(0.7)
+    let up = at_place(3.0, 0.7, 0.0)
+    let flat = at_place(-18.0, 0.0, 5.0)
+    let _ = hold(mut up, w, east(0, 1.0), 60)
+    let _ = hold(mut flat, w, east(0, 1.0), 60)
+    assert len2(flat.vx, flat.vz) > len2(up.vx, up.vz) * 1.1
+    let a = at_place(18.0, 11.2, 0.0)
+    a.vx = -7.6
+    let b = at_place(0.0, 0.0, 5.0)
+    b.vx = -7.6
+    let _ = hold(mut a, w, west(CROUCH, 1.0), 50)
+    let _ = hold(mut b, w, west(CROUCH, 1.0), 50)
+    assert a.slide_t > 0.0 && a.vx < -12.0
+    assert b.slide_t <= 0.0
+}
+
+test "what is too steep cannot be climbed, jumping or not, and lets nobody stand" {
+    let w = meadow(1.6)
+    let p = at_place(0.0, 0.0, 0.0)
+    let _ = hold(mut p, w, east(SPRINT, 1.0), 120)
+    assert p.y < 0.3 && p.x < 2.4
+    for i in 0..6 {
+        let _ = hold(mut p, w, east(JUMP, 1.0), 20)
+        let _ = hold(mut p, w, east(0, 1.0), 25)
+    }
+    assert p.y < 1.6
+    let q = at_place(12.0, 16.0, 0.0)
+    q.ground = 0
+    let _ = hold(mut q, w, east(0, 0.0), 180)
+    assert q.y < 0.01 && q.ground == 1
+}
+
+test "someone wedged between two steep slopes can jump out" {
+    let heights: Vec<f32> = [std.f32.abs((i % 41).to_f32() - 20.0) * 1.8 for i in 0u64..1681]
+    let w = packed([], heights, 40, [], -100.0)
+    let p = at_place(0.3, 3.0, 0.0)
+    p.ground = 0
+    let _ = hold(mut p, w, cmd(0, 0.0), 200)
+    assert p.ground == 1
+}
+
+test "a ray meets the ground where it is, with the slope it has" {
+    let w = open(meadow(0.5))
+    let down = cast(w, 10.0, 20.0, 0.3, 0.0, -1.0, 0.0, FAR, 0)
+    assert down.hit == 1 && down.brush == ON_GROUND && std.f32.abs(down.t - 16.0) < 0.01
+    assert std.f32.abs(down.nx + 0.4472) < 0.001 && std.f32.abs(down.ny - 0.8944) < 0.001
+    let along = cast(w, -10.0, 1.0, 0.3, 1.0, 0.0, 0.0, FAR, 0)
+    assert along.hit == 1 && std.f32.abs(along.t - 14.0) < 0.01
+    let over_it = cast(w, -10.0, 30.0, 0.3, 1.0, 0.0, 0.0, FAR, 0)
+    assert over_it.hit == 0
+}
+
+test "a grenade comes to rest on a slope or at its foot, never under it" {
+    let w = open(meadow(0.5))
+    let x: f32 = 12.0
+    let y: f32 = 8.0
+    let z: f32 = 0.0
+    let vx: f32 = 3.0
+    let vy: f32 = 0.0
+    let vz: f32 = 1.0
+    for i in 0..400 {
+        let _ = bounce(w, mut x, mut y, mut z, mut vx, mut vy, mut vz, 0.07, 0.42)
+        assert y > w.land_at(x, z) + 0.06
+    }
+}
+
+/// A floor, and a wall turned by an eighth of a circle, 12 m long, 1 m thick and 5 m high.
+fn slanted() -> Vec<u32> {
+    packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), solid_of(-6.0, 0.0, -0.5, 6.0, 5.0, 0.5, 5, 0.7853982), solid_of(8.0, 0.0, -1.0, 12.0, 1.0, 1.0, 5, 0.5)], [], 0, [], -100.0)
+}
+
+test "a turned wall turns a ray and a walker, and carries both on its top" {
+    let w = slanted()
+    let h = cast(open(w), 0.0, 1.0, 10.0, 0.0, 0.0, -1.0, 50.0, 0)
+    assert h.hit == 1 && h.brush == 1 && std.f32.abs(h.t - (10.0 - 0.7071)) < 0.01
+    assert std.f32.abs(h.nx - 0.7071) < 0.001 && std.f32.abs(h.nz - 0.7071) < 0.001
+    // Walking straight at it slides along instead of sticking.
+    let p = at_place(1.0, 0.0, 4.0)
+    let _ = hold(mut p, w, cmd(0, 1.0), 90)
+    assert p.x > 2.5 && fits(open(w), p.x, 0.01, p.z, 1.8)
+    let q = at_place(0.0, 5.0, 0.0)
+    let _ = hold(mut q, w, cmd(0, 0.0), 10)
+    assert q.ground == 1 && std.f32.abs(q.y - 5.0) < 0.001
+}
+
+test "a turned crate can be climbed" {
+    let w = slanted()
+    let p = at_place(10.0, 0.0, 3.2)
+    let _ = hold(mut p, w, cmd(0, 1.0), 40)
+    assert p.y < 0.01
+    let _ = hold(mut p, w, cmd(JUMP, 1.0), 30)
+    assert p.y > 0.95
+}
+
+test "a turned wall can be run along" {
+    let w = slanted()
+    let p = at_place(-2.0, 0.6, 3.2)
+    p.ground = 0
+    p.vx = 5.0
+    p.vz = -5.0
+    let c = cmd(SPRINT, 1.0)
+    c.yaw = -0.7853982
+    let _ = hold(mut p, w, c, 24)
+    assert p.wall == 1 && p.y > 0.4
+    assert std.f32.abs(p.vx + p.vz) < 1.2 && len2(p.vx, p.vz) > 8.0
+}
+
+/// A floor and a round tower with a radius of 4 m.
+fn tower() -> Vec<u32> { packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), solid_of(-4.0, 0.0, -4.0, 4.0, 6.0, 4.0, 6, 0.0)], [], 0, [], -100.0) }
+
+test "a round tower is round to rays and to shoulders" {
+    let w = tower()
+    let h = cast(open(w), 2.0, 1.0, 10.0, 0.0, 0.0, -1.0, 50.0, 0)
+    assert h.hit == 1 && std.f32.abs(h.t - (10.0 - 3.4641)) < 0.01 && std.f32.abs(h.nx - 0.5) < 0.001
+    let top = cast(open(w), 1.0, 9.0, 1.0, 0.0, -1.0, 0.0, 50.0, 0)
+    assert std.f32.abs(top.t - 3.0) < 0.001 && top.ny > 0.99
+    assert cast(open(w), 3.5, 1.0, 10.0, 0.0, 0.0, -1.0, 7.5, 0).hit == 0
+    let p = at_place(1.0, 0.0, 6.0)
+    let _ = hold(mut p, w, cmd(0, 1.0), 200)
+    assert p.z < 0.0 && len2(p.x, p.z) > 4.33
+}
+
+test "someone who runs along a round wall goes around it" {
+    let w = tower()
+    let p = at_place(4.4, 0.6, 0.6)
+    p.ground = 0
+    p.vz = -8.0
+    let held_on: u32 = 0
+    for i in 0..60 {
+        let c = cmd(SPRINT, 1.0)
+        // Looks where it goes, as a player would.
+        c.yaw = std.f32.atan2(0.0 - p.vx, 0.0 - p.vz)
+        let _ = hold(mut p, w, c, 1)
+        if p.wall == 1 { held_on += 1 }
+    }
+    assert held_on > 40
+    assert p.x < 0.0 && len2(p.x, p.z) < 4.75
+}
+
+/// A floor and a rope from (-20, 5) to (20, 3), 40 m long.
+fn line() -> Vec<u32> { packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0)], [], 0, [-20.0, 5.0, 0.0, 20.0, 3.0, 0.0], -100.0) }
+
+test "a rope is ridden the way one looks, both ways, and lets go at its end" {
+    let w = line()
+    let p = at_place(0.0, 1.2, 0.6)
+    p.ground = 0
+    let _ = hold(mut p, w, east(0, 0.0), 1)
+    assert p.zip == 0 && p.zip_near == 1
+    let _ = hold(mut p, w, east(USE, 0.0), 40)
+    assert p.zip == 1 && p.vx > 14.0
+    assert std.f32.abs(p.z) < 0.02 && std.f32.abs(p.y - (4.0 - p.x * 0.05 - HANG)) < 0.05
+    // Looking back does not turn one around.
+    let _ = hold(mut p, w, west(0, 0.0), 10)
+    assert p.vx > 14.0
+    let _ = hold(mut p, w, east(0, 0.0), 90)
+    assert p.zip == 0 && p.ground == 1 && p.x > 18.5 && p.x < 24.0
+    let q = at_place(0.0, 1.2, 0.6)
+    q.ground = 0
+    let _ = hold(mut q, w, west(USE, 0.0), 40)
+    assert q.zip == 1 && q.vx < -13.0
+}
+
+test "a jump leaves the rope with its speed and more height" {
+    let w = line()
+    let p = at_place(-10.0, 1.6, 0.0)
+    p.ground = 0
+    let _ = hold(mut p, w, east(USE, 0.0), 50)
+    let high = p.y
+    let _ = hold(mut p, w, east(JUMP, 0.0), 12)
+    assert p.zip == 0 && p.vx > 12.0 && p.y > high + 0.5
+    // Not the same rope again at once.
+    let _ = hold(mut p, w, east(USE, 0.0), 2)
+    assert p.zip == 0
+}
+
+test "deep water slows, then drowns" {
+    let floor: Vec<Brush> = [box_of(-50.0, -9.0, -50.0, 50.0, -8.0, 50.0), box_of(-50.0, -1.0, -50.0, 0.0, 0.0, 50.0)]
+    let w = packed(floor, [], 0, [], 0.7)
+    let wading = at_place(-10.0, 0.0, 0.0)
+    let _ = hold(mut wading, w, cmd(0, 1.0), 40)
+    assert wading.wet > 0.69 && len2(wading.vx, wading.vz) < 4.8 && wading.deep_t == 0.0
+    let p = at_place(5.0, 1.0, 0.0)
+    p.ground = 0
+    let _ = hold(mut p, w, cmd(0, 0.0), 100)
+    assert p.deep_t > 1.0 && p.vy > -2.6
+}
+
+fn stage() -> Match {
+    Match {
+        mode: 0, phase: 1, tick: 1, clock: 100.0, phase_t: 0.0, score_a: 0, score_b: 0, limit: 200, round: 0, attack: 0, zone: 0, zone_t: 60.0
+        zone_team: 3, zone_acc: 0.0, winner: 0, seed: 1, thing: 0, thing_by: 99, thing_x: 0.0, thing_y: 0.0, thing_z: 0.0, thing_vx: 0.0, thing_vy: 0.0
+        thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0, zone_last: 3
+    }
+}
+
+/// How much one aimed shell of the Breaker takes at `d` metres, on average over many, and the most hits it was told as.
+fn blast_at(d: f32) -> (f32, u32) {
+    let w = yard()
+    let sum: f32 = 0.0
+    let most: u32 = 0
+    for n in 0..60 {
+        let m = stage()
+        let ps: Vec<Player> = [nobody() for i in 0..8]
+        for i in 0..2 {
+            ps[i].active = 1
+            ps[i].team = i.to_u32()
+            ps[i].x = -3.0
+        }
+        ps[0].main = 5
+        ps[0].ads = 1.0
+        ps[0].seq = n.to_u32() * 7
+        ps[0].pitch = 0.0 - std.f32.atan2(0.45, d)
+        ps[1].z = 0.0 - d
+        ps[1].hp = 1000.0
+        let ev: Vec<Event> = [none() for i in 0..32]
+        let log: Vec<u32> = [0]
+        shoot(mut m, mut ps, [], open(w), 0, 0.0, mut ev, mut log)
+        sum += 1000.0 - ps[1].hp
+        let told: u32 = 0
+        for i in 0..log[0].to_u64() { if ev[i].kind == E_HIT { told += 1 } }
+        most = if told > most { told } else { most }
+    }
+    (sum / 60.0, most)
+}
+
+test "one shell drops someone near, two across a room, and far away it tickles" {
+    let (near, told) = blast_at(4.0)
+    assert near >= 112.0 && told == 1
+    let (mid, _) = blast_at(11.0)
+    assert mid > 50.0 && mid < 90.0
+    let (far, _) = blast_at(24.0)
+    assert far < 22.0
+}
+
+/// What is left of someone who has just run out of reach when the attacker's screen shows step `view`.
+fn cut(view: f32) -> f32 {
+    let m = stage()
+    m.tick = 40
+    let ps: Vec<Player> = [nobody() for i in 0..8]
+    for i in 0..2 {
+        ps[i].active = 1
+        ps[i].team = i.to_u32()
+        ps[i].x = -3.0
+    }
+    ps[1].z = -5.0
+    ps[1].yaw = 3.14
+    // Up to step 34 they stood a metre and a half away.
+    let past: Vec<Pose> = [Pose { x: -3.0, y: 0.0, z: if i < 35 * 8 { -1.5 } else { -5.0 }, h: 1.8 } for i in 0..512]
+    let ev: Vec<Event> = [none() for i in 0..8]
+    let log: Vec<u32> = [0]
+    swing(mut m, mut ps, past, open(yard()), 0, view, mut ev, mut log)
+    ps[1].hp
+}
+
+test "a knife reaches who stood there on the attacker's screen" {
+    assert cut(32.0) < 50.0
+    assert cut(40.0) == 100.0
+    // Nobody can look back further than 26 steps.
+    assert cut(0.0) < 50.0
+}
+
+/// The same question without the grid.
+fn cast_all(w: World, r: Ray, max: f32) -> f32 {
+    let best = Hit { t: max, nx: 0.0, ny: 0.0, nz: 0.0, brush: 0, hit: 0 }
+    for i in 0..w.count { strike(w.solid(i.to_u32()), r, i.to_u32(), 0, mut best) }
+    best.t
+}
+
+test "the grid finds what a look at everything finds" (seed: u64, mut random: std.Tape) {
+    let solids: Vec<Brush> = []
+    for i in 0..120 {
+        let x = random.pick(1000).to_f32() / 10.0 - 50.0
+        let z = random.pick(1000).to_f32() / 10.0 - 50.0
+        let y = random.pick(60).to_f32() / 10.0
+        let kind = random.pick(7).to_u32()
+        let wide = random.pick(80).to_f32() / 10.0 + 0.1
+        let deep = if kind == 6 { wide } else { random.pick(80).to_f32() / 10.0 + 0.1 }
+        let b = solid_of(x, y, z, x + wide, y + random.pick(50).to_f32() / 10.0 + 0.1, z + deep, kind, random.pick(63).to_f32() / 10.0)
+        if i % 4 == 0 { b.flags = SHOT }
+        solids.push(b)
+    }
+    let rows = packed(solids, [], 0, [], -100.0)
+    let w = open(rows)
+    for i in 0..150 {
+        let ox = random.pick(1200).to_f32() / 10.0 - 60.0
+        let oz = random.pick(1200).to_f32() / 10.0 - 60.0
+        let oy = random.pick(80).to_f32() / 10.0
+        let yaw = random.pick(628).to_f32() / 100.0
+        let up = random.pick(200).to_f32() / 100.0 - 1.0
+        let flat = std.f32.sqrt(1.0 - up * up)
+        let r = Ray { ox, oy, oz, dx: std.f32.cos(yaw) * flat, dy: up, dz: std.f32.sin(yaw) * flat, ix: over_one(std.f32.cos(yaw) * flat), iy: over_one(up), iz: over_one(std.f32.sin(yaw) * flat) }
+        assert std.f32.abs(cast(w, ox, oy, oz, r.dx, r.dy, r.dz, 90.0, 0).t - cast_all(w, r, 90.0)) < 0.001
+        let free = true
+        for n in 0..w.count {
+            let b = w.solid(n.to_u32())
+            if b.flags & SHOT == 0 && over(b, ox, oz) && oy + 1.8 > b.y0 && oy < top_at(b, ox, oz) - 0.002 { free = false }
+        }
+        assert fits(w, ox, oy, oz, 1.8) == free
+    }
+}
+
+test "what only stops bullets lets a body through" {
+    let post = box_of(3.0, 0.0, -2.0, 3.4, 3.0, 2.0)
+    let thin = post
+    thin.flags = SHOT
+    let floor = box_of(-20.0, -1.0, -20.0, 20.0, 0.0, 20.0)
+    let solid = packed([floor, post], [], 0, [], -100.0)
+    let w = packed([floor, thin], [], 0, [], -100.0)
+    let p = at_place(0.0, 0.0, 0.0)
+    let q = at_place(0.0, 0.0, 0.0)
+    let _ = hold(mut p, w, east(SPRINT, 1.0), 90)
+    let _ = hold(mut q, solid, east(SPRINT, 1.0), 90)
+    assert p.x > 5.0 && q.x < 3.0
+    assert std.f32.abs(cast(open(w), 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 20.0, THIN | CLIP).t - 3.0) < 0.001
+}
+
+/// What a hit from the right does to the aim of whoever is hit, once it has run in.
+fn flinch(much: f32, dummy: u32) -> (f32, f32) {
+    let m = stage()
+    let ps: Vec<Player> = [nobody() for i in 0..8]
+    ps[1].x = 10.0
+    ps[0].dummy = dummy
+    let ev: Vec<Event> = [none() for i in 0..8]
+    let log: Vec<u32> = [0]
+    hurt(mut m, mut ps, 1, 0, much, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
+    let p = ps[0]
+    let most: f32 = 0.0
+    let side: f32 = 0.0
+    for i in 0..12 {
+        let _ = hands(mut p, cmd(0, 0.0), 0, mut ev, mut log)
+        most = hi(most, p.kick_p)
+        if std.f32.abs(p.kick_y) > std.f32.abs(side) { side = p.kick_y }
+    }
+    (most, side)
+}
+
+test "a wound lifts the aim a little, away from where it came from, and the same every time" {
+    let (up, side) = flinch(24.0, 0)
+    let (again, _) = flinch(24.0, 0)
+    assert up == again
+    // About a third of the width of a body at 20 m, never more than half a degree.
+    assert up > 0.002 && up < 0.0087
+    assert side > 0.0 && side < up
+    let (hard, _) = flinch(90.0, 0)
+    assert hard > up && hard < 0.0087
+    let (none_, _) = flinch(24.0, 1)
+    assert none_ == 0.0
+}
+
+test "a low opening up on a ledge is climbed into with the head down" {
+    let solids: Vec<Brush> = [
+        box_of(-20.0, -1.0, -20.0, 20.0, 0.0, 20.0),
+        box_of(-3.0, 0.0, -8.0, 3.0, 1.2, -2.0),
+        box_of(-3.0, 2.5, -8.0, 3.0, 4.0, -2.0),
+    ]
+    let w = packed(solids, [], 0, [], -100.0)
+    let p = nobody()
+    p.z = -1.2
+    let _ = hold(mut p, w, cmd(JUMP, 1.0), 60)
+    assert p.y > 1.19 && p.z < -2.3 && p.height < 1.3
+    // Out at the other end one stands up again by oneself.
+    let _ = hold(mut p, w, cmd(0, 1.0), 260)
+    assert p.y < 0.1 && p.z < -8.0 && p.height > 1.79
+}
+
+test "over water the jets light at the last moment, over a floor the press is a hop" {
+    let heights: Vec<f32> = [-3.0 for i in 0..441]
+    let lake = packed([], heights, 20, [], 0.0)
+    let p = nobody()
+    p.ground = 0
+    p.y = 0.4
+    p.vy = -9.0
+    let _ = hold(mut p, lake, cmd(JUMP, 0.0), 1)
+    assert p.jet == 1 && p.vy > 1.0
+    let q = nobody()
+    q.ground = 0
+    q.y = 0.4
+    q.x = -3.0
+    q.vy = -9.0
+    let _ = hold(mut q, yard(), cmd(JUMP, 0.0), 1)
+    assert q.jet == 0 && q.hop_t > 0.0
+}
+
+/// Where someone of team 0 comes back when an enemy stands at (0, 0) and looks that way. The place on the right, of team `right`, lies open to him, the one on the left behind a wall.
+fn comes_back(right: u32, left: u32) -> f32 {
+    let solids: Vec<Brush> = [
+        box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0),
+        box_of(-30.0, 0.0, 9.0, 4.0, 5.0, 10.0),
+    ]
+    let w = packed(solids, [], 0, [], -100.0)
+    let spots: Vec<Spot> = [
+        spot_of(1, right, 12.0, 0.0, 22.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(1, left, -12.0, 0.0, 22.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(2, 0, 0.0, 0.0, -20.0, 0.0, 4.0, 3.0, 4.0),
+    ]
+    let ps: Vec<Player> = [nobody() for i in 0..8]
+    for i in 0..2 {
+        ps[i].active = 1
+        ps[i].team = i.to_u32()
+    }
+    ps[0].alive = 0
+    ps[0].z = -40.0
+    ps[1].yaw = 3.14159
+    let ev: Vec<Event> = [none() for i in 0..8]
+    let log: Vec<u32> = [0]
+    place(stage(), mut ps, spots, open(w), 0, mut ev, mut log)
+    ps[0].x
+}
+
+test "one comes back where nobody looks, even if that is the other side" {
+    assert comes_back(0, 0) < 0.0
+    assert comes_back(0, 1) < 0.0
+    assert comes_back(1, 0) < 0.0
+}

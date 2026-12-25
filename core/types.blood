@@ -1,0 +1,174 @@
+/// Slamtastic's rules. The server and every browser run this same code, so a page can show what
+/// you did at once and the server comes to the same answer.
+///
+/// The host owns all memory and passes it in. Every field is four bytes, so field number n of a
+/// record is word n. `tools/build.ts` reads the records from this file for the TypeScript side.
+namespace slam
+
+pub const DT: f32 = 0.016666668
+pub const SEATS: u64 = 8
+pub const PAST: u64 = 64
+/// How many steps back a shot may look at somebody who has got out of its sight since. Whoever has been behind cover for longer is safe there,
+/// however slow the line of whoever shoots.
+pub const GRACE: f32 = 10.0
+
+pub const JUMP: u32 = 1
+pub const CROUCH: u32 = 2
+pub const SPRINT: u32 = 4
+pub const FIRE: u32 = 8
+pub const ADS: u32 = 16
+pub const RELOAD: u32 = 32
+pub const SWAP: u32 = 64
+pub const MELEE: u32 = 128
+pub const NADE: u32 = 256
+pub const USE: u32 = 512
+pub const WAIT: u32 = 2048
+
+/// From this speed on crouching is a slide, and this much of the rest between two slides may be left for that.
+pub const RUN: f32 = 5.9
+pub const SLIDE_AGAIN: f32 = 1.2
+/// How long the fuse of a grenade burns from the pull of the pin, how long the throw takes once the key is up, and how much of that is left when the hand opens.
+pub const FUSE: f32 = 2.6
+pub const THROW: f32 = 0.55
+pub const OPEN: f32 = 0.467
+
+/// Brush flags: no wall running; bullets pass; bullets, eyes and what is thrown pass, and nobody climbs it; only bodies pass.
+pub const SMOOTH: u32 = 1
+pub const THIN: u32 = 2
+pub const CLIP: u32 = 4
+pub const SHOT: u32 = 8
+
+/// A solid. `kind` 0 is a box, 1 to 4 are ramps that rise toward +x, -x, +z and -z, 5 is a box turned by `yaw`
+/// about the upright line through its middle, 6 an upright cylinder as wide as x. The host leaves `sin` and `cos` alone.
+@repr(C) @derive(Copy)
+pub struct Brush { x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u32, flags: u32, yaw: f32, sin: f32, cos: f32 }
+
+/// A rope to ride, from a to b or back.
+@derive(Copy)
+pub struct Rope { ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32, long: f32 }
+
+/// `guess` is 1 for a step nobody has asked for yet, which only shows how somebody goes on until their own move is here. It does nothing to anybody else.
+@repr(C) @derive(Copy)
+pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, guess: u32 }
+
+/// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
+/// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.
+/// `wall_y` is how high up the wall was that one ran along last. `jam_t` grows while someone is wedged between slopes too steep to stand on.
+/// `jump_t` is what is left of the time in which a press of jump still pulls one up a ledge. `cook` is how long a grenade in the hand has left to burn. `fell` is 1 in the very step in which they went down, `cut` is 1 when the last blow met somebody.
+/// `jolt_p` and `jolt_y` are what is left of the flinch from a wound, on its way into the kick. `rest_t` is how long the gun stays up after a shot before one runs on.
+@repr(C) @derive(Copy)
+pub struct Player {
+    x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, yaw: f32, pitch: f32
+    height: f32, ground: u32, wall: u32, wall_nx: f32, wall_nz: f32, wall_t: f32, wall_lock: f32
+    slide_t: f32, slide_cd: f32, boost: f32, coyote: f32, held: u32
+    kick_p: f32, kick_y: f32, ads: f32, sprint: f32
+    slot: u32, main: u32, ammo_a: u32, ammo_b: u32
+    fire_cd: f32, reload_t: f32, swap_t: f32, streak: u32, melee_t: f32, nades: u32, nade_t: f32
+    hp: f32, regen_t: f32, alive: u32, team: u32, active: u32, spawn_t: f32, safe_t: f32
+    carry: u32, work: f32, seq: u32, hurt_by: u32
+    kills: u32, deaths: u32, assists: u32, score: u32, damage: u32, run: u32, dummy: u32, mantle_t: f32, jet: u32
+    want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32
+    zip: u32, zip_near: u32, zip_at: f32, zip_v: f32, zip_lock: f32, jam_t: f32, wall_y: f32
+    jolt_p: f32, jolt_y: f32, rest_t: f32, jump_t: f32, cook: f32, fell: u32, cut: u32
+    obj_a: u32, obj_b: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Pose { x: f32, y: f32, z: f32, h: f32 }
+
+/// Something that happened. What `a`, `b` and `v` mean depends on `kind`.
+/// For a shot `v` is what it hit: the number of a solid, 60000 plus a seat, ON_GROUND or ON_NOTHING.
+@repr(C) @derive(Copy)
+pub struct Event { kind: u32, a: u32, b: u32, v: u32, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32 }
+
+pub const E_SHOT: u32 = 1
+pub const E_HIT: u32 = 2
+pub const E_KILL: u32 = 3
+pub const E_JUMP: u32 = 4
+/// The jetpack lights up.
+pub const E_BOOST: u32 = 5
+pub const E_LAND: u32 = 6
+pub const E_SLIDE: u32 = 7
+pub const E_WALL: u32 = 8
+pub const E_RELOAD: u32 = 9
+pub const E_SWAP: u32 = 10
+pub const E_MELEE: u32 = 11
+pub const E_THROW: u32 = 12
+pub const E_BOUNCE: u32 = 13
+pub const E_BLAST: u32 = 14
+pub const E_SPAWN: u32 = 15
+pub const E_ZONE: u32 = 16
+pub const E_HOLD: u32 = 17
+pub const E_PLANT: u32 = 18
+pub const E_DEFUSE: u32 = 19
+pub const E_BOOM: u32 = 20
+pub const E_ROUND: u32 = 21
+pub const E_LIVE: u32 = 22
+pub const E_GRAB: u32 = 23
+pub const E_DROP: u32 = 24
+pub const E_TOSS: u32 = 25
+pub const E_SCORE: u32 = 26
+pub const E_OVER: u32 = 27
+pub const E_HOME: u32 = 28
+pub const E_DRY: u32 = 29
+/// Onto a rope (v 1) or off it (v 0). `b` is the rope.
+pub const E_ZIP: u32 = 30
+/// The other pellets of a shot that has several. The first one is the E_SHOT.
+pub const E_PELLET: u32 = 31
+/// A wound held off: `b` has only just come back.
+pub const E_SAFE: u32 = 32
+/// What is left of a wound for whoever carries the core.
+pub const HARDY: f32 = 0.65
+/// Added to a seat in `v` of a shot that hit someone.
+pub const ON_BODY: u32 = 60000
+
+/// A grenade in flight. `ball` is 1 for the core of a Dunk, but only on the page that threw it. `by` is then whom it goes to.
+@repr(C) @derive(Copy)
+pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, ball: u32 }
+
+/// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target.
+@repr(C) @derive(Copy)
+pub struct Spot { kind: u32, team: u32, x: f32, y: f32, z: f32, yaw: f32, sx: f32, sy: f32, sz: f32, pad: u32 }
+
+pub const M_ZONE: u32 = 0
+pub const M_FUSE: u32 = 1
+pub const M_DUNK: u32 = 2
+pub const M_RANGE: u32 = 3
+
+/// `phase` 0 is the countdown, 1 is live, 2 is between rounds and 3 is over.
+/// `holder` and `thing_by` are seat numbers or 99, `zone_team` and `winner` are 0, 1, 2 for both and 3 for nobody.
+@repr(C) @derive(Copy)
+pub struct Match {
+    mode: u32, phase: u32, tick: u32, clock: f32, phase_t: f32, score_a: u32, score_b: u32, limit: u32
+    round: u32, attack: u32, zone: u32, zone_t: f32, zone_team: u32, zone_acc: f32, winner: u32, seed: u32
+    thing: u32, thing_by: u32, thing_x: f32, thing_y: f32, thing_z: f32
+    thing_vx: f32, thing_vy: f32, thing_vz: f32, thing_t: f32, site: u32, worker: u32, overtime: u32, zone_last: u32
+}
+
+pub fn lo(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+pub fn hi(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+pub fn cap(x: f32, a: f32, b: f32) -> f32 { lo(hi(x, a), b) }
+pub fn down(t: f32) -> f32 { hi(t - DT, 0.0) }
+pub fn len2(x: f32, z: f32) -> f32 { std.f32.sqrt(x * x + z * z) }
+
+@overflow(wrap)
+pub fn scramble(a: u32) -> u32 {
+    let h: u32 = (a ^ (a >> 16)) * 0x45d9f3b
+    let g: u32 = (h ^ (h >> 16)) * 0x45d9f3b
+    g ^ (g >> 16)
+}
+
+/// A number from -1 to 1 that depends only on `a`.
+pub fn dice(a: u32) -> f32 { (scramble(a) % 20001).to_f32() / 10000.0 - 1.0 }
+
+pub fn say(mut ev: [Event], mut log: [u32], e: Event) {
+    let n = log[0].to_u64()
+    if n < ev.len() {
+        ev[n] = e
+        log[0] = log[0] + 1
+    }
+}
+
+pub fn at(kind: u32, a: u32, b: u32, v: u32, x: f32, y: f32, z: f32) -> Event {
+    Event { kind, a, b, v, x, y, z, nx: 0.0, ny: 0.0, nz: 0.0 }
+}

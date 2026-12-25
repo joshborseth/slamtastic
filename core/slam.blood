@@ -1,0 +1,250 @@
+/// What the host calls.
+namespace slam
+
+fn act(mut p: Player, c: Cmd, w: World, id: u32, still: bool, mut ev: [Event], mut log: [u32]) -> u32 {
+    p.yaw = c.yaw
+    p.pitch = cap(c.pitch, -1.55, 1.55)
+    p.seq = c.seq
+    let d = c
+    if still {
+        d.mx = 0.0
+        d.my = 0.0
+        d.keys = c.keys & (CROUCH | ADS | SWAP)
+    }
+    move_body(mut p, d, w, id, mut ev, mut log)
+    let did = hands(mut p, d, id, mut ev, mut log)
+    p.held = c.keys
+    did
+}
+
+/// One command of one player, with everything that follows from it. Only the server calls this.
+@export("slam_drive")
+pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], world: [u32], cmd: [Cmd], who: u32, mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    let i = who.to_u64()
+    if ps[i].active == 0 { return }
+    // Two who shoot each other in the same step both go down: whoever fell in this one still does what they were about to do.
+    if ps[i].alive == 0 && ps[i].fell == 0 {
+        ps[i].seq = cmd[0].seq
+        ps[i].held = cmd[0].keys
+        return
+    }
+    let p = ps[i]
+    let burns = down(p.cook)
+    // Whoever plants or defuses stands still.
+    let still = m[0].phase == 0 || m[0].phase == 3 || p.work > 0.0 && cmd[0].keys & USE != 0
+    let did = act(mut p, cmd[0], w, who, still, mut ev, mut log)
+    ps[i] = p
+    if m[0].phase != 1 || cmd[0].guess == 1 { return }
+    match did {
+        1 => {
+            shoot(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
+            recoil(mut ps[i])
+        }
+        2 => swing(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
+        3 => lob(ps, mut pr, i, burns, mut ev, mut log)
+        4 => {
+            let (vx, vy, vz) = toss(p)
+            let_go(mut m[0], mut ps, i, vx, vy, vz, mut ev, mut log)
+            m[0].site = 1
+            say(mut ev, mut log, at(E_TOSS, who, 0, 0, p.x, p.y, p.z))
+        }
+        5 => pass_core(mut m[0], mut ps, w, i, mut ev, mut log)
+        _ => {}
+    }
+    if ps[i].alive == 0 { ps[i].run = 0 }
+}
+
+/// The same command, played ahead by the page for its own player. `them` holds the bodies one could hit, one for each seat, or nothing.
+/// Whom a shot would hit is told, but nobody is hurt: that is for the server to say.
+@export("slam_predict")
+pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32, them: [Pose], mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    let p = ps[0]
+    if p.alive == 0 { return }
+    let did = act(mut p, cmd[0], w, who, still == 1 || p.work > 0.0 && cmd[0].keys & USE != 0, mut ev, mut log)
+    if did == 1 && still == 0 {
+        let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
+        volley(p, who.to_u64(), them, w, mut got, mut ev, mut log)
+        for j in 0..them.len() {
+            let b = got[j]
+            if b.n == 0 { continue }
+            let e = at(E_HIT, who, j.to_u32(), b.much.to_u32(), b.x, b.y, b.z)
+            e.nx = part_of(b).to_f32()
+            say(mut ev, mut log, e)
+        }
+        recoil(mut p)
+    }
+    if did == 3 && still == 0 { say(mut ev, mut log, at(E_THROW, who, 0, 0, p.x, p.y, p.z)) }
+    if did >= 4 && still == 0 {
+        p.carry = 0
+        p.swap_t = 0.35
+        say(mut ev, mut log, at(E_TOSS, who, did - 4, 0, p.x, p.y, p.z))
+    }
+    if did == 2 && still == 0 {
+        let j = knifed(p, who.to_u64(), them, w)
+        if j < them.len() {
+            p.cut = 1
+            let dmg: f32 = if p.carry == 1 { 150.0 } else { CUT }
+            let e = at(E_HIT, who, j.to_u32(), dmg.to_u32(), them[j].x, them[j].y + 1.2, them[j].z)
+            e.nx = 1.0
+            say(mut ev, mut log, e)
+        }
+    }
+    ps[0] = p
+}
+
+/// The page's own grenade, which leaves the hand in its own step and not when the server says so. `cook` is what its fuse had left before that step.
+@export("slam_throw")
+pub fn throw_out(ps: [Player], cook: f32, mut pr: [Proj], mut ev: [Event], mut log: [u32]) { lob(ps, mut pr, 0, down(cook), mut ev, mut log) }
+
+/// The same for the core. Returns the place it has among `pr`.
+@export("slam_toss")
+pub fn toss_out(ps: [Player], mut pr: [Proj]) -> u32 {
+    let (vx, vy, vz) = toss(ps[0])
+    away(ps[0], 99, vx, vy, vz, mut pr)
+}
+
+/// And for a pass of `who`, with everybody where the page believes them to be. Whom it goes to is then in `by`.
+@export("slam_pass")
+pub fn pass_out(ps: [Player], who: u32, world: [u32], mut pr: [Proj]) -> u32 {
+    let (vx, vy, vz, to) = pass(ps, open(world), who.to_u64())
+    away(ps[who.to_u64()], to, vx, vy, vz, mut pr)
+}
+
+fn away(p: Player, to: u32, vx: f32, vy: f32, vz: f32, mut pr: [Proj]) -> u32 {
+    for k in 0..pr.len() {
+        if pr[k].on == 1 { continue }
+        pr[k] = Proj { on: 1, by: to, t: 14.0, x: p.x, y: p.y + p.height * 0.75, z: p.z, vx, vy, vz, ball: 1 }
+        return k.to_u32()
+    }
+    99
+}
+
+/// One step for each of them. When its fuse has burnt down one lies still: that it bursts is for the server to say.
+@export("slam_roll")
+pub fn roll_out(mut pr: [Proj], world: [u32], mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    for k in 0..pr.len() {
+        let q = pr[k]
+        if q.on == 0 || q.t <= 0.0 { continue }
+        let hard = roll(mut q, w)
+        if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), 0, hard.to_u32(), q.x, q.y, q.z)) }
+        pr[k] = q
+    }
+}
+
+@export("slam_tick")
+pub fn tick(mut m: [Match], mut ps: [Player], mut past: [Pose], mut pr: [Proj], keys: [u32], spots: [Spot], world: [u32], mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    m[0].tick += 1
+    rules(mut m[0], mut ps, mut pr, keys, spots, w, mut ev, mut log)
+    let row = (m[0].tick.to_u64() % PAST) * SEATS
+    for i in 0..SEATS {
+        ps[i].fell = 0
+        let p = ps[i]
+        past[row + i] = Pose { x: p.x, y: p.y, z: p.z, h: p.height }
+    }
+}
+
+/// Sets up a match. The host has filled in `mode`, `limit`, `clock` and `seed`, and who sits where.
+@export("slam_start")
+pub fn start(mut m: [Match], mut ps: [Player], mut pr: [Proj], spots: [Spot], world: [u32], mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    m[0].zone_t = ZONE_TIME
+    m[0].zone_team = 3
+    m[0].thing_by = 99
+    m[0].worker = 99
+    if m[0].mode == M_RANGE {
+        for i in 1..SEATS {
+            let p = ps[i]
+            dress(mut p)
+            p.active = 1
+            p.dummy = 1
+            p.team = 1
+            ps[i] = p
+        }
+    }
+    begin(mut m[0], mut ps, mut pr, spots, w, mut ev, mut log)
+}
+
+/// Someone who comes in while the match is on.
+@export("slam_join")
+pub fn join(m: [Match], mut ps: [Player], spots: [Spot], world: [u32], who: u32, mut ev: [Event], mut log: [u32]) {
+    let w = open(world)
+    let i = who.to_u64()
+    if m[0].mode == M_FUSE && m[0].phase != 0 {
+        ps[i].alive = 0
+        ps[i].spawn_t = 9999.0
+    } else { place(m[0], mut ps, spots, w, i, mut ev, mut log) }
+}
+
+@export("slam_pack")
+pub fn pack_out(solids: [Brush], heights: [f32], ropes: [f32], area: [Area], mut out: [u32]) -> u32 { pack(solids, heights, ropes, area, mut out) }
+
+@export("slam_cast")
+pub fn cast_out(world: [u32], ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, max: f32, skip: u32, mut out: [Hit]) {
+    let w = open(world)
+    out[0] = cast(w, ox, oy, oz, dx, dy, dz, max, skip)
+}
+
+/// Whether anything of a body can be seen from (x, y, z): 1 or 0.
+@export("slam_shows")
+pub fn shows_out(world: [u32], x: f32, y: f32, z: f32, body: [Pose]) -> u32 { if shows(open(world), x, y, z, body[0]) { 1 } else { 0 } }
+
+/// Whether a body of height `h` fits with its feet at (x, y, z): 1 or 0.
+@export("slam_fits")
+pub fn fits_out(world: [u32], x: f32, y: f32, z: f32, h: f32) -> u32 { if fits(open(world), x, y, z, h) { 1 } else { 0 } }
+
+@export("slam_gun")
+pub fn gun_out(id: u32, mut out: [Gun]) { out[0] = gun(id) }
+
+/// Help for a stick: how much to slow the turn while the sight is on somebody, and how far to turn along with how they pass by.
+/// It is strongest where most fights are, from 8 to 26 metres, and weak at arm's length. It fades as a strong scope comes up, only knows whom the
+/// eyes at (x, y, z) can see, and never turns toward anybody: a sight that rests on someone who stands still is left alone.
+/// `them` holds x, y, z and height of each, then how far they moved since the last frame, seen from us, in metres; the last word is 1 for whoever smoke hides.
+@export("slam_assist")
+pub fn assist(world: [u32], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, ads: f32, zoom: f32, busy: f32, dt: f32, them: [f32], mut out: [f32]) {
+    let w = open(world)
+    out[0] = 1.0
+    out[1] = 0.0
+    out[2] = 0.0
+    let bare = 1.0 - cap((zoom - 1.8) / 2.0, 0.0, 1.0)
+    let best: f32 = 1.0
+    for k in 0..them.len() / 8 {
+        let b = k * 8
+        if them[b + 7] > 0.0 { continue }
+        let dx = them[b] - x
+        let dz = them[b + 2] - z
+        let flat = hi(len2(dx, dz), 0.1)
+        if flat < 1.0 || flat > 46.0 { continue }
+        // The part of the body that is nearest to the sight, from the hips to the head.
+        let up = cap(flat * std.f32.tan(cap(pitch, -1.2, 1.2)), them[b + 1] + them[b + 3] * 0.45 - y, them[b + 1] + them[b + 3] * 0.92 - y)
+        let off_y = turn(std.f32.atan2(0.0 - dx, 0.0 - dz) - yaw)
+        let off_p = std.f32.atan2(up, flat) - pitch
+        let size = std.f32.atan2(0.5, flat) + 0.012 / zoom
+        let miss = cap((std.f32.sqrt(off_y * off_y + off_p * off_p) / size - 0.6) / 0.9, 0.0, 1.0)
+        if miss >= best || !shows(w, x, y, z, Pose { x: them[b], y: them[b + 1], z: them[b + 2], h: them[b + 3] }) { continue }
+        best = miss
+        let on = (1.0 - miss * miss * (3.0 - 2.0 * miss)) * cap(0.3 + (flat - 2.0) * 0.117, 0.3, 1.0) * cap((46.0 - flat) / 20.0, 0.0, 1.0)
+        out[0] = 1.0 - on * (0.42 + ads * 0.1) * (0.35 + 0.65 * bare)
+        // Turning along works only while the player does something, and never does all of it.
+        let pull = on * busy * 0.6 * bare
+        let side = (them[b + 4] * dz - them[b + 6] * dx) / (flat * flat)
+        out[1] = cap(side * pull, 0.0 - 2.4 * dt, 2.4 * dt)
+        out[2] = cap(them[b + 5] / flat * pull * 0.7, 0.0 - 1.2 * dt, 1.2 * dt)
+    }
+}
+
+fn turn(a: f32) -> f32 {
+    let t = std.f32.rem_euclid(a + 3.1415927, 6.2831855)
+    t - 3.1415927
+}
+
+/// New rating after a match: `won` is 1, 0.5 or 0.
+@export("slam_rate")
+pub fn rate(mine: f32, theirs: f32, won: f32, played: u32) -> f32 {
+    let hope = 1.0 / (1.0 + std.f32.pow(10.0, (theirs - mine) / 400.0))
+    let k: f32 = if played < 10 { 64.0 } else { 32.0 }
+    hi(mine + k * (won - hope), 0.0)
+}

@@ -1,0 +1,19 @@
+{
+"front_room": {"from": "file:kit/front_room.glb", "tris": 99999, "light": 18, "origin": "keep"},
+"front_rack": {"from": "file:kit/front_rack.glb", "tris": 99999, "origin": "keep"},
+"front_bench": {"from": "file:kit/front_bench.glb", "tris": 99999, "origin": "keep"},
+"front_stand": {"from": "file:kit/front_stand.glb", "tris": 99999, "origin": "keep"},
+"front_bags": {"from": "file:kit/front_bags.glb", "tris": 99999, "origin": "keep"},
+"front_rod": {"from": "file:kit/front_rod.glb", "tris": 99999, "origin": "keep"},
+"front_rope": {"from": "file:kit/front_rope.glb", "tris": 99999, "origin": "keep"},
+"front_light": {"from": "file:kit/front_light.glb", "tris": 99999, "origin": "keep"},
+"front_lantern": {"from": "ph:wooden_lantern_01", "mats": "01$", "tris": 3000, "size": 512},
+"front_lamp": {"from": "ph:Lantern_01", "tris": 3000, "size": 512},
+"front_radio": {"from": "ph:vintage_radio_transceiver", "skip": "cable$", "tris": 3500, "size": 512},
+"front_crate": {"from": "ph:wooden_military_crate", "tris": 3000, "size": 512},
+"front_cannon": {"from": "ph:cannon_01", "skip": "ball", "tris": 7000, "size": 512},
+"front_tools": {"from": "ph:metal_toolbox", "tris": 2600, "size": 512},
+"front_keg": {"from": "ph:wine_barrel_01", "tris": 2600, "size": 512},
+"front_plant": {"from": "ph:pachira_aquatica_01", "parts": "_d$", "tris": 9000, "thin": 0.45, "size": 512, "alpha": true, "wind": "plant"},
+"front_pot": {"from": "ph:planter_pot_clay", "tris": 1000, "size": 256}
+}
