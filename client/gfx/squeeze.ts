@@ -65,6 +65,8 @@ class Press {
   private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>()
 
+  /** Whether textures are compressed natively on this card. */
+  get compressed() { return this.able }
   /** Once, before anything is drawn. Once more after the card lost everything: all pictures come back. */
   start(r: THREE.WebGLRenderer) {
     const gl = (this.gl = r.getContext() as WebGL2RenderingContext), again = !!this.r, more = gl.getExtension('EXT_texture_filter_anisotropic'); this.r = r
@@ -99,7 +101,7 @@ class Press {
   /** The card is through with everything it was given so far. */
   async caught() {
     const gl = this.gl, mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!mark) return
-    while (!gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise(r => setTimeout(r, 4))
+    for (let i = 0; i < 500 && !gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await new Promise(r => setTimeout(r, 4))
     gl.deleteSync(mark)
   }
   drop(tex: THREE.Texture) {

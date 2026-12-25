@@ -46,9 +46,11 @@ async function picture(url: string) { const i = new Image(); i.src = url; await 
 export class Sheet {
   readonly canvas = document.createElement('canvas'); readonly texture = new THREE.CanvasTexture(this.canvas)
   readonly faces = {} as Record<FaceName, Face>
-  private g = this.canvas.getContext('2d', { willReadFrequently: true })!; private at = { x: 1, y: 1, row: 0 }; private floor = 4096; private pieces = new Map<string, Piece>(); private words = new Map<string, Piece>(); private temp = document.createElement('canvas').getContext('2d')!
+  private g = this.canvas.getContext('2d', { willReadFrequently: true })!; private at = { x: 1, y: 1, row: 0 }; private wide = W; private floor = 4096; private pieces = new Map<string, Piece>(); private words = new Map<string, Piece>(); private temp = document.createElement('canvas').getContext('2d')!
   /** `em` is how many pixels of the canvas one step of the HUD takes. */
   private constructor(readonly em: number) {
+    // High-DPR screens (e.g. 16" Retina or 4K) need a wider sheet so all glyphs and medals fit at native 1:1 pixels without overflowing 4096 height.
+    this.wide = em > 28 ? 4096 : W
     Object.assign(this.texture, { flipY: false, premultiplyAlpha: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   }
   static async make(em: number) {
@@ -76,13 +78,13 @@ export class Sheet {
       s.pieces.set(`${n}${id}`, p); jobs.push(() => s.ink(p, (g, x, y) => g.drawImage(red.canvas, (w - all) / 2 + x, y)))
     } }
     // Room for what comes later: patches, keys, and names in other letters.
-    s.canvas.width = W; s.canvas.height = s.floor = Math.min(4096, s.at.y + s.at.row + Math.ceil(em * 22)); g.fillStyle = '#000'; for (const j of jobs) { await breath(); j() }
+    s.canvas.width = s.wide; s.canvas.height = s.floor = Math.min(4096, s.at.y + s.at.row + Math.ceil(em * 22)); g.fillStyle = '#000'; for (const j of jobs) { await breath(); j() }
     s.texture.needsUpdate = true
     return s
   }
   /** Finds a free place of that size, with a rim for the shade. Null when the sheet is full. */
   private find(w: number, h: number) {
-    const a = this.at; if (a.x + w > W) { a.x = 1; a.y += a.row + 1; a.row = 0 }
+    const a = this.at; if (a.x + w > this.wide) { a.x = 1; a.y += a.row + 1; a.row = 0 }
     if (a.y + h > this.floor) return null
     const spot = { x: a.x, y: a.y }; a.x += w + 1; a.row = Math.max(a.row, h); return spot
   }
@@ -90,7 +92,7 @@ export class Sheet {
   private room(w: number, h: number, dx: number, dy: number, go = w): Piece { const r = this.rim, at = this.find(w + 2 * r, h + 2 * r) ?? { x: 0, y: 0 }; return { ...at, w: w + 2 * r, h: h + 2 * r, dx: dx - r, dy: dy - r, go, high: h } }
   /** Draws in red over its own green shade. The shade is thrown from outside of the picture. */
   private ink(p: Piece, pen: Pen) {
-    const g = this.g, r = this.rim, em = this.em, far = 3 * W; g.save(); g.beginPath(); g.rect(p.x, p.y, p.w, p.h); g.clip(); g.fillStyle = '#000'; g.fillRect(p.x, p.y, p.w, p.h)
+    const g = this.g, r = this.rim, em = this.em, far = 3 * this.wide; g.save(); g.beginPath(); g.rect(p.x, p.y, p.w, p.h); g.clip(); g.fillStyle = '#000'; g.fillRect(p.x, p.y, p.w, p.h)
     g.shadowColor = GREEN; g.shadowOffsetX = far; g.fillStyle = RED
     for (const [blur, down] of [[em * 0.22, em * 0.05], [em * 0.1, em * 0.03], [em * 0.05, em * 0.02]]) { g.shadowBlur = blur; g.shadowOffsetY = down; pen(g, p.x + r - far, p.y + r) }
     g.shadowColor = 'transparent'; g.globalCompositeOperation = 'lighter'; pen(g, p.x + r, p.y + r); g.restore()

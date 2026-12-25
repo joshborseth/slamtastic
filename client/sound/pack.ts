@@ -30,7 +30,15 @@ export class Bank {
   private all = new Map<string, Raw[]>(); private longs = new Map<string, Long>(); private names = new Map<string, string[]>(); private coming = new Map<string, Promise<void>>(); private bags = new Map<string, number[]>(); private spare: Raw[] = []
   // Decoding needs no permission to make noise, so it can start before the first press.
   private kitchens = new Map<number, OfflineAudioContext>(); private opus: Promise<boolean> | null = null
-  private kitchen(rate = RATE) { let k = this.kitchens.get(rate); if (!k) this.kitchens.set(rate, (k = new OfflineAudioContext(2, 1, rate))); return k }
+  private kitchen(rate = RATE) {
+    let k = this.kitchens.get(rate)
+    if (!k) {
+      const Ctor = globalThis.OfflineAudioContext ?? (globalThis as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext
+      try { k = new Ctor(2, 1, rate) } catch { k = new Ctor(2, 1, RATE) }
+      this.kitchens.set(rate, k)
+    }
+    return k
+  }
 
   /** Fetches a pack. Nothing in it is unpacked yet. */
   load(pack: string): Promise<void> {
@@ -49,8 +57,9 @@ export class Bank {
   private slice(s: Source, at: number, n: number) { return s.bytes.slice(s.head + at, s.head + at + n) }
   /** Only the sound itself, to the sample: else shots come late, and loops run out of step. */
   private async cook(s: Source, at: number, n: number, secs: number, rate = RATE) {
-    const kitchen = this.kitchen(rate), whole = await kitchen.decodeAudioData(this.slice(s, at, n)), ahead = Math.round(s.ahead * rate / RATE), b = kitchen.createBuffer(whole.numberOfChannels, Math.round(secs * rate), rate)
-    for (let i = 0; i < b.numberOfChannels; i++) b.copyToChannel(whole.getChannelData(i).subarray(Math.max(0, ahead)), i, Math.max(0, -ahead))
+    const kitchen = this.kitchen(rate), whole = await kitchen.decodeAudioData(this.slice(s, at, n)), r = kitchen.sampleRate || rate, ahead = Math.round(s.ahead * r / RATE), len = Math.max(1, Math.round(secs * r)), b = kitchen.createBuffer(whole.numberOfChannels, len, r)
+    const srcStart = Math.max(0, ahead), dstStart = Math.max(0, -ahead), copy = Math.min(whole.length - srcStart, len - dstStart)
+    if (copy > 0) for (let i = 0; i < b.numberOfChannels; i++) b.copyToChannel(whole.getChannelData(i).subarray(srcStart, srcStart + copy), i, dstStart)
     return b
   }
   private long(from: Source, x: Cut): Long {

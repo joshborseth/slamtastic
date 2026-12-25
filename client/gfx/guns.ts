@@ -113,11 +113,12 @@ export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ?
   }
 }
 
-/** Behind the loading screen: the light version of every gun and every camouflage of these people, so nobody who changes guns stops the picture. The full guns come along quietly once the match has `begun`, those in `hands` first: whoever takes us down is seen through their own eyes a moment later. Call the answer when the match is over. */
-export async function stock(looks: Paint[], hands: number[], begun: Promise<void>) {
+/** Behind the loading screen: the light version of every gun and every camouflage of these people, so nobody who changes guns stops the picture. The full guns come along quietly once the match has `begun`, those in `hands` first: whoever takes us down is seen through their own eyes a moment later. On shared-memory cards or Competitive only the player's own guns stay pinned in full detail. Call the answer when the match is over. */
+export async function stock(looks: Paint[], hands: number[], begun: Promise<void>, lean = false) {
   let over = false; const kept: string[] = []
   const [letGo] = await Promise.all([holdCamos(looks.flatMap(l => [l.gunCamo, l.sideCamo ?? 0])), ...GUN_FILES.map(f => kit(f, true))])
-  const rest = async () => { await begun; for (const file of new Set([...hands, ...GUN_FILES.keys()].map(i => GUN_FILES[i]))) { if (over) return; kept.push(file); users.set(file, (users.get(file) ?? 0) + 1); await kit(file, false).catch(() => {}) } }
+  const full = lean ? [hands[0] ?? 0, 4] : [...hands, ...GUN_FILES.keys()]
+  const rest = async () => { await begun; for (const file of new Set(full.map(i => GUN_FILES[i]).filter(Boolean))) { if (over) return; kept.push(file); users.set(file, (users.get(file) ?? 0) + 1); await kit(file, false).catch(() => {}) } }
   void rest()
   return () => { over = true; for (const f of kept) users.set(f, users.get(f)! - 1); void tidy(); letGo() }
 }

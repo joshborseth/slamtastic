@@ -1,6 +1,7 @@
 /** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
 import * as THREE from 'three'
 import { AIRY, deep, eyes } from './air.ts'
+import { DEFAULT_FIT, renderDimensions } from './auto.ts'
 import { breath } from './breath.ts'
 import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
@@ -40,6 +41,9 @@ export class View {
   over: ((r: THREE.WebGLRenderer) => void) | null = null
   private warp: THREE.Texture | null = null
   quality: Quality = 'balanced'
+  /** Active 3D render dimensions, separate from the full-resolution canvas used by the HUD. */
+  readonly renderSize = { width: 1, height: 1 }
+  private fit: { maxDpr: number; maxPixels: number; sharedMemory: boolean } = { ...DEFAULT_FIT }
   readonly pace = new Pace()
   handsOn = true
   /** The card has thrown everything away: another program took it, it ran full, or the machine slept. Nothing is drawn until it is back, and `onBack` has to build the place anew. */
@@ -79,14 +83,26 @@ export class View {
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; press.start(this.renderer); sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
     this.setQuality(this.quality)
   }
+  /** Sets quality and picture-size ceiling together, resizing only if something actually changed. */
+  configure(q: Quality, fit: { maxDpr: number; maxPixels: number; sharedMemory: boolean }) {
+    const same = q === this.quality && this.fit.maxDpr === fit.maxDpr && this.fit.maxPixels === fit.maxPixels && this.fit.sharedMemory === fit.sharedMemory
+    if (same) return
+    this.quality = q; this.fit = { ...fit }; this.pace.reset(); this.resize()
+  }
+  /** Sets the picture size ceiling and shared-memory hint for this machine. */
+  setFit(fit: { maxDpr: number; maxPixels: number; sharedMemory: boolean }) { this.configure(this.quality, fit) }
+  get sharedMemory() { return this.fit.sharedMemory }
+  /** Shadow map resolution: shared-memory laptops stay at 2048 to save 50 MB of memory and 48 MB/frame of copies; discrete cards keep the quality's full size. */
+  get shadowSize() { const s = QUALITY[this.quality].shadow; return this.fit.sharedMemory ? Math.min(s, 2048) : s }
   setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.resize() }
   resize() {
-    const q = QUALITY[this.quality], dpr = Math.min(devicePixelRatio, 1.5) * q.scale
-    const w = Math.max(16, Math.round(innerWidth * dpr)), h = Math.max(16, Math.round(innerHeight * dpr))
+    const q = QUALITY[this.quality], maxSide = this.renderer.capabilities.maxTextureSize || 4096
+    const { screenW, screenH, renderW: w, renderH: h } = renderDimensions(innerWidth, innerHeight, devicePixelRatio || 1, q.scale, this.fit.maxDpr, this.fit.maxPixels, maxSide)
+    this.renderSize.width = w; this.renderSize.height = h
     this.renderer.setPixelRatio(1)
-    this.renderer.setSize(w, h, false)
+    this.renderer.setSize(screenW, screenH, false)
     this.stage?.dispose(); this.shade?.dispose(); this.moving?.dispose(); this.lens?.dispose()
-    this.stage = new Stage(this.renderer, w, h, q.samples, q.slim); this.shade = new Shade(w, h, q); this.moving = new Motion(w, h); this.lens = new Lens(w, h, q.glow)
+    this.stage = new Stage(this.renderer, w, h, q.samples, q.slim); this.shade = new Shade(w, h, q); this.moving = new Motion(w, h, q.motion > 0); this.lens = new Lens(w, h, q.glow)
     deep.uDeep.value = this.stage.pic.depthTexture; deep.uShot.value = this.stage.pic.texture
     this.camera.aspect = this.near.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix(); this.near.updateProjectionMatrix()
@@ -155,7 +171,8 @@ export class View {
     this.focus.set(k.focus, k.focus > 0 ? 0.55 + k.cine * 0.35 : 0, q.motion ? k.aim * 0.7 : 0)
     if (this.focus.y + this.focus.z > 0.01) lens.focus(p, stage.w, stage.h, shade.near2.texture, this.focus); else this.focus.setScalar(0)
     this.feel(); lens.bright(this.bright)
-    lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, this.pace.part < 0.99 ? 0.16 : 0.09, q.grain)
+    const ratio = stage.w / Math.max(1, r.domElement.width), sharp = ratio < 0.98 ? Math.min(0.18, 0.09 + (1 - ratio) * 0.22) : 0.09
+    lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, sharp, q.grain)
     this.over?.(r)
   }
   private solid() {
@@ -183,7 +200,7 @@ export class View {
   /** Light in the air, dark in the corners and movement, over the picture. */
   private join() {
     const { stage, shade, moving, camera: cam, near } = this, u = this.mix.uniforms, out = shade.out
-    u.uTex.value = stage.pic.texture; u.uDeep.value = stage.pic.depthTexture; u.uShade.value = out.texture; u.uNear2.value = shade.near2.texture; u.uMoved.value = moving.out.texture
+    u.uTex.value = stage.pic.texture; u.uDeep.value = stage.pic.depthTexture; u.uShade.value = out.texture; u.uNear2.value = shade.near2.texture; u.uMoved.value = moving.out?.texture ?? stage.pic.texture
     u.uSize2.value.set(shade.w, shade.h); u.uPart2.value.set(shade.w / out.width, shade.h / out.height); u.uTexel2.value.set(0.5 / out.width, 0.5 / out.height)
     u.uEnds.value.set(cam.near, cam.far, near.near, near.far); u.uMoves.value = moving.on ? 1 : 0
     u.uBefore.value.copy(moving.before); u.uRays.value.copy(moving.rays); u.uOpen.value.copy(moving.open); u.uEyeTo.value = cam.matrixWorld
