@@ -13,6 +13,8 @@ const LATE = 15
 const WAIT = 6, BEATS = 12, SPARE = 10, HELD = L.JUMP | L.CROUCH | L.SPRINT | L.ADS | L.USE
 /** What is left after each step of the way between where the others saw somebody and where they are, and how many metres of it nobody sees. */
 const EASE = 0.8, SMALL = 0.02
+/** What is worth telling a second or more after it happened. */
+const LASTS = new Set([L.E_KILL, L.E_ZONE, L.E_HOLD, L.E_PLANT, L.E_DEFUSE, L.E_BOOM, L.E_ROUND, L.E_LIVE, L.E_GRAB, L.E_DROP, L.E_SCORE, L.E_OVER, L.E_HOME])
 type Mine = { u: Uint32Array; f: Float32Array }
 const mine = (): Mine => { const u = new Uint32Array(W); return { u, f: new Float32Array(u.buffer) } }
 /** `owed` are the steps the others have seen without a move of ours, `spare` those we may take beyond one for each step of the match.
@@ -181,13 +183,14 @@ export class Sim {
     }
     if (n) for (const s of this.seats) if (s && s.pending.length < 400) s.pending.push(...packed)
   }
-  /** What each seat hears after a step. */
-  *news(): Generator<[number, Uint8Array]> {
+  /** What each seat hears after a step. Whoever cannot hear it now gets what still matters with the next one they do hear. */
+  *news(hears: (seat: number) => boolean = () => true): Generator<[number, Uint8Array]> {
     const nades: Uint8Array[] = [], bytes = new Uint8Array(this.core.mem.buffer), all = packAll(bytes.subarray(this.m.at, this.m.at + L.MatchWords * 4), this.ps.f, this.ps.u, this.reloads, this.raises)
     for (let k = 0; k < NADES; k++) if (this.pr.u[k * L.ProjWords]) nades.push(packNade(this.pr.f, k * L.ProjWords, k))
     for (let i = 0; i < 8; i++) {
       const s = this.seats[i]
       if (!s) continue
+      if (!hears(i)) { s.pending = s.pending.filter(e => LASTS.has(e[0])); continue }
       const own = this.ps.at + i * W * 4
       yield [i, packSnapshot(this.m.u[L.Match.tick], s.last.seq, s.cmds.length, s.owed, s.ahead ? new Uint8Array(s.real.u.buffer) : bytes.subarray(own, own + W * 4), all, s.pending.splice(0, 200), nades)]
     }

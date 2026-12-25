@@ -71,7 +71,7 @@ export class Page {
   constructor(readonly seat: number, readonly kind: Kind, readonly fps: number, core: Core, readonly map: GameMap, brain: Page['brain'], readonly mode: number, private rnd: () => number) {
     this.up = new Way(kind, rnd); this.down = new Way(kind, rnd); this.rules = new Rules(core, map); this.brain = brain
     const page = this, input = { keys: () => page.think().keys, get mx() { return page.cmd!.mx }, get my() { return page.cmd!.my }, get yaw() { return page.cmd!.yaw }, get pitch() { return page.cmd!.pitch } }
-    const link = { commands: (list: Command[]) => { const b = packCommands(list); this.told.up += b.byteLength; for (const c of list) this.made.set(c.seq, page.then); this.up.put(page.then, b) } }
+    const link = { stuck: false, commands: (list: Command[]) => { const b = packCommands(list); this.told.up += b.byteLength; for (const c of list) this.made.set(c.seq, page.then); this.up.put(page.then, b) } }
     const game = { rules: this.rules, input, link, me: seat, hits: { aim: () => false }, get tick() { return page.clock.tick }, get last() { return page.last }, held: (seq: number) => page.clock.held(seq), get over() { return page.last?.match[M.phase] === 3 } }
     this.self = new Self(game as never); (this.self as unknown as { did(o: number): void }).did = o => this.did(o)
   }
