@@ -6,7 +6,7 @@ import { Hud } from '../../client/hud.ts'
 import { drawArms } from '../../client/hud/arms.ts'
 import type { Frame } from '../../client/hud/types.ts'
 import type { Training } from '../../client/hud/trainer.ts'
-import { mapOf } from '../../shared/modes.ts'
+import { wholeMap } from '../../shared/maps/index.ts'
 import type { Who } from '../../shared/net.ts'
 import { plain } from '../../shared/look.ts'
 
@@ -14,7 +14,7 @@ const canvas = document.querySelector('canvas')!, r = new THREE.WebGLRenderer({ 
 press.start(r); r.setPixelRatio(1); r.autoClear = false; r.setSize(innerWidth, innerHeight, false); addEventListener('resize', () => { r.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() })
 const bg = new URLSearchParams(location.search).get('bg'), back = new THREE.Scene(); if (bg) { back.background = await new THREE.TextureLoader().loadAsync(bg); (back.background as THREE.Texture).colorSpace = THREE.SRGBColorSpace }
 const names = ['Recruit 1001', 'Vasquez', 'Teller', 'Okafor', 'Marrow', 'Bishop', 'Lind', 'Pike'], who = names.map((name, seat) => ({ seat, name, team: seat > 3 ? 1 : 0, look: { ...plain(), patch: seat }, gun: 0, away: false, pad: false }) as unknown as Who)
-const hud = new Hud(document.body), map = mapOf('drydock'); await drawArms(r); hud.start(map, 'Lockdown', 'quick', 0); await hud.ready(view, who)
+const hud = new Hud(document.body), map = wholeMap('drydock'); await drawArms(r); hud.start(map, 'Lockdown', 'quick', 0); await hud.ready(view, who)
 camera.position.set(0, 1.7, 0); camera.updateMatrixWorld()
 const at = (x: number, y: number, far: number) => { const t = Math.tan((camera.fov * Math.PI) / 360) * far; return new THREE.Vector3(x * t * camera.aspect, 1.7 + y * t, -far) }
 const base = (): Frame => ({
@@ -38,8 +38,8 @@ const MOMENTS: Record<string, () => void> = {
   count: () => { f.count = 2.6; run(0.4) },
   bomb: () => { f.bomb = f.urgent = true; f.clock = 23; f.limit = 4; f.us = 2; f.them = 3; f.status = { icon: 'bomb', text: 'Bomb at A', time: '', tone: 'fight', part: 0.5 }; f.marks = [{ id: 'a', at: at(0.3, 0.1, 20), icon: 'attack', tone: 'theirs', label: 'Plant', far: 20, letter: 'A' }, { id: 'b', at: at(-0.3, 0.1, 50), icon: 'bomb', tone: 'fight', label: 'Defuse', far: 50, part: 0.4 }, { id: 'c', at: at(4, 0.1, 50), icon: 'core', tone: 'open', label: 'Core', far: 9 }]; run(3); hud.banner('Bomb planted', 'Site A', 2200, 'bad'); run(0.5) },
   end: () => { run(1); f.over = true; hud.banner('Victory', '100 to 86', 2600, 'large good'); run(0.8) },
-  range: () => { hud.start(mapOf('range'), 'Range', 'range', 3); training = { title: 'Ripsaw', time: '', best: 'Best 21.4', count: 0, pips: null, cells: [['Hits', '64%'], ['Head', '12%'], ['Damage a second', '410']], card: null }; f.marks = []; run(3); hud.number(at(0.1, 0.1, 12), 34, 1, false); hud.number(at(0.2, 0.1, 12), 88, 2, true); run(0.2) },
-  course: () => { hud.start(mapOf('range'), 'Range', 'range', 3); training = { title: 'Course', time: '12.42', best: 'Best 21.4', count: 0, pips: [7, 20], cells: [['Hits', '64%'], ['Head', '12%']], card: { title: 'Drill, Ripsaw', time: '19.86', rank: 2, name: 'Gold', best: true, gap: -1.54, wanted: 'Elite at 17.0', cells: [['Hits', '82%'], ['Head', '31%'], ['Shots', '64']] } }; f.marks = []; run(2) },
+  range: () => { hud.start(wholeMap('range'), 'Range', 'range', 3); training = { title: 'Ripsaw', time: '', best: 'Best 21.4', count: 0, pips: null, cells: [['Hits', '64%'], ['Head', '12%'], ['Damage a second', '410']], card: null }; f.marks = []; run(3); hud.number(at(0.1, 0.1, 12), 34, 1, false); hud.number(at(0.2, 0.1, 12), 88, 2, true); run(0.2) },
+  course: () => { hud.start(wholeMap('range'), 'Range', 'range', 3); training = { title: 'Course', time: '12.42', best: 'Best 21.4', count: 0, pips: [7, 20], cells: [['Hits', '64%'], ['Head', '12%']], card: { title: 'Drill, Ripsaw', time: '19.86', rank: 2, name: 'Gold', best: true, gap: -1.54, wanted: 'Elite at 17.0', cells: [['Hits', '82%'], ['Head', '31%'], ['Shots', '64']] } }; f.marks = []; run(2) },
 }
 Object.assign(window, { hud, base, moment: (name: string) => { hud.stop(); hud.start(map, 'Lockdown', 'quick', 0); training = null; f = base(); f.pad = pad; MOMENTS[name](); r.clear(); if (bg) r.render(back, camera); view.over!(r); return (hud as unknown as { ink: { many: number } }).ink.many }, ready: true })
 const pad = new URLSearchParams(location.search).has('pad')
