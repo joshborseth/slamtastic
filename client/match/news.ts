@@ -57,7 +57,7 @@ export class News {
       case L.E_BLAST: { this.burst.copy(at); g.smoke.push({ at: at.clone().setY(at.y + 1), wide: 2, till: g.time + 2 }); fx.explosion(at, 1, g.rules.under(at) || undefined); s.blast(at); const d = at.distanceTo(g.view.camera.position); if (d < 9) s.daze((9 - d) / 9); if (d < 14) g.input.shake(1 - d / 14, 0.6, 260); break }
       case L.E_BOOM: this.burst.copy(at); g.smoke.push({ at: at.clone().setY(at.y + 1.5), wide: 4.5, till: g.time + 3.5 }); fx.boom(at, g.rules.under(at) || undefined); s.blast(at, true); s.daze(0.7); g.input.shake(1, 1, 600); break
       case L.E_ZIP: if (!mine) s.play(e.v ? 'zipon' : 'zipoff', { at, foe }); break
-      case L.E_TOSS: s.play('toss', { at }); break
+      case L.E_TOSS: if (!mine) s.play('toss', { at }); break
       case L.E_SPAWN: { const v = g.people.get(e.a); if (v) { v.man.rise(); v.gone = false; v.last.copy(at) } break }
     }
   }

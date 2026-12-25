@@ -119,9 +119,9 @@ pub const E_SAFE: u32 = 32
 /// Added to a seat in `v` of a shot that hit someone.
 pub const ON_BODY: u32 = 60000
 
-/// A grenade in flight.
+/// A grenade in flight. `ball` is 1 for the core of a Dunk, but only on the page that threw it.
 @repr(C) @derive(Copy)
-pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, pad: u32 }
+pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, ball: u32 }
 
 /// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target.
 @repr(C) @derive(Copy)

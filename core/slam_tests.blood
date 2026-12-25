@@ -395,7 +395,7 @@ test "lockdown overtime resets progress, moves to an empty zone and needs a real
     ps[0].team = 0
     ps[0].x = 0.0
     ps[0].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -452,7 +452,7 @@ test "dunk overtime sends the core home with a lock and strips the carrier" {
     ps[1].team = 1
     ps[1].x = 0.0
     ps[1].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -493,7 +493,7 @@ test "dunk locks the core at home for about four seconds after a score and tells
     ps[1].x = 0.0
     ps[1].y = 0.0
     ps[1].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -534,7 +534,7 @@ test "fuse inter-round downtime is around nine seconds" {
     ps[1].active = 1
     ps[1].team = 1
     ps[1].alive = 0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -605,7 +605,7 @@ test "lockdown pauses the clock while held and awards capture and zone-kill poin
     ps[1].team = 1
     ps[1].x = 12.0
     ps[1].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -689,7 +689,7 @@ test "dunk carrier can bash an enemy and friends catch passes wider than a loose
     ps2[2].team = 0
     ps2[2].x = 1.35
     ps2[2].z = -6.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let keys: Vec<u32> = [0 for _ in 0..8]
     // Loose core sitting still at (0, 1.0, -6.0) is NOT picked up at 1.35 m.
     let ml = match_of(M_DUNK)
@@ -746,7 +746,7 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
         spot_of(4, 1, 20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
         spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     ]
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, pad: 0 }]
+    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
 

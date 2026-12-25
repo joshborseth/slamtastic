@@ -10,7 +10,7 @@ const P = L.Player, G = L.Gun, FLOATS = new Set(L.PlayerFloats)
 /** How each gun feels in the hand of somebody with a controller: strong, weak, milliseconds. By gun id. */
 const KICK = [[0.28, 0.38, 50], [0.16, 0.32, 38], [0.95, 0.45, 180], [0.55, 0.42, 90], [0.32, 0.48, 55], [1, 0.65, 200], [0.48, 0.55, 65]] as const
 export class Self {
-  private threw = false; private before = new Uint32Array(L.PlayerWords); private f0 = new Float32Array(this.before.buffer)
+  private threw = 0; private before = new Uint32Array(L.PlayerWords); private f0 = new Float32Array(this.before.buffer)
   private settle = new Settle(); private pending: Command[] = []; private seq = 0; private acc = 0; private outbox: Command[] = []; private own
   /** What the server moved us by, shown a little later than it happened. */
   readonly soft = new V()
@@ -62,11 +62,11 @@ export class Self {
     // And whoever plays on while nothing gets through would only be put back to where the line broke.
     const deaf = this.g.link.stuck, hold = !this.alive && this.g.holdingSpawn?.() ? L.WAIT : 0
     const keys = deaf ? 0 : inp.keys(this.alive) | (this.alive ? 0 : IDLE | hold), c: Command = { seq: ++this.seq, keys, mx: deaf ? 0 : roundStick(inp.mx), my: deaf ? 0 : roundStick(inp.my), yaw: Math.fround(inp.yaw), pitch: Math.fround(inp.pitch), view: Math.fround(Math.max(0, this.g.tick)) }
-    const f = this.own.f, kick = [f[P.kick_p], f[P.kick_y]] as const, cook = f[P.cook]; this.threw = false
+    const f = this.own.f, kick = [f[P.kick_p], f[P.kick_y]] as const, cook = f[P.cook]; this.threw = 0
     this.pending.push(c); if (this.pending.length > 90) this.pending.shift()
     this.outbox.push(c)
     for (let i = 0, n = this.g.rules.step(c, this.g.me, this.g.held(c.seq), this.g.hits.aim(c.seq)); i < n; i++) this.did(i * L.EventWords)
-    this.g.things.own.step(this.threw ? cook : -1)
+    this.g.things.own.step(this.threw === L.E_THROW ? cook : -1, this.threw === L.E_TOSS)
     // What is given back to the hand is taken off the kick in the picture at the same time, so nothing is seen to jump.
     const back = this.settle; back.step(c.yaw, c.pitch, kick, [f[P.kick_p], f[P.kick_y]], !this.stats[G.auto] || !(keys & L.FIRE) || !this.ammo)
     if (back.up || back.side) { inp.turn(back.side, back.up); this.f0[P.kick_p] -= back.up; this.f0[P.kick_y] -= back.side }
@@ -91,7 +91,8 @@ export class Self {
       case L.E_SWAP: s.play('swap'); break
       case L.E_WALL: input.shake(0.12, 0.25, 90); hints.did('wall'); break
       case L.E_MELEE: input.shake(0.3, 0.3, 80); hints.did('melee'); break
-      case L.E_THROW: this.threw = true; input.shake(0.15, 0.3, 70); hints.did('nade'); break
+      case L.E_TOSS: this.threw = L.E_TOSS; s.play('toss'); break
+      case L.E_THROW: this.threw = L.E_THROW; input.shake(0.15, 0.3, 70); hints.did('nade'); break
       case L.E_DRY: s.play('dry'); input.shake(0, 0.25, 30); break
       case L.E_ZIP: s.play(v ? 'zipon' : 'zipoff'); input.shake(0.4, 0.4, 110); break
     }
