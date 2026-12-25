@@ -16,6 +16,7 @@ import { plants } from './plants.ts'
 import { Props } from './props.ts'
 import { ropes } from './ropes.ts'
 import { press } from './squeeze.ts'
+import { look } from './sight.ts'
 import { Sun } from './sun.ts'
 import { wallsAhead } from './thrift.ts'
 import { loadSky, type Sky } from './sky.ts'
@@ -113,7 +114,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   if (sea) { sea.sky(above.low[1].clone().multiplyScalar(Math.PI * 0.8)); group.add(sea.mesh); trash.push(sea) }
   step(0.2); await live(breath())
   const grass = out(() => plants(map, mesh, light))
-  fixed.add(grass.group); trash.push(grass); await live(breath())
+  if (grass) { fixed.add(grass.group); trash.push(grass) } await live(breath())
   const cloth = await cloths(map, out)
   if (cloth) { group.add(cloth.mesh); trash.push(cloth) }
   await live(breath())
@@ -124,7 +125,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   group.add(flat.group); trash.push(flat); await live(breath())
   const alive = life(map)
   group.add(alive.group); trash.push(alive)
-  if (map.ground) { const own = (await live(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.group); still.push(...g.group.children); trash.push(g) }
+  if (map.ground) { const own = (await live(soil))!, g = out(() => ground(map, map.ground!, mesh, light, own)); fixed.add(g.mesh); still.push(g.mesh); trash.push(g) }
   scene.add(group); step(0.3)
   const first = await live(view.compile(group, off))
 
@@ -144,6 +145,6 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   return {
     map, film: colours, fixed, sun, sky: above, falls, halos,
     splash(at: { x: number; z: number }, power: number) { sea?.splash(at.x, at.z, power, shared.time.value) },
-    update(_dt: number, time: number, camera: THREE.Camera) { above.update(time); props.update(time, camera); grass.update(camera); sea?.update(camera as THREE.PerspectiveCamera, time) },
+    update(_dt: number, time: number, camera: THREE.Camera) { look(camera); above.update(time); props.update(time); grass?.update(); sea?.update(camera as THREE.PerspectiveCamera, time) },
   }
 }

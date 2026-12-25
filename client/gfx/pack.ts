@@ -60,7 +60,6 @@ export class Heap {
     }
     const { geo } = this
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2, true)); geo.setAttribute('color', new THREE.BufferAttribute(color, 4, true)); geo.setIndex(new THREE.BufferAttribute(idx, 1))
-    // Three.js sets everything up and draws nothing. The draws themselves are `Pack`'s.
     geo.instanceCount = 0
   }
 }
@@ -70,23 +69,30 @@ export type Run = { from: number; size: number; fine: number; simple: number }
 export type Draw = { shape: Shape; seen: Run; cast: Run; simple: boolean }
 
 type Located = { currentProgram?: { getUniforms(): { map: Record<string, { setValue(gl: WebGL2RenderingContext, v: number): void } | undefined> } } }
-/** Everything one material draws. */
-export class Pack extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> {
-  readonly draws: Draw[] = []
-  constructor(heap: Heap, m: THREE.Material) {
-    super(heap.geo, m)
-    this.frustumCulled = false; this.matrixAutoUpdate = false; this.castShadow = this.receiveShadow = true
+/** A mesh that is set up once and then draws several shapes, each from its own place in a list: `uFrom` tells the shader where. The geometry's `instanceCount` is 0, so that Three.js sets everything up and draws nothing. */
+export abstract class Runs extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> {
+  private gl!: WebGL2RenderingContext; private info!: THREE.WebGLInfo; private from!: { setValue(gl: WebGL2RenderingContext, v: number): void }
+  constructor(geo: THREE.InstancedBufferGeometry, m: THREE.Material) {
+    super(geo, m); this.frustumCulled = this.matrixAutoUpdate = false
     this.onAfterRender = (r, _s, _c, _g, m) => this.go(r, m, false); this.onAfterShadow = (r, _o, _c, _l, _g, m) => this.go(r, m, true)
   }
-  /** Everything is set for this material: draws one shape after the other. */
   private go(r: THREE.WebGLRenderer, m: THREE.Material, shadow: boolean) {
-    const gl = r.getContext() as WebGL2RenderingContext, from = (r.properties.get(m) as Located).currentProgram?.getUniforms().map.uFrom; if (!from) return
-    for (const d of this.draws) {
-      const run = shadow ? d.cast : d.seen, n = d.simple ? run.simple : run.fine; if (!n) continue
-      from.setValue(gl, d.simple ? run.from + run.size - n : run.from)
-      gl.drawElementsInstanced(gl.TRIANGLES, d.shape.count, gl.UNSIGNED_INT, d.shape.start * 4, n)
-      r.info.update(d.shape.count, gl.TRIANGLES, n)
-    }
+    const from = (r.properties.get(m) as Located).currentProgram?.getUniforms().map.uFrom; if (!from) return
+    this.gl = r.getContext() as WebGL2RenderingContext; this.info = r.info; this.from = from; this.runs(shadow)
+  }
+  /** Calls `run` for everything there is to draw. */
+  protected abstract runs(shadow: boolean): void
+  protected run(s: Shape, from: number, many: number) {
+    const { gl } = this; this.from.setValue(gl, from)
+    gl.drawElementsInstanced(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, s.start * 4, many); this.info.update(s.count, gl.TRIANGLES, many)
+  }
+}
+/** Everything one material draws. */
+export class Pack extends Runs {
+  readonly draws: Draw[] = []
+  constructor(heap: Heap, m: THREE.Material) { super(heap.geo, m); this.castShadow = this.receiveShadow = true }
+  protected runs(shadow: boolean) {
+    for (const d of this.draws) { const run = shadow ? d.cast : d.seen, n = d.simple ? run.simple : run.fine; if (n) this.run(d.shape, d.simple ? run.from + run.size - n : run.from, n) }
   }
 }
 

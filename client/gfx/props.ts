@@ -9,6 +9,7 @@ import { keep } from './free.ts'
 import { grained, lit, surface, texture, type From } from './materials.ts'
 import { Copies, Heap, Pack, packed, type Run } from './pack.ts'
 import { outside, type cover } from './roof.ts'
+import { eye, sees } from './sight.ts'
 import { veil } from './thrift.ts'
 import { sway, swayDepth } from './wind.ts'
 import { again } from '../file.ts'
@@ -75,21 +76,24 @@ export async function model(name: string) {
 }
 
 /** All copies of one prop: `first` is where they begin among all of them. `seen` and `cast` are their places in the list, for the eye and for the shadows of what moves. */
-type Kind = { list: Prop[]; info?: PropInfo; first: number; seen: Run; cast: Run; simple: boolean; from: number; gone: number; moves: boolean; live: boolean }
+type Kind = { list: Prop[]; info?: PropInfo; first: number; seen: Run; cast: Run; simple: boolean; moves: boolean; live: boolean }
 
+/** How many numbers `round` has for each copy. */
+const NUMBERS = 9
 /** From how many metres on a prop hides what is behind it. */
 const BIG = 3, RIGHT = [1, 0, 0]
-/** Smaller than this next to its distance and nobody can see it: a pixel and a half. */
-const SPECK = 0.0012
+/** What reaches out less than this part of the picture's height is not seen by anybody: it is less than a pixel. */
+const SPECK = 0.0008
 
 export class Props {
   readonly group = new THREE.Group()
   /** Meshes whose shadows never change. */
   readonly still: THREE.Mesh[] = []
   private kinds: Kind[] = []; private copies!: Copies; private heap = new Heap()
-  /** Middle and reach of every copy, and which shape it wears: 0 the fine one, 1 the simple one, 2 none. */
-  private round = new Float32Array(0); private lod = new Uint8Array(0); private moving = 0
-  private frustum = new THREE.Frustum(); private view = new THREE.Matrix4()
+  /** Of every copy the middle, the reach, where it stands, and from how many metres on it is simple and gone. */
+  private round = new Float32Array(0)
+  /** Which shape each wears: 0 the fine one, 1 the simple one, 2 none. */
+  private lod = new Uint8Array(0); private moving = 0
   private trash: { dispose(): void }[] = []
   private o = new THREE.Object3D(); private off = new THREE.Vector3()
 
@@ -125,12 +129,13 @@ export class Props {
     // What moves comes first, so its places go to the card in one piece.
     all.sort((a, b) => +b.moves - +a.moves)
     const many = this.map.props.length; let first = 0, listed = 0
-    this.round = new Float32Array(many * 4); this.lod = new Uint8Array(many)
+    this.round = new Float32Array(many * NUMBERS); this.lod = new Uint8Array(many)
     const packs = new Map<string, Pack>(), run = (size: number): Run => ({ from: (listed += size) - size, size, fine: size, simple: 0 })
     for (const { name, mapped, moves, which, src } of all) {
       await breath(); off.throwIfAborted()
       const info = PROPS[name], list = which.map(i => this.map.props[i]), wide = info ? Math.max(...info.max.map((v, i) => v - info.min[i])) : 1, live = moves || info?.wind === 'tree', seen = run(which.length)
-      const kind: Kind = { list, info, first, seen, cast: live ? run(which.length) : seen, simple: src.far.length > 0, from: info?.near ?? 9 + wide * 7, gone: info?.gone ?? Infinity, moves, live }
+      const kind: Kind = { list, info, first, seen, cast: live ? run(which.length) : seen, simple: src.far.length > 0, moves, live }, near = info?.near ?? 9 + wide * 7
+      list.forEach((p, i) => this.round.set([...p.at, near * p.size, info?.gone ?? Infinity], (first + i) * NUMBERS + 4))
       this.kinds.push(kind); first += which.length; if (moves) this.moving = first
       const light = mapped ? this.light : null, tinted = list.some(p => p.tint !== undefined)
       for (const [parts, simple] of [[src.near, false], [src.far, true]] as const) for (const p of parts) {
@@ -164,7 +169,7 @@ export class Props {
     box.getBoundingSphere(ball); const long = ball.center.length(), size = p.size * Math.max(1, ...(p.stretch ?? [])); ball.applyMatrix4(m)
     // Room for what the wind and its own way do to it.
     const more = p.move ? long * size + (p.move.kind === 'swing' || p.move.kind === 'spin' ? 0 : p.move.far) : k.info?.wind === 'tree' ? 0.6 : k.info?.wind ? 0.3 : 0
-    this.round.set([ball.center.x, ball.center.y, ball.center.z, ball.radius + more], at * 4)
+    this.round.set([ball.center.x, ball.center.y, ball.center.z, ball.radius + more], at * NUMBERS)
   }
 
   /** Lent until the next call. */
@@ -193,25 +198,19 @@ export class Props {
     this.copies.listed()
   }
   /** Once a frame: moves what moves, and lists what the eye can see. */
-  update(time: number, camera: THREE.Camera) {
-    const { copies, round, lod, moving, frustum: { planes } } = this, { list } = copies
-    for (const k of this.kinds) if (k.moves) k.list.forEach((p, i) => copies.place(k.first + i, this.moved(p, p.move!, time)))
+  update(time: number) {
+    const { copies, round, lod, moving } = this, { list } = copies, tiny = SPECK / eye.zoom
+    for (const k of this.kinds) if (k.moves) for (let i = 0; i < k.list.length; i++) copies.place(k.first + i, this.moved(k.list[i], k.list[i].move!, time))
     copies.moved(moving)
-    camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const { x: ex, y: ey, z: ez } = camera.position, tiny = (SPECK * 1.3) / camera.projectionMatrix.elements[5]
-    for (const { list: props, first, seen, cast, simple, from, gone, live } of this.kinds) {
+    for (const { first, seen, cast, simple, live } of this.kinds) {
       let a = 0, b = 0, c = 0, d = 0; const top = seen.from + seen.size - 1, end = cast.from + cast.size - 1
-      for (let i = 0; i < props.length; i++) {
-        const n = first + i, p = props[i], was = lod[n], far = Math.hypot(p.at[0] - ex, p.at[1] - ey, p.at[2] - ez)
+      for (let n = first; n < first + seen.size; n++) {
+        const o = n * NUMBERS, was = lod[n], x = round[o + 4] - eye.x, y = round[o + 5] - eye.y, z = round[o + 6] - eye.z, far = Math.sqrt(x * x + y * y + z * z)
         // Coming back takes a step more than going, or whoever walks up and down one line would see it change all the time.
-        const is = (lod[n] = far > gone * (was === 2 ? 0.96 : 1) ? 2 : simple && far > from * p.size * (was === 1 ? 0.94 : 1) ? 1 : 0)
+        const is = (lod[n] = far > round[o + 8] * (was === 2 ? 0.96 : 1) ? 2 : simple && far > round[o + 7] * (was === 1 ? 0.94 : 1) ? 1 : 0)
         if (is === 2) continue
         if (live) { if (is) list[end - d++] = n; else list[cast.from + c++] = n }
-        const x = round[n * 4], y = round[n * 4 + 1], z = round[n * 4 + 2], r = round[n * 4 + 3]
-        if (r < far * tiny) continue
-        // The last side is the far end, behind the haze.
-        let out = false; for (let q = 0; q < 5 && !out; q++) { const { normal: v, constant } = planes[q]; out = v.x * x + v.y * y + v.z * z + constant < -r }
-        if (out) continue
+        if (round[o + 3] < far * tiny || !sees(round[o], round[o + 1], round[o + 2], round[o + 3])) continue
         if (is) list[top - b++] = n; else list[seen.from + a++] = n
       }
       seen.fine = a; seen.simple = b; if (live) { cast.fine = c; cast.simple = d }
