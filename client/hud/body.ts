@@ -100,7 +100,7 @@ export class Body {
   private middle(d: Ink, f: Frame, dt: number, cap: (a: 'use' | 'jump' | 'reload') => string) {
     const { E } = d, x = d.W / 2, p = f.prompt
     if (this.few > 0.02 && !f.carry) {
-      const dry = f.ammo === 0, y = d.H / 2 + 7 * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
+      const dry = f.ammo === 0, y = f.scope ? d.H * 0.8 : d.H / 2 + 7 * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
       d.slab(x - w / 2 - 0.7 * E, y - 1.05 * E, w + 1.4 * E, 2.1 * E, NIGHT, (dry ? 0.7 : 0.5) * a, LEAN); if (pic) d.own(pic, x - w / 2 + (kw - 0.45 * E) / 2, y, 1.45 * E, a); d.text('bold', 'Reload', x - w / 2 + kw, y, c, a, 0, 1.08)
     }
     this.asked = part(this.asked, p ? 1 : 0, dt, p ? 24 : 16); if (p) this.last = p; const l = this.last; if (!l || this.asked < 0.02) return
