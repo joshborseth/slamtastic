@@ -1,0 +1,178 @@
+/** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
+import * as THREE from 'three'
+import { AIRY, deep, eyes } from './air.ts'
+import { filmOf } from './film.ts'
+import { compose, Lens } from './lens.ts'
+import { setAnisotropy, shared } from './materials.ts'
+import { Motion, WAY } from './motion.ts'
+import { Pace } from './pace.ts'
+import { compiled, HELD, Painter, Stage } from './passes.ts'
+import { Shade } from './shade.ts'
+import { sheets } from './soldier/sheets.ts'
+import { press } from './squeeze.ts'
+import type { World } from './world.ts'
+
+export type Quality = 'competitive' | 'balanced' | 'cinematic'
+/** `falls` is how much rain or snow there is. `turns` and `steps` are how finely corners are looked at, `shafts` how many places along each ray ask whether the sun gets there, `mirror` how many steps a ray takes to find what a pool mirrors. */
+export const QUALITY = {
+  competitive: { samples: 2, scale: 1, shadow: 2048, glow: 5, turns: 1, steps: 3, shafts: 6, mirror: 12, motion: 0, slim: true, props: true, grain: 0, falls: 0.5, frames: 144 },
+  balanced: { samples: 4, scale: 1, shadow: 4096, glow: 6, turns: 2, steps: 3, shafts: 10, mirror: 18, motion: 1, slim: true, props: true, grain: 0.014, falls: 1, frames: 100 },
+  cinematic: { samples: 4, scale: 1.25, shadow: 4096, glow: 7, turns: 3, steps: 4, shafts: 18, mirror: 28, motion: 1.25, slim: false, props: true, grain: 0.02, falls: 1.5, frames: 60 },
+} as const
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(75, 1, 0.06, 900)
+  /** Sees only what the player holds, with a longer lens so it does not stretch. */
+  readonly near = new THREE.PerspectiveCamera(56, 1, 0.01, 12)
+  /** What the eyes feel, each from 0 to 1. `dying` is being close to it, `gone` is being dead, `slow` is slow motion, `cine` a filmed moment, `aim` looking down the sights,
+   *  `water` having the head under it, `drops` rain on the lens. `focus` is how many metres away things are sharp when the rest should be soft, 0 is everything. */
+  readonly look = { hurt: 0, dying: 0, flash: 0, exposure: 1, dark: 0, blur: 0, gone: 0, slow: 0, cine: 0, aim: 0, water: 0, drops: 0, focus: 0 }
+  /** Set for one frame when the camera jumps to another place, so nothing smears from there to here. */
+  cut = false
+  /** Draws a small picture of how far heat and shock push the picture aside, red across and green up, as parts of its size. */
+  warps: { draw(r: THREE.WebGLRenderer, eye: THREE.Camera, w: number, h: number): THREE.Texture | null; warm(r: THREE.WebGLRenderer, eye: THREE.Camera): Promise<unknown> } | null = null
+  private warp: THREE.Texture | null = null
+  quality: Quality = 'balanced'
+  readonly pace = new Pace()
+  handsOn = true
+  /** The card has thrown everything away: another program took it, it ran full, or the machine slept. Nothing is drawn until it is back, and `onBack` has to build the place anew. */
+  lost = false; onLost: (() => void) | null = null; onBack: (() => void) | null = null
+  /** How strongly fast turns smear, as the player likes it. */
+  motion = 0.25
+  /** Everyone who can be seen. Movement never smears them. */
+  people: readonly THREE.Object3D[] = []
+  private place: World | null = null
+  private painter!: Painter; private stage!: Stage; private shade!: Shade; private moving!: Motion; private lens!: Lens
+  private mix = compose(WAY)
+  private last = 0; private sunAt = new THREE.Vector3(); private back = new THREE.Vector3(); private focus = new THREE.Vector3()
+  /** Drawn before everything see-through, to take the depth of what is solid. */
+  private mark = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)), new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false }))
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false })
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.shadowMap.autoUpdate = false
+    this.renderer.autoClear = false
+    this.renderer.info.autoReset = false
+    this.painter = new Painter(this.renderer)
+    setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
+    this.near.layers.set(1)
+    press.start(this.renderer); sheets.start(this.renderer)
+    this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth(this.place?.map.water !== undefined)
+    this.scene.add(this.mark)
+    addEventListener('resize', () => this.resize())
+    canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
+    // Three.js brings itself back first, because it listened first.
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; sheets.start(this.renderer); this.place = null; this.resize(); this.onBack?.() })
+    this.setQuality(this.quality)
+  }
+  setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.pace.goal = QUALITY[q].frames; this.resize() }
+  resize() {
+    const q = QUALITY[this.quality], dpr = Math.min(devicePixelRatio, 1.5) * q.scale
+    const w = Math.max(16, Math.round(innerWidth * dpr)), h = Math.max(16, Math.round(innerHeight * dpr))
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(w, h, false)
+    this.stage?.dispose(); this.shade?.dispose(); this.moving?.dispose(); this.lens?.dispose()
+    this.stage = new Stage(this.renderer, w, h, q.samples, q.slim); this.shade = new Shade(w, h, q); this.moving = new Motion(w, h); this.lens = new Lens(w, h, q.glow)
+    deep.uDeep.value = this.stage.pic.depthTexture; deep.uShot.value = this.stage.pic.texture
+    this.camera.aspect = this.near.aspect = innerWidth / innerHeight
+    this.camera.updateProjectionMatrix(); this.near.updateProjectionMatrix()
+    this.settle()
+  }
+  /** A field of view across the screen, as players set it, for a 16:9 screen. */
+  setFov(across: number, zoom = 1) {
+    const up = 2 * Math.atan((Math.tan((across * Math.PI) / 360) / (16 / 9)) / zoom)
+    if (Math.abs(this.camera.fov - (up * 180) / Math.PI) > 0.01) { this.camera.fov = (up * 180) / Math.PI; this.camera.updateProjectionMatrix() }
+  }
+  /** Tells the picture where it is: its air, light, weather and colours. Null while there is no place. */
+  world(w: World | null) { this.place = w; this.settle() }
+  /** Compiles everything in the scene as it will really be drawn, and waits for its pictures, so nothing stops or stays black during a match. */
+  async warm() {
+    await press.settled()
+    const { stage, shade, moving, lens, painter: p } = this
+    p.warm([...shade.all, ...moving.all, this.mix, ...lens.all], shade.out); p.warm(lens.last, null)
+    stage.aimAt()
+    const done = Promise.all([compiled(this.renderer, this.scene, this.camera), this.warps?.warm(this.renderer, this.camera)])
+    this.renderer.setRenderTarget(null)
+    await done.catch(() => {})
+  }
+  private settle() { this.shade.world(this.place, shared.probes, shared); this.lens.grade(filmOf(this.place?.map ?? null)) }
+
+  draw(time: number) {
+    if (this.lost) return
+    const r = this.renderer, { stage, shade, moving, lens, painter: p, camera: cam, look: k, place } = this, q = QUALITY[this.quality], dt = Math.min(0.1, Math.max(0, time - this.last)); this.last = time
+    if (place) { place.fixed.visible = true; place.update(dt, time, cam) }
+    stage.part(this.pace.part)
+    // Rain hangs in the air in slow motion.
+    place?.falls.update(dt * (1 - k.slow * 0.8), cam, q.falls, stage.h); place?.halos.update(stage.w, stage.h)
+    deep.uDeepIn.value.set(1 / stage.width, 1 / stage.height, cam.near, cam.far); deep.uDeepTo.value.set(stage.w / stage.width, stage.h / stage.height)
+    eyes.uEyes.value = lens.seen; eyes.uEyesAt.value = k.exposure
+    r.info.reset()
+    this.solid()
+    // Nothing that is held or hangs in the air is among what stands still.
+    if (place) place.fixed.visible = false
+    if (this.handsOn) this.held()
+    stage.finish()
+    shade.draw(p, stage, place, cam, this.near)
+    if (this.cut) { moving.forget(); lens.fresh = true; this.cut = false }
+    // Films may smear as they like. Down the sights hardly anything does.
+    const wish = this.motion ? Math.max(this.motion, k.cine * 0.7) : 0
+    moving.watch(cam, dt, wish * q.motion * 0.04 * (1 - k.aim * 0.85), Math.max(k.cine, Math.min(1, Math.max(0, wish * 2 - 1))))
+    if (moving.on) moving.draw(p, stage, shade)
+    this.join(); this.air()
+    this.warp = this.warps?.draw(r, cam, stage.w, stage.h) ?? null
+    if (place) place.fixed.visible = true
+    lens.glow(p, stage.w, stage.h, dt); lens.even(p, stage.w, stage.h)
+    // Under a scope or in a fight nothing far away may go soft. Only filmed moments and menus have a focus.
+    this.focus.set(k.focus, k.focus > 0 ? 0.55 + k.cine * 0.35 : 0, q.motion ? k.aim * 0.7 : 0)
+    if (this.focus.y + this.focus.z > 0.01) lens.focus(p, stage.w, stage.h, shade.near2.texture, this.focus); else this.focus.setScalar(0)
+    this.feel()
+    lens.finish(p, stage.w, stage.h, shade.near2.texture, stage.pic.depthTexture!, time, this.pace.part < 0.99 ? 0.16 : 0.09, q.grain)
+  }
+  private solid() {
+    this.renderer.shadowMap.needsUpdate = true
+    this.stage.begin()
+    this.scene.matrixWorldAutoUpdate = true
+    this.renderer.render(this.scene, this.camera)
+    this.scene.matrixWorldAutoUpdate = false
+  }
+  private held() {
+    const gl = this.renderer.getContext(), env = this.scene.background
+    this.near.position.copy(this.camera.position); this.near.quaternion.copy(this.camera.quaternion)
+    gl.depthRange(0, HELD)
+    this.renderer.render(this.scene, this.near)
+    gl.depthRange(0, 1)
+    this.scene.background = env
+  }
+  /** Smoke, fire and sparks (layer 2), over the joined picture, so they cover dark corners and smear too: they need no edges of their own, and are far cheaper this way. They look up the depth themselves. */
+  private air() {
+    this.renderer.setRenderTarget(this.lens.whole)
+    this.camera.layers.set(AIRY)
+    this.renderer.render(this.scene, this.camera)
+    this.camera.layers.set(0)
+  }
+  /** Light in the air, dark in the corners and movement, over the picture. */
+  private join() {
+    const { stage, shade, moving, camera: cam, near } = this, u = this.mix.uniforms, out = shade.out
+    u.uTex.value = stage.pic.texture; u.uDeep.value = stage.pic.depthTexture; u.uShade.value = out.texture; u.uNear2.value = shade.near2.texture; u.uMoved.value = moving.out.texture
+    u.uSize2.value.set(shade.w, shade.h); u.uPart2.value.set(shade.w / out.width, shade.h / out.height); u.uTexel2.value.set(0.5 / out.width, 0.5 / out.height)
+    u.uEnds.value.set(cam.near, cam.far, near.near, near.far); u.uMoves.value = moving.on ? 1 : 0
+    u.uBefore.value.copy(moving.before); u.uRays.value.copy(moving.rays); u.uOpen.value.copy(moving.open); u.uEyeTo.value = cam.matrixWorld
+    let n = 0; if (moving.on) for (const o of this.people) if (o.visible && n < 8) (u.uMen.value as THREE.Vector3[])[n++].copy(o.position)
+    u.uMany.value = n
+    this.painter.draw(this.mix, this.lens.whole, stage.w, stage.h)
+  }
+  private feel() {
+    const u = this.lens.print.uniforms, k = this.look, cam = this.camera
+    u.uExposure.value = k.exposure; u.uHurt.value = k.hurt; u.uNearDeath.value = k.dying; u.uFlash.value = k.flash; u.uDark.value = k.dark; u.uBlur.value = k.blur
+    u.uWarp.value = this.warp; u.uWarps.value = this.warp ? 1 : 0; u.uCine.value = k.cine; u.uGone.value = k.gone; u.uSlow.value = k.slow; u.uWater.value = k.water; u.uDrops.value = Math.max(k.drops, this.place?.falls.drops ?? 0); u.uAspect.value = cam.aspect; u.uFocus.value.copy(this.focus)
+    if (!this.place) { u.uSunAt.value.set(0, 0, 0); return }
+    const dir = this.sunAt.set(...this.place.map.sun).normalize(), ahead = -dir.dot(this.back.setFromMatrixColumn(cam.matrixWorld, 2))
+    dir.multiplyScalar(500).add(cam.position).project(cam)
+    u.uSunAt.value.set(dir.x * 0.5 + 0.5, dir.y * 0.5 + 0.5, ahead > 0 ? 1 : 0); u.uSunC.value.setRGB(...this.place.map.sunColor).multiplyScalar(0.4)
+  }
+}
+export { AIRY, Pace }

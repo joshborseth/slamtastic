@@ -1,0 +1,6 @@
+Package {
+    name: "slam"
+    version: "0.1.0"
+    entry: "slam.drive"
+    ffi: Ffi { symbols: ["slam_*"] }
+}

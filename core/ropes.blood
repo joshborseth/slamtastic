@@ -1,0 +1,129 @@
+/// Riding a rope: hook on with a press, go the way one looks, jump off or let the end drop you.
+namespace slam
+
+/// How far the feet hang under the rope, how near the hands have to be to grab it, and how fast it goes.
+const HANG: f32 = 2.05
+const GRAB: f32 = 1.8
+const RIDE: f32 = 15.0
+/// How far before its post a rope lets go.
+const POST: f32 = 0.8
+
+/// The rope the hands can reach, plus one, and how far along it that is.
+fn rope_near(p: Player, w: World) -> (u32, f32) {
+    let best = GRAB
+    let which: u32 = 0
+    let where_at: f32 = 0.0
+    let y = p.y + p.height * 0.9
+    for i in 0..w.ropes {
+        let r = w.rope(i)
+        let dx = (r.bx - r.ax) / r.long
+        let dy = (r.by - r.ay) / r.long
+        let dz = (r.bz - r.az) / r.long
+        let s = cap((p.x - r.ax) * dx + (y - r.ay) * dy + (p.z - r.az) * dz, POST, r.long - POST)
+        let x = r.ax + dx * s
+        let h = r.ay + dy * s
+        let z = r.az + dz * s
+        let d = std.f32.sqrt((p.x - x) * (p.x - x) + (y - h) * (y - h) + (p.z - z) * (p.z - z))
+        if d < best && sees(w, p.x, p.y + p.height * 0.7, p.z, x, h - 0.1, z) {
+            best = d
+            which = i.to_u32() + 1
+            where_at = s
+        }
+    }
+    (which, where_at)
+}
+
+/// Lets go with the speed the body has.
+fn drop_off(mut p: Player, id: u32, mut ev: [Event], mut log: [u32]) {
+    let n = p.zip - 1
+    p.zip = 0
+    p.zip_v = 0.0
+    p.zip_lock = 0.5
+    p.boost = hi(p.boost, 0.6)
+    say(mut ev, mut log, at(E_ZIP, id, n, 0, p.x, p.y, p.z))
+}
+
+/// Plays one step on a rope, or grabs one. Returns whether the rope has moved the body.
+fn ride(mut p: Player, c: Cmd, w: World, press: u32, id: u32, mut ev: [Event], mut log: [u32]) -> bool {
+    if w.ropes == 0 { return false }
+    if p.zip == 0 {
+        p.zip_near = 0
+        if p.zip_lock > 0.0 { return false }
+        let (n, s) = rope_near(p, w)
+        p.zip_near = n
+        if n == 0 || press & USE == 0 { return false }
+        let r = w.rope((n - 1).to_u64())
+        let dx = (r.bx - r.ax) / r.long
+        let dy = (r.by - r.ay) / r.long
+        let dz = (r.bz - r.az) / r.long
+        let cos = std.f32.cos(p.pitch)
+        let look = dy * std.f32.sin(p.pitch) - dx * std.f32.sin(p.yaw) * cos - dz * std.f32.cos(p.yaw) * cos
+        let way: f32 = if look < 0.0 { -1.0 } else { 1.0 }
+        // Right at a post there is only one way to go.
+        if s > r.long - POST - 1.0 { way = -1.0 }
+        if s < POST + 1.0 { way = 1.0 }
+        p.zip = n
+        p.zip_near = 0
+        p.zip_at = s
+        p.zip_v = way * hi((p.vx * dx + p.vy * dy + p.vz * dz) * way, 2.0)
+        p.wall = 0
+        p.jet = 0
+        p.slide_t = 0.0
+        p.mantle_t = 0.0
+        p.ground = 0
+        p.coyote = 0.0
+        say(mut ev, mut log, at(E_ZIP, id, n - 1, 1, p.x, p.y, p.z))
+    }
+    let r = w.rope((p.zip - 1).to_u64())
+    let dx = (r.bx - r.ax) / r.long
+    let dy = (r.by - r.ay) / r.long
+    let dz = (r.bz - r.az) / r.long
+    let way: f32 = if p.zip_v < 0.0 { -1.0 } else { 1.0 }
+    let left = (if way > 0.0 { r.long - p.zip_at } else { p.zip_at }) - POST
+    // Winds up fast, downhill a little faster, and brakes before the post.
+    let most = lo(RIDE * (1.0 - dy * way * 0.3), 6.0 + left * 3.2)
+    let v = lo(std.f32.abs(p.zip_v) + 26.0 * DT, most)
+    p.sprint = 0.0
+    p.boost = lo(p.boost + DT * 0.7, 1.0)
+    p.height = lo(p.height + DT * 6.0, TALL)
+    p.vx = dx * way * v
+    p.vy = dy * way * v
+    p.vz = dz * way * v
+    if press & JUMP != 0 {
+        p.vy = hi(p.vy, 0.0) + 6.2
+        drop_off(mut p, id, mut ev, mut log)
+        return false
+    }
+    if press & CROUCH != 0 || left <= 0.0 {
+        p.vy = hi(p.vy, 0.0) + (if left <= 0.0 { 1.6 } else { 0.0 })
+        drop_off(mut p, id, mut ev, mut log)
+        return false
+    }
+    // How far the body still is from hanging straight under its hands. That fades while it is under way.
+    let ox = (p.x - r.ax - dx * p.zip_at) * 0.8
+    let oy = (p.y - r.ay - dy * p.zip_at + HANG) * 0.8
+    let oz = (p.z - r.az - dz * p.zip_at) * 0.8
+    p.zip_v = v * way
+    p.zip_at += p.zip_v * DT
+    let x = r.ax + dx * p.zip_at + ox
+    let y = r.ay + dy * p.zip_at - HANG + oy
+    let z = r.az + dz * p.zip_at + oz
+    // Knees up over whatever is just below.
+    let rest = w.land_at(x, z)
+    for i in w.near(x, z) {
+        let b = w.solid(i)
+        if over(b, x, z) { let to = top_at(b, x, z); if to < y + 0.9 { rest = hi(rest, to) } }
+    }
+    y = hi(y, rest)
+    if !fits(w, x, y + 0.01, z, 1.3) {
+        p.vx = 0.0
+        p.vy = 0.0
+        p.vz = 0.0
+        drop_off(mut p, id, mut ev, mut log)
+        return false
+    }
+    p.x = x
+    p.y = y
+    p.z = z
+    true
+}

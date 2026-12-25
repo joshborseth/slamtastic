@@ -1,0 +1,192 @@
+# Credits
+
+The maps, camouflages, effects, the grenade, the balaclava, the beanie, the mix, the music and the code were made for Slamtastic. The scripts in `tools/` draw the camouflages from nothing and build every sound out of recordings. Everything below comes from others, with thanks.
+
+The Credits page of the game is made from this file by the build, so keep its shape: `##` is a tab, `###` a group, then a `Licence:` line, a `Changed by us:` line, plain lines, and one `- [Title](link) by Author` for each work. `test/credits.test.ts` checks that shape, and that every model the tools use is named here.
+
+## Guns and hands
+
+### Guns and their sights
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: taken apart, put on one sheet each, repainted and renamed.
+
+- [SLR AR-15](https://sketchfab.com/3d-models/slr-ar-15-429b6ef8516b46dca8992e78c4bf7a55) by AlexFinsher
+- [Masterpiece Arms 30 SST SMG](https://sketchfab.com/3d-models/masterpiece-arms-30-sst-smg-279c4d07eae4456fa5cc169cc7e00766) by eNse7en
+- [Sniper](https://sketchfab.com/3d-models/sniper-cdefd833b4b5407ba32c53c9e7f50cae) by DJMaesen (bumstrum)
+- [LMG](https://sketchfab.com/3d-models/lmg-8c24d7374ea64bdab1c30f49c69d5ed8) by DJMaesen (bumstrum)
+- [FN Scar 17](https://sketchfab.com/3d-models/fn-scar-17-2de2a57a36c74b448bea0c5c2302d2e9) by TristanGybels
+- [Arex Rex Zero1](https://sketchfab.com/3d-models/arex-rex-zero1-db09de50f8104450a5eedd94cba4d067) by doomsentinel
+- [Modular P90 Tactical](https://sketchfab.com/3d-models/modular-p90-tactical-080897fc0366455884b1a916684313fe) by doomsentinel, its sight
+- [SPAS 12 shotgun](https://sketchfab.com/3d-models/spas-12-shotgun-a0f118ec8a984f09b602fb3a54f56a9e) by quick_loop (so_O)
+- [AR-15 style rifle](https://sketchfab.com/3d-models/ar-15-style-rifle-50d33435445e439c95e3b36e9d4bd798) by SpatialNeglect (jeandiz), its sight
+
+### Hands and how they move
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: arms recoloured and refitted, movements reworked for our guns and knife.
+
+- [fps animated carbine](https://sketchfab.com/3d-models/62977bb4c53047a185b9f3a0cdf56b87) by DJMaesen (bumstrum)
+- [fps AK animated](https://sketchfab.com/3d-models/b0b1bae40337449189483f6187cf7af7) by DJMaesen (bumstrum)
+- [fps smg9 animated](https://sketchfab.com/3d-models/e77e2cd81dc048b998fd4652da644eb0) by DJMaesen (bumstrum)
+- [fps animated smg](https://sketchfab.com/3d-models/ea3dad7478624495a5a46f40127b0579) by DJMaesen (bumstrum)
+- [sniper animated](https://sketchfab.com/3d-models/b48999a250b2433da59f705c371a49b2) by DJMaesen (bumstrum)
+- [heavy pistol animated](https://sketchfab.com/3d-models/b7c78c533ced40cd986c44594b778ed6) by DJMaesen (bumstrum)
+- [shotgun animated](https://sketchfab.com/3d-models/226237e0f49c4f69a9fc5a78df6a236c) by DJMaesen (bumstrum)
+- [lmg animated](https://sketchfab.com/3d-models/c02dc6663f344008a502148e751c9974) by DJMaesen (bumstrum)
+- [knife Animated](https://sketchfab.com/3d-models/f3140db917cc43389c14b5b2536c1dc8) by DJMaesen (bumstrum)
+
+### Knife
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: repainted.
+
+- [Tactical knife](https://sketchfab.com/3d-models/tactical-knife-dbad940f2f284db18065cee66d3bcb12) by TristanGybels
+
+## Soldiers
+
+### People
+
+Licence: MIT, its text is under Letters and code.
+Changed by us: put on one skeleton, freed of names and flags, repainted.
+Faces, uniforms, a breathing mask, shades, and how people walk, run, cheer and dance.
+
+- [Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) by Microsoft
+
+### Things for the head
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: made to fit our soldiers and repainted.
+
+- [PBR Tactical Helmet](https://sketchfab.com/3d-models/ad5de2de22af429cbcaf2a96e3520b80) by Simon Coenen
+- [Sci Fi Helmet](https://sketchfab.com/3d-models/57c4e5784952425bbe95e5975bbff694) by cenobyte
+- [Respirator](https://sketchfab.com/3d-models/7fb8299219804e5db4baff96dc496d83) by DenisKorablyov
+
+## Places
+
+### Machines, boats and boxes
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: made smaller, names painted out, some repainted.
+
+- [Generator Trailer](https://sketchfab.com/3d-models/c07a679eadb64c15b26cb063b8a736ae) by Batuhan13
+- [Trawler](https://sketchfab.com/3d-models/421f3239115c44539686fcb62835f115) by JasperTobias
+- [pallet truck](https://sketchfab.com/3d-models/0419ee072fa4427aaadc2afbcae2894d) by Kwon_Hyuk
+- [Barricade fence (Game ready)](https://sketchfab.com/3d-models/cecaa44a38374162b79b0c8b4e64f987) by PT34
+- [Chatham Dockyard Winch 2](https://sketchfab.com/3d-models/f0d68dbbcdbb4e59bc8e690a58dee7af) by artfletch
+- [Kamaz 5330](https://sketchfab.com/3d-models/e86a62f4b8c84e03b2c6e32c51474bc7) by Brout (davidbroutian)
+- [Chain Barrier](https://sketchfab.com/3d-models/a18364f9fc45450382f5dfcc269491d4) by Helsingr
+- [Cargo ship](https://sketchfab.com/3d-models/b7c97df584824ca682d26daabf401f87) by hungry_drifter
+- [Forklift Truck](https://sketchfab.com/3d-models/060f3f8bc7de4e6ca2f348d414702e9d) by louis-muir (louir-muir)
+- [Pallet](https://sketchfab.com/3d-models/d30bd5cc3eeb4052904fd85988402868) by andree (maestronoov)
+- [Fishing Boat](https://sketchfab.com/3d-models/649c006b72e748bf84e7cda011faaff2) by masterjack20
+- [Traffic Cones](https://sketchfab.com/3d-models/e03b1d2dfdc0416bb8324d15573ea60c) by NotAnotherApocalypticCo.
+- [Construction Barricades](https://sketchfab.com/3d-models/32fd7c8c35854920b9557d1aa71af3fe) by rollthebryce
+- [Post Apocalytpic style Container](https://sketchfab.com/3d-models/363b36fdbae940a7bee619e17da4803a) by Sousinho
+- [CONTAINER LOADER](https://sketchfab.com/3d-models/17cac1aa2d46404ab39766a20c5f2e47) by jinjinjin (thejinjinjin)
+- [Old Dumpster](https://sketchfab.com/3d-models/5e5dbdc9bc25410792f8d25904ba674d) by thethieme
+- [Searchlight](https://sketchfab.com/3d-models/45dc771c96e44e438c1d92f70858be19) by Kuba "Volant" Wójcik
+- [Old Bronze Anchor](https://sketchfab.com/3d-models/cdd15e90d30d4b07a3ff38eaa20bf896) by Daniel Bobrowski
+
+### Plants
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: thinned out for games, coloured and lit anew.
+
+- [Coconut Palm](https://sketchfab.com/3d-models/26e787f2ff2e4c0fb004c3b0210805a3) by evolveduk
+- [Date Palm](https://sketchfab.com/3d-models/11acf710e6c149daa8d6fb8cdc5d087f) by evolveduk
+- [Banana Plant](https://sketchfab.com/3d-models/85695b82c7ba4b3497a663616cc3bf25) by evolveduk
+- [Tropical Plant monstera deliciosa](https://sketchfab.com/3d-models/2fa12ba0af5442c9af8f9bead1a7d020) by evolveduk
+- [Tropical Plant 2](https://sketchfab.com/3d-models/e5afe9e21dde4b11a951b7c8a286e56c) by evolveduk
+- [Palm Trees](https://sketchfab.com/3d-models/20f8a8d5054b4191afb7cf3270dbd586) by ElectroNick
+- [Banana Tree](https://sketchfab.com/3d-models/7186ebfc24fc42c599f81713cd28d55e) by DJMiddi
+- [Monstera](https://sketchfab.com/3d-models/caa5084148754e77996ef48d9e11fe68) by Gabriel.Nadotti
+- [Tropical Plant](https://sketchfab.com/3d-models/b708719dc8f6426ab14bb2228cf63e94) by Peter Nox
+- [Bush](https://sketchfab.com/3d-models/7e834bd36441470d94f62145accb18a3) by BaptisteBerard
+- [Cliff Shrub For Terrain](https://sketchfab.com/3d-models/7a0f2bf2982c4ff8bacc67856fdbfae2) by Natural_Disbuster
+- [Ivy](https://sketchfab.com/3d-models/d8991bd2a8c84e96b15a721a833bd4c3) by Daniel Gryningstjerna
+
+### Poly Haven
+
+Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changed by us: made smaller, some recoloured or taken apart, the skies regraded.
+Skies: Evening Road 01, Citrus Orchard Road, Kloofendal 48d Partly Cloudy, Kloppenheim 06, Overcast Soil, Aristea Wreck, Farm Field.
+Things: Barrel 01, Lantern 01, ammo box, anthurium botany 01, antique ceramic vase 01, bananas, barrel 03, calathea orbifolia 01, cannon 01, cardboard box 01, cement bag, coast land rocks 03, coast rocks 01, coastal cliff 01, concrete road barrier, covered car, dead tree trunk, dead tree trunk 02, dutch ship large 01, fern 02, fire hydrant, flood lights, grass medium 02, hand truck, industrial storage cart, industrial wall lamp, island tree 01, jug 01, ladder sectioned 01, large iron gate, lateral sea marker, lifebuoy, metal jerrycan green, metal tool chest, metal toolbox, metal trash can, modular fort 01, namaqualand boulder 02, namaqualand boulder 03, namaqualand boulder 04, namaqualand boulder 05, namaqualand cliff 02, nettle plant, ocean buoy, old military compressor, old military crate, old tyre, pachira aquatica 01, planter pot clay, plastic crate 02, portable generator, portable welding cart, propane tank, sand rocks small 01, security light, shrub 02, steel frame shelves 01, stone fire pit, trashbag, treasure chest, utility box 01, vintage radio transceiver, weed plant 02, wicker basket 01, wicker basket 02, wine barrel 01, wooden barrels 01, wooden bucket 01, wooden crate 01, wooden crate 02, wooden ladder 02, wooden lantern 01, wooden military crate, wooden table 02.
+Materials: aerial rocks 02, asphalt 02, blue metal plate, brown mud leaves 01, brown planks 03, clay roof tiles 02, coast sand 01, cobblestone floor 04, cobblestone floor 08, concrete floor worn 001, concrete slab wall, concrete wall 008, container side, denim fabric, dirt floor, fabric leather 01, factory brick, forrest ground 01, grassy cobblestone, gravel floor, gravel floor 02, hangar concrete floor, hessian 380, knitted fleece, long white tiles, marble cliff 03, medieval blocks 05, metal plate, metal plate 02, monastery stone floor, painted metal shutter, painted plaster wall, red brick 03, reed roof 03, rocks ground 02, rocky terrain 02, rust coarse 01, rusty metal 02, rusty metal 04, rusty painted metal, sand 01, sandstone blocks 04, sandstone blocks 05, snow 02, weathered peeling timber, weathered planks, white rough plaster, worn corrugated iron.
+
+- [Models, materials and skies](https://polyhaven.com) by Poly Haven
+
+### Mountains around the Range
+
+Licence: Public domain.
+Changed by us: a small piece, turned into our own mountains.
+
+- [3D Elevation Program](https://www.usgs.gov/3d-elevation-program) by U.S. Geological Survey
+- [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen and the Registry of Open Data on AWS
+
+## Sound
+
+### Recordings
+
+Licence: [Sonniss GDC licence](https://sonniss.com/gdc-bundle-license), royalty-free in games.
+Changed by us: cut, layered and reworked into our own sounds.
+Guns, handling, footsteps, water, cloth, impacts, explosions, weather, harbours, factories and tone colours. The packs in `public/sound/` are licensed for this game only: they may not be taken out and passed on as sounds.
+By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan.
+
+- [GDC Audio Bundles, 2015 to 2024](https://sonniss.com/gameaudiogdc) by Sonniss and the makers named above
+
+### Cries of soldiers
+
+Licence: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Changed by us: cut, pitched and mixed with other recordings.
+
+- [11 male human pain/death sounds](https://opengameart.org/content/11-male-human-paindeath-sounds) by Michel Baradari
+
+### More cries of soldiers
+
+Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changed by us: cut, pitched and mixed with other recordings.
+
+- [Male grunts and yells](https://opengameart.org/content/male-gruntyelling-sounds) by HaelDB
+- [Female hurt grunts and groans](https://opengameart.org/content/female-hurt-grunts-groans) by Pixel Level Beginner
+
+### Strings, horns and drums
+
+Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changed by us: single notes our own score is played on.
+
+- [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios
+- [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios
+
+### The announcer
+
+Licence: [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+A voice made on our own machine. The model itself is not part of the game.
+
+- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad
+
+## Letters and code
+
+### Letters
+
+Licence: [SIL Open Font License 1.1](public/font/OFL.txt).
+Changed by us: only the signs we need, at the weights we need.
+
+- [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type
+- [Anybody](https://github.com/Etcetera-Type-Co/Anybody) by Tyler Finck, Etcetera Type Company
+- [Barlow Condensed](https://github.com/jpt/barlow) by Jeremy Tribby
+
+### Code
+
+Licence: MIT, its text is below.
+
+- [three.js](https://threejs.org) by the three.js authors
+- [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine
+- [Blood](https://github.com/anomalyco/blood) by Anomaly
+
+### The MIT licence
+
+For three.js: Copyright © 2010-2026 three.js authors. For Rocketbox: Copyright (c) Microsoft Corporation. For meshoptimizer: Copyright (c) 2016-2026 Arseny Kapoulkine. For Blood: Copyright (c) 2026 Anomaly.
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

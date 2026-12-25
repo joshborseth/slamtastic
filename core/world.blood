@@ -1,0 +1,621 @@
+/// A map as the rules know it: solids, uneven ground and ropes, and a grid that says what is near.
+/// All of it lies in one row of words, so the host hands over a world as one thing.
+namespace slam
+
+pub const WIDE: f32 = 0.34
+pub const FAR: f32 = 400.0
+/// The steepest ground one can walk up, as rise over run. About 48 degrees.
+pub const STEEP: f32 = 1.11
+/// What a ray says it hit when that was the ground, and when it was nothing.
+pub const ON_GROUND: u32 = 65534
+pub const ON_NOTHING: u32 = 65535
+/// No ground here.
+const PIT: f32 = -1000.0
+/// The list of a square starts with what only rays meet, then comes everything else in it, and then what is this near to it,
+/// so a body only asks the square under its middle.
+const NEAR: f32 = 0.85
+const HEAD: u64 = 24
+const BRUSH: u64 = 11
+const CELL: u64 = 5
+const ROPE: u64 = 7
+
+@repr(C) @derive(Copy)
+pub struct Hit { t: f32, nx: f32, ny: f32, nz: f32, brush: u32, hit: u32 }
+
+/// What the host says about a map as a whole: where play goes on, the squares of its ground, and how high the water stands.
+@repr(C) @derive(Copy)
+pub struct Area { x0: f32, z0: f32, x1: f32, z1: f32, gx: f32, gz: f32, step: f32, gnx: u32, gnz: u32, water: f32 }
+
+@derive(Copy)
+pub struct World {
+    solids: [u32], cells: [u32], items: [u32], land: [u32], lines: [u32]
+    count: u64, ropes: u64, x0: f32, z0: f32, size: f32, nx: i32, nz: i32
+    gx: f32, gz: f32, step: f32, gnx: u64, gnz: u64, water: f32, bottom: f32
+}
+
+fn fl(w: [u32], i: u64) -> f32 { std.f32.from_bits(w[i]) }
+
+/// Reads the front of a packed world.
+pub fn open(w: [u32]) -> World {
+    let h = w[0..HEAD]
+    let a = h[0].to_u64()
+    let b = h[1].to_u64()
+    let c = h[2].to_u64()
+    let d = h[3].to_u64()
+    let e = h[4].to_u64()
+    World {
+        solids: w[HEAD..a], cells: w[a..b], items: w[b..c], land: w[c..d], lines: w[d..e]
+        count: (a - HEAD) / BRUSH, ropes: (e - d) / ROPE, x0: fl(h, 5), z0: fl(h, 6), size: fl(h, 7), nx: h[8].to_i32(), nz: h[9].to_i32()
+        gx: fl(h, 10), gz: fl(h, 11), step: fl(h, 12), gnx: h[13].to_u64(), gnz: h[14].to_u64(), water: fl(h, 15), bottom: fl(h, 16)
+    }
+}
+
+pub fn World.solid(w: World, i: u32) -> Brush {
+    let o = i.to_u64() * BRUSH
+    let b = w.solids[o..o + BRUSH]
+    Brush { x0: fl(b, 0), y0: fl(b, 1), z0: fl(b, 2), x1: fl(b, 3), y1: fl(b, 4), z1: fl(b, 5), kind: b[6], flags: b[7], yaw: fl(b, 8), sin: fl(b, 9), cos: fl(b, 10) }
+}
+
+pub fn World.rope(w: World, i: u64) -> Rope {
+    let b = w.lines[i * ROPE..i * ROPE + ROPE]
+    Rope { ax: fl(b, 0), ay: fl(b, 1), az: fl(b, 2), bx: fl(b, 3), by: fl(b, 4), bz: fl(b, 5), long: fl(b, 6) }
+}
+
+/// Numbers of the solids a body with its middle at (x, z) could touch.
+pub fn World.near(w: World, x: f32, z: f32) -> [u32] {
+    let i = (x - w.x0) / w.size
+    let j = (z - w.z0) / w.size
+    let n = if i >= 0.0 && j >= 0.0 && i < w.nx.to_f32() && j < w.nz.to_f32() { j.to_i32() * w.nx + i.to_i32() } else { w.nx * w.nz }
+    let o = n.to_u64() * CELL
+    let c = w.cells[o..o + CELL]
+    w.items[c[4].to_u64()..c[2].to_u64()]
+}
+
+// ---- Packing ----
+
+/// Whether a solid comes within `far` of a rectangle on the plan.
+fn touches(b: Brush, x0: f32, z0: f32, x1: f32, z1: f32, far: f32) -> bool {
+    let mx = (b.x0 + b.x1) * 0.5
+    let mz = (b.z0 + b.z1) * 0.5
+    let hx = (b.x1 - b.x0) * 0.5
+    let hz = (b.z1 - b.z0) * 0.5
+    let cx = (x0 + x1) * 0.5 - mx
+    let cz = (z0 + z1) * 0.5 - mz
+    let rx = (x1 - x0) * 0.5 + far
+    let rz = (z1 - z0) * 0.5 + far
+    if b.kind == 6 {
+        let gx = hi(std.f32.abs(cx) - rx, 0.0)
+        let gz = hi(std.f32.abs(cz) - rz, 0.0)
+        return gx * gx + gz * gz < hx * hx
+    }
+    if b.kind != 5 { return std.f32.abs(cx) < rx + hx && std.f32.abs(cz) < rz + hz }
+    let s = std.f32.abs(b.sin)
+    let c = std.f32.abs(b.cos)
+    std.f32.abs(cx) < rx + hx * c + hz * s && std.f32.abs(cz) < rz + hx * s + hz * c
+        && std.f32.abs(cx * b.cos - cz * b.sin) < hx + rx * c + rz * s && std.f32.abs(cx * b.sin + cz * b.cos) < hz + rx * s + rz * c
+}
+
+/// The squares of the grid a solid could be near to: first and last along x, then along z. None when it is all outside.
+fn span(b: Brush, x0: f32, z0: f32, size: f32, nx: i32, nz: i32) -> (i32, i32, i32, i32) {
+    let mx = (b.x0 + b.x1) * 0.5
+    let mz = (b.z0 + b.z1) * 0.5
+    let hx = (b.x1 - b.x0) * 0.5
+    let hz = (b.z1 - b.z0) * 0.5
+    let ex = (if b.kind == 5 { hx * std.f32.abs(b.cos) + hz * std.f32.abs(b.sin) } else { hx }) + NEAR
+    let ez = (if b.kind == 5 { hx * std.f32.abs(b.sin) + hz * std.f32.abs(b.cos) } else if b.kind == 6 { hx } else { hz }) + NEAR
+    let last_x = nx.to_f32() - 1.0
+    let last_z = nz.to_f32() - 1.0
+    if mx + ex < x0 || mz + ez < z0 || mx - ex > x0 + size * nx.to_f32() || mz - ez > z0 + size * nz.to_f32() { return (0, -1, 0, -1) }
+    (cap((mx - ex - x0) / size, 0.0, last_x).to_i32(), cap((mx + ex - x0) / size, 0.0, last_x).to_i32(),
+        cap((mz - ez - z0) / size, 0.0, last_z).to_i32(), cap((mz + ez - z0) / size, 0.0, last_z).to_i32())
+}
+
+/// Puts a map into one row of words and returns how many it takes. Writes only if `out` has room for them.
+/// `ropes` holds two ends each, x, y, z and x, y, z.
+pub fn pack(brushes: [Brush], heights: [f32], ropes: [f32], area: [Area], mut out: [u32]) -> u32 {
+    let a = area[0]
+    let x0 = a.x0 - 4.0
+    let z0 = a.z0 - 4.0
+    let x1 = a.x1 + 4.0
+    let z1 = a.z1 + 4.0
+    if heights.len() > 0 {
+        x0 = lo(x0, a.gx)
+        z0 = lo(z0, a.gz)
+        x1 = hi(x1, a.gx + a.step * (a.gnx - 1).to_f32())
+        z1 = hi(z1, a.gz + a.step * (a.gnz - 1).to_f32())
+    }
+    let size = hi(2.0, hi(x1 - x0, z1 - z0) / 120.0)
+    let nx = std.f32.ceil((x1 - x0) / size).to_i32()
+    let nz = std.f32.ceil((z1 - z0) / size).to_i32()
+    let end_x = x0 + size * nx.to_f32()
+    let end_z = z0 + size * nz.to_f32()
+    let outer = (nx * nz).to_u64()
+
+    // First how much there is, then one pass that counts for every square and one that fills them in.
+    let total: u64 = 0
+    for n in 0..brushes.len() {
+        let b = turned(brushes[n])
+        let (i0, i1, j0, j1) = span(b, x0, z0, size, nx, nz)
+        for j in j0..j1 + 1 {
+            for i in i0..i1 + 1 {
+                let x = x0 + i.to_f32() * size
+                let z = z0 + j.to_f32() * size
+                if touches(b, x, z, x + size, z + size, reach(b)) { total += 1 }
+            }
+        }
+        if beyond(b, x0, z0, end_x, end_z) { total += 1 }
+    }
+    let at_cells = HEAD + brushes.len() * BRUSH
+    let at_items = at_cells + (outer + 1) * CELL
+    let at_land = at_items + total
+    let at_lines = at_land + heights.len()
+    let many = at_lines + ropes.len() / 6 * ROPE
+    if out.len() < many { return many.to_u32() }
+
+    for n in 0..many { out[n] = 0 }
+    out[0] = at_cells.to_u32()
+    out[1] = at_items.to_u32()
+    out[2] = at_land.to_u32()
+    out[3] = at_lines.to_u32()
+    out[4] = many.to_u32()
+    let head: [f32; 3] = [x0, z0, size]
+    for n in 0..3 { out[5 + n] = head[n].to_bits() }
+    out[8] = nx.to_u32()
+    out[9] = nz.to_u32()
+    out[10] = a.gx.to_bits()
+    out[11] = a.gz.to_bits()
+    out[12] = a.step.to_bits()
+    out[13] = if heights.len() > 0 { a.gnx } else { 0 }
+    out[14] = if heights.len() > 0 { a.gnz } else { 0 }
+    out[15] = a.water.to_bits()
+    // Whoever gets below this has left the map.
+    let bottom: f32 = -5.5
+    for n in 0..heights.len() { if heights[n] - 3.0 < bottom { bottom = heights[n] - 3.0 } }
+    out[16] = bottom.to_bits()
+
+    for n in 0..brushes.len() {
+        let b = turned(brushes[n])
+        let o = HEAD + n * BRUSH
+        let row: [f32; 6] = [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1]
+        for k in 0..6 { out[o + k] = row[k].to_bits() }
+        out[o + 6] = b.kind
+        out[o + 7] = b.flags
+        out[o + 8] = b.yaw.to_bits()
+        out[o + 9] = b.sin.to_bits()
+        out[o + 10] = b.cos.to_bits()
+    }
+    for n in 0..heights.len() { out[at_land + n] = heights[n].to_bits() }
+    for n in 0..ropes.len() / 6 {
+        let dx = ropes[n * 6 + 3] - ropes[n * 6]
+        let dy = ropes[n * 6 + 4] - ropes[n * 6 + 1]
+        let dz = ropes[n * 6 + 5] - ropes[n * 6 + 2]
+        for k in 0..6 { out[at_lines + n * ROPE + k] = ropes[n * 6 + k].to_bits() }
+        out[at_lines + n * ROPE + 6] = std.f32.sqrt(dx * dx + dy * dy + dz * dz).to_bits()
+    }
+
+    // A square's list starts with what lies in it, for rays. What is only near to it follows, for bodies.
+    for round in 0..2 {
+        for n in 0..brushes.len() {
+            let b = turned(brushes[n])
+            let (i0, i1, j0, j1) = span(b, x0, z0, size, nx, nz)
+            for j in j0..j1 + 1 {
+                for i in i0..i1 + 1 {
+                    let x = x0 + i.to_f32() * size
+                    let z = z0 + j.to_f32() * size
+                    if !touches(b, x, z, x + size, z + size, reach(b)) { continue }
+                    let c = at_cells + (j * nx + i).to_u64() * CELL
+                    let k: u64 = if b.flags & SHOT != 0 { 4 } else if touches(b, x, z, x + size, z + size, 0.01) { 1 } else { 2 }
+                    if round == 1 { out[at_items + out[c + k].to_u64()] = n.to_u32() }
+                    out[c + k] = out[c + k] + 1
+                }
+            }
+            if beyond(b, x0, z0, end_x, end_z) {
+                let c = at_cells + outer * CELL
+                let k: u64 = if b.flags & SHOT != 0 { 4 } else { 1 }
+                if round == 1 { out[at_items + out[c + k].to_u64()] = n.to_u32() }
+                out[c + k] = out[c + k] + 1
+            }
+        }
+        if round == 1 { break }
+        let from: u32 = 0
+        for n in 0..outer + 1 {
+            let c = at_cells + n * CELL
+            let shots = out[c + 4]
+            let inside = out[c + 1]
+            let beside = out[c + 2]
+            out[c] = from
+            out[c + 4] = from
+            out[c + 1] = from + shots
+            out[c + 2] = from + shots + inside
+            from += shots + inside + beside
+        }
+    }
+
+    // How high the ground gets in each square, so a ray above it can pass on.
+    for j in 0..nz {
+        for i in 0..nx {
+            let top = PIT
+            if heights.len() > 0 {
+                let u0 = cap(std.f32.floor((x0 + i.to_f32() * size - a.gx) / a.step), 0.0, (a.gnx - 1).to_f32()).to_u64()
+                let u1 = cap(std.f32.ceil((x0 + (i + 1).to_f32() * size - a.gx) / a.step), 0.0, (a.gnx - 1).to_f32()).to_u64()
+                let v0 = cap(std.f32.floor((z0 + j.to_f32() * size - a.gz) / a.step), 0.0, (a.gnz - 1).to_f32()).to_u64()
+                let v1 = cap(std.f32.ceil((z0 + (j + 1).to_f32() * size - a.gz) / a.step), 0.0, (a.gnz - 1).to_f32()).to_u64()
+                for v in v0..v1 + 1 { for u in u0..u1 + 1 { if heights[v * a.gnx.to_u64() + u] > top { top = heights[v * a.gnx.to_u64() + u] } } }
+            }
+            out[at_cells + (j * nx + i).to_u64() * CELL + 3] = top.to_bits()
+        }
+    }
+    many.to_u32()
+}
+
+/// The same solid with the sine and cosine of its turn filled in.
+fn turned(b: Brush) -> Brush {
+    let r = b
+    r.sin = if b.kind == 5 { std.f32.sin(b.yaw) } else { 0.0 }
+    r.cos = if b.kind == 5 { std.f32.cos(b.yaw) } else { 1.0 }
+    r
+}
+
+/// How far from a square a solid still matters to it.
+fn reach(b: Brush) -> f32 { if b.flags & SHOT != 0 { 0.01 } else { NEAR } }
+
+/// Whether a solid sticks out of the grid, or comes near to its edge.
+fn beyond(b: Brush, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+    let mx = (b.x0 + b.x1) * 0.5
+    let mz = (b.z0 + b.z1) * 0.5
+    let r = NEAR + (if b.kind == 5 { len2(b.x1 - b.x0, b.z1 - b.z0) * 0.5 } else { 0.0 })
+    let ex = r + (if b.kind == 5 { 0.0 } else { (b.x1 - b.x0) * 0.5 })
+    let ez = r + (if b.kind == 5 { 0.0 } else if b.kind == 6 { (b.x1 - b.x0) * 0.5 } else { (b.z1 - b.z0) * 0.5 })
+    mx - ex < x0 || mz - ez < z0 || mx + ex > x1 || mz + ez > z1
+}
+
+// ---- Ground ----
+
+/// How high the ground is at (x, z), or -1000 where there is none. Every square is two triangles that meet
+/// on the line from its corner at high x to its corner at high z.
+pub fn World.land_at(w: World, x: f32, z: f32) -> f32 {
+    if w.land.len() == 0 { return PIT }
+    let fx = (x - w.gx) / w.step
+    let fz = (z - w.gz) / w.step
+    if !(fx >= 0.0 && fz >= 0.0 && fx < (w.gnx - 1).to_f32() && fz < (w.gnz - 1).to_f32()) { return PIT }
+    let i = fx.to_u64()
+    let j = fz.to_u64()
+    let u = fx - i.to_f32()
+    let v = fz - j.to_f32()
+    let o = j * w.gnx + i
+    let b = fl(w.land, o + 1)
+    let c = fl(w.land, o + w.gnx)
+    let y = if u + v < 1.0 {
+        let a = fl(w.land, o)
+        a + (b - a) * u + (c - a) * v
+    } else {
+        let d = fl(w.land, o + w.gnx + 1)
+        d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
+    }
+    if y == y { y } else { PIT }
+}
+
+/// How the ground rises toward +x and +z at (x, z).
+pub fn World.lean_at(w: World, x: f32, z: f32) -> (f32, f32) {
+    if w.land.len() == 0 { return (0.0, 0.0) }
+    let fx = (x - w.gx) / w.step
+    let fz = (z - w.gz) / w.step
+    if !(fx >= 0.0 && fz >= 0.0 && fx < (w.gnx - 1).to_f32() && fz < (w.gnz - 1).to_f32()) { return (0.0, 0.0) }
+    let i = fx.to_u64()
+    let j = fz.to_u64()
+    let o = j * w.gnx + i
+    let b = fl(w.land, o + 1)
+    let c = fl(w.land, o + w.gnx)
+    let (gx, gz) = if fx - i.to_f32() + fz - j.to_f32() < 1.0 {
+        let a = fl(w.land, o)
+        ((b - a) / w.step, (c - a) / w.step)
+    } else {
+        let d = fl(w.land, o + w.gnx + 1)
+        ((d - c) / w.step, (d - b) / w.step)
+    }
+    if gx == gx && gz == gz { (gx, gz) } else { (0.0, 0.0) }
+}
+
+/// Follows a ray over the ground from `from` to `to`, square by square, and returns where it goes in, or FAR times two.
+fn World.strike_land(w: World, r: Ray, from: f32, to: f32) -> f32 {
+    let none = FAR * 2.0
+    let last = r.oy + r.dy * from - w.land_at(r.ox + r.dx * from, r.oz + r.dz * from)
+    // A ray that starts right on the ground is above it.
+    if last < 0.0 && last > -0.02 { last = 0.0 }
+    let t = from
+    let sx: f32 = if r.dx > 0.0 { 1.0 } else { 0.0 }
+    let sz: f32 = if r.dz > 0.0 { 1.0 } else { 0.0 }
+    let sum = r.dx + r.dz
+    for n in 0..400 {
+        // The next line between two triangles: along x, along z, or across a square.
+        let m = t + 0.0005
+        let fx = (r.ox + r.dx * m - w.gx) / w.step
+        let fz = (r.oz + r.dz * m - w.gz) / w.step
+        let next = to
+        if std.f32.abs(r.dx) > 0.00001 { next = lo(next, (w.gx + (std.f32.floor(fx) + sx) * w.step - r.ox) * r.ix) }
+        if std.f32.abs(r.dz) > 0.00001 { next = lo(next, (w.gz + (std.f32.floor(fz) + sz) * w.step - r.oz) * r.iz) }
+        if std.f32.abs(sum) > 0.00001 {
+            let across = std.f32.floor(fx + fz) + (if sum > 0.0 { 1.0 } else { 0.0 })
+            next = lo(next, (across * w.step + w.gx + w.gz - r.ox - r.oz) / sum)
+        }
+        if next < m { next = lo(m, to) }
+        let now = r.oy + r.dy * next - w.land_at(r.ox + r.dx * next, r.oz + r.dz * next)
+        if last >= 0.0 && now < 0.0 && now > -400.0 && last < 400.0 { return t + (next - t) * last / (last - now) }
+        if next >= to { return none }
+        last = now
+        t = next
+    }
+    none
+}
+
+// ---- Bodies ----
+
+/// Where (x, z) is for a turned box, seen from its middle along its own sides.
+pub fn within_turn(b: Brush, x: f32, z: f32) -> (f32, f32) {
+    let dx = x - (b.x0 + b.x1) * 0.5
+    let dz = z - (b.z0 + b.z1) * 0.5
+    (dx * b.cos - dz * b.sin, dx * b.sin + dz * b.cos)
+}
+
+/// How high the solid is above (x, z).
+pub fn top_at(b: Brush, x: f32, z: f32) -> f32 {
+    let rise = b.y1 - b.y0
+    match b.kind {
+        1 => b.y0 + rise * cap((x - b.x0) / (b.x1 - b.x0), 0.0, 1.0)
+        2 => b.y0 + rise * cap((b.x1 - x) / (b.x1 - b.x0), 0.0, 1.0)
+        3 => b.y0 + rise * cap((z - b.z0) / (b.z1 - b.z0), 0.0, 1.0)
+        4 => b.y0 + rise * cap((b.z1 - z) / (b.z1 - b.z0), 0.0, 1.0)
+        _ => b.y1
+    }
+}
+
+/// Whether a body with its middle at (x, z) is over, in or under the solid.
+pub fn over(b: Brush, x: f32, z: f32) -> bool {
+    if b.kind < 5 { return x + WIDE > b.x0 && x - WIDE < b.x1 && z + WIDE > b.z0 && z - WIDE < b.z1 }
+    let half = (b.x1 - b.x0) * 0.5
+    let (lx, lz) = within_turn(b, x, z)
+    if b.kind == 6 { return lx * lx + lz * lz < (half + WIDE) * (half + WIDE) }
+    std.f32.abs(lx) < half + WIDE && std.f32.abs(lz) < (b.z1 - b.z0) * 0.5 + WIDE
+}
+
+/// Which side of a solid a body at (x, z) is on: how far off that side it is, less than nothing when inside,
+/// the way the side faces, and whether the body is in front of it and not past its end.
+pub fn side_of(b: Brush, x: f32, z: f32) -> (f32, f32, f32, bool) {
+    let half = (b.x1 - b.x0) * 0.5
+    let (lx, lz) = within_turn(b, x, z)
+    if b.kind == 6 {
+        let d = len2(lx, lz)
+        if d < 0.001 { return (0.0 - half - WIDE, 1.0, 0.0, true) }
+        return (d - half - WIDE, lx / d, lz / d, true)
+    }
+    let gx = std.f32.abs(lx) - half - WIDE
+    let gz = std.f32.abs(lz) - (b.z1 - b.z0) * 0.5 - WIDE
+    if gx > gz {
+        let s: f32 = if lx < 0.0 { -1.0 } else { 1.0 }
+        return (gx, s * b.cos, 0.0 - s * b.sin, gz < 0.0)
+    }
+    let s: f32 = if lz < 0.0 { -1.0 } else { 1.0 }
+    (gz, s * b.sin, s * b.cos, gx < 0.0)
+}
+
+/// Whether a body of height `h` fits with its feet at (x, y, z).
+pub fn fits(w: World, x: f32, y: f32, z: f32, h: f32) -> bool {
+    if y < w.land_at(x, z) - 0.03 { return false }
+    for i in w.near(x, z) {
+        let b = w.solid(i)
+        if y + h > b.y0 && over(b, x, z) && y < top_at(b, x, z) - 0.002 { return false }
+    }
+    true
+}
+
+// ---- Rays ----
+
+@derive(Copy)
+struct Ray { ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, ix: f32, iy: f32, iz: f32 }
+
+fn over_one(d: f32) -> f32 { 1.0 / (if std.f32.abs(d) < 0.000001 { 0.000001 } else { d }) }
+
+/// Shortens `best` if the ray meets the solid before that.
+fn strike(b: Brush, r: Ray, i: u32, skip: u32, mut best: Hit) {
+    if b.kind == 6 {
+        strike_round(b, r, i, skip, mut best)
+        return
+    }
+    let q = r
+    let x0 = b.x0
+    let x1 = b.x1
+    let z0 = b.z0
+    let z1 = b.z1
+    if b.kind == 5 {
+        // For a turned box the ray turns the other way.
+        let (lx, lz) = within_turn(b, r.ox, r.oz)
+        q.ox = lx
+        q.oz = lz
+        q.dx = r.dx * b.cos - r.dz * b.sin
+        q.dz = r.dx * b.sin + r.dz * b.cos
+        q.ix = over_one(q.dx)
+        q.iz = over_one(q.dz)
+        x1 = (b.x1 - b.x0) * 0.5
+        z1 = (b.z1 - b.z0) * 0.5
+        x0 = 0.0 - x1
+        z0 = 0.0 - z1
+    }
+    let ax = (x0 - q.ox) * q.ix
+    let bx = (x1 - q.ox) * q.ix
+    let ay = (b.y0 - q.oy) * q.iy
+    let by = (b.y1 - q.oy) * q.iy
+    let az = (z0 - q.oz) * q.iz
+    let bz = (z1 - q.oz) * q.iz
+    let tx = lo(ax, bx)
+    let ty = lo(ay, by)
+    let tz = lo(az, bz)
+    let near = hi(hi(tx, ty), tz)
+    let far = lo(lo(hi(ax, bx), hi(ay, by)), hi(az, bz))
+    if near > far || far < 0.0 || near > best.t || b.flags & skip != 0 { return }
+    if b.kind != 0 && b.kind != 5 {
+        // A ramp is its box, cut by the slope. Height above the slope is linear along the ray.
+        let run_x = b.x1 - b.x0
+        let run_z = b.z1 - b.z0
+        let rise = b.y1 - b.y0
+        let gx: f32 = if b.kind == 1 { rise / run_x } else if b.kind == 2 { 0.0 - rise / run_x } else { 0.0 }
+        let gz: f32 = if b.kind == 3 { rise / run_z } else if b.kind == 4 { 0.0 - rise / run_z } else { 0.0 }
+        let bx0: f32 = if b.kind == 2 { b.x1 } else { b.x0 }
+        let bz0: f32 = if b.kind == 4 { b.z1 } else { b.z0 }
+        let above = r.oy - b.y0 - (r.ox - bx0) * gx - (r.oz - bz0) * gz
+        let rate = r.dy - r.dx * gx - r.dz * gz
+        let enter = hi(near, 0.0)
+        if above + rate * enter > 0.0 {
+            if rate >= 0.0 { return }
+            let t = above / (0.0 - rate)
+            if t > far || t > best.t { return }
+            let l = std.f32.sqrt(1.0 + gx * gx + gz * gz)
+            best = Hit { t, nx: 0.0 - gx / l, ny: 1.0 / l, nz: 0.0 - gz / l, brush: i, hit: 1 }
+            return
+        }
+    }
+    if near < 0.0 { return }
+    let nx: f32 = 0.0
+    let ny: f32 = 0.0
+    let nz: f32 = 0.0
+    if near == tx { nx = if q.ix > 0.0 { -1.0 } else { 1.0 } }
+    else if near == ty { ny = if q.iy > 0.0 { -1.0 } else { 1.0 } }
+    else { nz = if q.iz > 0.0 { -1.0 } else { 1.0 } }
+    best = Hit { t: near, nx: nx * b.cos + nz * b.sin, ny, nz: nz * b.cos - nx * b.sin, brush: i, hit: 1 }
+}
+
+fn strike_round(b: Brush, r: Ray, i: u32, skip: u32, mut best: Hit) {
+    let rad = (b.x1 - b.x0) * 0.5
+    let fx = r.ox - (b.x0 + b.x1) * 0.5
+    let fz = r.oz - (b.z0 + b.z1) * 0.5
+    let a = r.dx * r.dx + r.dz * r.dz
+    let c = fx * fx + fz * fz - rad * rad
+    let ay = (b.y0 - r.oy) * r.iy
+    let by = (b.y1 - r.oy) * r.iy
+    let ty = lo(ay, by)
+    let in_r = 0.0 - FAR
+    let out_r = FAR * 2.0
+    if a < 0.0000001 { if c > 0.0 { return } }
+    else {
+        let k = fx * r.dx + fz * r.dz
+        let d = k * k - a * c
+        if d < 0.0 { return }
+        let s = std.f32.sqrt(d)
+        in_r = (0.0 - k - s) / a
+        out_r = (0.0 - k + s) / a
+    }
+    let near = hi(in_r, ty)
+    if near > lo(out_r, hi(ay, by)) || near < 0.0 || near > best.t || b.flags & skip != 0 { return }
+    best = if near == in_r { Hit { t: near, nx: (fx + r.dx * near) / rad, ny: 0.0, nz: (fz + r.dz * near) / rad, brush: i, hit: 1 } }
+    else { Hit { t: near, nx: 0.0, ny: if r.iy > 0.0 { -1.0 } else { 1.0 }, nz: 0.0, brush: i, hit: 1 } }
+}
+
+/// The nearest thing along a ray. `skip` holds the flags of solids to ignore.
+pub fn cast(w: World, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, max: f32, skip: u32) -> Hit {
+    let best = Hit { t: max, nx: 0.0, ny: 0.0, nz: 0.0, brush: ON_NOTHING, hit: 0 }
+    let r = Ray { ox, oy, oz, dx, dy, dz, ix: over_one(dx), iy: over_one(dy), iz: over_one(dz) }
+    let ax = (w.x0 - ox) * r.ix
+    let bx = (w.x0 + w.size * w.nx.to_f32() - ox) * r.ix
+    let az = (w.z0 - oz) * r.iz
+    let bz = (w.z0 + w.size * w.nz.to_f32() - oz) * r.iz
+    let enter = hi(hi(lo(ax, bx), lo(az, bz)), 0.0)
+    let leave = lo(lo(hi(ax, bx), hi(az, bz)), max)
+    if enter < leave {
+        let i = cap((ox + dx * enter - w.x0) / w.size, 0.0, w.nx.to_f32() - 1.0).to_i32()
+        let j = cap((oz + dz * enter - w.z0) / w.size, 0.0, w.nz.to_f32() - 1.0).to_i32()
+        let si: i32 = if dx > 0.0 { 1 } else { -1 }
+        let sj: i32 = if dz > 0.0 { 1 } else { -1 }
+        let tx = (w.x0 + (if dx > 0.0 { i + 1 } else { i }).to_f32() * w.size - ox) * r.ix
+        let tz = (w.z0 + (if dz > 0.0 { j + 1 } else { j }).to_f32() * w.size - oz) * r.iz
+        if std.f32.abs(dx) < 0.000001 { tx = FAR * 9.0 }
+        if std.f32.abs(dz) < 0.000001 { tz = FAR * 9.0 }
+        let t = enter
+        loop {
+            let o = (j * w.nx + i).to_u64() * CELL
+            let c = w.cells[o..o + CELL]
+            // Most of what stands in a square is above or below the ray while it crosses.
+            let ya = oy + dy * t
+            let yb = oy + dy * lo(lo(tx, tz), leave)
+            let low = lo(ya, yb) - 0.01
+            let high = hi(ya, yb) + 0.01
+            for n in w.items[c[0].to_u64()..c[1].to_u64()] {
+                let k = n.to_u64() * BRUSH
+                if fl(w.solids, k + 1) < high && fl(w.solids, k + 4) > low { strike(w.solid(n), r, n, skip, mut best) }
+            }
+            let out = lo(lo(lo(tx, tz), leave), best.t)
+            if out > t && lo(oy + dy * t, oy + dy * out) < std.f32.from_bits(c[3]) {
+                let g = w.strike_land(r, t, out)
+                if g <= best.t {
+                    let (gx, gz) = w.lean_at(ox + dx * g, oz + dz * g)
+                    let l = std.f32.sqrt(1.0 + gx * gx + gz * gz)
+                    best = Hit { t: g, nx: 0.0 - gx / l, ny: 1.0 / l, nz: 0.0 - gz / l, brush: ON_GROUND, hit: 1 }
+                }
+            }
+            if best.t <= out || out >= leave { break }
+            t = out
+            if tx < tz {
+                i += si
+                tx += w.size * std.f32.abs(r.ix)
+            } else {
+                j += sj
+                tz += w.size * std.f32.abs(r.iz)
+            }
+            if i < 0 || j < 0 || i >= w.nx || j >= w.nz { break }
+        }
+    }
+    if enter > 0.0 || leave < max && best.t > leave {
+        let o = (w.nx * w.nz).to_u64() * CELL
+        for n in w.items[w.cells[o].to_u64()..w.cells[o + 1].to_u64()] { strike(w.solid(n), r, n, skip, mut best) }
+    }
+    best
+}
+
+/// Whether nothing blocks the way between two points.
+pub fn sees(w: World, ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> bool {
+    let dx = bx - ax
+    let dy = by - ay
+    let dz = bz - az
+    let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+    if d < 0.01 { return true }
+    cast(w, ax, ay, az, dx / d, dy / d, dz / d, d, THIN | CLIP).hit == 0
+}
+
+/// Moves something round and small that bounces and rolls. Returns how hard it hit, or 0.
+pub fn bounce(w: World, mut x: f32, mut y: f32, mut z: f32, mut vx: f32, mut vy: f32, mut vz: f32, r: f32, keep: f32) -> f32 {
+    let hard = flight(w, mut x, mut y, mut z, mut vx, mut vy, mut vz, r, keep)
+    // What rolls lies on the floor with its underside, not with its middle.
+    let under = cast(w, x, y, z, 0.0, -1.0, 0.0, r, CLIP)
+    if under.hit == 1 { y += r - under.t }
+    hard
+}
+
+fn flight(w: World, mut x: f32, mut y: f32, mut z: f32, mut vx: f32, mut vy: f32, mut vz: f32, r: f32, keep: f32) -> f32 {
+    vy -= 16.0 * DT
+    let left: f32 = DT
+    let hard: f32 = 0.0
+    for i in 0..3 {
+        let speed = std.f32.sqrt(vx * vx + vy * vy + vz * vz)
+        if speed < 0.05 { return hard }
+        let dx = vx / speed
+        let dy = vy / speed
+        let dz = vz / speed
+        let h = cast(w, x, y, z, dx, dy, dz, speed * left + r, CLIP)
+        if h.hit == 0 {
+            x += vx * left
+            y += vy * left
+            z += vz * left
+            return hard
+        }
+        let go = hi(h.t - r, 0.0)
+        x += dx * go + h.nx * 0.002
+        y += dy * go + h.ny * 0.002
+        z += dz * go + h.nz * 0.002
+        left = hi(left - go / speed, 0.0)
+        let into = vx * h.nx + vy * h.ny + vz * h.nz
+        hard = hi(hard, 0.0 - into)
+        vx = (vx - (1.0 + keep) * into * h.nx) * 0.86
+        vy = (vy - (1.0 + keep) * into * h.ny) * 0.86
+        vz = (vz - (1.0 + keep) * into * h.nz) * 0.86
+        if h.ny > 0.5 && std.f32.abs(vy) < 0.7 { vy = 0.0 }
+    }
+    hard
+}

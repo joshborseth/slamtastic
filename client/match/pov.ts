@@ -1,0 +1,71 @@
+/** Looks out of somebody else's eyes, with their hands, their gun and their colours. */
+import * as L from '../../shared/layout.ts'
+import type { Happening } from '../../shared/net.ts'
+import type { Game } from '../game.ts'
+import { Hands, type HandsState } from '../gfx/hands.ts'
+import { ropeFrom } from '../gfx/hands/ride.ts'
+import { core as coreModel, grenade, OURS, THEIRS } from '../gfx/things.ts'
+import { settings } from '../settings.ts'
+import { HandSounds } from '../sound/hands.ts'
+import { Feel } from './feel.ts'
+import type { Other } from './people.ts'
+import { BREAKER, ease, mix, part, turnBy, V } from './util.ts'
+
+const G = L.Gun, EYE = 0.14
+export class Pov {
+  readonly hands = new Hands(settings.look); private core = coreModel(1); readonly ready: Promise<void>
+  /** Whose eyes these are, or -1. */
+  seat = -1
+  private look = settings.look; private yaw = 0; private pitch = 0; private stairs = 0; private lastY = 0; private feel = new Feel(); private bolt = -1; private worn = ''; private h = 1.8; private readonly noise
+  constructor(private g: Game) {
+    this.noise = new HandSounds(g.sound); this.hands.ball.add(this.core); this.hands.nade.add(grenade(1)); this.ready = this.hands.carry([0], settings.look)
+    this.hands.root.visible = false; g.group.add(this.hands.root)
+  }
+  /** Puts on their gloves and takes their guns before anyone looks. */
+  dress(o: Other) {
+    const look = o.who?.look ?? settings.look, key = JSON.stringify(look), guns = [...new Set([o.seen?.gun ?? 0, o.who?.gun ?? 0, L.SIDEARM])]
+    this.look = look
+    if (key !== this.worn) { this.worn = key; void this.hands.wear(look) }
+    void this.hands.carry(guns, look)
+  }
+  enter(o: Other) { this.dress(o); this.core.userData.light.value = this.g.side(o.seat) === this.g.team ? OURS : THEIRS; this.seat = o.seat; this.yaw = o.yaw; this.pitch = o.man.doing.pitch; this.stairs = 0; this.lastY = o.at.y; this.feel.still(); this.bolt = -1; this.h = o.man.doing.h; this.noise.rest(); this.g.view.cut = true }
+  leave() { this.seat = -1; this.hands.root.visible = false }
+
+  frame(dt: number, o: Other) {
+    const g = this.g, d = o.man.doing, s = o.seen!, cam = g.view.camera, gun = g.rules.guns[d.gun] ?? g.rules.guns[0], speed = Math.hypot(d.forward, d.side)
+    const rise = o.at.y - this.lastY; if (d.ground && Math.abs(rise) > 0.05 && Math.abs(rise) < 0.6) this.stairs -= rise
+    this.stairs *= Math.exp(-dt * 14); this.lastY = o.at.y
+    // Heard over the wire the head turns in small steps. This takes them out without falling behind the aim.
+    const yaw = this.yaw + turnBy(this.yaw, o.yaw) * part(dt, 45), pitch = mix(this.pitch, d.pitch, part(dt, 32)), turnX = turnBy(this.yaw, yaw), turnY = pitch - this.pitch
+    this.yaw = yaw; this.pitch = pitch; this.h = mix(this.h, d.h, part(dt, 30))
+    const ads = d.ads, feel = this.feel, zip = (d.zip ?? 0) > 0, rope = zip ? g.map.zips?.[s.zip - 1] : undefined
+    feel.step(dt, { speed, side: d.side, up: s.vy, ground: d.ground, wall: d.wall, slide: d.slide, jet: d.jet, zip, ads, sprint: d.sprint }, g.fx.shake)
+    cam.position.set(o.at.x, o.at.y + this.h - EYE + this.stairs + feel.y, o.at.z); cam.rotation.set(pitch + feel.pitch, yaw + feel.yaw, feel.roll, 'YXZ')
+    g.view.setFov(settings.fov + feel.fov, mix(1, gun[G.zoom], ease(ads)))
+    if (this.bolt >= 0) { this.bolt += dt / 1.05; if (this.bolt > 1) this.bolt = -1 }
+    const h: HandsState = { gun: d.gun, ads, sprint: d.sprint, speed, ground: d.ground, slide: d.slide, wall: d.wall, jet: d.jet, carry: d.carry, work: d.work ? 0.5 : 0, reload: d.reload, empty: false, melee: d.melee, nade: d.nade, swap: d.swap, shot: o.shot, bolt: this.bolt, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, zip: zip ? 1 : 0, ...(rope ? ropeFrom(rope, false, cam) : null), team: s.team, cut: g.last?.match[L.Match.attack] !== s.team }
+    this.hands.update(dt, h, this.look, cam); this.noise.frame(dt, h)
+    const scoped = d.gun === 2 && ads > 0.9
+    g.eyes.scoped = scoped; g.eyes.lens(ads)
+    // Until their gun is here there is nothing to hold.
+    g.view.handsOn = this.hands.root.visible = s.alive && !scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null)
+  }
+  /** What they do themselves, as they saw and heard it. */
+  did(e: Happening) {
+    const g = this.g, s = g.sound, at = new V(e.x, e.y, e.z), o = g.people.get(e.a)
+    switch (e.kind) {
+      case L.E_SHOT: {
+        const from = this.hands.muzzle(new V(), g.view.camera, g.view.near), dir = at.clone().sub(from).normalize(), ads = o?.man.doing.ads ?? 0
+        if (o) o.shot = 0
+        this.hands.fired(ads); g.fx.shot(from, dir, e.b, true, ads); g.fx.tracer(from, at, e.b, false, true)
+        s.shot(e.b); g.news.landed(e.v, at, new V(e.nx, e.ny, e.nz), dir, e.b); if (e.b === 2) this.bolt = 0
+        break
+      }
+      case L.E_PELLET: { const from = this.hands.muzzle(new V(), g.view.camera, g.view.near); g.fx.tracer(from, at, BREAKER, false, true); g.news.landed(e.v, at, new V(e.nx, e.ny, e.nz), at.clone().sub(from).normalize(), BREAKER, false); break }
+      case L.E_JUMP: s.play('jump', { gain: 0.7 }); this.hands.hop(); this.feel.hop(); break
+      case L.E_BOOST: s.play('jeton', { gain: 0.8 }); break
+      case L.E_LAND: s.land(g.people.floor(at), { hard: e.v / 110 }); this.hands.landed(e.v / 10); this.feel.landed(e.v / 10); break
+      case L.E_SLIDE: s.slide(g.people.floor(at)); break
+    }
+  }
+}

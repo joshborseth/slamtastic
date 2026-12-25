@@ -1,0 +1,136 @@
+/** One match: the rules' memory, who sits where, and what each of them gets told. Runs on the server, and in the page for the range. */
+import { Core, Room } from './core.ts'
+import * as L from './layout.ts'
+import type { GameMap } from './map.ts'
+import { MAINS } from './modes.ts'
+import { packAll, packHappening, packNade, packSnapshot, type Command, type Happening } from './net.ts'
+
+const EVENTS = 128, NADES = 12, P = L.Player, W = L.PlayerWords
+type Seat = { cmds: Command[]; budget: number; quiet: number; last: Command; pending: Uint8Array[] }
+
+export class Sim {
+  private m: Room; private ps: Room; private past: Room; private pr: Room; private cmd: Room; private keys: Room; private ev: Room; private log: Room; private w: Room & { count: number }; private spots: Room & { count: number }; private gunRoom: Room
+  readonly seats: (Seat | null)[] = Array(8).fill(null)
+  readonly reloads: number[] = []; readonly raises: number[] = []; readonly mags: number[] = []
+  /** Everything that happened in the last step. */
+  events: Happening[] = []
+  constructor(readonly core: Core, readonly map: GameMap) {
+    this.m = core.room(L.MatchWords); this.ps = core.room(W * 8); this.past = core.room(L.PoseWords * 8 * 64); this.pr = core.room(L.ProjWords * NADES); this.cmd = core.room(L.CmdWords); this.keys = core.room(8)
+    this.ev = core.room(L.EventWords * EVENTS); this.log = core.room(1); this.w = core.world(map); this.spots = core.spots(map); this.gunRoom = core.room(L.GunWords)
+    for (let i = 0; i < L.GUNS; i++) { core.call.slam_gun(i, this.gunRoom.at, 1); this.reloads.push(this.gunRoom.f[L.Gun.reload]); this.raises.push(this.gunRoom.f[L.Gun.raise]); this.mags.push(this.gunRoom.u[L.Gun.mag]) }
+    this.face()
+  }
+  /** Nobody comes in with their nose at a crate: whoever would look at something near looks along the clearest way near by instead. */
+  private face() {
+    const hit = this.core.room(L.HitWords)
+    this.map.spots.forEach((s, i) => {
+      if (s.kind !== 1 && s.kind !== 6) return
+      const free = (yaw: number) => { this.core.call.slam_cast(this.w.at, this.w.count, s.at[0], s.at[1] + 1.62, s.at[2], -Math.sin(yaw), 0, -Math.cos(yaw), 25, L.CLIP, hit.at, 1); return hit.u[L.Hit.hit] ? hit.f[L.Hit.t] : 25 }
+      const wide = (yaw: number) => Math.min(...[-0.3, -0.15, 0, 0.15, 0.3].map(a => free(yaw + a)))
+      let best = wide(s.yaw), turn = 0
+      if (best > 4.5) return
+      for (let a = -2.4; a <= 2.4; a += 0.15) { const v = wide(s.yaw + a) - Math.abs(a) * 4; if (v > best + 0.5) { best = v; turn = a } }
+      this.spots.f[i * L.SpotWords + L.Spot.yaw] = s.yaw + turn
+    })
+    hit.free()
+  }
+  get(k: keyof typeof L.Match) { return L.MatchFloats.includes(L.Match[k]) ? this.m.f[L.Match[k]] : this.m.u[L.Match[k]] }
+  player(seat: number, k: keyof typeof L.Player) { const o = seat * W + P[k]; return L.PlayerFloats.includes(P[k]) ? this.ps.f[o] : this.ps.u[o] }
+
+  start(mode: number, limit: number, seconds: number, seed: number) {
+    this.m.u.fill(0); this.pr.u.fill(0); this.past.u.fill(0)
+    this.m.u[L.Match.mode] = mode; this.m.u[L.Match.limit] = limit; this.m.f[L.Match.clock] = seconds; this.m.u[L.Match.seed] = seed >>> 0 || 1; this.m.u[L.Match.attack] = seed & 1
+    for (let i = 0; i < 8; i++) {
+      const o = i * W, team = this.ps.u[o + P.team], main = this.ps.u[o + P.main], seq = this.ps.u[o + P.seq], on = this.seats[i] ? 1 : 0
+      this.ps.u.fill(0, o, o + W)
+      this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = main; this.ps.u[o + P.seq] = seq; this.ps.u[o + P.active] = on
+    }
+    this.log.u[0] = 0
+    this.core.call.slam_start(this.m.at, 1, this.ps.at, 8, this.pr.at, NADES, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
+    this.spread()
+  }
+  sit(seat: number, team: number, gun: number, late: boolean) {
+    this.seats[seat] = { cmds: [], budget: 4, quiet: 0, last: { seq: 0, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }, pending: [] }
+    const o = seat * W
+    this.ps.u.fill(0, o, o + W)
+    this.ps.u[o + P.team] = team; this.ps.u[o + P.main] = gun; this.ps.u[o + P.active] = 1
+    if (!late) return
+    this.log.u[0] = 0
+    this.core.call.slam_join(this.m.at, 1, this.ps.at, 8, this.spots.at, this.spots.count, this.w.at, this.w.count, seat, this.ev.at, EVENTS, this.log.at, 1)
+    this.spread()
+  }
+  stand(seat: number) {
+    this.seats[seat] = null; this.later.delete(seat)
+    const o = seat * W, held = this.m.u[L.Match.thing] === 1 && this.m.u[L.Match.thing_by] === seat
+    if (held) {
+      // The ball or the bomb stays where its carrier left.
+      this.m.u[L.Match.thing] = 2; this.m.u[L.Match.thing_by] = 99; this.m.u[L.Match.worker] = 99; this.m.f[L.Match.thing_t] = 0
+      for (let i = 0; i < 3; i++) this.m.f[L.Match.thing_vx + i] = 0
+    }
+    this.ps.u.fill(0, o, o + W)
+  }
+  /** Another gun: at once if nothing has started, otherwise the next time they come back. */
+  gun(seat: number, id: number) {
+    const o = seat * W, s = this.seats[seat]
+    if (!s || !MAINS.includes(id)) return
+    if (!this.ps.u[o + P.alive] || this.m.u[L.Match.phase] === 0 || this.m.u[L.Match.mode] === L.M_RANGE) { this.ps.u[o + P.main] = id; this.ps.u[o + P.ammo_a] = this.mags[id]; this.ps.f[o + P.reload_t] = 0; this.ps.f[o + P.swap_t] = 0.3 } else this.later.set(seat, id)
+  }
+  /** The range: stands a target up or lays it down until it is asked for again, somewhere else if told so. */
+  target(seat: number, up: boolean, to?: { at: readonly number[]; size: readonly number[] }) {
+    const o = seat * W, n = this.map.spots.flatMap((s, i) => (s.kind === 7 ? [i] : []))[seat - 1]
+    if (to && n !== undefined) this.spots.f.set([...to.at, 0, ...to.size], n * L.SpotWords + L.Spot.x)
+    if (!up) { this.ps.u[o + P.alive] = 0; this.ps.f[o + P.hp] = 0; this.ps.f[o + P.spawn_t] = 9999 } else if (!this.ps.u[o + P.alive]) this.ps.f[o + P.spawn_t] = 0; else this.ps.f[o + P.hp] = 100
+  }
+  /** Keeps the first countdown at its beginning. */
+  hold() { if (this.m.u[L.Match.phase] === 0 && this.m.u[L.Match.round] === 0) this.m.f[L.Match.phase_t] = 6 }
+  private later = new Map<number, number>()
+  team(seat: number, team: number) { this.ps.u[seat * W + P.team] = team }
+  input(seat: number, list: readonly Command[]) {
+    const s = this.seats[seat]
+    if (!s) return
+    for (const c of list) if (c.seq > (s.cmds.at(-1) ?? s.last).seq && s.cmds.length < 40) s.cmds.push(c)
+  }
+  private drive(seat: number, c: Command) {
+    const u = this.cmd.u, f = this.cmd.f
+    u[0] = c.seq; u[1] = c.keys; f[2] = c.mx; f[3] = c.my; f[4] = c.yaw; f[5] = c.pitch; f[6] = c.view
+    this.core.call.slam_drive(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.w.at, this.w.count, this.cmd.at, 1, seat, this.ev.at, EVENTS, this.log.at, 1)
+  }
+  tick() {
+    this.log.u[0] = 0
+    // Whoever goes first in a step has a tiny edge, so everyone takes turns at it.
+    const first = this.m.u[L.Match.tick] % 8
+    for (let k = 0; k < 8; k++) {
+      const i = (first + k) % 8, s = this.seats[i]
+      if (!s) continue
+      s.budget = Math.min(s.budget + 1, 10)
+      for (let n = s.cmds.length > 3 ? 2 : 1; n > 0 && s.cmds.length && s.budget > 0; n--, s.budget--) { s.last = s.cmds.shift()!; s.quiet = 0; this.drive(i, s.last) }
+      // Gone quiet: the body stays under the same laws, only nobody steers it.
+      if (++s.quiet > 20) this.drive(i, { ...s.last, keys: 0, mx: 0, my: 0 })
+      this.keys.u[i] = s.quiet > 20 ? 0 : s.last.keys
+    }
+    this.core.call.slam_tick(this.m.at, 1, this.ps.at, 8, this.past.at, 512, this.pr.at, NADES, this.keys.at, 8, this.spots.at, this.spots.count, this.w.at, this.w.count, this.ev.at, EVENTS, this.log.at, 1)
+    for (const [seat, id] of this.later) if (!this.ps.u[seat * W + P.alive]) { this.ps.u[seat * W + P.main] = id; this.later.delete(seat) }
+    this.spread()
+  }
+  private spread() {
+    const n = this.log.u[0], f = this.ev.f, u = this.ev.u, packed: Uint8Array[] = []
+    this.events = []
+    for (let i = 0; i < n; i++) {
+      const o = i * L.EventWords
+      this.events.push({ kind: u[o], a: u[o + 1], b: u[o + 2], v: u[o + 3], x: f[o + 4], y: f[o + 5], z: f[o + 6], nx: f[o + 7], ny: f[o + 8], nz: f[o + 9] })
+      packed.push(packHappening(f, u, o))
+    }
+    if (n) for (const s of this.seats) if (s && s.pending.length < 400) s.pending.push(...packed)
+  }
+  /** What each seat hears after a step. */
+  *news(): Generator<[number, Uint8Array]> {
+    const nades: Uint8Array[] = [], bytes = new Uint8Array(this.core.mem.buffer), all = packAll(bytes.subarray(this.m.at, this.m.at + L.MatchWords * 4), this.ps.f, this.ps.u, this.reloads, this.raises)
+    for (let k = 0; k < NADES; k++) if (this.pr.u[k * L.ProjWords]) nades.push(packNade(this.pr.f, k * L.ProjWords, k))
+    for (let i = 0; i < 8; i++) {
+      const s = this.seats[i]
+      if (!s) continue
+      const own = this.ps.at + i * W * 4
+      yield [i, packSnapshot(this.m.u[L.Match.tick], s.last.seq, s.cmds.length, bytes.subarray(own, own + W * 4), all, s.pending.splice(0, 200), nades)]
+    }
+  }
+}

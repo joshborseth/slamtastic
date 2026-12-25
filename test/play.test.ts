@@ -1,0 +1,142 @@
+/** Whole matches, played by the test brain at full speed, and the promise that page and server walk the same way. */
+import { beforeEach, expect, test } from 'bun:test'
+import { Heard, Sent } from '../shared/changes.ts'
+import { Core } from '../shared/core.ts'
+import * as L from '../shared/layout.ts'
+import { MAPS } from '../shared/maps/index.ts'
+import { MAINS, mapOf, setupFor } from '../shared/modes.ts'
+import { packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
+import { Sim } from '../shared/sim.ts'
+import { Brain, Ground } from '../tools/brain.ts'
+import { solidsOf, type GameMap } from '../shared/map.ts'
+import { proof } from './proof.ts'
+
+const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
+const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable'], P = L.Player, PLACES = Object.keys(MAPS), FIELDS = PLACES.filter(id => id !== 'range' && !mapOf(id).of)
+const grounds = new Map(PLACES.map(id => [id, new Ground(Core.now(rules), id)]))
+// Test players throw dice. Here they throw the same ones every time (SEED=n for others).
+let dice = 1
+Math.random = () => (dice = (dice * 48271) % 2147483647) / 2147483647
+beforeEach(() => { dice = Number(process.env.SEED ?? 7) * 7919 })
+/** Over the wire and back, as in a real match. */
+const wire = (c: Command) => readCommands(packCommands([c]))!
+
+test('what goes over a line is small, and whole again at the other end', () => {
+  const id = FIELDS[0], sim = new Sim(Core.now(rules), mapOf(id)), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), ends = NAMES.map(() => ({ sent: new Sent(), heard: new Heard() }))
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(L.M_ZONE, 200, 300, 3)
+  let whole = 0, small = 0
+  for (let n = 0; n < 3600; n++) {
+    sim.tick()
+    // Somebody leaves and comes back, one gets nothing for a while, and one has a new line.
+    if (n === 1500) sim.stand(5); if (n === 1800) sim.sit(5, 1, 0, true); if (n === 2400) ends[3] = { sent: new Sent(), heard: new Heard() }
+    for (const [i, d] of sim.news()) {
+      const snap = readSnapshot(d.buffer as ArrayBuffer)
+      sim.input(i, wire(brains[i].think(snap, { mode: L.M_ZONE, map: id, seat: i, warm: false })))
+      if (i === 2 && n % 700 < 90) continue
+      const line = ends[i].sent.pack(d), back = new Uint8Array(ends[i].heard.read(line)); whole += d.length; small += line.length
+      if (Buffer.compare(back, d)) throw new Error(`seat ${i} got something else at step ${n}`)
+    }
+  }
+  expect(small / whole).toBeLessThan(0.35)
+})
+
+for (const id of FIELDS) for (const mode of [L.M_ZONE, L.M_FUSE, L.M_DUNK]) test(`a full match of mode ${mode} on ${id} ends by the rules`, () => {
+  const map = mapOf(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, grounds.get(id)!)), s = { ...setupFor(mode, id), ...(mode !== L.M_FUSE && { minutes: 4 }) }
+  NAMES.forEach((_, i) => sim.sit(i, i & 1, MAINS[i % 6], false)); sim.start(mode, s.limit, s.minutes * 60, 12345 + mode)
+  let over = 0, kills = 0
+  for (let n = 0; n < 60 * 60 * 20 && !over; n++) {
+    sim.tick()
+    for (const e of sim.events) { if (e.kind === L.E_OVER) over = n; if (e.kind === L.E_KILL) kills++ }
+    for (const [i, d] of sim.news()) {
+      const snap = readSnapshot(d.buffer as ArrayBuffer)
+      if (n % 30 === 0) for (const p of snap.seen) if (p.alive) {
+        expect(p.x).toBeWithin(map.bounds[0] - 4, map.bounds[2] + 4); expect(p.z).toBeWithin(map.bounds[1] - 4, map.bounds[3] + 4); expect(p.y).toBeWithin(-7, 24); expect(p.hp).toBeWithin(1, 101)
+      }
+      sim.input(i, wire(brains[i].think(snap, { mode, map: id, seat: i, warm: false })))
+    }
+  }
+  expect(over).toBeGreaterThan(0)
+  expect(kills).toBeGreaterThan(10)
+  const a = sim.get('score_a'), b = sim.get('score_b'), won = sim.get('winner')
+  expect(won).toBe(a > b ? 0 : b > a ? 1 : 2)
+  if (mode !== L.M_FUSE) expect(over / 60).toBeLessThan(s.minutes * 60 + 135)
+  if (mode === L.M_FUSE) expect(Math.max(a, b)).toBe(s.limit)
+}, 60000)
+
+for (const id of FIELDS) for (const saved of [false, true]) test(`the core on ${id} is planted and ${saved ? 'defused' : 'goes off'}`, () => {
+  // One against one, and nobody sees the other, so both only do their work.
+  const map = mapOf(id), sim = new Sim(Core.now(rules), map), brains = NAMES.slice(0, 2).map(n => new Brain(n, grounds.get(id)!)), kinds = new Set<number>()
+  let result = -1
+  brains.forEach((_, i) => sim.sit(i, i, 0, false)); sim.start(L.M_FUSE, 6, 100, 5)
+  for (let n = 0; n < 60 * 170 && result < 0; n++) {
+    sim.tick()
+    for (const e of sim.events) { kinds.add(e.kind); if (e.kind === L.E_SCORE) result = e.v }
+    for (const [i, d] of sim.news()) { const snap = readSnapshot(d.buffer as ArrayBuffer); snap.seen = []; snap.events = []; if (saved || i === sim.get('attack')) sim.input(i, wire(brains[i].think(snap, { mode: L.M_FUSE, map: id, seat: i, warm: false }))) }
+  }
+  expect([L.E_PLANT, L.E_DEFUSE, L.E_BOOM].map(k => kinds.has(k))).toEqual([true, saved, !saved])
+  expect(sim.get(saved === (sim.get('attack') === 1) ? 'score_a' : 'score_b')).toBe(1)
+}, 60000)
+
+/** Plays one seat with `move` and checks after every step that the page, playing ahead, came to the server's answer. */
+function ahead(map: GameMap, steps: number, move: (s: Snapshot, n: number) => Command) {
+  const sim = new Sim(Core.now(rules), map), core = Core.now(rules), w = core.world(map), own = core.room(L.PlayerWords), cmd = core.room(L.CmdWords), ev = core.room(L.EventWords * 32), log = core.room(1), f = own.f, kinds = new Set<number>()
+  sim.sit(0, 0, 5, false); sim.start(L.M_ZONE, 1e6, 6000, 7)
+  let worst = 0, checked = 0, spawned = false
+  for (let n = 0; n < steps; n++) {
+    sim.tick()
+    for (const e of sim.events) kinds.add(e.kind)
+    const got = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer), g = new Float32Array(got.own.buffer)
+    if (spawned && own.u[P.alive] && got.own[P.alive]) { worst = Math.max(worst, Math.hypot(f[P.x] - g[P.x], f[P.y] - g[P.y], f[P.z] - g[P.z])); checked++ }
+    own.u.set(got.own); spawned = !!got.own[P.alive]
+    const c = move(got, n); c.mx = roundStick(c.mx); c.my = roundStick(c.my)
+    sim.input(0, wire(c))
+    cmd.u[0] = c.seq; cmd.u[1] = c.keys; cmd.f[2] = c.mx; cmd.f[3] = c.my; cmd.f[4] = c.yaw; cmd.f[5] = c.pitch; cmd.f[6] = c.view; log.u[0] = 0
+    core.call.slam_predict(own.at, 1, w.at, w.count, cmd.at, 1, 0, got.match[L.Match.phase] === 0 ? 1 : 0, ev.at, 32, log.at, 1)
+  }
+  expect(checked).toBeGreaterThan(steps * 0.7)
+  expect(worst).toBeLessThan(0.0001)
+  return kinds
+}
+
+for (const id of PLACES) test(`the page plays ahead exactly as the server does on ${id}`, () => {
+  const brain = new Brain('Marrow', grounds.get(id)!)
+  ahead(mapOf(id), 60 * 45, s => brain.think(s, { mode: id === 'range' ? L.M_RANGE : L.M_ZONE, map: id, seat: 0, warm: false }))
+}, 60000)
+
+test('slopes, turned walls, ropes and water: page and server agree, and nobody ends up inside anything', () => {
+  let seed = 11, keys = 0, yaw = 0, mx = 0, dry = 0, wet = 0, slid = 0, walled = 0, turnBy = 0
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, ground = proof.ground!, solids = solidsOf(proof)
+  const kinds = ahead(proof, 60 * 240, (s, n) => {
+    const f = new Float32Array(s.own.buffer), u = s.own
+    if (n % 25 === 0) { keys = (rnd() < 0.8 ? L.SPRINT : 0) | (rnd() < 0.4 ? L.JUMP : 0) | (rnd() < 0.25 ? L.CROUCH : 0) | (rnd() < 0.2 ? L.FIRE : 0); mx = rnd() < 0.6 ? 0 : rnd() * 2 - 1; turnBy = (rnd() - 0.5) * 0.12 }
+    yaw += turnBy
+    if (u[P.alive]) {
+      const x = f[P.x], y = f[P.y], z = f[P.z], i = Math.floor((x + 20) * 2), j = Math.floor((z + 20) * 2), at = j * ground.nx + i
+      if (i >= 0 && j >= 0 && i < 80 && j < 80) { const low = Math.min(ground.h[at], ground.h[at + 1], ground.h[at + ground.nx], ground.h[at + ground.nx + 1]); if (low === low) { dry++; expect(y).toBeGreaterThan(low - 0.05) } }
+      for (const s of solids) if (s.kind === 6 && y < s.b[1] - 0.05 && y + f[P.height] > s.a[1] + 0.05) expect(Math.hypot(x - (s.a[0] + s.b[0]) / 2, z - (s.a[2] + s.b[2]) / 2)).toBeGreaterThan((s.b[0] - s.a[0]) / 2 + 0.33)
+      if (f[P.wet] > 0) wet++; if (f[P.slide_t] > 0) slid++; if (u[P.wall]) walled++
+    }
+    const near = u[P.zip_near] > 0 && n % 3 === 0
+    return { seq: n + 1, keys: keys | (near ? L.USE : 0), mx, my: 1, yaw: Math.fround(yaw), pitch: 0, view: s.tick }
+  })
+  for (const k of [L.E_ZIP, L.E_PELLET, L.E_WALL, L.E_SLIDE, L.E_BOOST, L.E_LAND]) expect(kinds.has(k)).toBe(true)
+  expect(dry).toBeGreaterThan(5000); expect(wet).toBeGreaterThan(100); expect(slid).toBeGreaterThan(100); expect(walled).toBeGreaterThan(50)
+}, 60000)
+
+test('a broken or hostile packet is refused', () => {
+  expect(readCommands(new Uint8Array([1, 3, 0]))).toBeNull()
+  expect(readCommands(new Uint8Array(0))).toBeNull()
+  const bad = new Uint8Array(packCommands([{ seq: 1, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }])); new DataView(bad.buffer).setFloat32(10, NaN, true)
+  expect(readCommands(bad)).toBeNull()
+})
+
+test('nobody can move faster by sending more', () => {
+  const run = (each: number) => {
+    const sim = new Sim(Core.now(rules), mapOf('foundry')); sim.sit(0, 0, 0, false); sim.start(L.M_ZONE, 200, 480, 7)
+    for (let n = 0; n < 370; n++) sim.tick()
+    const x = sim.player(0, 'x'), z = sim.player(0, 'z'), yaw = sim.player(0, 'yaw'); let seq = 0
+    for (let n = 0; n < 60; n++) { sim.input(0, Array.from({ length: each }, () => ({ seq: ++seq, keys: 0, mx: 0, my: 1, yaw, pitch: 0, view: 0 }))); sim.tick() }
+    return Math.hypot(sim.player(0, 'x') - x, sim.player(0, 'z') - z)
+  }
+  expect(run(6)).toBeLessThan(run(1) * 1.25)
+})

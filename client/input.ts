@@ -1,0 +1,199 @@
+/** Mouse, keyboard and controller, turned into the same few keys the rules know. */
+import * as K from '../shared/layout.ts'
+import { settings, type Action } from './settings.ts'
+
+export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'back' | 'start' | 'l3' | 'r3' | 'up' | 'down' | 'left' | 'right'
+const ORDER: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right']
+/** What each button does in play, for each layout. */
+const LAYOUT: Partial<Record<PadButton, Action>>[] = [
+  { a: 'jump', b: 'crouch', x: 'reload', y: 'swap', lb: 'nade', rb: 'use', lt: 'ads', rt: 'fire', l3: 'sprint', r3: 'melee', back: 'scores', up: 'inspect' },
+  { a: 'jump', b: 'melee', x: 'reload', y: 'swap', lb: 'nade', rb: 'use', lt: 'ads', rt: 'fire', l3: 'sprint', r3: 'crouch', back: 'scores', up: 'inspect' },
+  { a: 'use', b: 'crouch', x: 'reload', y: 'swap', lb: 'jump', rb: 'nade', lt: 'ads', rt: 'fire', l3: 'sprint', r3: 'melee', back: 'scores', up: 'inspect' },
+  { a: 'use', b: 'melee', x: 'reload', y: 'swap', lb: 'jump', rb: 'nade', lt: 'ads', rt: 'fire', l3: 'sprint', r3: 'crouch', back: 'scores', up: 'inspect' },
+]
+export function padBinds() {
+  const l = { ...LAYOUT[settings.layout] }
+  return settings.flip ? { ...l, lb: l.lt, rb: l.rt, lt: l.lb, rt: l.rb } : l
+}
+const SKIP: Action[] = ['jump', 'use', 'fire']
+const BLOCK = new Set(['Tab', 'Space', 'F1', 'F3', 'F5', 'F6', 'F7', 'Slash', 'Quote', 'Backspace', 'AltLeft', 'AltRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+export const keyName = (c: string) => ({ Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5', Space: 'Space', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', AltLeft: 'Left Alt', WheelUp: 'Wheel up', WheelDown: 'Wheel down' })[c] ?? c.replace(/^(Key|Digit|Arrow)/, '')
+
+/** Takes the pointer. Without the acceleration of the desktop, where the browser allows that. */
+export function grab(el: HTMLElement) {
+  const t = el as HTMLElement & { requestPointerLock(o?: object): Promise<void> | void }
+  Promise.resolve(t.requestPointerLock({ unadjustedMovement: true })).catch(() => t.requestPointerLock()).catch?.(() => {})
+}
+/** How far the view turns for a move of the mouse. `ads` is how far aimed in, `zoom` how much closer that gets. */
+export function mouseTurn(x: number, y: number, ads: number, zoom: number): [number, number] {
+  const near = ads > 0 ? 1 + (settings.sensAds / zoom - 1) * ads : 1, k = ((0.022 * Math.PI) / 180) * settings.sens * near
+  return [-x * k, -y * k * (settings.invert ? -1 : 1)]
+}
+/** How far it turns with the stick, for how far the stick is past its dead zone. */
+export const bend = (k: number) => (settings.curve === 0 ? k : settings.curve === 1 ? k ** 2 : k < 0.5 ? 0.62 * k ** 1.25 + 0.05 * k : 0.62 * k ** 1.25 + 0.05 * k + 0.33 * ((k - 0.5) / 0.5) ** 1.6)
+/** A stick as the game takes it, both ways from -1 to 1. */
+export function stick(x: number, y: number, look: boolean): [number, number] {
+  const l = Math.hypot(x, y), d = settings.dead
+  if (l < d) return [0, 0]
+  const k = Math.min(1, (l - d) / (0.98 - d)), b = look ? bend(k) : k
+  return [(x / l) * b, (y / l) * b]
+}
+/** How far the view turns with the stick in `dt` seconds. `slow` is what aim assist makes of it. */
+export function padTurn(x: number, y: number, ads: number, zoom: number, dt: number, slow = 1): [number, number] {
+  const [rx, ry] = stick(x, y, true), near = 1 + (settings.padAds / Math.max(1, zoom) - 1) * ads
+  // At the very edge of the stick the turn speeds up, but not while aiming.
+  const edge = Math.hypot(rx, ry) > 0.97 ? 1 + 0.35 * (1 - ads) : 1, k = (Math.PI / 180) * 40 * near * dt * slow
+  return [-rx * settings.padX * k * edge, -ry * settings.padY * 0.82 * k * (settings.padInvert ? -1 : 1)]
+}
+
+export type Help = (yaw: number, pitch: number, busy: number, dt: number) => readonly [number, number, number]
+export class Input {
+  yaw = 0; pitch = 0
+  /** Which one was touched last. Ranked holds it to one of them. */
+  using: 'pad' | 'mouse' = 'mouse'
+  only: 'pad' | 'mouse' | null = null
+  playing = false
+  locked = false
+  /** Set by the game each frame: how far aimed in, how strongly the gun zooms, whether the body slides or runs. */
+  body = { ads: 0, zoom: 1, sliding: false, grounded: true, speed: 0 }
+  help: Help | null = null
+  /** Something here wants the use button, so the reload button does that instead. */
+  near = false
+  private held = new Set<string>(); private tapped = new Set<string>(); private pad: { b: boolean[]; axes: number[]; id: string } | null = null; private was: boolean[] = []
+  private low = false; private slideTap = 0; private sprinting = false; private wheel = 0
+  private wake = new Set<(b: PadButton, repeat: boolean) => void>(); private repeat: Partial<Record<string, number>> = {}
+  private caught: ((code: string) => void) | null = null
+  mx = 0; my = 0; private skip = false; private look = false; private asked = false
+  onMenu = () => {}
+  onChange = () => {}
+
+  constructor(private target: HTMLElement) {
+    window.addEventListener('keydown', e => {
+      if (this.caught) { e.preventDefault(); const f = this.caught; this.caught = null; f(e.code === 'Escape' ? '' : e.code); return }
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      if (this.playing && !typing) {
+        if (BLOCK.has(e.code) || (e.ctrlKey && !['KeyC', 'KeyV'].includes(e.code)) || e.altKey) e.preventDefault()
+        if (e.code === 'Escape') { e.preventDefault(); if (this.locked) this.unlock(); else this.onMenu(); return }
+        if (!e.repeat) { this.down(e.code); this.use('mouse') }
+      }
+    })
+    window.addEventListener('keyup', e => { this.held.delete(e.code); if (this.playing && ['AltLeft', 'F10'].includes(e.code)) e.preventDefault() })
+    window.addEventListener('mousedown', e => {
+      if (this.caught) { e.preventDefault(); const f = this.caught; this.caught = null; f(`Mouse${e.button}`); return }
+      if (!this.playing) return
+      if (e.button > 0) e.preventDefault()
+      if (this.locked) { this.down(`Mouse${e.button}`); this.use('mouse') } else if (e.target === this.target) this.lock()
+    })
+    window.addEventListener('mouseup', e => { this.held.delete(`Mouse${e.button}`); if (this.playing && e.button > 2) e.preventDefault() })
+    window.addEventListener('auxclick', e => { if (this.playing) e.preventDefault() })
+    window.addEventListener('contextmenu', e => { if (this.playing || this.caught) e.preventDefault() })
+    window.addEventListener('wheel', e => { if (!this.playing) return; e.preventDefault(); const now = performance.now(); if (now - this.wheel > 160) { this.wheel = now; this.tapped.add(e.deltaY < 0 ? 'WheelUp' : 'WheelDown'); this.tapped.add('Wheel') } }, { passive: false })
+    window.addEventListener('mousemove', e => {
+      if (!this.locked || !this.playing || this.only === 'pad') return
+      // A few browsers now and then report one absurd jump.
+      if (Math.abs(e.movementX) > 700 || Math.abs(e.movementY) > 700) return
+      if (e.movementX || e.movementY) this.use('mouse')
+      this.turn(...mouseTurn(e.movementX, e.movementY, this.body.ads, this.body.zoom))
+    })
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.target; this.held.clear(); if (!this.locked && this.playing && this.using === 'mouse') this.onMenu() })
+    window.addEventListener('blur', () => this.held.clear())
+    window.addEventListener('beforeunload', e => { if (this.playing) e.preventDefault() })
+  }
+  private down(code: string) { this.held.add(code); this.tapped.add(code); if (SKIP.some(a => settings.keys[a] === code)) this.skip = true }
+  /** True once after a press of what skips a film: jump, use, fire. */
+  took() { const s = this.skip; this.skip = false; return s }
+  /** True once after a press of use. */
+  used() { const a = this.asked; this.asked = false; return a }
+  /** True once after a press to look the gun over. */
+  peeked() { const p = this.look; this.look = false; return p }
+  private use(u: 'pad' | 'mouse') { if (this.using !== u && this.only !== (u === 'pad' ? 'mouse' : 'pad')) { this.using = u; this.onChange() } }
+  private turn(y: number, p: number) { this.yaw = ((this.yaw + y + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + p)) }
+  face(yaw: number, pitch = 0) { this.yaw = yaw; this.pitch = pitch }
+  /** Takes the pointer, and in full screen also the keys a browser would act on. */
+  lock() {
+    if (this.only === 'pad' || document.pointerLockElement) return
+    grab(this.target)
+    void (navigator as { keyboard?: { lock(k?: string[]): Promise<void> } }).keyboard?.lock?.(['Escape', 'Tab', 'KeyW', 'KeyT', 'KeyN', 'ControlLeft', 'AltLeft', 'MetaLeft']).catch(() => {})
+  }
+  unlock() { if (document.pointerLockElement) document.exitPointerLock() }
+  /** The next key or button pressed goes to `f` instead of the game. */
+  catch(f: (code: string) => void) { this.caught = f }
+  onPad(f: (b: PadButton, repeat: boolean) => void) { this.wake.add(f) }
+  get padName() { return this.pad?.id ?? '' }
+  get hasPad() { return !!this.pad }
+  private on(a: Action) { return this.only !== 'pad' && this.held.has(settings.keys[a]) }
+  /** Pressed since the last step, even if it is up again by now. */
+  private hit(a: Action) { return (this.only !== 'pad' && this.tapped.has(settings.keys[a])) || this.tapped.has(`pad:${a}`) }
+  private padDown(a: Action) { if (!this.pad || this.only === 'mouse') return false; const l = padBinds(); return ORDER.some((b, i) => l[b] === a && this.pad!.b[i]) }
+  get scores() { return this.playing && (this.on('scores') || this.padDown('scores')) }
+
+  /** Once a frame: reads the controller, and turns the view with it. */
+  poll(dt: number) {
+    const g = (navigator.getGamepads?.() ?? []).filter(p => p?.connected).sort((a, b) => b!.timestamp - a!.timestamp)[0]
+    this.was = this.pad?.b ?? []
+    this.pad = g ? { b: g.buttons.map((x, i) => (i === 6 || i === 7 ? x.value > 0.12 : x.pressed)), axes: [...g.axes], id: g.id } : null
+    if (!this.pad) return
+    const p = this.pad, live = p.b.some((x, i) => x && !this.was[i]) || p.axes.slice(0, 4).some(x => Math.abs(x) > 0.35)
+    if (live) this.use('pad')
+    if (this.playing && this.only !== 'mouse') { const l = padBinds(); ORDER.forEach((b, i) => { if (l[b] && p.b[i] && !this.was[i]) { this.tapped.add(`pad:${l[b]}`); if (b === 'a' || SKIP.includes(l[b]!)) this.skip = true } }) }
+    // Menus: buttons, and the left stick as arrows, repeating while held.
+    const now = performance.now(), dirs: [string, boolean][] = [['left', p.b[14] || (!this.playing && p.axes[0] < -0.55)], ['right', p.b[15] || (!this.playing && p.axes[0] > 0.55)], ['up', p.b[12] || (!this.playing && p.axes[1] < -0.55)], ['down', p.b[13] || (!this.playing && p.axes[1] > 0.55)]]
+    ORDER.forEach((b, i) => { if (i < 12 && p.b[i] && !this.was[i]) for (const f of this.wake) f(b, false) })
+    for (const [d, down] of dirs) {
+      if (!down) { delete this.repeat[d]; continue }
+      const at = this.repeat[d]
+      if (at === undefined || now > at) { this.repeat[d] = now + (at === undefined ? 380 : 95); for (const f of this.wake) f(d as PadButton, at !== undefined) }
+    }
+    // Deleting and moving along a line of text go on while held, too.
+    if (!this.playing) for (const [b, i] of [['x', 2], ['lb', 4], ['rb', 5]] as const) {
+      if (!p.b[i]) delete this.repeat[b]
+      else if ((this.repeat[b] ??= now + 420) < now) { this.repeat[b] = now + 70; for (const f of this.wake) f(b, true) }
+    }
+    if (!this.playing || this.only === 'mouse') return
+    const [rx, ry] = stick(p.axes[2] ?? 0, p.axes[3] ?? 0, true), [lx, ly] = stick(p.axes[0] ?? 0, p.axes[1] ?? 0, false)
+    let slow = 1, y = 0, x = 0
+    if (settings.assist && this.help && this.using === 'pad') [slow, y, x] = this.help(this.yaw, this.pitch, Math.min(1, Math.hypot(rx, ry) * 1.4 + Math.hypot(lx, ly) * 0.8), dt)
+    const [ty, tx] = padTurn(p.axes[2] ?? 0, p.axes[3] ?? 0, this.body.ads, this.body.zoom, dt, slow)
+    this.turn(ty + y, tx + x)
+  }
+  /** Once a step of the rules: which keys are down. */
+  keys(alive: boolean): number {
+    let k = 0
+    const pad = this.pad && this.only !== 'mouse' ? this.pad : null, [lx, ly] = pad ? stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0, false) : [0, 0], kx = +this.on('right') - +this.on('left'), ky = +this.on('forward') - +this.on('back')
+    this.mx = kx || lx; this.my = ky || -ly
+    if (!this.playing || !alive) { this.mx = this.my = 0; this.tapped.clear(); this.low = this.sprinting = false; return 0 }
+    if (this.hit('inspect')) this.look = true
+    if (this.hit('use') || (this.near && this.tapped.has('pad:reload'))) this.asked = true
+    const jump = this.on('jump') || this.padDown('jump') || this.hit('jump')
+    if (jump) k |= K.JUMP
+    if (this.on('fire') || this.padDown('fire') || this.hit('fire')) k |= K.FIRE
+    if (this.on('ads') || this.padDown('ads')) k |= K.ADS
+    if (this.on('reload') || (!this.near && (this.padDown('reload') || this.tapped.has('pad:reload'))) || (this.only !== 'pad' && this.tapped.has(settings.keys.reload))) k |= K.RELOAD
+    if (this.on('use') || this.padDown('use') || this.padDown('reload')) k |= K.USE
+    if (this.on('swap') || this.padDown('swap') || this.hit('swap') || (this.only !== 'pad' && this.tapped.has('Wheel'))) k |= K.SWAP
+    if (this.on('melee') || this.padDown('melee') || this.hit('melee')) k |= K.MELEE
+    if (this.on('nade') || this.padDown('nade') || this.hit('nade')) k |= K.NADE
+
+    // Crouch: a tap while running slides and stands up again. Held, it stays low. Standing still, it switches.
+    const press = this.hit('crouch'), hold = this.on('crouch') || this.padDown('crouch')
+    if (press) { if (!this.body.grounded || this.body.speed > 5.6) this.slideTap = 14; else this.low = !this.low }
+    if (this.slideTap > 0) { this.slideTap--; if (this.slideTap === 0 && !this.body.sliding && hold) this.low = true }
+    if (jump && this.low) this.low = false
+    if (this.low || this.slideTap > 0 || this.body.sliding || (hold && !this.body.grounded)) k |= K.CROUCH
+
+    const push = this.using === 'pad' ? this.my > 0.55 : this.my > 0
+    if (this.using === 'pad') { if (this.hit('sprint') || settings.padAutoSprint) { this.sprinting = true; this.low = false } if (!push) this.sprinting = false } else this.sprinting = this.on('sprint') || settings.autoSprint
+    if (this.sprinting && push && !(k & K.CROUCH && !this.body.sliding)) k |= K.SPRINT
+    this.tapped.clear()
+    return k
+  }
+  /** The controller trembles. Rank 0 is for what goes on and on (jets, ropes) and waits for its turn, and nothing weak cuts something strong short. */
+  shake(strong: number, weak: number, ms: number, rank = 1) {
+    if (!settings.rumble || this.using !== 'pad') return
+    const now = performance.now(), force = strong + weak * 0.5
+    if (now < this.trembles.until && (rank === 0 || force < this.trembles.force * 0.7)) return
+    this.trembles = { until: now + ms * (rank ? 0.8 : 0.9), force }
+    for (const g of navigator.getGamepads?.() ?? []) void (g as (Gamepad & { vibrationActuator?: { playEffect?(t: string, o: object): Promise<unknown> } }) | null)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch(() => {})
+  }
+  private trembles = { until: 0, force: 0 }
+}

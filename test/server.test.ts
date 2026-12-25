@@ -1,0 +1,342 @@
+/** The running server: pages, accounts, quick play, lobbies, ranked, and coming back after a dropped line. */
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { rmSync } from 'node:fs'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { brotliDecompressSync } from 'node:zlib'
+import { credits } from '../client/ui/credits.ts'
+import { easy, Gate, place, Turns } from '../server/guard.ts'
+import { Store } from '../server/store.ts'
+import { plain } from '../shared/look.ts'
+import { hourName, hoursOf, PLAY_MAPS, setupFor, tidySetup } from '../shared/modes.ts'
+import { Heard } from '../shared/changes.ts'
+import { packCommands, PROTOCOL, readSnapshot, type Snapshot, type ToClient, type ToServer } from '../shared/net.ts'
+
+const PORT = 5800 + Math.floor(Math.random() * 150), HTTP = `http://127.0.0.1:${PORT}`
+// A busy machine is slow, not broken.
+setDefaultTimeout(60000)
+let server: Bun.Subprocess
+beforeAll(async () => {
+  server = Bun.spawn(['bun', 'server/main.ts'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: `${PORT}`, SLAM_DB: ':memory:' }, stdout: 'ignore', stderr: 'inherit' })
+  for (let i = 0; i < 1000; i++) { if (await fetch(`${HTTP}/api/me`).then(r => r.ok, () => false)) return; await Bun.sleep(50) }
+  throw new Error('the server did not come up')
+})
+afterAll(() => server.kill())
+
+class Guest {
+  heard: ToClient[] = []; snaps = 0; last: Snapshot | null = null; closed = false; private lines = new Heard(); private ws: WebSocket; private wait: (() => void)[] = []
+  /** `cookie` can be other headers as well. */
+  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string) {
+    this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`, { headers: typeof cookie === 'string' ? (cookie ? { cookie } : {}) : cookie } as never); this.ws.binaryType = 'arraybuffer'
+    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), gun: 0, pad: false, key })
+    this.ws.onmessage = e => { if (typeof e.data === 'string') this.heard.push(JSON.parse(e.data)); else { this.last = readSnapshot(this.lines.read(new Uint8Array(e.data as ArrayBuffer))); this.snaps++ } for (const f of this.wait.splice(0)) f() }
+    this.ws.onclose = () => { this.closed = true; for (const f of this.wait.splice(0)) f() }
+  }
+  say(m: ToServer) { this.ws.send(JSON.stringify(m)) }
+  send(b: ArrayBuffer) { this.ws.send(b) }
+  close() { this.ws.close() }
+  async until<T extends ToClient['t']>(t: T, ok: (m: Extract<ToClient, { t: T }>) => boolean = () => true, ms = 25000) {
+    for (const end = Date.now() + ms; Date.now() < end;) {
+      const i = this.heard.findIndex(m => m.t === t && ok(m as never))
+      if (i >= 0) return this.heard.splice(i, 1)[0] as Extract<ToClient, { t: T }>
+      await Promise.race([new Promise<void>(r => this.wait.push(r)), Bun.sleep(100)])
+    }
+    throw new Error(`${this.name} never heard "${t}". Heard: ${this.heard.map(m => m.t).join()}`)
+  }
+}
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(HTTP + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+const signUp = async (name: string) => { const r = await post('/api/signup', { name, password: 'long enough' }); expect(r.status).toBe(200); return r.headers.get('set-cookie')!.split(';')[0] }
+
+/** Somebody whose computer went dark: the line stands, and nothing ever comes back. */
+const dark = { since: 0, for: 0, quiet: null as Guest | null }
+test('a line that goes dark is let go (it goes dark here, the last test looks)', async () => {
+  const line = connect(PORT, '127.0.0.1'), hello = JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'Dark' })
+  line.write(`GET /play HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${btoa('0123456789abcdef')}\r\n\r\n`)
+  await new Promise<void>(r => line.on('data', d => { if (`${d}`.includes('101')) line.write(Buffer.from([0x81, 0x80 | hello.length, 0, 0, 0, 0, ...Buffer.from(hello)])); if (`${d}`.includes('welcome')) r() }))
+  dark.quiet = new Guest('Quiet'); await dark.quiet.until('welcome'); dark.since = Date.now(); line.on('close', () => (dark.for = Date.now() - dark.since))
+})
+
+test('serves its files and nothing beside them', async () => {
+  const page = await fetch(HTTP); expect(page.status).toBe(200); expect(page.headers.get('content-security-policy')).toContain("script-src 'self'")
+  const wasm = await fetch(`${HTTP}/slam.wasm`); expect(wasm.headers.get('content-type')).toBe('application/wasm')
+  expect((await fetch(`${HTTP}/slam.wasm`, { headers: { 'if-none-match': wasm.headers.get('etag')! } })).status).toBe(304)
+  for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2fserver/main.ts', '/%2e%2e%2f%2e%2e%2fetc/passwd', '/data/slam.db', '/%', '/a%00b']) expect((await fetch(HTTP + p)).status).toBeGreaterThanOrEqual(400)
+})
+
+test('files: a new release only sends what changed, and big models come small', async () => {
+  const get = (path: string, headers: Record<string, string>) => fetch(HTTP + path, { headers, decompress: false } as RequestInit), model = '/props/jacaranda.glb'
+  for (const p of ['/slam.wasm', '/', '/main.js', model]) expect((await get(p, {})).headers.get('cache-control')).toBe('no-cache')
+  const whole = await (await get(model, { 'accept-encoding': 'identity' })).bytes(), br = await get(model, { 'accept-encoding': 'gzip, deflate, br, zstd' }), packed = await br.bytes()
+  expect(br.headers.get('content-encoding')).toBe('br'); expect(br.headers.get('vary')).toBe('accept-encoding'); expect(packed.length).toBeLessThan(whole.length * 0.6)
+  expect(Bun.hash(new Uint8Array(brotliDecompressSync(packed)))).toBe(Bun.hash(whole))
+  expect((await get(model, { 'if-none-match': br.headers.get('etag')!, 'accept-encoding': 'br' })).status).toBe(304)
+})
+
+test('odd requests are turned away, not stumbled over', async () => {
+  const raw = (path: string, body: string) => fetch(HTTP + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(r => r.status)
+  for (const b of ['null', '5', '[]', '{"name":{"toString":1},"password":[]}', '{']) expect(await raw('/api/login', b)).toBe(401)
+  for (const origin of ['null', 'https://elsewhere.example', 'nonsense']) expect((await fetch(`${HTTP}/play`, { headers: { origin } })).status).toBe(403)
+  expect((await fetch(`${HTTP}/play`, { headers: { origin: HTTP } })).status).toBe(426)
+})
+
+test('tries to log in are counted by who the proxy says it is, not by who they say they are', async () => {
+  let n = 0; while (n < 40 && (await post('/api/login', { name: `Sable ${n}`, password: 'guess guess' }, { 'x-forwarded-for': `10.9.8.${n}, 203.0.113.7` })).status !== 429) n++
+  expect(n).toBe(25)
+  expect((await post('/api/login', { name: 'x', password: 'guess guess' }, { 'x-forwarded-for': '203.0.113.8' })).status).toBe(401)
+})
+
+test('nothing the page asks for by name is missing', async () => {
+  const text = (await Promise.all(['/', '/style.css', '/hud.css'].map(p => fetch(HTTP + p).then(r => r.text())))).join('\n'), named = [...text.matchAll(/(?:href="|src="|url\()(\/[\w./-]+)/g)].map(m => m[1])
+  const maps = [...PLAY_MAPS.flatMap(hoursOf), 'range'].flatMap(m => [`/ui/map/${m}.webp`, `/ui/map/${m}-s.webp`, `/maps/${m}.light`]), licences = credits.flatMap(p => p.groups.map(g => g.licenceUrl)).filter(u => u.startsWith('/'))
+  expect(named.length).toBeGreaterThan(10); expect(licences).toEqual(['/font/OFL.txt'])
+  const asked = [...new Set([...named, ...maps, ...licences, '/favicon.ico'])], status = await Promise.all(asked.map(p => fetch(HTTP + p).then(r => r.status)))
+  expect(asked.filter((_, i) => status[i] !== 200)).toEqual([])
+})
+
+test('accounts: sign up once, log in, log out', async () => {
+  const cookie = await signUp('Sable'), me = await (await fetch(`${HTTP}/api/me`, { headers: { cookie } })).json()
+  expect(me.name).toBe('Sable')
+  expect((await post('/api/signup', { name: 'sable', password: 'long enough' })).status).toBe(409)
+  expect((await post('/api/signup', { name: 'Shorty', password: 'short' })).status).toBe(400)
+  expect((await post('/api/login', { name: 'Sable', password: 'wrong wrong' })).status).toBe(401)
+  expect((await post('/api/login', { name: 'nobody here', password: 'wrong wrong' })).status).toBe(401)
+  expect((await post('/api/login', { name: 'Sable', password: 'long enough' })).status).toBe(200)
+  await post('/api/logout', {}, { cookie })
+  expect(await (await fetch(`${HTTP}/api/me`, { headers: { cookie } })).json()).toBeNull()
+})
+
+/** Somebody at a computer of their own, with its cookies. */
+function computer(ip: string) {
+  const jar = new Map<string, string>()
+  return async (path: string, body?: unknown) => {
+    const headers = { 'x-forwarded-for': ip, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') }
+    const r = body === undefined ? await fetch(`${HTTP}/api/${path}`, { headers }) : await post(`/api/${path}`, body, headers)
+    for (const c of r.headers.getSetCookie()) { const [, k, v] = /^(\w+)=([^;]*)/.exec(c)!; if (v) jar.set(k, v); else jar.delete(k) }
+    return { status: r.status, body: await r.json() }
+  }
+}
+const at = (ip: string, name: string, path = 'login', password = 'long enough') => { const go = computer(ip); return go(path, { name, password }).then(r => { expect(r.status).toBe(200); return Object.assign(go, { got: r.body }) }) }
+
+test('accounts: a new password needs the old one and ends every other session', async () => {
+  const here = await at('203.0.113.10', 'Heron', 'signup'), there = await at('203.0.113.11', 'Heron')
+  const { cookie } = { cookie: await post('/api/login', { name: 'Heron', password: 'long enough' }, { 'x-forwarded-for': '203.0.113.12' }).then(r => r.headers.getSetCookie()[0].split(';')[0]) }
+  const line = new Guest('Heron', cookie); expect((await line.until('welcome')).account).toBe(true)
+  expect((await here('password', { password: 'not it at all', next: 'much longer now' })).status).toBe(401)
+  expect((await here('password', { password: 'long enough', next: 'short' })).status).toBe(400)
+  expect((await computer('203.0.113.13')('password', { password: 'long enough', next: 'much longer now' })).status).toBe(401)
+  expect((await there('me')).body.name).toBe('Heron')
+  expect((await here('password', { password: 'long enough', next: 'much longer now' })).status).toBe(200)
+  expect((await here('me')).body.name).toBe('Heron'); expect((await there('me')).body).toBeNull()
+  await Bun.sleep(100); expect(line.closed).toBe(true)
+  expect((await there('login', { name: 'Heron', password: 'long enough' })).status).toBe(401)
+  await at('203.0.113.11', 'Heron', 'login', 'much longer now')
+})
+
+test('accounts: log out here, or everywhere', async () => {
+  const a = await at('203.0.113.20', 'Plover', 'signup'), b = await at('203.0.113.21', 'Plover'), c = await at('203.0.113.22', 'Plover')
+  await a('logout', {}); expect((await a('me')).body).toBeNull(); expect((await b('me')).body.name).toBe('Plover')
+  await b('logout', { all: true }); expect((await b('me')).body).toBeNull(); expect((await c('me')).body).toBeNull()
+})
+
+test('accounts: the recovery code opens the account once, brings a new one, and ends every session', async () => {
+  const a = await at('203.0.113.30', 'Curlew', 'signup'), first = a.got.code as string, b = computer('203.0.113.31')
+  expect(first).toMatch(/^([2-9A-HJ-NP-Z]{4}-){3}[2-9A-HJ-NP-Z]{4}$/); expect(a.got.safe).toBe(true); expect((await a('me')).body.code).toBeUndefined()
+  const back = (code: unknown, password = 'found my way') => b('recover', { name: 'curlew', code, password })
+  for (const wrong of ['', null, 'ABCD-EFGH-JKLM-NPQR', first.slice(0, -1)]) expect((await back(wrong)).status).toBe(401)
+  expect((await back(first, 'password1')).status).toBe(400)
+  const both = await Promise.all([back(first.toLowerCase().replaceAll('-', ' ')), back(first)]), won = both.filter(r => r.status === 200)
+  expect(won.length).toBe(1); expect((await a('me')).body).toBeNull(); expect((await b('me')).body.name).toBe('Curlew')
+  const second = won[0].body.code; expect(second).not.toBe(first); expect((await back(first)).status).toBe(401)
+  // A new one while logged in, for the password. The one before is worth nothing then.
+  expect((await b('code', { password: 'long enough' })).status).toBe(401)
+  const third = (await b('code', { password: 'found my way' })).body.code; expect((await back(second)).status).toBe(401); expect((await back(third)).status).toBe(200)
+})
+
+test('accounts: strangers run out of guesses, and the owner does not', async () => {
+  const own = await at('203.0.113.40', 'Dunlin', 'signup'), code = own.got.code
+  const stranger = computer('203.0.113.41'); let n = 0
+  while (n < 25 && (await stranger('login', { name: 'DUNLIN', password: `guess ${n} guess` })).status === 401) n++
+  expect(n).toBe(8)
+  // One place alone shuts out only itself, even with the right password.
+  expect((await stranger('login', { name: 'Dunlin', password: 'long enough' })).status).toBe(429); await at('203.0.113.42', 'Dunlin')
+  for (let i = 0; i < 48; i++) await computer(`203.0.113.${100 + i % 8}`)('login', { name: 'Dunlin', password: `guess ${i} guess` })
+  // Many together close the name for new computers, but not for one that has been in before, nor for the code.
+  expect((await computer('203.0.113.43')('login', { name: 'Dunlin', password: 'long enough' })).status).toBe(429)
+  await own('logout', {}); expect((await own('login', { name: 'Dunlin', password: 'long enough' })).status).toBe(200)
+  expect((await computer('203.0.113.44')('recover', { name: 'Dunlin', code, password: 'found my way' })).status).toBe(200)
+})
+
+test('accounts: a log-in that was under way while the password changed opens nothing', async () => {
+  const s = new Store(':memory:'), a = (await s.signUp('Knot', 'long enough'))!, mine = s.open(a.id)
+  const late = s.logIn('Knot', 'long enough'); s['db'].query('UPDATE account SET pass = ? WHERE id = ?').run(await Bun.password.hash('much longer now', { algorithm: 'bcrypt', cost: 4 }), a.id)
+  expect(await late).toBeNull(); expect(s.who(mine)).not.toBeNull(); s.end()
+})
+
+test('accounts: a neighbour behind the same address cannot use up the tries of a computer that has been in, nor of the code', async () => {
+  const own = await at('203.0.113.60', 'Whimbrel', 'signup'), next = computer('203.0.113.60'); let n = 0
+  while (n < 40 && (await next('login', { name: `Bittern ${n}`, password: 'guess guess' })).status === 401) n++
+  expect(n).toBe(24); expect((await own('login', { name: 'Whimbrel', password: 'long enough' })).status).toBe(200)
+  expect((await next('recover', { name: 'Whimbrel', code: 'ABCD-EFGH-JKLM-NPQR', password: 'found my way' })).status).toBe(429)
+  expect((await next('recover', { name: 'Whimbrel', code: own.got.code, password: 'found my way' })).status).toBe(200)
+})
+
+test('accounts: whoever logs out, or logs in as somebody else, is out in every window of that browser', async () => {
+  const jar = (r: Response) => r.headers.getSetCookie().map(c => c.split(';')[0]).join('; '), from = { 'x-forwarded-for': '203.0.113.70' }
+  const one = jar(await post('/api/signup', { name: 'Avocet', password: 'long enough' }, from)), a = new Guest('Avocet', one); expect((await a.until('welcome')).account).toBe(true)
+  const two = jar(await post('/api/signup', { name: 'Ruff', password: 'long enough' }, { ...from, cookie: one })); await Bun.sleep(100); expect(a.closed).toBe(true)
+  const b = new Guest('Ruff', two), guest = new Guest('Visitor'); expect((await b.until('welcome')).account).toBe(true); await guest.until('welcome')
+  await post('/api/logout', {}, { cookie: two }); await Bun.sleep(100); expect(b.closed).toBe(true); expect(guest.closed).toBe(false); guest.close()
+})
+
+test('accounts: ÖRN and örn are one name, and one count', async () => {
+  await at('203.0.113.80', 'Örn', 'signup'); await at('203.0.113.81', 'örn'); await at('203.0.113.81', 'Öｒn')
+  expect((await computer('203.0.113.82')('signup', { name: 'örN', password: 'long enough' })).status).toBe(409)
+  const g = new Gate(); for (let i = 0; i < 8; i++) g.enter('home', 'Örn'); expect(g.enter('home', 'öｒn')).toBeNull()
+})
+
+test('an address is counted as the home it stands for', () => {
+  for (const [ip, is] of [['203.0.113.7', '203.0.113.7'], ['::ffff:203.0.113.7', '203.0.113.7'], ['203.0.113.7:51234', '203.0.113.7'], ['2001:db8::1:2:3:4', '2001:db8:0:0'], ['2001:db8::9:2:3:4', '2001:db8:0:0'], ['[2001:db8:1:22ff::5]:443', '2001:db8:1:2200'], ['2001:db8:1:2201:a:b:c:d', '2001:db8:1:2200'], ['::1', '0:0:0:0'], ['?', '?'], [':::::', '0:0:0:0'], ['x::y::z:1:2:3:4:5:6:7:8:9', '0:0:0:0']]) expect([ip, place(ip)]).toEqual([ip, is])
+})
+
+test('passwords are looked at a few at a time, and whoever has shown something goes first', async () => {
+  const t = new Turns(2, 3), done: number[] = []; let now = 0, most = 0
+  const go = (n: number, first = false) => t.take(async () => { most = Math.max(most, ++now); await Bun.sleep(5); now--; done.push(n); if (n === 1) throw new Error('no') }, first).catch(() => {})
+  const all = [go(0), go(1), go(2), go(3)]; expect(t.full).toBe(false); all.push(go(4)); expect(t.full).toBe(true); all.push(go(5, true))
+  await Promise.all(all); expect(most).toBe(2); expect(done.indexOf(5)).toBeLessThan(done.indexOf(3)); expect(t.full).toBe(false); await go(6); expect(done.length).toBe(7)
+})
+
+test('tries come back after ten minutes, and a right one costs nothing', () => {
+  const g = new Gate(); for (let i = 0; i < 50; i++) g.enter('home', 'Knot')!()
+  for (let i = 0; i < 8; i++) expect(g.enter('home', 'Knot')).not.toBeNull()
+  expect(g.enter('home', 'knot')).toBeNull(); expect(g.enter('work', 'Knot')).not.toBeNull(); expect(g.enter('home', 'Knot', 'mark')).not.toBeNull()
+  g.clear(); expect(g.enter('home', 'Knot')).not.toBeNull()
+})
+
+test('the passwords everybody tries first are refused', () => {
+  for (const p of ['password', 'Password1!', 'p@ssw0rd', '12345678', '1234567890', '87654321', 'qwertyuiop', 'aaaaaaaa', 'abcabcabc', 'dragon2024', 'Slamtastic1', 'curlew123', 'iloveyou', '1q2w3e4r', 'qwer1234', 'abc123456', '123qweasd', '1qazxsw2', 'zaq1xsw2', 'hellohello', 'january1995', 'password2024!']) expect([p, easy(p, 'Curlew')]).toEqual([p, true])
+  for (const p of ['long enough', 'found my way', 'tide 4 the harbour', 'k8#vQz!2pw', 'dragons ate my boots', 'Sea 4#harbour', 'mike and 1995']) expect([p, easy(p, 'Curlew')]).toEqual([p, false])
+})
+
+test('accounts from before there were codes go on working, and can get one', async () => {
+  const file = `${tmpdir()}/slam-old-${process.pid}.db`, old = new Database(file)
+  old.run('CREATE TABLE account (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, pass TEXT NOT NULL, look TEXT, gun INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL)')
+  old.query('INSERT INTO account (name, pass, made) VALUES (?, ?, 0)').run('Godwit', await Bun.password.hash('password')); old.close()
+  const s = new Store(file)
+  try {
+    const a = await s.logIn('godwit', 'password'); expect(a).toMatchObject({ name: 'Godwit', safe: 0 }); expect(s.who(s.open(a!.id))!.name).toBe('Godwit')
+    expect(await s.recover('Godwit', '', 'found my way')).toBeNull()
+    const code = s.renew(a!.id); expect(await s.logIn('Godwit', 'password')).toMatchObject({ safe: 1 }); expect(await s.recover('Godwit', code, 'found my way')).toMatchObject({ name: 'Godwit' })
+    expect(await s.logIn('Godwit', 'password')).toBeNull()
+  } finally { s.end(); for (const x of ['', '-wal', '-shm']) rmSync(file + x, { force: true }) }
+})
+
+test('quick play: warms up alone, starts when somebody comes, and eight at once share one match', async () => {
+  const a = new Guest('Ada'); await a.until('welcome'); a.say({ t: 'quick', mode: 0 })
+  expect((await a.until('match')).warm).toBe(true)
+  const more = Array.from({ length: 7 }, (_, i) => new Guest(`G${i}`))
+  await Promise.all(more.map(g => g.until('welcome'))); for (const g of more) g.say({ t: 'quick', mode: 0 })
+  const live = await a.until('match', m => !m.warm); expect(live.mode).toBe(0)
+  const who = await a.until('who', m => m.who.length === 8)
+  expect(who.who.filter(w => w.team === 0).length).toBe(4)
+  await Bun.sleep(500); expect(more.every(g => g.snaps > 15 && g.last!.seen.length === 8)).toBe(true)
+  for (const g of [a, ...more]) g.close()
+})
+
+test('a dropped line comes back to the same seat', async () => {
+  const a = new Guest('Ben'), b = new Guest('Cleo'); await a.until('welcome'); await b.until('welcome')
+  a.say({ t: 'quick', mode: 2 }); await a.until('match'); b.say({ t: 'quick', mode: 2 })
+  const m = await a.until('match', x => !x.warm); a.close(); await b.until('who', x => x.who.some(w => w.away))
+  const again = new Guest('Ben', '', m.key), back = await again.until('match'); expect(back.seat).toBe(m.seat); await b.until('who', x => x.who.every(w => !w.away))
+  again.close(); b.close()
+})
+
+test('a private lobby: code, sides, settings, only the host starts', async () => {
+  const host = new Guest('Host'); await host.until('welcome'); host.say({ t: 'host' }); const code = (await host.until('lobby')).lobby.code
+  const b = new Guest('Pal'); await b.until('welcome'); b.say({ t: 'join', code: code.toLowerCase() }); expect((await b.until('lobby')).lobby.people.length).toBe(2)
+  b.say({ t: 'setup', setup: { mode: 2 } }); b.say({ t: 'start' }); host.say({ t: 'setup', setup: { mode: 1, limit: 3, map: 'foundry' } })
+  const l = await b.until('lobby', x => x.lobby.setup.mode === 1); expect(l.lobby.setup.limit).toBe(3); expect(l.lobby.setup.map).toBe('foundry')
+  expect(l.lobby.setup.hour).toBe('')
+  host.say({ t: 'setup', setup: { hour: 'drydock_storm' } }); host.say({ t: 'setup', setup: { hour: 'foundry_night' } }); b.say({ t: 'setup', setup: { hour: '' } })
+  await b.until('lobby', x => x.lobby.setup.hour === 'foundry_night')
+  host.say({ t: 'start' }); const m = await b.until('match'); expect(m.map).toBe('foundry_night'); expect(m.kind).toBe('private'); expect(m.mode).toBe(1)
+  const c = new Guest('Late'); await c.until('welcome'); c.say({ t: 'join', code: 'ZZZZZ' }); expect((await c.until('home')).why).toBeTruthy()
+  c.say({ t: 'join', code }); expect((await c.until('match')).kind).toBe('private')
+  for (const g of [host, b, c]) g.close()
+})
+
+test('ranked: needs an account, keeps inputs apart, and leaving loses', async () => {
+  const guest = new Guest('Nobody'); await guest.until('welcome'); guest.say({ t: 'ranked', queue: 'duel', input: 'pad' }); expect((await guest.until('home')).why).toContain('account')
+  const [ca, cb, cc] = [await signUp('Rook'), await signUp('Quill'), await signUp('Pike')], a = new Guest('Rook', ca), b = new Guest('Quill', cb), c = new Guest('Pike', cc)
+  for (const g of [a, b, c]) await g.until('welcome')
+  a.say({ t: 'ranked', queue: 'duel', input: 'pad' }); c.say({ t: 'ranked', queue: 'duel', input: 'mouse' }); await a.until('queue'); await Bun.sleep(1500)
+  expect(a.heard.some(m => m.t === 'match')).toBe(false)
+  b.say({ t: 'ranked', queue: 'duel', input: 'pad' })
+  const m = await a.until('match'); expect(m.kind).toBe('ranked'); expect(m.who.map(w => w.name).sort()).toEqual(['Quill', 'Rook'])
+  b.say({ t: 'leave' }); const r = await a.until('result'); expect(r.result!.change).toBeGreaterThan(0)
+  const lost = await (await fetch(`${HTTP}/api/me`, { headers: { cookie: cb } })).json(); expect(lost.ratings.find((x: { input: string }) => x.input === 'pad').rating).toBeLessThan(1000)
+  const board = await (await fetch(`${HTTP}/api/board?queue=duel&input=pad`)).json(); expect(board[0].name).toBe('Rook')
+  for (const g of [guest, a, b, c]) g.close()
+}, 20000)
+
+test('ranked: a page that was loaded again gets its seat back, and a login ends the one before', async () => {
+  const [ca, cb] = [await signUp('Moss'), await signUp('Fern')], a = new Guest('Moss', ca), b = new Guest('Fern', cb); await a.until('welcome'); await b.until('welcome')
+  for (const g of [a, b]) g.say({ t: 'ranked', queue: 'duel', input: 'mouse' })
+  const m = await a.until('match'); expect(m.input).toBe('mouse'); a.close(); await b.until('who', x => x.who.some(w => w.away))
+  const again = new Guest('Moss', ca), back = await again.until('match'); expect(back.seat).toBe(m.seat); expect(back.kind).toBe('ranked')
+  again.close(); b.close()
+  await post('/api/login', { name: 'Fern', password: 'long enough' }, { cookie: cb })
+  expect(await (await fetch(`${HTTP}/api/me`, { headers: { cookie: cb } })).json()).toBeNull()
+})
+
+test('a page that comes back is told where it stands', async () => {
+  const a = new Guest('Ivy'), key = (await a.until('welcome')).key; a.say({ t: 'host' }); await a.until('lobby'); a.close(); await Bun.sleep(100)
+  const b = new Guest('Ivy', '', key); await b.until('lobby'); b.close()
+  // As after a new start of the server: nobody knows the key any more.
+  const c = new Guest('Ivy', '', 'gone'); await c.until('welcome'); await c.until('home'); c.close()
+})
+
+test('floods are cut off, and one place cannot take every line', async () => {
+  const flood = async (f: (g: Guest) => void) => { const g = new Guest('Flood'); await g.until('welcome'); f(g); for (let i = 0; i < 100 && !g.closed; i++) await Bun.sleep(20); const c = g.closed; g.close(); return c }
+  const move = packCommands([{ seq: 1, keys: 0, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }])
+  expect(await flood(g => { for (let i = 0; i < 2000; i++) g.send(move) })).toBe(true)
+  expect(await flood(g => { for (let i = 0; i < 20; i++) g.say({ t: 'quick', mode: 0 }) })).toBe(true)
+  // Five seconds of play, all at once, as after a hiccup of the line.
+  expect(await flood(g => { for (let i = 0; i < 300; i++) g.send(move) })).toBe(false)
+  const many = Array.from({ length: 40 }, () => new Guest('Many', { 'x-forwarded-for': '198.51.100.4' })), other = new Guest('Other', { 'x-forwarded-for': '198.51.100.5' })
+  await other.until('welcome'); await Bun.sleep(300); expect(many.filter(g => g.closed).length).toBe(8)
+  for (const g of [...many, other]) g.close()
+})
+
+test('noise does not bring it down', async () => {
+  const g = new Guest('Loud'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
+  g.send(new Uint8Array([9, 9, 9]).buffer); g.send(new Uint8Array([1, 200]).buffer); g.send(packCommands([{ seq: 4e9, keys: 65535, mx: 9, my: -9, yaw: 1e4, pitch: 99, view: 1e9 }]))
+  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
+  await Bun.sleep(300); expect((await fetch(`${HTTP}/api/me`)).status).toBe(200)
+  const after = new Guest('After'); await after.until('welcome'); after.say({ t: 'quick', mode: 0 }); await after.until('match'); g.close(); after.close()
+})
+
+test('the hour of a private match: any by default, one the map has, and it does not outlive the map', async () => {
+  const s = setupFor(0, 'drydock'); expect(s.hour).toBe('')
+  for (const map of PLAY_MAPS) { const names = hoursOf(map).map(hourName); expect(names.length).toBeGreaterThan(1); expect(new Set(names).size).toBe(names.length) }
+  const storm = tidySetup(s, { hour: 'drydock_storm' }); expect(storm.hour).toBe('drydock_storm')
+  expect(tidySetup(storm, { mode: 1 }).hour).toBe('drydock_storm'); expect(tidySetup(storm, { map: 'foundry' }).hour).toBe(''); expect(tidySetup(storm, { hour: '' }).hour).toBe('')
+  for (const hour of ['foundry_night', 'range', '__proto__', 7, null]) expect(tidySetup(storm, { hour } as never).hour).toBe('drydock_storm')
+  // Chosen, it is that hour every time. Left to chance, both come up.
+  const play = async (hour: string) => {
+    const host = new Guest('Hourly'); await host.until('welcome'); host.say({ t: 'host' }); host.say({ t: 'setup', setup: { map: 'stormbreak', hour } }); await host.until('lobby', x => x.lobby.setup.map === 'stormbreak' && x.lobby.setup.hour === hour)
+    host.say({ t: 'start' }); const { map } = await host.until('match'); host.say({ t: 'leave' }); host.close(); return map
+  }
+  for (const hour of hoursOf('stormbreak')) for (let i = 0; i < 4; i++) expect(await play(hour)).toBe(hour)
+  const seen = new Set<string>(); for (let i = 0; i < 40 && seen.size < 2; i++) seen.add(await play('')); expect([...seen].sort()).toEqual([...hoursOf('stormbreak')].sort())
+})
+
+test('the dark line is gone after ten seconds or a little more, a quiet one is not', async () => {
+  while (!dark.for && Date.now() - dark.since < 20000) await Bun.sleep(100)
+  expect(dark.for).toBeGreaterThan(9000); expect(dark.quiet!.closed).toBe(false); dark.quiet!.close()
+})
+
+test('a stop says so, closes everything and ends well', async () => {
+  const g = new Guest('Last'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
+  server.kill('SIGTERM'); expect((await g.until('home')).why).toContain('starting again'); expect(await server.exited).toBe(0)
+})

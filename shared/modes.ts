@@ -1,0 +1,36 @@
+/** The modes as people know them, and how long each one goes. */
+import type { GameMap } from './map.ts'
+import { MAPS } from './maps/index.ts'
+import type { Queue, Setup } from './net.ts'
+
+export const MODES = [
+  { name: 'Lockdown', short: 'LOCK', line: 'Hold the zone. It moves every minute.', how: 'One point for every second your team holds the zone alone. Stand in it. Keep them out.', limit: 200, minutes: 8, unit: 'points' },
+  { name: 'Fuse', short: 'FUSE', line: 'One life. One bomb.', how: 'Attackers plant at A or B, or take everyone out. Defenders stop them. Nobody comes back until the next round.', limit: 6, minutes: 0, unit: 'rounds' },
+  { name: 'Dunk', short: 'DUNK', line: 'Carry the core through their ring.', how: 'Fly through the enemy ring with the core for 2 points, or throw it in for 1. You cannot shoot while you carry it.', limit: 20, minutes: 7, unit: 'points' },
+  { name: 'Range', short: 'RANGE', line: 'No clock, no enemies.', how: 'Try every gun, learn every wall.', limit: 999999, minutes: 0, unit: '' },
+] as const
+/** The guns one can bring, in the order the menu shows them. Everyone has the Sidekick as well. */
+export const MAINS: readonly number[] = [0, 1, 5, 2, 3, 6]
+export const mainOr = (id: unknown) => (MAINS.includes(id as number) ? (id as number) : 0)
+export const PLAY_MAPS = ['stormbreak', 'drydock', 'foundry'] as const
+/** The hours of the day a map has: itself, and every map that is `of` it. They play the same, so chance picks one when a match begins, unless the host of a private match has chosen. */
+export const hoursOf = (map: string) => Object.values<GameMap>(MAPS).filter(m => m.id === map || m.of === map).map(m => m.id)
+/** What a player calls that hour. */
+export const hourName = (id: string) => ({ dawn: 'Dawn', gold: 'Evening', mist: 'Mist', noon: 'Noon', dusk: 'Dusk', night: 'Night', storm: 'Storm' } as Record<string, string>)[mapOf(id).sky] ?? mapOf(id).place
+export const setupFor = (mode: number, map: string): Setup => ({ map, hour: '', mode, limit: MODES[mode].limit, minutes: MODES[mode].minutes || 60 })
+export const tidySetup = (s: Setup, x: Partial<Setup>): Setup => {
+  const mode = [0, 1, 2].includes(x.mode as number) ? (x.mode as number) : s.mode, fresh = mode !== s.mode, whole = (v: unknown, a: number, b: number, or: number) => (Number.isFinite(v) ? Math.min(b, Math.max(a, Math.round(v as number))) : or)
+  const map = (PLAY_MAPS as readonly string[]).includes(x.map as string) ? (x.map as string) : s.map, hour = [x.hour, map === s.map && s.hour].find(v => v === '' || (typeof v === 'string' && hoursOf(map).includes(v))) || ''
+  return { map, hour, mode, limit: whole(x.limit, 1, 500, fresh ? MODES[mode].limit : s.limit), minutes: whole(x.minutes, 1, 60, fresh ? MODES[mode].minutes || 60 : s.minutes) }
+}
+export const QUEUES: Record<Queue, { name: string; size: number; line: string; modes: readonly number[] }> = {
+  duel: { name: '1v1', size: 2, line: 'You, them, first to six.', modes: [1] },
+  squad: { name: '4v4', size: 8, line: 'Lockdown, Fuse and Dunk, in turn.', modes: [0, 1, 2] },
+}
+export const DIVISIONS = [
+  { name: 'Iron', from: 0, color: '#8d8f94' }, { name: 'Steel', from: 940, color: '#a9c0cf' }, { name: 'Cobalt', from: 1080, color: '#4f86ff' }, { name: 'Titanium', from: 1220, color: '#d9dde2' },
+  { name: 'Osmium', from: 1380, color: '#8f6bff' }, { name: 'Slammer', from: 1560, color: '#ffe11a' },
+] as const
+export const divisionOf = (r: number) => [...DIVISIONS].reverse().find(d => r >= d.from) ?? DIVISIONS[0]
+export const TEAMS = [{ name: 'Vanguard', short: 'VAN' }, { name: 'Redline', short: 'RED' }] as const
+export const mapOf = (id: string) => MAPS[id as keyof typeof MAPS]

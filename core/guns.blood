@@ -1,0 +1,86 @@
+/// What each gun does. Damage falls from `near` to `far` between the two ranges.
+namespace slam
+
+pub const GUNS: u32 = 7
+pub const SIDEARM: u32 = 4
+
+/// `raise` is how long it takes to bring it up. With `each` a reload puts in one round at a time and `reload` is for one.
+/// `pellets` leave at once and share the spread. `calm` is what is left of the kick once the gun has settled into a burst.
+@repr(C) @derive(Copy)
+pub struct Gun {
+    near: f32, far: f32, range_a: f32, range_b: f32, head: f32, legs: f32
+    gap: f32, mag: u32, reload: f32, ads: f32, hip: f32, aimed: f32
+    kick_p: f32, kick_y: f32, auto: u32, move_by: f32, out: f32, zoom: f32, raise: f32, each: u32, pellets: u32, calm: f32
+}
+
+pub fn gun(id: u32) -> Gun {
+    match id {
+        // Ripsaw: the assault rifle. Five to the body, holds its own everywhere.
+        0 => Gun { near: 24.0, far: 19.0, range_a: 22.0, range_b: 38.0, head: 1.4, legs: 0.9
+            gap: 0.0833, mag: 32, reload: 1.9, ads: 0.23, hip: 0.042, aimed: 0.0012
+            kick_p: 0.0078, kick_y: 0.0052, auto: 1, move_by: 1.0, out: 0.2, zoom: 1.3
+            raise: 0.42, each: 0, pellets: 1, calm: 0.72 }
+        // Hornet: the submachine gun. Fast hands, best from the hip, fades past a room.
+        1 => Gun { near: 22.0, far: 13.0, range_a: 9.0, range_b: 19.0, head: 1.3, legs: 0.9
+            gap: 0.0667, mag: 36, reload: 1.6, ads: 0.17, hip: 0.03, aimed: 0.0022
+            kick_p: 0.0068, kick_y: 0.0075, auto: 1, move_by: 1.07, out: 0.13, zoom: 1.2
+            raise: 0.42, each: 0, pellets: 1, calm: 0.72 }
+        // Verdict: the bolt-action. One shot above the knees, but slow to come up.
+        2 => Gun { near: 105.0, far: 105.0, range_a: 90.0, range_b: 120.0, head: 1.5, legs: 0.72
+            gap: 1.15, mag: 5, reload: 2.6, ads: 0.5, hip: 0.13, aimed: 0.0
+            kick_p: 0.05, kick_y: 0.012, auto: 0, move_by: 0.95, out: 0.26, zoom: 4.2
+            raise: 0.42, each: 0, pellets: 1, calm: 0.72 }
+        // Anvil: the marksman rifle. Two hits anywhere across a street, for whoever can place them.
+        3 => Gun { near: 52.0, far: 42.0, range_a: 42.0, range_b: 65.0, head: 1.6, legs: 0.97
+            gap: 0.21, mag: 12, reload: 2.1, ads: 0.28, hip: 0.055, aimed: 0.0004
+            kick_p: 0.015, kick_y: 0.009, auto: 0, move_by: 0.98, out: 0.22, zoom: 1.9
+            raise: 0.42, each: 0, pellets: 1, calm: 0.72 }
+        // Breaker: the pump shotgun. One shell up to six or seven metres if most of it lands, two across a room, then hardly anything.
+        5 => Gun { near: 17.0, far: 5.0, range_a: 7.0, range_b: 16.0, head: 1.25, legs: 0.9
+            gap: 0.76, mag: 6, reload: 0.46, ads: 0.24, hip: 0.022, aimed: 0.04
+            kick_p: 0.05, kick_y: 0.014, auto: 0, move_by: 1.02, out: 0.16, zoom: 1.12
+            raise: 0.46, each: 1, pellets: 8, calm: 0.72 }
+        // Mauler: the light machine gun. Slow to do anything but shoot, and steady once it does.
+        6 => Gun { near: 24.0, far: 20.0, range_a: 32.0, range_b: 60.0, head: 1.35, legs: 0.9
+            gap: 0.09, mag: 75, reload: 4.1, ads: 0.4, hip: 0.062, aimed: 0.0014
+            kick_p: 0.0125, kick_y: 0.0085, auto: 1, move_by: 0.88, out: 0.32, zoom: 1.45
+            raise: 0.75, each: 0, pellets: 1, calm: 0.42 }
+        // Sidekick: the pistol everyone carries.
+        _ => Gun { near: 30.0, far: 18.0, range_a: 12.0, range_b: 26.0, head: 1.4, legs: 0.9
+            gap: 0.14, mag: 12, reload: 1.25, ads: 0.12, hip: 0.028, aimed: 0.0018
+            kick_p: 0.016, kick_y: 0.006, auto: 0, move_by: 1.08, out: 0.1, zoom: 1.15
+            raise: 0.42, each: 0, pellets: 1, calm: 0.72 }
+    }
+}
+
+pub fn Player.gun_id(p: Player) -> u32 { if p.slot == 0 { p.main } else { SIDEARM } }
+pub fn Player.ammo(p: Player) -> u32 { if p.slot == 0 { p.ammo_a } else { p.ammo_b } }
+
+pub fn Player.set_ammo(mut p: Player, n: u32) {
+    if p.slot == 0 { p.ammo_a = n } else { p.ammo_b = n }
+}
+
+pub fn damage_at(g: Gun, d: f32) -> f32 {
+    let k = cap((d - g.range_a) / (g.range_b - g.range_a), 0.0, 1.0)
+    g.near + (g.far - g.near) * k
+}
+
+/// Where pellet `k` of a shot goes: the aim, the kick so far, and for shots from the hip a cone.
+/// Several pellets make a ring around the middle one, turned a little differently each time, so a blast is never all luck.
+pub fn aim(p: Player, g: Gun, k: u32) -> (f32, f32, f32) {
+    // A rope carries the shooter along quietly.
+    let pace = if p.zip > 0 { 0.0 } else { len2(p.vx, p.vz) }
+    let wide = g.hip * (1.0 - p.ads) * (1.0 + pace * 0.05) + g.aimed
+    let a = dice(p.seq * 2 + 1)
+    let b = dice(p.seq * 2 + 77)
+    if g.pellets > 1 {
+        let round = 6.2831855 * k.to_f32() / (g.pellets - 1).to_f32() + a * 3.1415927
+        let out: f32 = if k == 0 { 0.0 } else { 0.72 + 0.28 * dice(p.seq * 2 + 5 + k * 13) }
+        a = std.f32.cos(round) * out
+        b = std.f32.sin(round) * out
+    }
+    let yaw = p.yaw + p.kick_y + a * wide
+    let pitch = cap(p.pitch + p.kick_p + b * wide, -1.55, 1.55)
+    let c = std.f32.cos(pitch)
+    (0.0 - std.f32.sin(yaw) * c, std.f32.sin(pitch), 0.0 - std.f32.cos(yaw) * c)
+}

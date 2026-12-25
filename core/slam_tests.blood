@@ -1,0 +1,359 @@
+namespace slam
+
+fn box_of(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) -> Brush {
+    solid_of(x0, y0, z0, x1, y1, z1, 0, 0.0)
+}
+fn solid_of(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u32, yaw: f32) -> Brush {
+    Brush { x0, y0, z0, x1, y1, z1, kind, flags: 0, yaw, sin: 0.0, cos: 1.0 }
+}
+
+/// A packed world of these solids, this ground (`side` by `side` squares of 1 m around the middle) and these ropes.
+fn packed(solids: [Brush], heights: [f32], side: u32, ropes: [f32], water: f32) -> Vec<u32> {
+    let half = side.to_f32() * 0.5
+    let area: Vec<Area> = [Area { x0: -30.0, z0: -30.0, x1: 30.0, z1: 30.0, gx: 0.0 - half, gz: 0.0 - half, step: 1.0, gnx: side + 1, gnz: side + 1, water }]
+    let none: Vec<u32> = []
+    let need = pack(solids, heights, ropes, area, mut none)
+    let out: Vec<u32> = [0 for i in 0..need]
+    let _ = pack(solids, heights, ropes, area, mut out)
+    out
+}
+
+/// A floor, a long tall wall at x = 3, a crate in front and a ramp to the left.
+fn yard() -> Vec<u32> {
+    let solids: Vec<Brush> = [
+        box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0),
+        box_of(3.0, 0.0, -40.0, 4.0, 8.0, 40.0),
+        box_of(-1.0, 0.0, -8.0, 1.0, 1.2, -6.0),
+        solid_of(-12.0, 0.0, -4.0, -6.0, 2.0, 4.0, 2, 0.0),
+    ]
+    packed(solids, [], 0, [], -100.0)
+}
+
+fn nobody() -> Player {
+    Player {
+        x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0
+        height: 1.8, ground: 1, wall: 0, wall_nx: 0.0, wall_nz: 0.0, wall_t: 0.0, wall_lock: 0.0
+        slide_t: 0.0, slide_cd: 0.0, boost: 1.0, coyote: 0.0, held: 0
+        kick_p: 0.0, kick_y: 0.0, ads: 0.0, sprint: 0.0
+        slot: 0, main: 0, ammo_a: 32, ammo_b: 12
+        fire_cd: 0.0, reload_t: 0.0, swap_t: 0.0, streak: 0, melee_t: 0.0, nades: 1, nade_t: 0.0
+        hp: 100.0, regen_t: 0.0, alive: 1, team: 0, active: 0, spawn_t: 0.0, safe_t: 0.0
+        carry: 0, work: 0.0, seq: 0, hurt_by: 0
+        kills: 0, deaths: 0, assists: 0, score: 0, damage: 0, run: 0, dummy: 0, mantle_t: 0.0, jet: 0
+        want: 0, want_t: 0.0, wet: 0.0, deep_t: 0.0, hop_t: 0.0
+        zip: 0, zip_near: 0, zip_at: 0.0, zip_v: 0.0, zip_lock: 0.0, jam_t: 0.0, wall_y: 1000.0
+    }
+}
+
+fn none() -> Event { at(0, 0, 0, 0, 0.0, 0.0, 0.0) }
+fn cmd(keys: u32, my: f32) -> Cmd { Cmd { seq: 1, keys, mx: 0.0, my, yaw: 0.0, pitch: 0.0, view: 0.0, pad: 0 } }
+
+/// Holds the same keys for `n` steps and returns the highest the feet got.
+fn hold(mut p: Player, world: [u32], c: Cmd, n: u64) -> f32 {
+    let ev: Vec<Event> = [none(), none(), none(), none()]
+    let log: Vec<u32> = [0]
+    let w = open(world)
+    let top = p.y
+    for i in 0..n {
+        log[0] = 0
+        p.yaw = c.yaw
+        move_body(mut p, c, w, 0, mut ev, mut log)
+        p.held = c.keys
+        top = hi(top, p.y)
+    }
+    top
+}
+
+test "running is faster than walking, and a slide is faster still" {
+    let w = yard()
+    let a = nobody()
+    a.x = -3.0
+    let b = a
+    let _ = hold(mut a, w, cmd(0, 1.0), 40)
+    let _ = hold(mut b, w, cmd(SPRINT, 1.0), 40)
+    assert len2(b.vx, b.vz) > len2(a.vx, a.vz) + 1.5
+    let _ = hold(mut b, w, cmd(CROUCH, 1.0), 2)
+    assert len2(b.vx, b.vz) > 10.0
+    assert b.slide_t > 0.0
+}
+
+test "a body squeezed between a floor and a ceiling can always walk out again" {
+    let solids: Vec<Brush> = [
+        box_of(-20.0, -1.0, -20.0, 20.0, 0.0, 20.0),
+        box_of(-1.0, 1.1, -1.0, 1.0, 3.0, 1.0),
+    ]
+    let w = packed(solids, [], 0, [], -100.0)
+    let p = nobody()
+    p.height = 1.12
+    let _ = hold(mut p, w, cmd(CROUCH, 1.0), 80)
+    assert p.z < -2.0
+    let up = nobody()
+    up.height = 1.12
+    let _ = hold(mut up, w, cmd(CROUCH | JUMP, 0.0), 30)
+    assert up.y < 0.1
+}
+
+test "hopping from slide to slide gets tired" {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    p.z = 45.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
+    let from = p.z
+    let fast = 0.0f32
+    for round in 0..4 {
+        let _ = hold(mut p, w, cmd(CROUCH, 1.0), 2)
+        if round == 0 { fast = len2(p.vx, p.vz) }
+        let _ = hold(mut p, w, cmd(CROUCH, 1.0), 26)
+        let _ = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 42)
+    }
+    let mean = (from - p.z) / (4.0 * 70.0 / 60.0)
+    assert fast > 11.0
+    assert mean > 8.0 && mean < 9.8
+}
+
+/// Plays `n` steps with jump tapped whenever `every` steps have gone by, and returns the most speed and height on the way.
+fn tap(mut p: Player, w: [u32], c: Cmd, every: u64, n: u64) -> (f32, f32) {
+    let fast: f32 = 0.0
+    let top = p.y
+    for i in 0..n {
+        let d = c
+        if i % every == 0 { d.keys = c.keys | JUMP }
+        top = hi(top, hold(mut p, w, d, 1))
+        fast = hi(fast, len2(p.vx, p.vz))
+    }
+    (fast, top)
+}
+
+test "tapping jump makes nobody faster, and lifts no higher than holding it" {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    p.z = 48.0
+    let (fast, top) = tap(mut p, w, cmd(SPRINT, 1.0), 3, 600)
+    assert fast > 8.0 && fast < 9.0
+    assert top < 4.6
+}
+
+test "a jump out of a slide keeps the speed of the slide" {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    p.z = 45.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
+    let _ = hold(mut p, w, cmd(CROUCH, 1.0), 12)
+    let was = len2(p.vx, p.vz)
+    let _ = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 3)
+    assert p.ground == 0
+    assert len2(p.vx, p.vz) > was - 0.4
+}
+
+test "one wall alone is no ladder, and two walls are no racetrack" {
+    let w = yard()
+    let p = nobody()
+    p.x = 2.4
+    p.z = 38.0
+    let c = cmd(SPRINT, 1.0)
+    c.mx = 0.6
+    let (_, top) = tap(mut p, w, c, 27, 500)
+    assert top < 5.2
+
+    let solids: Vec<Brush> = [
+        box_of(-50.0, -1.0, -90.0, 50.0, 0.0, 90.0),
+        box_of(1.6, 0.0, -90.0, 2.6, 9.0, 90.0),
+        box_of(-2.6, 0.0, -90.0, -1.6, 9.0, 90.0),
+    ]
+    let lane = packed(solids, [], 0, [], -100.0)
+    let q = nobody()
+    q.z = 80.0
+    let (fast, _) = tap(mut q, lane, cmd(SPRINT, 1.0), 14, 700)
+    assert fast < 12.0
+}
+
+test "the jetpack lifts well past a jump, and only while there is fuel" {
+    let w = yard()
+    let a = nobody()
+    a.x = -3.0
+    let b = a
+    let jump = hold(mut a, w, cmd(JUMP, 0.0), 60)
+    let _ = hold(mut b, w, cmd(JUMP, 0.0), 14)
+    let _ = hold(mut b, w, cmd(0, 0.0), 1)
+    let flight = hold(mut b, w, cmd(JUMP, 0.0), 200)
+    assert jump > 0.9 && jump < 1.4
+    assert flight > 3.2 && flight < 5.0
+    assert b.ground == 1
+}
+
+test "a jump asked for just above the floor happens on the floor, and one further up burns fuel" {
+    let w = yard()
+    let a = nobody()
+    a.x = -3.0
+    a.y = 0.45
+    a.vy = -6.0
+    a.ground = 0
+    let b = a
+    b.y = 1.4
+    let _ = hold(mut a, w, cmd(JUMP, 0.0), 1)
+    assert a.jet == 0
+    let high = hold(mut a, w, cmd(0, 0.0), 30)
+    assert high > 0.9 && high < 1.3
+    assert a.boost > 0.99
+    let _ = hold(mut b, w, cmd(JUMP, 0.0), 1)
+    assert b.jet == 1
+}
+
+test "backing off is slower than coming on" {
+    let w = yard()
+    let a = nobody()
+    a.x = -3.0
+    let b = a
+    let _ = hold(mut a, w, cmd(0, 1.0), 40)
+    let _ = hold(mut b, w, cmd(0, 0.0 - 1.0), 40)
+    assert len2(b.vx, b.vz) < len2(a.vx, a.vz) * 0.9
+}
+
+test "someone who runs along a wall stays up and can jump off it" {
+    let w = yard()
+    let p = nobody()
+    p.x = 2.3
+    p.z = 20.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
+    let _ = hold(mut p, w, cmd(SPRINT | JUMP, 1.0), 12)
+    p.vx = 1.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
+    assert p.wall == 2
+    assert p.y > 0.8
+    let _ = hold(mut p, w, cmd(SPRINT | JUMP, 1.0), 2)
+    assert p.wall == 0 && p.vx < -3.0 && p.vy > 5.0
+}
+
+test "a crate can be climbed and a ramp walked" {
+    let w = yard()
+    let p = nobody()
+    p.z = -4.0
+    let _ = hold(mut p, w, cmd(0, 1.0), 20)
+    assert p.y < 0.01 && p.z > -6.0
+    let _ = hold(mut p, w, cmd(JUMP, 1.0), 40)
+    assert p.y > 1.15
+    let q = nobody()
+    q.x = -5.0
+    let c = cmd(0, 1.0)
+    c.yaw = 1.5707964
+    let _ = hold(mut q, w, c, 40)
+    assert q.y > 0.5 && q.ground == 1
+}
+
+test "a shoulder that just catches on a corner slips past it" {
+    let w = yard()
+    let p = nobody()
+    p.x = 1.24
+    p.z = -4.0
+    let q = p
+    q.x = 1.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
+    let _ = hold(mut q, w, cmd(SPRINT, 1.0), 40)
+    assert p.z < -8.0 && p.y < 0.01
+    assert q.z > -5.7
+}
+
+test "two crates side by side stop a runner at the nearer one" {
+    for side in 0..2 {
+        let left: f32 = if side == 0 { -6.8 } else { -6.86 }
+        let right: f32 = if side == 0 { -6.86 } else { -6.8 }
+        let w = packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), box_of(-2.0, 0.0, -8.0, 0.0, 2.0, left), box_of(0.0, 0.0, -8.0, 2.0, 2.0, right)], [], 0, [], -100.0)
+        for i in 0..24 {
+            let p = nobody()
+            p.z = i.to_f32() * -0.01
+            for _ in 0..90 {
+                let _ = hold(mut p, w, cmd(SPRINT, 1.0), 1)
+                assert fits(open(w), p.x, p.y + 0.01, p.z, p.height - 0.02)
+            }
+            assert p.z < -6.4
+        }
+    }
+}
+
+test "nobody ends up inside a wall" (seed: u64, mut random: std.Tape) {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    for i in 0..60 {
+        let c = cmd(random.pick(8).to_u32(), random.pick(3).to_f32() - 1.0)
+        c.yaw = random.pick(63).to_f32() / 10.0
+        c.mx = random.pick(3).to_f32() - 1.0
+        let _ = hold(mut p, w, c, 6)
+        assert fits(open(w), p.x, p.y + 0.01, p.z, p.height - 0.02)
+        assert p.y > -0.01
+    }
+}
+
+test "a ray meets a ramp at its slope" {
+    let w = yard()
+    let h = cast(open(w), -9.0, 5.0, 0.0, 0.0, -1.0, 0.0, 50.0, 0)
+    assert h.hit == 1 && std.f32.abs(h.t - 4.0) < 0.01 && h.ny > 0.9 && h.nx > 0.2
+}
+
+test "a head counts as a head" {
+    let b = Pose { x: 0.0, y: 0.0, z: -10.0, h: 1.8 }
+    let (t, zone) = ray_body(b, 0.0, 1.6, 0.0, 0.0, 0.0, -1.0)
+    assert zone == 2 && t < 10.0
+    let (u, trunk) = ray_body(b, 0.0, 1.1, 0.0, 0.0, 0.0, -1.0)
+    assert trunk == 1 && u < 10.0
+    let (v, _) = ray_body(b, 1.0, 1.1, 0.0, 0.0, 0.0, -1.0)
+    assert v >= FAR
+}
+
+test "the rifle needs five to the body" {
+    let g = gun(0)
+    assert damage_at(g, 10.0) * 4.0 < 100.0 && damage_at(g, 10.0) * 5.0 >= 100.0
+}
+
+/// Seconds of shooting it takes to drop somebody with every shot on the trunk, after the gun is up.
+fn quickest(id: u32, d: f32) -> f32 {
+    let g = gun(id)
+    let need = std.f32.ceil(100.0 / (damage_at(g, d) * g.pellets.to_f32()))
+    (need - 1.0) * g.gap
+}
+
+test "every gun has a range where it is the one to have" {
+    // The shotgun up close, the submachine gun across a room, the marksman rifle over a street: two hits anywhere.
+    assert quickest(5, 6.0) == 0.0 && quickest(5, 13.0) > quickest(1, 13.0)
+    assert quickest(1, 8.0) < quickest(0, 8.0) && quickest(1, 18.0) > quickest(0, 18.0)
+    assert quickest(3, 25.0) < quickest(0, 25.0) && damage_at(gun(3), 25.0) * gun(3).legs * 2.0 >= 100.0
+    assert damage_at(gun(3), 60.0) * 2.0 < 100.0
+    // The rifle with the scope needs one, but takes its time to come up.
+    for i in 0..GUNS { assert i == 2 || gun(i).ads < gun(2).ads }
+    assert gun(2).near * gun(2).legs < 100.0 && gun(2).far >= 100.0
+    // The machine gun holds more than anybody else.
+    for i in 0..GUNS { assert i == 6 || gun(i).mag * 2 < gun(6).mag }
+}
+
+test "a win against someone better is worth more" {
+    assert rate(1000.0, 1200.0, 1.0, 20) - 1000.0 > rate(1000.0, 800.0, 1.0, 20) - 1000.0
+}
+
+test "a press that comes a moment too early still counts" {
+    let ev: Vec<Event> = [none(), none(), none(), none()]
+    let log: Vec<u32> = [0]
+    // The rifle has just fired: one tap of reload has to wait for the bolt, then goes through.
+    let p = nobody()
+    let _ = hands(mut p, cmd(FIRE, 0.0), 0, mut ev, mut log)
+    p.held = FIRE
+    assert p.fire_cd > 0.0
+    let _ = hands(mut p, cmd(RELOAD, 0.0), 0, mut ev, mut log)
+    p.held = RELOAD
+    assert p.reload_t == 0.0
+    for i in 0..10 {
+        log[0] = 0
+        let _ = hands(mut p, cmd(0, 0.0), 0, mut ev, mut log)
+        p.held = 0
+    }
+    assert p.reload_t > 0.0
+    // Holding the trigger does not break off a reload. Pulling it again does.
+    p.held = FIRE
+    let _ = hands(mut p, cmd(FIRE, 0.0), 0, mut ev, mut log)
+    assert p.reload_t > 0.0
+    p.held = 0
+    let _ = hands(mut p, cmd(FIRE, 0.0), 0, mut ev, mut log)
+    assert p.reload_t == 0.0
+}

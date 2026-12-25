@@ -1,0 +1,142 @@
+/** Everyone's bodies, put where they were at a given moment. Used for the match as it runs and for replays. */
+import * as THREE from 'three'
+import type { Look } from '../../shared/look.ts'
+import { TICK, type Seen, type Snapshot, type Who } from '../../shared/net.ts'
+import { surfaceOf, type Sound } from '../audio.ts'
+import type { Game } from '../game.ts'
+import { glare, Glints } from '../gfx/glint.ts'
+import { Soldier } from '../gfx/soldier.ts'
+import { OURS, THEIRS } from '../gfx/things.ts'
+import { settings } from '../settings.ts'
+import type { Cry } from '../sound/moves.ts'
+import { SHED, shed } from './magazines.ts'
+import { clamp, mix, turnTo, UP, V } from './util.ts'
+
+export type Other = {
+  seat: number; man: Soldier; who: Who | null; seen: Seen | null
+  /** Seconds since their last shot, when they last made noise and when they were last hit. */
+  shot: number; loud: number; hitAt: number
+  /** Seconds since they fell in front of us. */
+  down: number
+  steps: number; flame: ReturnType<Sound['hum']>; rope: ReturnType<Sound['hum']>; last: V; late: boolean; slip: V
+  /** Fell before we were looking, so there is no body to show. */
+  gone: boolean
+  /** Where they are in the picture, also when we look out of their eyes and their body is hidden. */
+  at: V; yaw: number
+}
+/** The Verdict, the only gun with a long scope. */
+const SCOPED = 2
+const BLUE = new THREE.Color(0.35, 1.6, 4), RED = new THREE.Color(5, 0.55, 0.16)
+const on = new V(), way = new V(), go = new V(), side = new V(), foot = new V(), none = new V()
+
+export class People {
+  /** By seat. Ours is among them, but only seen from outside. */
+  readonly all = new Map<number, Other>()
+  /** Everyone but us. */
+  rest: Other[] = []
+  private glints = new Glints()
+  constructor(private g: Game) { g.group.add(this.glints.mesh) }
+
+  setWho(who: Who[]) {
+    for (const [seat, o] of this.all) {
+      const w = who.find(x => x.seat === seat) ?? null
+      if (!w) { o.man.dispose(); o.flame.stop(); o.rope.stop(); this.all.delete(seat); continue }
+      if (w && o.who && JSON.stringify(w.look) !== JSON.stringify(o.who.look)) void o.man.wear(w.look)
+      o.who = w; if (w) this.tint(o, w.team)
+    }
+    this.sort()
+  }
+  private sort() { this.rest = [...this.all.values()].filter(o => o.seat !== this.g.me); this.g.view.people = this.rest.map(o => o.man.root) }
+  tint(o: Other, team: number) { const foe = team !== this.g.team; o.man.join(foe ? 1 : 0, foe ? RED : BLUE) }
+  get(seat: number) { return this.all.get(seat) }
+  /** Somebody new gets a body. */
+  add(seat: number, x: number, y: number, z: number, team: number) {
+    const who = this.g.who.find(w => w.seat === seat) ?? null, look: Look = who?.look ?? { ...settings.look, cloth: '#b5532a', vest: '#2a2d30', gear: '#1c1e20', camo: 0, head: 8, mask: 2, kit: 2, tag: '' }
+    const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, steps: 0, flame: this.g.sound.hum('jet'), rope: this.g.sound.hum('zip'), last: new V(x, y, z), loud: -9, hitAt: -9, late: false, slip: new V(), gone: false, at: new V(x, y, z), yaw: 0 }
+    this.all.set(seat, o); this.g.group.add(o.man.root); this.tint(o, team); this.sort()
+    return o
+  }
+
+  /** Shows everyone as they were at `tick`. `hide` is the one whose eyes we look through. `live` is the match itself, where news can be late. */
+  show(snaps: readonly Snapshot[], tick: number, dt: number, hide: number, live: boolean) {
+    this.glints.clear(); if (!snaps.length) return
+    let a = snaps[0], b = a
+    for (const s of snaps) { if (s.tick <= tick) a = b = s; else { b = s; break } }
+    const g = this.g, k = b.tick > a.tick ? clamp((tick - a.tick) / (b.tick - a.tick)) : 0, eye = g.view.camera.position
+    // News is late: everyone keeps going the way they went, for a moment, instead of freezing.
+    const late = live && b === snaps[snaps.length - 1] ? clamp(tick - b.tick, 0, 5) * TICK : 0
+    for (const o of this.all.values()) if (!b.seen.some(s => s.seat === o.seat)) { o.man.root.visible = false; this.quiet(o) }
+    for (const s of b.seen) {
+      if (s.dummy) { g.trainer?.targets.show(s, a.seen.find(x => x.seat === s.seat) ?? s, k, dt); continue }
+      const o = this.all.get(s.seat) ?? this.add(s.seat, s.x, s.y, s.z, s.team), p = a.seen.find(x => x.seat === s.seat) ?? s, man = o.man
+      o.seen = s; o.shot += dt
+      const jump = Math.abs(p.x - s.x) + Math.abs(p.z - s.z) > 3, q = jump ? s : p
+      on.set(mix(q.x, s.x, k), mix(q.y, s.y, k), mix(q.z, s.z, k)); way.set(s.vx, s.ground ? 0 : s.vy, s.vz)
+      if (late) on.addScaledVector(way, late)
+      if (!late && o.late) { o.slip.copy(man.root.position).addScaledVector(way, dt).sub(on); if (o.slip.length() > 1.5) o.slip.set(0, 0, 0) }
+      o.late = late > 0; o.slip.multiplyScalar(Math.exp(-dt * 16)); on.add(o.slip)
+      const yaw = (o.yaw = turnTo(q.yaw, s.yaw, k)); o.at.copy(on)
+      if (s.alive) { o.gone = false; if (man.dead) man.rise() }
+      else if (!man.dead && !o.gone && s.seat !== hide) man.die(UP, way.set(s.vx, s.vy, s.vz), g.cast)
+      if (o.gone) { man.root.visible = false; this.quiet(o); continue }
+      if (!man.dead) {
+        const sin = Math.sin(yaw), cos = Math.cos(yaw), d = man.doing
+        if (d.reload >= 0 && d.reload < SHED && s.reload >= SHED && s.seat !== hide && man.gun?.id === s.gun) shed(g.fx, man.gun, s)
+        if (s.wall && !d.wall) g.sound.play('wallrun', { at: on }); if (s.work && Math.random() < dt * 4) g.sound.play('key', { at: on })
+        d.forward = -s.vx * sin - s.vz * cos; d.side = s.vx * cos - s.vz * sin; d.up = s.vy; d.h = mix(q.h, s.h, k); d.pitch = mix(q.pitch, s.pitch, k); d.ground = s.ground; d.wall = s.wall; d.slide = s.slide; d.zip = s.zip ? 1 : 0
+        d.ads = mix(q.ads, s.ads, k); d.sprint = mix(q.sprint, s.sprint, k); d.reload = s.reload; d.melee = s.melee; d.nade = s.nade; d.swap = s.swap; d.jet = s.jet; d.carry = s.carry; d.work = s.work; d.gun = s.gun; d.shot = o.shot
+        if (s.seat === hide) { man.root.visible = false; man.root.position.copy(on); man.root.rotation.y = yaw; o.last.copy(on); this.quiet(o); continue }
+        o.last.copy(man.root.position); if (o.last.distanceToSquared(on) > 9) o.last.copy(on)
+        g.news.wade(on.x, o.last.y, on.y, on.z, -s.vy); man.root.position.copy(on); man.root.rotation.y = yaw
+        if (man.gun?.id !== s.gun) void man.arm(s.gun, o.who?.look)
+        const steps = man.rig.steps; if (steps !== o.steps) { o.steps = steps; if ((s.ground || s.wall) && s.h > 1.5) this.step(man.root.position, Math.hypot(s.vx, s.vz), s.team !== g.team) }
+        o.flame.set(s.jet ? 0.8 : 0, { x: on.x, y: on.y + 1, z: on.z })
+        if (s.jet) for (const i of [0, 1]) g.fx.thrust(man.nozzle(i, foot), way.set(sin * 0.25, -1, cos * 0.25).normalize(), s.team === g.team ? OURS : THEIRS, dt)
+        this.stir(s, on, sin, cos, dt)
+      } else { o.flame.set(0); o.down += dt; if (o.down < 1.8) { man.nozzle(0, foot); g.fx.failing(foot, way.copy(foot).sub(man.headTop(on)).normalize(), o.down, dt) } }
+      man.paint.own.uFlash.value = clamp(1 - (g.time - o.hitAt) * 9) * 0.6
+      // Two who walk through each other would see the inside of a jacket.
+      const inside = !man.dead && Math.hypot(eye.x - on.x, eye.z - on.z) < 0.4 && eye.y > on.y && eye.y < on.y + s.h + 0.2
+      man.root.visible = !inside && (!s.safe || man.dead || Math.sin(g.time * 40) > -0.4)
+      man.update(dt, eye)
+      // Whoever aims at us through a scope gives themselves away.
+      if (s.gun === SCOPED && s.team !== g.team && !man.dead && man.root.visible && man.doing.ads > 0.5) this.glints.add(man.glass(on), glare(on, yaw, man.doing.pitch, eye) * clamp(man.doing.ads * 2 - 1))
+    }
+  }
+  /** What a body stirs up as it slides, runs along a wall or hangs on a rope. */
+  stir(s: { vx: number; vy: number; vz: number; slide: boolean; wall: number; zip: number; h: number }, at: V, sin: number, cos: number, dt: number) {
+    const { fx, rules, cast } = this.g; if (!s.slide && !s.wall && !s.zip) return
+    go.set(s.vx, s.vy, s.vz)
+    if (s.slide) { const mat = rules.under(at); if (mat) fx.slide(at, go, mat, dt) }
+    if (s.zip) fx.zip(foot.set(at.x, at.y + s.h + 0.35, at.z), go, dt)
+    if (s.wall) for (const i of [-1, 1]) { const t = cast(foot.set(at.x, at.y + 0.25, at.z), side.set(cos * i, 0, -sin * i), 1, none); if (t < 1) { const mat = rules.met; fx.scrape(foot.addScaledVector(side, t - 0.03), side.negate(), go, mat, dt); break } }
+  }
+  /** A foot comes down: what it sounds like depends on the floor. `foe` says whose side it is on, or nothing for our own feet. */
+  step(at: V, speed: number, foe?: boolean) {
+    if (speed < 3) return
+    const g = this.g, mat = g.rules.under(at), w = g.map.water
+    g.fx.step(at, mat, speed, w === undefined ? 0 : w - at.y)
+    g.sound.step(this.floor(at, mat), foe === undefined ? { hard: speed / 7 } : { at, foe, hard: speed / 7 })
+  }
+  /** Somebody cries out. Whoever's eyes we look through is heard from inside. */
+  cry(seat: number, what: Cry, eyes = -1, gain = 1) {
+    const o = this.all.get(seat), look = seat === this.g.me ? settings.look : o?.who?.look; if (!o && seat !== eyes) return
+    this.g.sound.cry(what, { face: look?.face ?? 8, seat }, seat === eyes ? { gain: gain * 0.6 } : { at: { x: o!.at.x, y: o!.at.y + 1.6, z: o!.at.z }, gain })
+  }
+  /** What the ground at a place sounds like. */
+  floor(at: { x: number; y: number; z: number }, mat = this.g.rules.under(foot.set(at.x, at.y, at.z))) { const w = this.g.map.water; return w !== undefined && at.y < w - 0.06 ? 'water' : surfaceOf(mat) }
+  /** Our own body, taken over from its shadow at the moment it falls. */
+  fall(seat: number, push: V, speed: V, wet: number, struck: V | null = null) {
+    const o = this.all.get(seat)
+    if (!o || o.man.dead) return
+    o.down = 0; o.man.die(push, speed, this.g.cast, struck); o.man.root.visible = true
+    o.man.paint.own.uWet.value = Math.max(o.man.paint.own.uWet.value, wet)
+    const man = o.man; this.g.fx.kit.later(1.1, () => { if (man.dead && man.root.parent) this.g.fx.pool(man.root.position) })
+    this.g.fx.kit.later(0.52, () => { if (man.dead && man.root.parent) this.g.sound.fall(this.floor(man.root.position), man.root.position) })
+  }
+  /** After a jump in time: whoever is down now went down unseen, everyone else stands. */
+  cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.slip.set(0, 0, 0); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
+  private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
+  mates() { return this.rest.filter(o => o.seen?.alive && o.seen.team === this.g.team) }
+  dispose() { for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }
+}

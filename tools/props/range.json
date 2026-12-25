@@ -1,0 +1,120 @@
+{
+ "rg_peaks": {
+  "from": "file:made/rg_peaks.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "size": 4096,
+  "grain": "cliff:far"
+ },
+ "rg_forest": {"from": "file:made/rg_forest.glb", "tris": 99999, "origin": "keep", "alpha": true, "size": 1024},
+ "rg_station": {
+  "from": "file:made/rg_station.glb",
+  "tris": 99999,
+  "origin": "keep"
+ },
+ "rg_fir_a": {
+  "from": "file:made/rg_fir_a.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "far": 420,
+  "near": 30,
+  "alpha": true,
+  "wind": "tree",
+  "size": 1024,
+  "thin_far": 0.6
+ },
+ "rg_fir_b": {
+  "from": "file:made/rg_fir_b.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "far": 340,
+  "near": 26,
+  "alpha": true,
+  "wind": "tree",
+  "size": 1024,
+  "thin_far": 0.6
+ },
+ "rg_fir_c": {
+  "from": "file:made/rg_fir_c.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "far": 220,
+  "near": 20,
+  "alpha": true,
+  "wind": "tree",
+  "size": 1024,
+  "thin_far": 0.6
+ },
+ "rg_twall": {
+  "from": "file:made/rg_twall.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 5
+ },
+ "rg_canopy": {
+  "from": "file:made/rg_canopy.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 5
+ },
+ "rg_bench": {
+  "from": "file:made/rg_bench.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 8
+ },
+ "rg_gate": {
+  "from": "file:made/rg_gate.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 5
+ },
+ "rg_runwall": {
+  "from": "file:made/rg_runwall.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 5,
+  "far": 600,
+  "near": 30
+ },
+ "rg_silo": {
+  "from": "file:made/rg_silo.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 5
+ },
+ "rg_crib": {
+  "from": "file:made/rg_crib.glb",
+  "tris": 99999,
+  "origin": "keep",
+  "light": 7
+ },
+ "rg_marker": {
+  "from": "file:made/rg_marker.glb",
+  "tris": 99999,
+  "origin": "keep"
+ },
+ "rg_tower": {
+  "from": "file:made/rg_tower.glb",
+  "tris": 99999,
+  "origin": "keep"
+ },
+ "rg_pole": {
+  "from": "file:made/rg_pole.glb",
+  "tris": 99999,
+  "origin": "keep"
+ },
+ "rg_hut": {
+  "from": "file:made/rg_hut.glb",
+  "tris": 99999,
+  "origin": "keep"
+ },
+ "rg_launch": {"from": "kit:rg_launch", "tris": 99999, "origin": "keep"},
+ "rg_control": {"from": "kit:rg_control", "tris": 99999, "origin": "keep"},
+ "rg_hulk": {"from": "kit:rg_hulk", "tris": 99999, "origin": "keep", "light": 7, "far": 1500, "near": 34},
+ "rg_net": {"from": "kit:rg_net", "tris": 99999, "origin": "keep", "double": true},
+ "rg_board": {"from": "kit:rg_board", "tris": 99999, "origin": "keep"},
+ "rg_shotup": {"from": "kit:rg_shotup", "tris": 99999, "origin": "keep"},
+ "rg_rig": {"from": "kit:rg_rig", "tris": 99999, "origin": "keep"},
+ "rg_sock": {"from": "kit:rg_sock", "tris": 99999, "origin": "keep"}
+}

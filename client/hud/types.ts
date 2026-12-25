@@ -1,0 +1,22 @@
+/** What the HUD is told every frame. */
+import type * as THREE from 'three'
+import type { Action } from '../settings.ts'
+import type { Icon } from './icons.ts'
+
+export type Tone = 'open' | 'ours' | 'theirs' | 'fight'
+export const TONES = ['open', 'ours', 'theirs', 'fight'] as const
+/** Something worth finding: a place, the core, the bomb. `part` fills the ring around it, `letter` stands instead of the sign. */
+export type Marker = { id: string; at: THREE.Vector3; icon: Icon; tone: Tone; label: string; far: number; part?: number; letter?: string }
+/** A name over somebody. */
+export type Tag = { seat: number; at: THREE.Vector3; name: string; hp: number; far: number; carry: boolean }
+export type Dot = { x: number; z: number; yaw: number; ours: boolean; loud: number; dead: boolean; carry: boolean; up: number }
+export type Mate = { seat: number; up: boolean; hp: number; me: boolean; carry: boolean }
+/** Something the player can do here. `hold` is how far it is done, or -1 for a press. */
+export type Prompt = { action: Action; text: string; hold: number }
+export type Row = { seat: number; name: string; team: number; ours: boolean; me: boolean; away: boolean; pad: boolean; kills: number; deaths: number; assists: number; score: number; alive: boolean }
+export type Frame = {
+  camera: THREE.PerspectiveCamera; marks: Marker[]; tags: Tag[]; dots: Dot[]; me: { x: number; z: number; yaw: number }; target: string
+  us: number; them: number; limit: number; clock: number; urgent: boolean; bomb: boolean; status: { icon: Icon; text: string; time: string; tone: Tone; part: number } | null; ours: Mate[]; theirs: Mate[]
+  alive: boolean; spawn: number; count: number; hp: number; streak: number; ammo: number; mag: number; reload: number; gun: number; spare: number; nades: number; fuel: number; burning: boolean; carry: boolean; prompt: Prompt | null
+  spread: number; ads: number; scope: boolean; over: boolean; sprint: number; board: Row[] | null; pad: boolean
+}

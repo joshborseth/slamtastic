@@ -1,0 +1,80 @@
+/** The mix: how loud everything is, how far it carries and what gives way to what. Change numbers here, nothing needs to be built again. */
+export type Level = {
+  /** LUFS over its loudest tenth of a second, in our own hands or `near` metres away. */
+  loud: number
+  /** Metres within which it is at its loudest, beyond which nobody hears it, and how fast it falls between: 1 is 6 dB each time the distance doubles. */
+  near: number; far: number; fall: number
+  /** 5 never gives way, 0 gives way first. No more than `most` of it at once. */
+  rank: number; most: number
+  /** How much its pitch wanders from one time to the next. */
+  vary: number
+  /** What the room gets of it, in dB. */
+  wet: number
+  /** Told to the player, not heard in the world: nothing muffles it. */
+  told: boolean
+}
+const base: Level = { loud: -24, near: 3, far: 40, fall: 1, rank: 2, most: 6, vary: 0.03, wet: -15, told: false }
+const told = (loud: number, rank = 4, vary = 0): Partial<Level> => ({ loud, rank, vary, wet: -99, told: true, most: 2 })
+const hand = (loud: number, rank = 2): Partial<Level> => ({ loud, rank, near: 1.2, far: 16, wet: -19, most: 4 })
+const body = (loud: number, far = 30): Partial<Level> => ({ loud, near: 2.5, far, wet: -17, most: 5 })
+const hitting = (loud: number, far = 34): Partial<Level> => ({ loud, near: 2.5, far, rank: 1, most: 6, vary: 0.07, wet: -14 })
+const stray = (loud: number, near: number, far: number): Partial<Level> => ({ loud, near, far, fall: 0.9, rank: 1, most: 2, vary: 0.06, wet: -10 })
+
+const LEVELS: Record<string, Partial<Level>> = {
+  // Guns: `shot` asks for these by name and size.
+  gun: { loud: -11.5, rank: 5, most: 4, vary: 0.012, wet: -99 },
+  gun_near: { loud: -11, near: 4, far: 150, fall: 0.95, rank: 4, most: 10, vary: 0.015, wet: -18 }, gun_far: { loud: -13, near: 6, far: 260, fall: 0.85, rank: 3, most: 8, vary: 0.03, wet: -18 },
+  // What the place gives back: under our own shots, and under everybody else's.
+  tail: { loud: -23, rank: 3, most: 3, vary: 0.02, wet: -99 }, tail_far: { loud: -29, near: 10, far: 240, fall: 0.6, rank: 1, most: 3, vary: 0.02, wet: -99 },
+  // Feet and bodies.
+  step: { loud: -20, near: 2.6, far: 34, fall: 1.05, rank: 3, most: 10, vary: 0.05, wet: -17 }, land: { loud: -17, near: 2.6, far: 38, rank: 3, vary: 0.04, wet: -16 },
+  slide: body(-22, 32), jump: body(-27, 22), mantle: body(-24, 24), wallrun: body(-25, 24), wade: body(-23, 26), splash: { ...body(-15, 60), near: 4 }, breath: hand(-33, 1),
+  jeton: { ...body(-18, 50), near: 3.5 }, jetoff: body(-26, 34), jet: { loud: -21, near: 3, far: 60, rank: 3, wet: -16 }, zip: { loud: -23, near: 3, far: 45, rank: 3, wet: -17 }, zipon: body(-20, 36), zipoff: body(-23, 32), whizair: { loud: -28, near: 1, far: 8, rank: 1, wet: -99 },
+  bodyfall: { ...body(-21, 34), vary: 0.05 },
+  // Hands.
+  magout: hand(-26), magin: hand(-23), maghit: hand(-25), boltback: hand(-23), boltfwd: hand(-21), boltup: hand(-25), boltpull: hand(-23), boltpush: hand(-23), boltdown: hand(-22), pumpback: hand(-21, 3), pumpfwd: hand(-19, 3), shell: hand(-24),
+  coveropen: hand(-23), covershut: hand(-20), belt: hand(-25), boxout: hand(-25), boxin: hand(-22), dry: hand(-24, 3), swap: hand(-28), raise: hand(-28), holster: hand(-31), aim: hand(-35, 1), aimoff: hand(-37, 1), inspect: hand(-29),
+  knifeout: hand(-26), knifeswing: { ...hand(-22, 3), far: 20 }, knifehit: { ...hand(-16, 4), near: 2, far: 26 }, knifespin: hand(-30), pin: { ...hand(-22, 3), far: 24 }, throw: hand(-25), spoon: hand(-27), clink: { loud: -21, near: 3, far: 32, rank: 4, vary: 0.05 },
+  brass: { loud: -35, near: 1.4, far: 12, rank: 0, most: 4, vary: 0.08, wet: -20 }, mag: { loud: -25, near: 1.6, far: 20, rank: 1, most: 3, vary: 0.07, wet: -17 }, hull: { loud: -31, near: 1.4, far: 13, rank: 0, most: 3, vary: 0.08, wet: -20 },
+  // What we hit and what hits us.
+  hit: told(-21, 4, 0.03), armour: told(-21, 4, 0.03), head: told(-18.5, 5, 0.015), kill: told(-15, 5), headkill: told(-14, 5), hurt: { ...told(-19, 5, 0.05), told: false }, down: told(-14, 5), heart: told(-22, 4), ears: told(-34, 3),
+  // Soldiers' own voices. Nobody screams over a fight; one hears that somebody was hurt, and where.
+  cry_hurt: { loud: -21, near: 3, far: 34, most: 2, wet: -15 }, cry_die: { loud: -18, near: 3.5, far: 48, rank: 3, most: 3, wet: -13 }, cry_effort: { loud: -27, near: 2, far: 18, rank: 1, most: 2, wet: -18 },
+  cry_cheer: { loud: -17, near: 5, far: 60, rank: 3, wet: -11 }, cry_laugh: { loud: -18, near: 5, far: 40, rank: 3, wet: -12 }, clap: { loud: -23, near: 5, far: 40, rank: 3, most: 4, vary: 0.05, wet: -11 },
+  // The same in the locker, where nobody stands anywhere.
+  cheer: hand(-23), laugh: hand(-23), effort: hand(-25),
+  v: { loud: -14.5, rank: 5, vary: 0, wet: -99, told: true },
+  flesh: { ...hitting(-20, 30), rank: 2 }, gore: { ...hitting(-18, 34), rank: 3, most: 3 }, crack: { loud: -15, near: 2, far: 20, rank: 4, most: 4, vary: 0.06, wet: -13 }, whiz: { loud: -21, near: 2, far: 24, rank: 3, most: 4, vary: 0.08, wet: -15 },
+  stone: hitting(-22), plank: hitting(-22), steel: hitting(-21), dirt: hitting(-25), pool: hitting(-24), glass: hitting(-21), rico: { ...hitting(-23), most: 2 },
+  blast: { loud: -8, near: 6, far: 130, fall: 0.95, rank: 5, most: 4, vary: 0.05, wet: -12 }, blastfar: { loud: -15, near: 14, far: 300, fall: 0.8, rank: 4, most: 3, vary: 0.05, wet: -14 }, boom: { loud: -6.5, near: 14, far: 500, fall: 0.6, rank: 5, most: 2, wet: -14 },
+  // The match.
+  count: told(-22), tick: told(-24), go: told(-16), zone: told(-21), enemypoint: told(-20), contest: told(-21), objective: told(-19), grab: told(-23), plant: told(-19), defuse: told(-19), score: told(-15.5), found: told(-16),
+  key: { loud: -25, near: 2.5, far: 26, rank: 4, vary: 0 }, beep: { loud: -19, near: 4, far: 60, rank: 4, vary: 0 }, toss: { loud: -20, near: 3, far: 42, rank: 3 }, ring: { loud: -15, near: 6, far: 120, rank: 4 }, spawn: told(-24, 3), medal1: told(-20), medal2: told(-18.5), medal3: told(-17), streak: told(-17), hint: told(-28, 3),
+  replay: told(-22), slow: told(-18), final: told(-13, 5), stage: told(-14, 5), plates: { loud: -19, near: 4, far: 80, rank: 3, vary: 0.04 }, drill: told(-19), drillend: told(-19),
+  // Places. Beds and hums are measured over their whole length, everything else over its loudest moment.
+  surf: { loud: -37 }, seawind: { loud: -41 }, harbour: { loud: -40 }, works: { loud: -40 }, meadow: { loud: -41 }, rain: { loud: -35 }, roof: { loud: -36 },
+  lap: { loud: -34, near: 6, far: 28, rank: 1, wet: -20 }, palms: { loud: -34, near: 6, far: 26, rank: 1, wet: -24 }, genset: { loud: -32, near: 3, far: 28, rank: 1, wet: -18 }, furnace: { loud: -34, near: 5, far: 34, rank: 1, wet: -18 }, sizzle: { loud: -32, near: 2.5, far: 24, rank: 1, wet: -15 }, hiss: { loud: -36, near: 2, far: 18, rank: 1, wet: -20 }, fan: { loud: -35, near: 4, far: 26, rank: 1, wet: -20 }, lamp: { loud: -43, near: 1.4, far: 7, rank: 0, wet: -24 },
+  gull: stray(-25, 26, 190), breaker_wave: stray(-24, 16, 80), creak: stray(-27, 6, 34), groan: stray(-26, 8, 44), mast: stray(-28, 16, 70), flap: stray(-27, 6, 34), bell: stray(-26, 24, 160), drip: { ...stray(-33, 2.5, 16), most: 4 }, gust: stray(-29, 14, 60),
+  clang: stray(-25, 24, 140), chain: stray(-28, 14, 70), steam: stray(-27, 10, 60), weld: stray(-27, 7, 40), grind: stray(-28, 8, 50), winch: stray(-28, 20, 110), horn: stray(-28, 110, 500), press: stray(-25, 22, 100), spit: stray(-31, 4, 24), bird: stray(-30, 16, 100),
+  thunder_near: { loud: -14, near: 100, far: 4000, rank: 4, most: 2, vary: 0.06, wet: -20 }, thunder_far: { loud: -21, near: 100, far: 4000, rank: 3, most: 2, vary: 0.08, wet: -20 },
+  // Music, as loud as this with its slider all the way up; it stands at 45 percent to begin with, 7 dB below. `war` is all four layers together.
+  theme: { loud: -14 }, war: { loud: -15 }, win: { loud: -7 }, lose: { loud: -9 }, heroes: { loud: -8 }, fallen: { loud: -12 }, last_kill: { loud: -13 }, round_won: { loud: -9 }, round_lost: { loud: -10 },
+  // The menu.
+  hover: told(-38, 2), select: told(-28), back: told(-29), toggle: told(-29), nope: told(-29), open: told(-28),
+}
+/** Other words for the same thing. */
+const SAME: Record<string, string> = { confirm: 'kill', headshot: 'headkill', medal: 'medal1', whoosh: 'knifeswing', land: 'land_stone', slide: 'slide_stone', bodyfall: 'bodyfall_stone', steelplates: 'plates' }
+export const called = (name: string) => SAME[name] ?? name
+const known = new Map<string, Level>()
+/** `step_wood` is a `step` unless it has its own line. */
+export function level(name: string): Level {
+  let l = known.get(name)
+  if (!l) known.set(name, (l = { ...base, ...(LEVELS[name] ?? LEVELS[name.slice(0, name.indexOf('_'))]) }))
+  return l
+}
+export const times = (dB: number) => 10 ** (dB / 20)
+/** How much is left of a sound at a distance, in dB. */
+export function lost(l: Level, d: number) {
+  const edge = Math.max(0, Math.min(1, (l.far - d) / (l.far * 0.35)))
+  return edge === 0 ? -200 : -20 * l.fall * Math.log10(Math.max(1, d / l.near)) + 20 * Math.log10(edge)
+}

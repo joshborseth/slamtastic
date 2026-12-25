@@ -1,0 +1,117 @@
+/** What the player is told: hits, kills, medals, the big words and the voice. Runs the moment the server says so, before the picture catches up. */
+import * as L from '../../shared/layout.ts'
+import { MODES } from '../../shared/modes.ts'
+import type { Happening } from '../../shared/net.ts'
+import type { Game } from '../game.ts'
+import { OURS, THEIRS } from '../gfx/things.ts'
+import { Medals } from './medals.ts'
+import { clamp, floats, V } from './util.ts'
+
+const P = L.Player, M = L.Match
+export class Calls {
+  readonly medals: Medals
+  private alone = 0; private lead = 0; private points = [false, false]; private soon = false; private over = false; private extra = false; private left = 0; private hot = 0; private few = false
+  /** For each seat, how often we took them down and they us. */
+  private duels = new Map<number, [number, number]>()
+  constructor(private g: Game) { this.medals = new Medals(g) }
+  private ours(t: number) { return t === this.g.team }
+  duel(seat: number) { let d = this.duels.get(seat); if (!d) this.duels.set(seat, (d = [0, 0])); return d }
+
+  /** A round, or the match, is about to start. The way in shows the words, this says them. */
+  intro() {
+    const g = this.g, m = MODES[g.mode], round = g.last!.match[M.round], attack = this.ours(g.last!.match[M.attack])
+    this.alone = 0; this.few = false; this.medals.round(); g.fx.clear()
+    if (g.mode === L.M_RANGE) return
+    if (g.mode === L.M_FUSE) g.sound.say(round ? (attack ? 'attack' : 'defend') : 'fuse', 3); else g.sound.say(g.warm ? 'warm' : m.name.toLowerCase(), 3)
+  }
+
+  heard(e: Happening) {
+    this.g.trainer?.heard(e)
+    const g = this.g, { hud, sound, me } = g, say = (n: string, r = 1) => sound.say(n, r), by = this.ours(g.side(e.a))
+    if (e.kind === L.E_HIT) this.hit(e)
+    if (e.kind === L.E_KILL) {
+      if (e.a === me && e.b !== me) { this.duel(e.b)[0]++; g.story.streak = Math.max(g.story.streak, e.ny); g.story.longest = Math.max(g.story.longest, e.nz); g.input.shake(0.2, 0.7, 80); g.eyes.punch() } else if (e.b === me && e.a !== me) this.duel(e.a)[1]++
+      if (g.mode !== L.M_RANGE) { hud.fell({ by: g.name(e.a), byOurs: by, who: g.name(e.b), whoOurs: this.ours(g.side(e.b)), how: e.v, mine: e.a === me || e.b === me, alone: e.a === e.b, signs: this.medals.signs(e) }); this.medals.fell(e) }
+    }
+    if (g.warm && e.kind !== L.E_LIVE) return
+    switch (e.kind) {
+      case L.E_LIVE: if (g.mode !== L.M_RANGE) { sound.play('go'); say('go', 2); hud.banner(g.mode === L.M_FUSE ? (this.ours(g.last!.match[M.attack]) ? 'Attack' : 'Defend') : 'Go', '', 1000) } break
+      case L.E_HOLD: { const n = e.a === 2 ? 'zone_fight' : e.a === 3 ? '' : this.ours(e.a) ? 'zone_ours' : 'zone_theirs'; if (n) { say(n); sound.play(e.a === 2 ? 'contest' : this.ours(e.a) ? 'zone' : 'enemypoint') } break }
+      case L.E_ZONE: say('zone_new', 2); sound.play('zone'); hud.banner('New zone', g.map.zones[e.a] ?? '', 1800); break
+      case L.E_GRAB:
+        sound.play('grab')
+        if (g.mode === L.M_DUNK) { say(by ? 'core_ours' : 'core_theirs'); if (e.a === me) hud.banner('You have the core', 'Take it through their ring, or fire to throw.', 2200) }
+        else if (by) { say('bomb_ours'); if (e.a === me) hud.banner('You have the bomb', 'Plant at A or B', 2200) }
+        break
+      case L.E_TOSS: this.medals.toss(e.a, new V(e.x, e.y, e.z)); break
+      case L.E_DROP: if (g.mode === L.M_DUNK) say('core_loose', 0); else if (g.mode === L.M_FUSE && this.ours(g.last!.match[M.attack])) say('bomb_down'); break
+      case L.E_HOME: if (g.last!.match[M.phase] === 1 && g.mode === L.M_DUNK) say('core_home', 0); break
+      case L.E_PLANT: say('bomb_set', 3); sound.play('plant'); hud.banner('Bomb planted', `Site ${'AB'[e.b]}`, 2200, by ? 'good' : 'bad'); if (e.a === me) { hud.points(100, 'Planted'); this.medals.won('plant') } break
+      case L.E_DEFUSE: say('bomb_safe', 3); sound.play('defuse'); if (e.a === me) { hud.points(100, 'Defused'); this.medals.won('safe') } break
+      case L.E_SCORE: this.scored(e); break
+    }
+  }
+  private hit(e: Happening) {
+    const g = this.g, { hud, sound, me } = g, dead = e.ny === 1, head = e.nx === 2
+    this.medals.hit(e)
+    if (e.a === me && e.b !== me) {
+      g.story.hits++; if (head) g.story.heads++
+      hud.hit(head, dead); sound.play(dead ? (head ? 'headkill' : 'kill') : head ? 'head' : 'hit'); if (e.nx === 1 && !dead) sound.play('armour', { gain: 0.45 }); if (g.rules.own.f[P.melee_t] > 0) sound.play('knifehit')
+      const o = g.people.get(e.b); if (o) o.hitAt = g.time
+    }
+    if (e.b === me) {
+      const from = g.people.get(e.a)?.at, f = g.rules.own.f
+      const yaw = from && e.a !== me ? Math.atan2(-(from.x - f[P.x]), -(from.z - f[P.z])) : undefined
+      if (yaw !== undefined) hud.hurt(yaw)
+      g.eyes.hit(e.v, yaw === undefined ? 0 : yaw - g.input.yaw); sound.play('hurt', { gain: clamp(0.6 + e.v / 90, 0.6, 1.4) }); g.input.shake(0.5, 0.6, 90)
+    }
+  }
+  private scored(e: Happening) {
+    const g = this.g, good = this.ours(e.a), { hud, sound } = g
+    if (g.mode === L.M_FUSE) {
+      if (e.v === 3) sound.say('bomb_boom', 4); sound.say(good ? 'round_win' : 'round_lose', 3); sound.music(good ? 'round_won' : 'round_lost', true); hud.banner(good ? 'Round won' : 'Round lost', ['', 'Everyone down', 'Bomb defused', 'Bomb went off', 'Out of time'][e.v] ?? '', 3600, good ? 'good' : 'bad')
+      if (good && this.alone > 1 && g.alive) { this.medals.won('clutch'); sound.say('clutch', 4) }
+      return
+    }
+    sound.play('score'); sound.play('ring', { at: new V(e.x, e.y, e.z) }); if (e.v === 2) g.people.cry(e.b, 'cheer', g.me); sound.say(e.v === 2 ? (good ? 'dunk_ours' : 'dunk_theirs') : good ? 'throw_ours' : 'throw_theirs', 3)
+    hud.banner(e.v === 2 ? 'Dunk' : 'Scored', `${g.name(e.b)} +${e.v}`, 2400, good ? 'good' : 'bad'); this.medals.scored(e)
+    const at = new V(e.x, e.y, e.z), c = good ? OURS : THEIRS; g.fx.burst(at, c, 1.4); g.things.scored(at); g.fx.shake = Math.max(g.fx.shake, 0.25)
+  }
+
+  /** How hot it is: the music follows. It keeps quiet until something is at stake, so steps can be heard. */
+  private heat(us: number, them: number, limit: number, clock: number, m: Uint32Array) {
+    const g = this.g, phase = m[M.phase], fuse = g.mode === L.M_FUSE, planted = fuse && m[M.thing] === 3, near = (n: number) => (us >= limit - n || them >= limit - n ? 0.3 : 0); let k = 0
+    if (!g.warm && g.mode !== L.M_RANGE && !g.over) {
+      if (phase === 0) k = 0.42
+      else if (phase === 1) k = Math.max(planted ? 0.45 + 0.55 * (1 - clamp(floats(m)[M.thing_t] / 40)) : clock < 30 ? 0.35 + 0.65 * (1 - clamp(clock / 30)) : 0, m[M.overtime] ? 0.85 : 0, this.alone ? 0.4 : 0, fuse ? 0 : near(g.mode === L.M_ZONE ? 15 : 2))
+    }
+    if (Math.abs(k - this.hot) > 0.02 || (k === 0) !== (this.hot === 0)) { this.hot = k; g.sound.heat(k) }
+  }
+  /** The only one of ours still standing, against so many. */
+  last(against: number) { if (this.alone) return; this.alone = against; this.g.sound.say('last', 2); this.g.hud.banner('Last one standing', against > 1 ? `One against ${['', 'one', 'two', 'three', 'four'][against]}` : '', 2000) }
+  /** One of theirs still stands, and more than one of ours. */
+  nearly() { if (this.few) return; this.few = true; this.g.sound.say('last_enemy', 2) }
+  /** What the score and the clock are worth saying. */
+  score(us: number, them: number, limit: number, clock: number, m: Uint32Array) {
+    const g = this.g, { sound, hud, mode } = g
+    this.medals.frame(); this.heat(us, them, limit, clock, m)
+    if (g.warm || mode === L.M_RANGE) return
+    if (g.over) {
+      if (this.over) return
+      this.over = true
+      const w = g.winner >= 0 ? g.winner : m[M.winner], good = w === g.team
+      sound.say(w > 1 ? 'draw' : good ? 'win' : 'lose', 5); sound.music(good ? 'win' : 'lose', true); hud.banner(w > 1 ? 'Draw' : good ? 'Victory' : 'Defeat', `${us} to ${them}`, 2600, `large ${good ? 'good' : 'bad'}`)
+      return
+    }
+    if (m[M.phase] !== 1) return
+    const lead = Math.sign(us - them)
+    if (lead !== this.lead && mode !== L.M_FUSE) { if (g.time > 8) sound.say(lead > 0 ? 'lead' : lead < 0 ? 'behind' : 'tied'); this.lead = lead }
+    const point = mode === L.M_ZONE ? limit - 15 : limit - (mode === L.M_DUNK ? 2 : 1)
+    if (us >= point && !this.points[0]) { this.points[0] = true; sound.say('match_ours', 2) }
+    if (them >= point && !this.points[1]) { this.points[1] = true; sound.say('match_theirs', 2) }
+    if (m[M.overtime] && !this.extra) { this.extra = true; sound.say('overtime', 4); hud.banner('Overtime', 'Next point wins', 3000) }
+    const left = mode === L.M_FUSE && m[M.thing] === 3 ? 0 : Math.ceil(clock)
+    if (left !== this.left) { this.left = left; if (left === 60) sound.say('minute', 2); if (left === 10) sound.say('ten', 3); if (left <= 10 && left > 0) sound.play('tick', { gain: 1.2 - left / 16 }) }
+    if ((clock < 30 || us >= point || them >= point) && mode !== L.M_FUSE && !this.soon) { this.soon = true; if (clock < 30) sound.say('soon', 2) }
+  }
+}
