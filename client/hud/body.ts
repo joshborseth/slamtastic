@@ -32,7 +32,7 @@ export class Body {
   }
 
   private sights(d: Ink, f: Frame, dt: number, dot: boolean) {
-    const { E, px } = d, x = Math.round(d.W / 2), y = Math.round(d.H / 2), wish = f.scope || f.ads > 0.6 || f.carry ? 0 : Math.max(0, 1 - f.sprint * 0.75 - f.ads * 1.4)
+    const { E, px } = d, x = Math.round((1 + f.aim.x) * d.W / 2), y = Math.round((1 - f.aim.y) * d.H / 2), wish = f.scope || f.ads > 0.6 || f.carry ? 0 : Math.max(0, 1 - f.sprint * 0.75 - f.ads * 1.4)
     this.cross = part(this.cross, wish, dt, wish < this.cross ? 40 : 22); this.gap = part(this.gap, Math.min(5.8 * E, (f.spread * d.H) / 2 + f.sprint * 0.6 * E), dt, 45)
     if (this.cross > 0.02) {
       const c = f.target ? THEIR_NAME : WHITE, a = this.cross, l = Math.round(0.62 * E), g = Math.round(this.gap), t = Math.max(2, Math.round(E / 7.4)), s = Math.floor(t / 2)

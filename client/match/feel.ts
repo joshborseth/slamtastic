@@ -1,4 +1,5 @@
-/** What a body does to the eye: steps, landings, leans, shakes, and a field of view that breathes with speed. Used for our own eyes and for anyone we look out of. */
+/** What a body does to the eye: steps, landings, leans, shakes, and a field of view that breathes with speed. Used for our own eyes and for anyone we look out of.
+ *  None of it moves the aim: the crosshair stays where the shots go while the head nods, and with the sights up, which are part of the picture, the view no longer turns at all. */
 import { Spring } from '../gfx/hands/sway.ts'
 import { settings } from '../settings.ts'
 import { clamp, mix, part } from './util.ts'
@@ -39,10 +40,10 @@ export class Feel {
     // Rising in the jets lifts the chin a little, dropping lowers it.
     this.leave += ((feet ? 0 : clamp(b.up / 12, -1, 1)) - this.leave) * part(dt, 6)
 
-    const walk = much * calm * (feet && !b.slide ? clamp(b.speed / 7) : 0), beat = b.beat, step = Math.abs(Math.sin(beat)), k = settings.shake * (b.jet ? Math.max(shake, 0.09) : b.slide ? Math.max(shake, 0.12) : b.zip ? Math.max(shake, 0.14) : shake), quake = k * k * 0.05 * (1 - b.ads * 0.6) + k * 0.0016, t = this.time
+    const walk = much * calm * (feet && !b.slide ? clamp(b.speed / 7) : 0), beat = b.beat, step = Math.abs(Math.sin(beat)), k = settings.shake * (b.jet ? Math.max(shake, 0.09) : b.slide ? Math.max(shake, 0.12) : b.zip ? Math.max(shake, 0.14) : shake), quake = k * k * 0.05 * (1 - b.ads * 0.6) + k * 0.0016, free = 1 - b.ads, t = this.time
     this.y = (step * 0.027 - 0.014) * walk + this.knee.x * much + noise(t, 1) * quake * 0.25
-    this.pitch = (this.nod.x * calm + Math.cos(beat * 2) * 0.0016 * walk + this.leave * 0.012 * calm) * much + noise(t, 3) * quake
-    this.yaw = Math.sin(beat) * 0.0014 * walk + noise(t, 5) * quake * 0.8
+    this.pitch = ((this.nod.x + this.leave * 0.012) * much + noise(t, 3) * quake) * free
+    this.yaw = noise(t, 5) * quake * 0.8 * free
     this.roll = this.lean * mix(1, 0.45, b.ads) * mix(0.35, 1, much) + this.tilt.x * much + Math.sin(beat) * 0.0042 * walk + noise(t, 7) * quake * 0.9
   }
 }

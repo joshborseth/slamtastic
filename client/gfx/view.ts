@@ -92,8 +92,6 @@ export class View {
     if (same) return
     this.quality = q; this.fit = { ...fit }; this.pace.reset(); this.resize()
   }
-  /** Sets the picture size ceiling and shared-memory hint for this machine. */
-  setFit(fit: { maxDpr: number; maxPixels: number; sharedMemory: boolean }) { this.configure(this.quality, fit) }
   get sharedMemory() { return this.fit.sharedMemory }
   /** Shadow map resolution: shared-memory laptops stay at 2048 to save 50 MB of memory and 48 MB/frame of copies; discrete cards keep the quality's full size. */
   get shadowSize() { const s = QUALITY[this.quality].shadow; return this.fit.sharedMemory ? Math.min(s, 2048) : s }
