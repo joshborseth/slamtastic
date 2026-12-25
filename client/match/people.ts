@@ -7,7 +7,7 @@ import type { Game } from '../game.ts'
 import { glare, Glints } from '../gfx/glint.ts'
 import { Soldier } from '../gfx/soldier.ts'
 import { OURS, THEIRS } from '../gfx/things.ts'
-import { settings } from '../settings.ts'
+import { onSettings, settings } from '../settings.ts'
 import type { Cry } from '../sound/moves.ts'
 import { SHED, shed } from './magazines.ts'
 import { clamp, DOWN, mix, turnTo, UP, V } from './util.ts'
@@ -29,7 +29,6 @@ export type Other = {
 }
 /** The Verdict, the only gun with a long scope. */
 const SCOPED = 2
-const BLUE = new THREE.Color(0.35, 1.6, 4), RED = new THREE.Color(5, 0.55, 0.16)
 const on = new V(), way = new V(), go = new V(), side = new V(), foot = new V(), none = new V()
 /** How far something is between two messages, or -1 when it is not done. */
 const part = (a: number, b: number, k: number) => (a < 0 || b < a ? b : mix(a, b, k))
@@ -42,6 +41,8 @@ export class People {
   /** Everyone but us. */
   rest: Other[] = []
   private glints = new Glints()
+  /** New colours for the sides are worn at once. */
+  private quit = onSettings(() => { for (const o of this.all.values()) this.tint(o, o.who?.team ?? o.seen?.team ?? 1) })
   constructor(private g: Game) { g.group.add(this.glints.mesh) }
 
   setWho(who: Who[]) {
@@ -54,7 +55,7 @@ export class People {
     this.sort()
   }
   private sort() { this.rest = [...this.all.values()].filter(o => o.seat !== this.g.me); this.g.view.people = this.rest.map(o => o.man.root) }
-  tint(o: Other, team: number) { const foe = team !== this.g.team; o.man.join(foe ? 1 : 0, foe ? RED : BLUE) }
+  tint(o: Other, team: number) { o.man.join(team === this.g.team ? 0 : 1) }
   get(seat: number) { return this.all.get(seat) }
   /** Somebody new gets a body. */
   add(seat: number, x: number, y: number, z: number, team: number) {
@@ -151,5 +152,5 @@ export class People {
   cut(s: Snapshot) { for (const o of this.all.values()) { const x = s.seen.find(p => p.seat === o.seat); if (o.man.dead) o.man.rise(); o.gone = !x?.alive; o.shot = 9; o.down = 99; o.fell = 0; o.walk.still(); if (x) { o.last.set(x.x, x.y, x.z); o.man.root.position.copy(o.last) } } }
   private quiet(o: Other) { o.flame.set(0); o.rope.set(0) }
   mates() { return this.rest.filter(o => o.seen?.alive && o.seen.team === this.g.team) }
-  dispose() { for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }
+  dispose() { this.quit(); for (const o of this.all.values()) { o.man.dispose(); o.flame.stop(); o.rope.stop() } this.all.clear(); this.rest = []; this.glints.dispose() }
 }

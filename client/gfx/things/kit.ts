@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { lit } from '../materials.ts'
 
-export const OURS = new THREE.Color(0.16, 0.62, 1), THEIRS = new THREE.Color(1, 0.14, 0.07), NOBODY = new THREE.Color(0.75, 0.75, 0.72), FOUGHT = new THREE.Color(1, 0.62, 0.05)
+export const NOBODY = new THREE.Color(0.75, 0.75, 0.72), FOUGHT = new THREE.Color(1, 0.62, 0.05)
 type Part = {
   at?: [number, number, number]; turn?: [number, number, number]; size?: number | [number, number, number]
   metal?: number; rough?: number

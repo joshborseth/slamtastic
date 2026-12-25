@@ -8,6 +8,7 @@ import type { GameMap } from '../../shared/map.ts'
 import { PLACES } from '../../shared/maps/index.ts'
 import { counting, countReads } from './count.ts'
 import { cove, coveNight } from './cove.ts'
+import { popping } from './pop.ts'
 import { shelf, shelfMap } from './shelf.ts'
 
 const q = new URLSearchParams(location.search), places: Record<string, GameMap> = { ...PLACES, cove, cove_night: coveNight, shelf: shelfMap }, map: GameMap = { ...places[q.get('map') ?? 'cove'], ...JSON.parse(q.get('as') ?? '{}') }, w = window as unknown as Record<string, unknown>
@@ -33,10 +34,11 @@ const cost = async () => {
   const i = view.renderer.info, mid = (l: number[]) => +(l.sort((a, b) => a - b)[l.length >> 1] ?? 0).toFixed(2)
   return { gpu: mid(gpu), cpu: mid(cpu), frames: cpu.length, calls: i.render.calls, tris: i.render.triangles, textures: i.memory.textures, shapes: i.memory.geometries, programs: i.programs?.length }
 }
+if (q.has('pop')) { w.pop = await popping(view, map); w.stop = true }
 Object.assign(w, { THREE, lit, view, world, shared, map, shelf, at, cost, ...counting(view, map), hold: (t: number | null) => { held = t }, fly: (f: typeof fly) => { fly = f; start = performance.now() } })
 const loop = () => {
   // Every window has a stop() of its own: only true holds the picture.
-  if (w.stop === true) return void requestAnimationFrame(loop)
+  if (w.stop === true) { w.ready = true; return void requestAnimationFrame(loop) }
   const time = held ?? (performance.now() - start) / 1000
   if (fly) at(...(fly(time) as [number, number, number, number, number, number]))
   shared.time.value = time

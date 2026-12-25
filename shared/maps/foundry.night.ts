@@ -26,7 +26,7 @@ b.light(0, 17, -0.3, [40, 17, 4.4], 34, false, 3)
 export const foundryNight: GameMap = {
   ...foundry, id: 'foundry_night', of: 'foundry', place: 'Calder Valley, night shift', sky: 'night', stars: 1, weather: 'embers',
   sun: [-0.5, 0.62, -0.45], sunColor: [1, 1.3, 2.1], skyPower: 2.6, haze: 0x2b3a52, hazeFar: 420, exposure: 1,
-  air: { mist: 0.004, ground: 8, floor: 0, shafts: 0.5, lamps: 0.5 }, grade: { contrast: 1.05, saturation: 1.08 },
+  air: { mist: 0.004, ground: 8, floor: 0, shafts: 0.4, lamps: 0.28 }, grade: { contrast: 1.05, saturation: 1.08 },
   solids: [...foundry.solids.map(q => q.tint === MORNING ? { ...q, tint: 0x0b1a2c } : q), ...b.solids], props: [...foundry.props.map(p => p.name === 'quaylamp' ? { ...p, tint: 0x122a2a } : p), ...b.props], // A post is not as bright as the lamp it carries.
   // The hall's own lamps burn cold tonight, so the fire is the only thing that is orange.
   lights: [...foundry.lights.map(l => l.at[1] === 5.6 ? { ...l, color: COLD } : l), ...b.lights],

@@ -1,6 +1,7 @@
 /** What is sewn on: the player's patch, their side's emblem, and a strip with their tag. */
 import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
+import { sides } from '../../settings.ts'
 import { EMBLEMS, paint, patchId } from '../../ui/emblems.ts'
 
 const W = 512, H = 256
@@ -14,7 +15,7 @@ export class Badge {
   }
   /** `ours` is the blue side. Where each picture goes is known to tools/soldiers/kits.py as well. */
   draw(look: Look, ours: boolean) {
-    const key = `${look.patch} ${look.tag} ${ours} ${look.gear}`
+    const hue = sides()[ours ? 0 : 1], key = `${look.patch} ${look.tag} ${ours} ${hue} ${look.gear}`
     if (key === this.key) return
     this.key = key
     const g = this.g, id = patchId(look.patch), [a] = EMBLEMS[id].colours, side = ours ? 'vanguard' : 'redline'
@@ -26,7 +27,7 @@ export class Badge {
       g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.stroke(); g.restore()
     }
     field(0, 0, 256, 256, '#14171b', a, 12); paint(g, id, 26, 26, 204)
-    field(256, 0, 192, 192, ours ? '#081a33' : '#2b0a05', ours ? '#2f9bff' : '#ff4a22', 9); paint(g, side, 278, 22, 148)
+    field(256, 0, 192, 192, ours ? '#081a33' : '#2b0a05', hue, 9); paint(g, side, 278, 22, 148)
     field(256, 192, 256, 64, '#15181c', '#3a3f45', 4)
     const text = (look.tag || EMBLEMS[side].name).toUpperCase()
     g.fillStyle = ours ? '#bfe0ff' : '#ffd0bd'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${look.tag ? 46 : 38}px Slam, "Arial Narrow", sans-serif`; g.fillText(text, 384, 226, 232)
