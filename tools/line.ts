@@ -143,7 +143,9 @@ export type Table = { sim: Sim; pages: Page[]; now: number; run(ms: number): voi
 export function table(rules: WebAssembly.Module, ground: { map: GameMap }, mode: number, kinds: readonly Kind[] = KINDS, seed = 1, brains = NAMES.map((n): Page['brain'] => new Brain(n, ground as Ground))): Table {
   let dice = seed * 7919 + 1; const rnd = () => (dice = (dice * 48271) % 2147483647) / 2147483647
   const sim = new Sim(Core.now(rules), ground.map), FPS = [144, 60, 90, 120], pages = brains.map((b, i) => new Page(i, kinds[(i >> 1) % kinds.length], FPS[(i * 3) % 4], Core.now(rules), ground.map, b, mode, rnd))
-  brains.forEach((_, i) => { const gun = MAINS[(i * 5 + (i >> 1)) % 6]; sim.sit(i, i & 1, gun, false, anyKit(gun, rnd)) }); sim.start(mode, 1e6, 6000, 7 + seed)
+  // The kits have dice of their own: the luck of the lines must not hang on them.
+  let deal = seed * 6007 + 1; const kits = () => (deal = (deal * 48271) % 2147483647) / 2147483647
+  brains.forEach((_, i) => { const gun = MAINS[(i * 5 + (i >> 1)) % 6]; sim.sit(i, i & 1, gun, false, anyKit(gun, kits)) }); sim.start(mode, 1e6, 6000, 7 + seed)
   // Every command as the server runs it, with what came of it.
   const inner = sim as unknown as { drive(seat: number, c: Command): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive.bind(sim), done = new Set<string>(), stood: number[][] = []
   inner.drive = (seat, c) => {
