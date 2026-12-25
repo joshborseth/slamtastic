@@ -47,7 +47,9 @@ export class Fall {
   /** For how many steps each weight has been held back from where the body goes, and for how many more it may pass through things because of that. */
   private caught = new Uint8Array(ALL); private free = new Uint8Array(ALL)
   /** Seconds since they were hit. */
-  time = 0; private lain = 0; private left = 0; private quiet = 0; private asleep = false; private laid = false; private flat = 0
+  time = 0; private lain = 0; private left = 0; private quiet = 0; private asleep = false; private flat = 0
+  /** Whether they lie as they will from now on. */
+  laid = false
   private n = new V(); private d = new V(); private e = new V(); private last = [plane(), plane()]; private ahead = new V(0, 0, -1); private front = new V(0, 0, -1)
   private gun: Q; private along: V; private rel: Q[]; private held: Rod[]; private strong: number; private grip: Rod[]; private grasp = 0.3 + Math.random() * 0.5
 
