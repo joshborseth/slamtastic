@@ -56,13 +56,13 @@ export function impact(k: Kit, at: V, n: V, mat: string, way: V, tint = 0xffffff
   sparks(k, p, out, k.some(p, w.sparks * power), kind === 'metal' ? 8.5 : 5, kind === 'metal' ? 2.6 : 1.6, floor)
   if (kind === 'metal') for (let i = 0; i < 3; i++) k.glow.add(p, out.x * rnd(1, 3) + any(1.4), rnd(1, 3.4), out.z * rnd(1, 3) + any(1.4), { life: rnd(0.6, 1.2), a: 0.016, b: 0.007, pic: EMBER, r: 10, g: 4, bl: 0.9, heat: 1, fall: 9, drag: 1, floor: floor + 0.01, bounce: 0.4, fade: 0.4, soft: 0.02 })
   if (w.jet) {
-    // Streams of dust to every side at once, then a thin cloud that stays behind.
+    // Streams of dust to every side at once, then a thin cloud that is soon gone: whoever is shot at must not vanish in it.
     const big = w.jet * (0.7 + power * 0.3)
-    for (let i = 0; i < (wall ? 2 : 1); i++) k.smoke.add(v.copy(p).addScaledVector(n, 0.05 + i * 0.12), n.x * i * 1.4, n.y * i * 1.4, n.z * i * 1.4, { life: rnd(0.4, 0.55) + i * 0.14, a: (0.72 - i * 0.2) * big, b: rnd(0.9, 1.1) * (1 - i * 0.2) * big, pic: SPIKES[i] + 2, many: 14, ...dust, k: 0.82 - i * 0.2, drag: 4, soft: 0.04, fall: i })
+    for (let i = 0; i < (wall ? 2 : 1); i++) k.smoke.add(v.copy(p).addScaledVector(n, 0.05 + i * 0.12), n.x * i * 1.4, n.y * i * 1.4, n.z * i * 1.4, { life: rnd(0.4, 0.55) + i * 0.14, a: (0.54 - i * 0.15) * big, b: rnd(0.68, 0.84) * (1 - i * 0.2) * big, pic: SPIKES[i] + 2, many: 14, ...dust, k: 0.74 - i * 0.24, drag: 4, soft: 0.04, fall: i })
     k.smoke.add(p, out.x * 0.4, out.y * 0.4, out.z * 0.4, { life: rnd(0.34, 0.5), a: 0.27 * big, b: rnd(0.36, 0.5) * big, how: JET, long: rnd(2.2, 3), pic: JETS[pick(0, 2)] + 3, many: 29, ...dust, k: 0.5, drag: 3, rot: Math.random() < 0.5 ? 0 : 3, soft: 0.05 })
     if (!wall) k.smoke.add(v.copy(p).addScaledVector(n, 0.1 * w.jet), 0, 0, 0, { life: rnd(0.7, 1), a: 0.35 * w.jet, b: 0.62 * w.jet, pic: KICK, many: 32, rot: 0, ...dust, k: 0.34, soft: 0.1 })
   }
-  for (let i = 0; i < k.some(p, 2) && w.dust > 0.1; i++) k.smoke.add(p, out.x * rnd(0.8, 2.6) + any(0.4), out.y * rnd(0.8, 2.6) + any(0.4), out.z * rnd(0.8, 2.6) + any(0.4), { life: rnd(1, 2.6), a: 0.5 * w.dust ** 0.5, b: rnd(0.8, 1.4) * w.dust ** 0.5, pic: PUFF[i & 1] + 11, many: 21, ...dust, k: 0.32 * Math.min(1.25, w.dust), drag: 4, spin: any(0.7), windy: 0.8, soft: 0.25, fall: kind === 'sand' || kind === 'dirt' ? 0.3 : 0 })
+  for (let i = 0; i < k.some(p, 2) && w.dust > 0.1; i++) k.smoke.add(p, out.x * rnd(0.8, 2.6) + any(0.4), out.y * rnd(0.8, 2.6) + any(0.4), out.z * rnd(0.8, 2.6) + any(0.4), { life: rnd(0.6, 1.3), a: 0.4 * w.dust ** 0.5, b: rnd(0.6, 1) * w.dust ** 0.5, pic: PUFF[i & 1] + 11, many: 21, ...dust, k: 0.2 * Math.min(1.25, w.dust), drag: 4, spin: any(0.7), windy: 0.8, soft: 0.25, fall: kind === 'sand' || kind === 'dirt' ? 0.3 : 0 })
   // Grit that shoots out in straight lines.
   if (w.dust > 0.3) for (let i = 0, m = k.some(p, 9); i < m; i++) { const s = rnd(4, 11); k.smoke.add(p, out.x * s + any(6), out.y * s + any(6), out.z * s + any(6), { life: rnd(0.08, 0.22), a: rnd(0.014, 0.03), b: 0.03, how: STREAK, long: rnd(0.035, 0.06), pic: PUFF[1] + 20, ...dust, k: 0.55, drag: 6, soft: 0.02 }) }
   if (far < 50) for (let i = 0, m = k.some(p, w.chips * (0.6 + power * 0.4)); i < m; i++) { const s = rnd(0.8, 6); chip(k, w.chip, p, out.x * s + any(1.5), out.y * s + any(1.2) + 0.9, out.z * s + any(1.5), c, floor) }

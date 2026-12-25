@@ -5,6 +5,7 @@ import { camoOf, type Look, type Paint } from '../../shared/look.ts'
 import { gunskin, holdCamos, picture, type Sheets } from './gunskin.ts'
 import { press } from './squeeze.ts'
 import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
+import { SIGHTS, widened, type Sight } from './widen.ts'
 import { again } from '../file.ts'
 
 export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler'] as const
@@ -26,15 +27,15 @@ function kit(file: string, far: boolean) {
   if (p) { kits.delete(key); kits.set(key, p); return p }
   kits.set(key, (p = Promise.all([again(() => loader.loadAsync(`/guns/${key}.glb`)), picture(`/guns/${key}_base.webp`, 'colour'), picture(`/guns/${key}_nor.webp`, 'slope'), picture(`/guns/${key}_arm.webp`, 'data')]).then(([g, base, nor, arm]) => {
     const { at, moves, ride } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Kit, 'moves' | 'ride'>
-    return { parts: new Map(g.scene.children.map(o => [o.name, unpack(o as THREE.Mesh)])), at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
+    return { parts: new Map(g.scene.children.map(o => [o.name, unpack(o as THREE.Mesh, far ? undefined : SIGHTS[file])])), at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
   }).catch(e => { kits.delete(key); throw e })))
   void tidy()
   return p
 }
 /** Places come as short numbers to load quickly. Everyone else expects metres. */
-function unpack(m: THREE.Mesh) {
+function unpack(m: THREE.Mesh, sight?: Sight) {
   const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), v = new THREE.Vector3()
-  for (let i = 0; i < from.count; i++) v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x).toArray(to, i * 3)
+  for (let i = 0; i < from.count; i++) { v.fromBufferAttribute(from, i).multiplyScalar(m.scale.x); (sight ? widened(sight, v) : v).toArray(to, i * 3) }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3)); g.computeBoundingSphere(); g.computeBoundingBox()
   if (m.name === 'glass') round(g)
   return g

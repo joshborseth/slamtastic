@@ -42,7 +42,7 @@ const BACK = new V(0, 0, -1), BEHIND = new V(0, -0.05, 0.09), SPOTS = ['grip', '
 const p1 = new V(), p2 = new V(), p3 = new V(), q1 = new Q(), q2 = new Q(), q3 = new Q()
 
 /** The hands' own lens, from the hip and on the sights. */
-export const LENS = [54, 44] as const
+export const LENS = [54, 36] as const
 const HALF = Math.PI / 360
 export class Hands {
   readonly root = new THREE.Group()
