@@ -1,6 +1,5 @@
 /** Foundry's hall: the furnace, rivers of iron in the floor, the great ladle on its crane, and a roof with holes that lets the morning in. */
 import { type Builder, GHOST } from '../map.ts'
-import { SMOOTH } from '../layout.ts'
 import { block, PAINT, paveAround, weeds } from './yards.ts'
 
 const P = PAINT, STEEL = 0x2a7480, IRON = 0x454b4c, STONE = 0xc9c0ac, TILE = 0xe9f1f2, COOL = 0xdbebf2
@@ -8,7 +7,7 @@ export const FURNACE = 0x4b5b62
 /** The morning behind the hall's windows, seen from inside. The night shift puts the dark there. */
 export const MORNING = 0x5b9cc6
 export function hall(b: Builder) {
-  b.box('floor', -13, 0, -8, 13, 0.04, 8, { flags: SMOOTH, hidden: true })
+  b.box('floor', -13, 0, -8, 13, 0.04, 8, { hidden: true })
   const wall = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => b.box('redbrick', x0, y0, z0, x1, y1, z1)
   for (const s of [-1, 1]) {
     const x0 = s < 0 ? -13.5 : 13, x1 = x0 + 0.5, z0 = s < 0 ? -8.5 : 8, z1 = z0 + 0.5
@@ -31,10 +30,10 @@ export function hall(b: Builder) {
   paveAround(b, 'floor', -13, -8, 13, 8, holes, 0xd3d6d4, 0.04)
 
   // The furnace, up through the roof.
-  b.box('plate', -1.7, 4.4, -1.6, 1.7, 6.6, 1, { flags: SMOOTH, hidden: true })
-  b.post('plate', 0, 6.6, -0.3, 0.95, 13, { flags: SMOOTH, hidden: true }); b.post('plate', 0, 13, -0.3, 1.8, 16, { flags: SMOOTH, hidden: true })
+  b.box('plate', -1.7, 4.4, -1.6, 1.7, 6.6, 1, { hidden: true })
+  b.post('plate', 0, 6.6, -0.3, 0.95, 13, { hidden: true }); b.post('plate', 0, 13, -0.3, 1.8, 16, { hidden: true })
   b.thing('furnace', 0, 0.04, 0, 0, { tint: FURNACE, baked: true, solid: true, flags: 0 }); b.thing('furnacetop', 0, 13, -0.3, 0, { tint: FURNACE, baked: true, stretch: [1.15, 1, 1] })
-  for (const s of [-1, 1]) b.post('plate', s * 8.95, 8.2, 0.05, 0.62, 13, { flags: SMOOTH, hidden: true })
+  for (const s of [-1, 1]) b.post('plate', s * 8.95, 8.2, 0.05, 0.62, 13, { hidden: true })
 
   // The ladle goes up and down the hall.
   for (const z of [1.25, 7.72]) b.thing('runway', 0, 7.18, z, 0, { stretch: [0.89, 1, 1], tint: STEEL })
@@ -48,7 +47,7 @@ export function hall(b: Builder) {
       const z = -8 + i * 2
       if (i !== 3 && i !== 6) b.box('painted', s * 6.3 - 1.7, 8.0, z - 0.035, s * 6.3 + 1.7, 8.1, z + 0.035, { tint: IRON, flags: GHOST })
     }
-    // What is left of the panes, at the edges, where nobody flies.
+    // What is left of the panes, at the edges.
     for (const [x, z, w, d] of [[4.9, -7, 0.5, 1.9], [7.75, -5.1, 0.4, 1.8], [4.85, 1, 0.4, 1.9], [7.7, 5, 0.5, 1.9], [4.9, 7, 0.55, 1.9]] as const) b.box('glass', s * x - w / 2, 8.08, z - d / 2, s * x + w / 2, 8.095, z + d / 2, { flags: GHOST, tint: 0xa9d0d4 })
   }
 
@@ -57,13 +56,13 @@ export function hall(b: Builder) {
   // The railing stays open where the stairs arrive.
   b.rail(-10.5, 3.46, -5.2, -2.2, -5.2, P.gold); b.rail(2.2, 3.46, -5.2, 10.5, -5.2, P.gold)
   for (const s of [-1, 1]) {
-    b.ramp('tread', 4, s * 11.6 - 1, 0.04, -5.2, s * 11.6 + 1, 3.46, 0.6, { hidden: true, flags: SMOOTH }); b.thing('stair', s * 11.6, 0.04, -5.2, 0, { tint: STEEL, baked: true })
-    for (const x of [3.6, 9.2]) { b.box('painted', s * x - 0.08, 0.04, -5.36, s * x + 0.08, 3.3, -5.2, { tint: STEEL, flags: SMOOTH }); b.box('painted', s * x - 0.16, 0.04, -5.44, s * x + 0.16, 0.12, -5.12, { tint: IRON, flags: GHOST }) }
+    b.ramp('tread', 4, s * 11.6 - 1, 0.04, -5.2, s * 11.6 + 1, 3.46, 0.6, { hidden: true }); b.thing('stair', s * 11.6, 0.04, -5.2, 0, { tint: STEEL, baked: true })
+    for (const x of [3.6, 9.2]) { b.box('painted', s * x - 0.08, 0.04, -5.36, s * x + 0.08, 3.3, -5.2, { tint: STEEL }); b.box('painted', s * x - 0.16, 0.04, -5.44, s * x + 0.16, 0.12, -5.12, { tint: IRON, flags: GHOST }) }
   }
 
   // Cover and stores.
   for (const s of [-1, 1]) {
-    block(b, 'ingots', s * 7.4, 0.04, 3.05, 0, [2.6, 1.16, 0.9], 'metal'); block(b, 'mold', s * 6.2, 0.04, -2.7, 0, [1.8, 1.26, 1.8], 'metal', { tint: 0x50707e })
+    for (const y of [0.04, 1.2]) block(b, 'ingots', s * 8.4, y, 3.6, 0, [2.6, 1.16, 0.9], 'metal'); block(b, 'mold', s * 6.2, 0.04, -2.7, 0, [1.8, 1.26, 1.8], 'metal', { tint: 0x50707e })
     b.prop('drum', s * 12.2, 0.04, 7.2, s, 1); b.prop('barrel', s * 11.5, 0.04, 7.3, s * 2, 1)
     b.thing('chains', s * 6.4, 8, -0.6, 0.4, { move: { kind: 'swing', far: 0.05, every: 5.5 } }); b.thing('chains', s * 10.4, 7.6, 1.9, 1.7, { move: { kind: 'swing', far: 0.07, every: 4.6 } })
     b.thing('siren', s * 2.2, 3.75, 7.99, Math.PI); b.thing('siren', s * 12.98, 3.7, 4.8, s < 0 ? Math.PI / 2 : -Math.PI / 2)
@@ -117,7 +116,7 @@ export function hall(b: Builder) {
     for (const x of [-7, 7]) b.thing('canopy', x, 3.75, s * 8.5, s < 0 ? Math.PI : 0, { tint: STEEL, baked: true })
     for (const [a0, a1] of [[-8.5, -5.65], [-1.75, 3.15], [6.45, 8.5]] as const) b.trim('z', s < 0 ? -13.512 : 13.5, s < 0 ? -13.5 : 13.512, a0, a1, 0.5, 1.5, 'peeling', { tint: 0x5fc0bc })
     for (const [a0, a1] of [[-13.5, -8.65], [-5.35, 5.35], [8.65, 13.5]] as const) b.trim('x', s < 0 ? -8.512 : 8.5, s < 0 ? -8.5 : 8.512, a0, a1, 0.5, 1.12, 'peeling', { tint: 0x5fc0bc })
-    b.sign(s < 0 ? 'WEST 3' : 'EAST 3', s * 13.52, 5.6, 0.7, s * Math.PI / 2, 3.1, 1.5, '#efe6cd')
+    b.sign('FURNACE', s * 13.52, 5.6, 0.72, s * Math.PI / 2, 3.1, 0.86, '#efe6cd')
   }
   b.sign('CALDER IRONWORKS', 0, 6.4, 8.54, 0, 9, 1.1, '#efe6cd'); b.sign('A', 0, 4.9, 7.96, Math.PI, 1.5, 1.5, '#ffc530')
   b.sign('HOT METAL', -10.9, 3.55, 8.66, 0, 2.2, 0.42, '#ffc530'); b.sign('KEEP CLEAR', 7, 3.55, 8.56, 0, 2.6, 0.42, '#ffc530')

@@ -1,4 +1,4 @@
-/// A map as the rules know it: solids, uneven ground and ropes, and a grid that says what is near.
+/// A map as the rules know it: solids and uneven ground, and a grid that says what is near.
 /// All of it lies in one row of words, so the host hands over a world as one thing.
 namespace slam
 
@@ -17,7 +17,6 @@ const NEAR: f32 = 0.85
 const HEAD: u64 = 24
 const BRUSH: u64 = 11
 const CELL: u64 = 5
-const ROPE: u64 = 7
 
 @repr(C) @derive(Copy)
 pub struct Hit { t: f32, nx: f32, ny: f32, nz: f32, brush: u32, hit: u32 }
@@ -28,8 +27,8 @@ pub struct Area { x0: f32, z0: f32, x1: f32, z1: f32, gx: f32, gz: f32, step: f3
 
 @derive(Copy)
 pub struct World {
-    solids: [u32], cells: [u32], items: [u32], land: [u32], lines: [u32]
-    count: u64, ropes: u64, x0: f32, z0: f32, size: f32, nx: i32, nz: i32
+    solids: [u32], cells: [u32], items: [u32], land: [u32]
+    count: u64, x0: f32, z0: f32, size: f32, nx: i32, nz: i32
     gx: f32, gz: f32, step: f32, gnx: u64, gnz: u64, water: f32, bottom: f32
 }
 
@@ -42,10 +41,9 @@ pub fn open(w: [u32]) -> World {
     let b = h[1].to_u64()
     let c = h[2].to_u64()
     let d = h[3].to_u64()
-    let e = h[4].to_u64()
     World {
-        solids: w[HEAD..a], cells: w[a..b], items: w[b..c], land: w[c..d], lines: w[d..e]
-        count: (a - HEAD) / BRUSH, ropes: (e - d) / ROPE, x0: fl(h, 5), z0: fl(h, 6), size: fl(h, 7), nx: h[8].to_i32(), nz: h[9].to_i32()
+        solids: w[HEAD..a], cells: w[a..b], items: w[b..c], land: w[c..d]
+        count: (a - HEAD) / BRUSH, x0: fl(h, 5), z0: fl(h, 6), size: fl(h, 7), nx: h[8].to_i32(), nz: h[9].to_i32()
         gx: fl(h, 10), gz: fl(h, 11), step: fl(h, 12), gnx: h[13].to_u64(), gnz: h[14].to_u64(), water: fl(h, 15), bottom: fl(h, 16)
     }
 }
@@ -54,11 +52,6 @@ pub fn World.solid(w: World, i: u32) -> Brush {
     let o = i.to_u64() * BRUSH
     let b = w.solids[o..o + BRUSH]
     Brush { x0: fl(b, 0), y0: fl(b, 1), z0: fl(b, 2), x1: fl(b, 3), y1: fl(b, 4), z1: fl(b, 5), kind: b[6], flags: b[7], yaw: fl(b, 8), sin: fl(b, 9), cos: fl(b, 10) }
-}
-
-pub fn World.rope(w: World, i: u64) -> Rope {
-    let b = w.lines[i * ROPE..i * ROPE + ROPE]
-    Rope { ax: fl(b, 0), ay: fl(b, 1), az: fl(b, 2), bx: fl(b, 3), by: fl(b, 4), bz: fl(b, 5), long: fl(b, 6) }
 }
 
 /// Numbers of the solids a body with its middle at (x, z) could touch.
@@ -111,8 +104,7 @@ fn span(b: Brush, x0: f32, z0: f32, size: f32, nx: i32, nz: i32) -> (i32, i32, i
 }
 
 /// Puts a map into one row of words and returns how many it takes. Writes only if `out` has room for them.
-/// `ropes` holds two ends each, x, y, z and x, y, z.
-pub fn pack(brushes: [Brush], heights: [f32], ropes: [f32], area: [Area], mut out: [u32]) -> u32 {
+pub fn pack(brushes: [Brush], heights: [f32], area: [Area], mut out: [u32]) -> u32 {
     let a = area[0]
     let x0 = a.x0 - 4.0
     let z0 = a.z0 - 4.0
@@ -148,16 +140,14 @@ pub fn pack(brushes: [Brush], heights: [f32], ropes: [f32], area: [Area], mut ou
     let at_cells = HEAD + brushes.len() * BRUSH
     let at_items = at_cells + (outer + 1) * CELL
     let at_land = at_items + total
-    let at_lines = at_land + heights.len()
-    let many = at_lines + ropes.len() / 6 * ROPE
+    let many = at_land + heights.len()
     if out.len() < many { return many.to_u32() }
 
     for n in 0..many { out[n] = 0 }
     out[0] = at_cells.to_u32()
     out[1] = at_items.to_u32()
     out[2] = at_land.to_u32()
-    out[3] = at_lines.to_u32()
-    out[4] = many.to_u32()
+    out[3] = many.to_u32()
     let head: [f32; 3] = [x0, z0, size]
     for n in 0..3 { out[5 + n] = head[n].to_bits() }
     out[8] = nx.to_u32()
@@ -185,13 +175,6 @@ pub fn pack(brushes: [Brush], heights: [f32], ropes: [f32], area: [Area], mut ou
         out[o + 10] = b.cos.to_bits()
     }
     for n in 0..heights.len() { out[at_land + n] = heights[n].to_bits() }
-    for n in 0..ropes.len() / 6 {
-        let dx = ropes[n * 6 + 3] - ropes[n * 6]
-        let dy = ropes[n * 6 + 4] - ropes[n * 6 + 1]
-        let dz = ropes[n * 6 + 5] - ropes[n * 6 + 2]
-        for k in 0..6 { out[at_lines + n * ROPE + k] = ropes[n * 6 + k].to_bits() }
-        out[at_lines + n * ROPE + 6] = std.f32.sqrt(dx * dx + dy * dy + dz * dz).to_bits()
-    }
 
     // A square's list starts with what lies in it, for rays. What is only near to it follows, for bodies.
     for round in 0..2 {
@@ -378,24 +361,23 @@ pub fn over(b: Brush, x: f32, z: f32) -> bool {
     std.f32.abs(lx) < half + WIDE && std.f32.abs(lz) < (b.z1 - b.z0) * 0.5 + WIDE
 }
 
-/// Which side of a solid a body at (x, z) is on: how far off that side it is, less than nothing when inside,
-/// the way the side faces, and whether the body is in front of it and not past its end.
-pub fn side_of(b: Brush, x: f32, z: f32) -> (f32, f32, f32, bool) {
+/// Which side of a solid a body at (x, z) is on: how far off that side it is, less than nothing when inside, and the way the side faces.
+pub fn side_of(b: Brush, x: f32, z: f32) -> (f32, f32, f32) {
     let half = (b.x1 - b.x0) * 0.5
     let (lx, lz) = within_turn(b, x, z)
     if b.kind == 6 {
         let d = len2(lx, lz)
-        if d < 0.001 { return (0.0 - half - WIDE, 1.0, 0.0, true) }
-        return (d - half - WIDE, lx / d, lz / d, true)
+        if d < 0.001 { return (0.0 - half - WIDE, 1.0, 0.0) }
+        return (d - half - WIDE, lx / d, lz / d)
     }
     let gx = std.f32.abs(lx) - half - WIDE
     let gz = std.f32.abs(lz) - (b.z1 - b.z0) * 0.5 - WIDE
     if gx > gz {
         let s: f32 = if lx < 0.0 { -1.0 } else { 1.0 }
-        return (gx, s * b.cos, 0.0 - s * b.sin, gz < 0.0)
+        return (gx, s * b.cos, 0.0 - s * b.sin)
     }
     let s: f32 = if lz < 0.0 { -1.0 } else { 1.0 }
-    (gz, s * b.sin, s * b.cos, gx < 0.0)
+    (gz, s * b.sin, s * b.cos)
 }
 
 /// Whether a body of height `h` fits with its feet at (x, y, z).

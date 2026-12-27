@@ -1,5 +1,4 @@
 /** What makes Drydock a place people work in: flags on the ship, cloth, paint on the ground, water that has not dried, ropes and hoses, sparks and steam. */
-import { SMOOTH } from '../layout.ts'
 import type { Builder } from '../map.ts'
 import { floorPaint, ivy, PAINT, pick, puddles, weeds } from './yards.ts'
 
@@ -12,7 +11,7 @@ export function dress(b: Builder) {
     b.cloth('flags', s * 15.1, 6.9, 22.6, 0, 0.34, 0.46, s < 0 ? VAN : P.orange, { second: CREAM, to: [s * 30.8, 9.4, 21.4] })
     // Each side shows its colours over its gate and beside the door.
     const own = s < 0 ? VAN : RED, sign = s < 0 ? 'vanguard' : 'redline', face = s * UP
-    for (const z of [-2.4, 4]) b.cloth('banner', s * 31.9, 5.15, z, face, 1.5, 2.7, own, { second: CREAM, emblem: sign })
+    for (const z of [-2.4, 2.6]) b.cloth('banner', s * 31.9, 5.15, z, face, 1.5, 2.7, own, { second: CREAM, emblem: sign })
     b.cloth('banner', s * 3.55, 6.42, 9.3, Math.PI, 1.35, 2.75, 0x17605f, { second: CREAM, emblem: 'anchor' })
     b.cloth('awning', s * 31.05, 2.85, -12, face, 5, 1.9, s < 0 ? VAN : P.orange, { second: CREAM, lean: 0.42 }); b.cloth('awning', s * 31.05, 2.85, 13.6, face, 5, 1.9, P.teal, { second: CREAM, lean: 0.42 })
     for (const z of [-12, 13.6]) b.thing('bulbs', s * 30.3, 2.5, z, face, { size: 0.6 })
@@ -27,9 +26,9 @@ export function dress(b: Builder) {
     const at = s * (s < 0 ? 20 : 25.4)
     b.thing('scaffold', at, 0, 23, Math.PI); b.clip(at - 2.75, 0, 21.7, at + 2.75, 6.95, 23);
     // Boards along its foot, and a rail across: what is behind them is out of reach, and looks it.
-    b.box('planks', at - 2.72, 0, 21.68, at + 2.72, 1.16, 21.74, { tint: s < 0 ? 0xcfe0dc : 0xf0d2b4, flags: SMOOTH })
-    for (const x of [at - 2.72, at + 2.66]) b.box('planks', x, 0, 21.74, x + 0.06, 1.16, 22.95, { tint: s < 0 ? 0xcfe0dc : 0xf0d2b4, flags: SMOOTH })
-    b.box('metal', at - 2.75, 1.52, 21.68, at + 2.75, 1.57, 21.73, { flags: SMOOTH })
+    b.box('planks', at - 2.72, 0, 21.68, at + 2.72, 1.16, 21.74, { tint: s < 0 ? 0xcfe0dc : 0xf0d2b4 })
+    for (const x of [at - 2.72, at + 2.66]) b.box('planks', x, 0, 21.74, x + 0.06, 1.16, 22.95, { tint: s < 0 ? 0xcfe0dc : 0xf0d2b4 })
+    b.box('metal', at - 2.75, 1.52, 21.68, at + 2.75, 1.57, 21.73, {})
     b.thing('timber', at - 1.28, 0, 22.32, 0, { stretch: [0.68, 1, 1.1] }); b.thing('crate12', at + 1.75, 0, 22.3, 0, { size: 0.95 }); b.thing('crate09', at + 0.6, 0, 22.3, 0.04, { size: 0.95 }); b.thing('crate09', at + 1.5, 1.14, 22.35, 0.1, { size: 0.9 }); b.thing('paint', at - 1, 0, 21, 0.3)
     for (const [y, x] of [[2.24, 1.6], [4.34, -1.2]] as const) b.thing('ropecoil', at + x, y, 22.4, x, { tint: CREAM, size: 0.6 })
     ivy(b, [[s * 34.4, 22.84, 1.7], [s * 32.4, 22.84, 1.2], [s * 16.3, 22.84, 1.5], [s * 17.9, 22.84, 1]], Math.PI); ivy(b, [[s * 15.18, 21.3, 1.55], [s * 15.18, 19.9, 1.05]], s * Math.PI / 2)
@@ -38,7 +37,11 @@ export function dress(b: Builder) {
     // Signs on the ground: ways, bays, lines nobody may cross.
     for (const [x, z, yaw] of [[13.2, 0.6, 0], [12.6, -9.6, s * UP + Math.PI], [23.4, 7.2, s * UP]] as const) floorPaint(b, 'arrow', s * x, z, yaw, 0.9, 2.1, CREAM, 0.7)
     floorPaint(b, 'stripes', s * 7.8, 8.95, 0, 3.2, 0.5, P.gold, 0.9); floorPaint(b, 'box', s * 29.6, 10.4, 0, 4.2, 6.4, CREAM, 0.55); floorPaint(b, 'line', s * 22.5, -10.35, 0, 26, 0.13, P.gold, 0.75)
-    floorPaint(b, `text:${s < 0 ? 'BAY 1' : 'BAY 2'}`, s * 20.4, 1.4, s * UP, 3.4, 1.1, CREAM, 0.7); floorPaint(b, 'text:7', s * 13.4, -14.9, s * UP, 1.6, 2.3, P.gold, 0.7)
+    // The names a team shouts, where one comes in.
+    const side = s < 0 ? 'WEST' : 'EAST'
+    floorPaint(b, `text:${side} YARD`, s * 21.4, -6.6, s * UP, 4.2, 1.1, CREAM, 0.75); floorPaint(b, `text:${side} QUAY`, s * 25.6, -9.4, 0, 4.2, 1.1, CREAM, 0.75); floorPaint(b, 'text:BRIDGE', s * 11, -15, s * UP, 3.2, 1.1, CREAM, 0.75)
+    b.sign('WAREHOUSE', s * 15.06, 3.75, 14.8, (s * Math.PI) / 2, 3.4, 0.62, '#efe6cd')
+    floorPaint(b, 'text:7', s * 13.4, -14.9, s * UP, 1.6, 2.3, P.gold, 0.7)
     b.decal('oil', s * 13.9, 0, 3.4, s, 2.4, 2.2, { up: 1, fade: 0.9 }); b.decal('oil', s * 20.8, 0, 11.4, 2, 1.8, 1.8, { up: 1 }); b.decal('oil', s * 22, 0, -11.6, 1, 3, 2.6, { up: 1, fade: 0.7 }); b.decal('dirt', s * 24.2, 0, 6, 0, 4, 3, { up: 1 }); b.decal('dirt', s * 9.6, 0, 3.4, 1, 3.4, 3, { up: 1 })
     for (const [x, z, w] of [[21.4, -5.6, 5], [12.6, 5.4, 4.4], [29, -7.4, 4], [6, -10, 4]] as const) b.decal('crack', s * x, 0, z, x, w, w, { up: 1 })
     for (const [x, w] of [[18.4, 3.4], [27.4, 4], [33, 4.4]] as const) { b.decal('moss', s * x, 0.9, 22.985, Math.PI, w, 1.9, { fade: 0.9 }); b.decal('leak', s * x + 1.4, 5.2, 23, Math.PI, 1.6, 3, { fade: 0.8 }) }

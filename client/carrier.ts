@@ -1,6 +1,9 @@
 /** Talks to the carrier, the thread that fetches files and unpacks pictures (client/helper/carry.ts). */
-import { again, asset } from './file.ts'
+import { again, asset, turn } from './file.ts'
 import type { Order, Word } from './helper/carry.ts'
+
+/** So many pixels go to the card in one step. */
+const BITE = 1 << 19
 
 type Wait = { done: (x: never) => void; failed: (e: Error) => void; far?: (bytes: number) => void }
 let thread: Worker | null = null, count = 0
@@ -20,29 +23,34 @@ const send = <T,>(order: (n: number) => Order, far?: (bytes: number) => void, of
   const n = ++count, say = (o: Order) => (thread ??= start()).postMessage(o)
   waiting.set(n, { done, failed, far }); say(order(n)); off?.addEventListener('abort', () => say([n, 'stop']), { once: true })
 })
-/** What a picture waits for before it is asked for. client/ahead.ts says so: what comes there anyway comes in the order a place is built in, and is counted. */
-export const turn = { of: (_: string): Promise<void> | void => {} }
 /** A picture off the net, as it is. */
 export const picture = async (url: string, flip = false) => { await turn.of(url); return again(() => send<ImageBitmap>(n => [n, 'picture', asset(url), flip])) }
 type Pixels = { width: number; height: number; bytes: Uint8Array<ArrayBuffer> }
 type Bitmap = { im: ImageBitmap; flip: boolean }
+type Strips = { width: number; height: number; tall: number; cut: ImageBitmap[] }
 /** The same in the form that is quickest to hand to the card. `put` does so, to the texture that is bound, some rows at a time if one likes, and `close` lets go of it. */
 export async function pixels(url: string, flip = false) {
-  await turn.of(url); const x = await again(() => send<Bitmap | Pixels>(n => [n, 'pixels', asset(url), flip]))
-  const sliced = 'bytes' in x, width = sliced ? x.width : x.im.width, height = sliced ? x.height : x.im.height
+  await turn.of(url); return hand(await again(() => send<Bitmap | Pixels | Strips>(n => [n, 'pixels', asset(url), flip])), true)
+}
+/** Pixels the page has made itself, in the same form. */
+export const loose = (width: number, height: number, bytes: Uint8Array<ArrayBuffer>) => hand({ width, height, bytes }, false)
+function hand(x: Bitmap | Pixels | Strips, back: boolean) {
+  const [width, height] = 'im' in x ? [x.im.width, x.im.height] : [x.width, x.height], tall = 'cut' in x ? x.tall : 'bytes' in x ? Math.max(16, Math.floor(BITE / width)) : height
   return {
-    width, height, sliced,
-    put(gl: WebGL2RenderingContext, y = 0, rows = height) {
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !sliced && x.flip)
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS]) gl.pixelStorei(k, 0)
-      // ImageBitmap uploads go whole: Safari/WebKit and older Firefox can ignore UNPACK_SKIP_ROWS on TexImageSource.
-      if (sliced) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, x.bytes); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0) }
-      else { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, x.im); if (x.flip) gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false) }
+    width, height, /** Rows in one piece. */ tall,
+    /** The piece that begins in row `y`. */
+    put(gl: WebGL2RenderingContext, y = 0) {
+      const flip = 'im' in x && x.flip, rows = Math.min(tall, height - y)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(k, 0)
+      // Safari and older Firefox cannot take a few rows out of a picture, so whoever cuts one up does so before.
+      if ('bytes' in x) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, x.bytes); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0) }
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, 'cut' in x ? x.cut[y / tall] : x.im)
+      if (flip) gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
     },
-    close() { if (sliced) { if (x.bytes.byteLength) thread?.postMessage([0, 'back', x.bytes.buffer], [x.bytes.buffer]) } else x.im.close() },
+    close() { if ('im' in x) x.im.close(); else if ('cut' in x) for (const c of x.cut) c.close(); else if (back && x.bytes.byteLength) thread?.postMessage([0, 'back', x.bytes.buffer], [x.bytes.buffer]) },
   }
 }
-export type Loose = Awaited<ReturnType<typeof pixels>>
+export type Loose = ReturnType<typeof hand>
 /** Fetches a file so that the browser has it. Tried once. */
 export const fetched = (url: string, far: (bytes: number) => void, off: AbortSignal) => send<number>(n => [n, 'bring', asset(url)], far, off)

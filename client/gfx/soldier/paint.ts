@@ -11,7 +11,7 @@ import { FIELD, PATTERNS } from '../../helper/patterns.ts'
 
 /** What a corner is made of, as tools/soldiers/common.py writes it. */
 export const SKIN = 1, METAL = 2, TEAM = 4, LAMP = 8, EYE = 16, KNIT = 32, HAIR = 64, HITS = 4
-/** The sheet of jetpacks and the visor helmet: nothing on it is woven. */
+/** The sheet of the visor helmet: nothing on it is woven. */
 const HARD = 9
 const camos = { value: new THREE.DataArrayTexture(new Uint8Array(PATTERNS * 4).fill(0), 1, 1, PATTERNS) }
 /** The patterns' outlines, three to a pattern. Taken apart once, in the helper. */
@@ -105,7 +105,7 @@ const COLOUR = /* glsl */ `
   float speck = grain( vCut * 3.1 ), low = 1.0 - smoothstep( 0.02, 0.42, vBody.y );
   if ( ! badge ) raw = mix( raw, vec3( 0.2, 0.165, 0.12 ) * ( 0.75 + speck * 0.5 ), low * ( 0.18 + 0.4 * speck ) * 0.75 );
   // From afar cloth and gear take on more of the side's colour, light and dark as they are. "vFar" goes by how large they are in the picture: a sight brings them near.
-  if ( uSided > 0.5 ) raw = mix( raw, uDye * dot( raw, vec3( 0.25, 0.65, 0.1 ) ), mix( ( type & ${SKIN} ) != 0 ? 0.0 : 0.05, 0.15, vFar ) );
+  if ( uSided > 0.5 ) raw = mix( raw, uDye * dot( raw, vec3( 0.25, 0.65, 0.1 ) ), mix( ( type & ${SKIN} ) != 0 ? 0.0 : 0.05, 0.4, vFar ) );
   // Where they were hit, and all over once there is a lot of it.
   float blood = uWet * smoothstep( 0.62 - uWet * 0.3, 0.72, grain( vBody.xy * 1.7 + vBody.zz ) ) * 0.7;
   for ( int i = 0; i < ${HITS}; i ++ ) {

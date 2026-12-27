@@ -7,7 +7,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Kit, V, fbm, main  # noqa: E402
+from kit import Kit, V, fbm, lin, main  # noqa: E402
 from dock import DARK, LAMP, ORANGE, STEEL, TEAL, TINT, WHITE, YELLOW, hazard  # noqa: E402
 
 PINE = (0xf0c078, 0xe3ae62, 0xd79f55, 0xf6cb88)
@@ -108,35 +108,61 @@ def ropemast():
     return k
 
 
-def sandwall():
-    """Sandbags laid like bricks: 2.4 long, 0.75 deep, 1.1 high."""
-    k = Kit(74)
-    rnd = k.rnd
+def pillow(k, x, y, z, yaw, long, high, deep, col, tied):
+    """A full sandbag that has lain under others: flat above and below, its sides bulge, and it is darker where it lies in the shade of its neighbours."""
+    n, m, r = 12, 6, k.rnd
+    f, worn = fbm(r.randrange(10 ** 6)), r.uniform(0.8, 1.08)
+    soft = lambda v, e: math.copysign(abs(v) ** e, v)
+    rows, cols = [], []
+    for j in range(m + 1):
+        b = -math.pi / 2 + math.pi * j / m
+        row, paint = [], []
+        for i in range(n + 1):
+            a = math.tau * (i % n) / n
+            u, w, h = soft(math.cos(b), 0.5) * soft(math.cos(a), 0.62), soft(math.cos(b), 0.5) * soft(math.sin(a), 0.62), soft(math.sin(b), 0.66)
+            s = 1 + 0.05 * f(u * 2.5 + h, w * 2.5)
+            row.append((u * long / 2 * s, h * high / 2 * (1 - 0.2 * abs(u) ** 3) + 0.012 * f(u * 4, w * 4 + h), w * deep / 2 * s))
+            dim = 0.45 + 0.55 * min(1, max(0, (h + 1) / 1.1)) ** 0.8
+            paint.append(tuple(c * worn * dim * (1 + 0.1 * f(u * 6 + 3, h * 4 + w)) for c in lin(col)))
+        rows.append(row)
+        cols.append(paint)
+    with k.at(x, y + high / 2, z, yaw + r.uniform(-0.06, 0.06), 0, r.uniform(-0.035, 0.035)):
+        k.loft('canvas', rows, 0x808080, None, True, cols, flip=True)
+        if tied:
+            k.tube('canvas', [(long / 2 * 0.92, 0, 0), (long / 2 * 1.01, 0.004, 0), (long / 2 * 1.13, 0.01, 0.008)], [0.05, 0.02, 0.048], col, 6, None, False)
 
-    def bag(x, y, z, yaw, col):
-        with k.at(x, y, z, yaw + rnd.uniform(-0.08, 0.08), rnd.uniform(-0.05, 0.05), rnd.uniform(-0.04, 0.04)):
-            n, m = 5, 7
-            rows = []
-            for i in range(n + 1):
-                t = i / n * 2 - 1
-                r = (1 - abs(t) ** 3.2) ** 0.45
-                e = 0.012 * rnd.uniform(-1, 1)
-                rows.append([(t * 0.3, 0.085 + e + (0.092 * r + 0.004) * math.sin(a) * (1 if math.sin(a) > 0 else 0.85), (0.175 * r + 0.012) * math.cos(a) * (1 + 0.05 * rnd.uniform(-1, 1))) for a in (j / m * math.tau for j in range(m + 1))])
-            for q in rows:
-                q[-1] = q[0]
-            k.loft('canvas', rows, col, flip=True)
+
+def bagwall(long, deep, courses, seed, step=0.152):
+    """Sandbags laid like bricks, two behind each other, the ends bound with bags laid across."""
+    k = Kit(seed)
+    r, cols = k.rnd, (0xc9b182, 0xb8a06f, 0xd6c094, 0xa8946a)
+    # No light between the bags.
+    k.box('canvas', -long / 2 + 0.16, 0, -deep / 2 + 0.14, long / 2 - 0.16, step * (courses - 1) + 0.03, deep / 2 - 0.14, 0x4a3f2c)
+    n = round(long / 0.6)
+    for j in range(courses):
+        odd, top = j % 2, j == courses - 1
+        for z in (0,) if top else (-deep / 4, deep / 4):
+            for i in range(n - odd):
+                pillow(k, (i - (n - 1 - odd) / 2) * long / n + r.uniform(-0.015, 0.015), j * step, z + r.uniform(-0.012, 0.012), math.pi * r.randrange(2), long / n + 0.05, step + 0.045, deep * (0.62 if top else 0.52),
+                       cols[r.randrange(4)], r.random() < 0.35)
+        if odd:
             for s in (-1, 1):
-                k.box('canvas', s * 0.295, 0.03, -0.11, s * 0.335, 0.12, 0.11, col)
-    cols = (0xc9b182, 0xb8a06f, 0xd6c094, 0xa8946a)
-    for j in range(7):
-        for r in ((-0.19, 0.19) if j < 6 else (0,)):
-            for i in range(4 if j % 2 == 0 else 3):
-                x = (i - (1.5 if j % 2 == 0 else 1)) * 0.6
-                bag(x, j * 0.152, r + rnd.uniform(-0.02, 0.02), 0, cols[rnd.randrange(4)])
-        if j % 2:
-            for s in (-1, 1):
-                bag(s * 1.02, j * 0.152, 0, math.pi / 2, cols[rnd.randrange(4)])
+                pillow(k, s * (long / 2 - 0.15), j * step, 0, math.pi / 2, deep + 0.02, step + 0.045, 0.33, cols[r.randrange(4)], False)
     return k
+
+
+def sandwall():
+    """2.4 long, 0.75 deep, 1.1 high."""
+    return bagwall(2.4, 0.75, 7, 74)
+
+
+def sb_bags(long, seed):
+    """The same for Stormbreak, where they wear baked light."""
+    def build():
+        k = bagwall(long, 0.7, 7, seed, 0.145)
+        k.light = True
+        return k
+    return build
 
 
 def highbay():
@@ -184,6 +210,6 @@ def tote():
 
 
 MODELS = {'tote': tote, 'crate34': crate(3.4, 1.2, 1.2, 61, ('HARROW BAY', 'HANDLE WITH CARE')), 'crate12': crate(1.2, 1.2, 1.2, 62, ('ENGINE', 'KEEP DRY')), 'crate09': crate(0.9, 0.9, 0.8, 63, ('PUMP', 'NO. 4')),
-          'column': column, 'slidedoor': slidedoor, 'ropemast': ropemast, 'sandwall': sandwall, 'highbay': highbay}
+          'column': column, 'slidedoor': slidedoor, 'ropemast': ropemast, 'sandwall': sandwall, 'sb_bags_a': sb_bags(2.2, 75), 'sb_bags_b': sb_bags(1.6, 76), 'highbay': highbay}
 if __name__ == '__main__':
     main(MODELS)

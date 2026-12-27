@@ -6,7 +6,9 @@ import { EMBLEMS, paint, type EmblemId } from '../ui/emblems.ts'
 import { AIR, air } from './air.ts'
 import { breath } from './breath.ts'
 import { lit, painted, texture } from './materials.ts'
+import { press } from './squeeze.ts'
 import { dice } from '../sums.ts'
+import { travel } from './travel.ts'
 
 /** The cells of public/tex/grime.webp, made by tools/grime.py. */
 const GRIME = ['leak', 'rust', 'dirt', 'moss', 'crack', 'scorch', 'oil', 'rustpatch']
@@ -42,10 +44,10 @@ function drawDecal(g: G, d: Decal, w: number, h: number, seed: number) {
   else if (kind === 'cross') { g.strokeStyle = color; g.lineWidth = w * 0.14; g.beginPath(); g.moveTo(w * 0.1, h * 0.1); g.lineTo(w * 0.9, h * 0.9); g.moveTo(w * 0.9, h * 0.1); g.lineTo(w * 0.1, h * 0.9); g.stroke() }
   else if (kind === 'text') words(g, more, 0, 0, w, h)
   else if (kind === 'emblem') { const s = Math.min(w, h); if (more in EMBLEMS) paint(g, more as EmblemId, (w - s) / 2, (h - s) / 2, s, undefined, 4) }
-  else if (kind === 'poster') {
-    const [head, sub, back, ink, warm, pic] = POSTERS[(Number(more) || 0) % POSTERS.length], rnd = dice(seed)
-    g.fillStyle = back; g.fillRect(0, 0, w, h); g.fillStyle = warm; g.beginPath(); g.arc(w / 2, h * 0.42, w * 0.4, 0, 7); g.fill()
-    const s = w * 0.72; paint(g, pic, (w - s) / 2, h * 0.42 - s / 2, s, undefined, 4)
+  else if (kind === 'poster' || kind === 'travel') {
+    const rnd = dice(seed); let head: string, sub: string, ink: string
+    if (kind === 'travel') ({ head, sub, ink } = travel(g, Number(more) || 0, w, h, seed))
+    else { let back: string, warm: string, pic: EmblemId; [head, sub, back, ink, warm, pic] = POSTERS[(Number(more) || 0) % POSTERS.length]; g.fillStyle = back; g.fillRect(0, 0, w, h); g.fillStyle = warm; g.beginPath(); g.arc(w / 2, h * 0.42, w * 0.4, 0, 7); g.fill(); const s = w * 0.72; paint(g, pic, (w - s) / 2, h * 0.42 - s / 2, s, undefined, 4) }
     g.fillStyle = ink; words(g, head, w * 0.06, h * 0.72, w * 0.88, h * 0.15); words(g, sub, w * 0.1, h * 0.87, w * 0.8, h * 0.07, 600); g.strokeStyle = ink; g.lineWidth = w * 0.012; g.strokeRect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08)
     // Folds, sun and torn corners.
     g.fillStyle = 'rgba(255,240,210,.14)'; g.fillRect(0, 0, w, h); for (const y of [0.33, 0.66]) { const f = g.createLinearGradient(0, h * y - 5, 0, h * y + 5); f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(0.5, 'rgba(0,0,0,.3)'); f.addColorStop(0.55, 'rgba(255,255,255,.25)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, h * y - 5, w, 10) }
@@ -53,7 +55,7 @@ function drawDecal(g: G, d: Decal, w: number, h: number, seed: number) {
     for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const r = w * rnd() ** 2 * 0.3; g.beginPath(); g.moveTo(x * w, y * h); for (let a = 0; a <= 6; a++) { const q = (a / 6) * Math.PI / 2, l = r * (0.7 + rnd() * 0.6); g.lineTo(x * w + (x ? -1 : 1) * Math.cos(q) * l, y * h + (y ? -1 : 1) * Math.sin(q) * l) } g.fill() }
     g.globalCompositeOperation = 'source-over'
   }
-  if (kind !== 'poster') flake(g, w, h, seed, kind === 'emblem' ? 0.6 : 1)
+  if (kind !== 'poster' && kind !== 'travel') flake(g, w, h, seed, kind === 'emblem' ? 0.6 : 1)
 }
 function drawSign(g: G, s: Sign, w: number, h: number, seed: number) {
   if (s.style === 'board') {
@@ -74,6 +76,16 @@ function drawSign(g: G, s: Sign, w: number, h: number, seed: number) {
 const PUDDLE = { key: 'puddle', fragment: [['#include <map_fragment>', `
   float still = 1.0 - length( vMapUv * 2.0 - 1.0 ) + ( texture2D( map, vWorld.xz * 0.19 ).r * 0.75 + texture2D( map, vWorld.zx * 0.061 ).r * 0.6 - 0.66 ) * 0.95, damp = smoothstep( 0.04, 0.42, still ), pool = smoothstep( 0.36, 0.41, still );
   diffuseColor = vec4( vec3( 0.022, 0.023, 0.022 ), damp * 0.42 + pool * 0.42 );`], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.75, 0.03, pool );']] as [string, string][] }
+
+/** Where no rain falls nobody works out what a pool mirrors. Far off that is hardly ever the sky but what stands around, in the light of the place, and only near one's feet the sky. It has dried in from the edge. */
+const DRY = { key: 'puddle dry', fragment: [[PUDDLE.fragment[0][0], PUDDLE.fragment[0][1].replace('0.36, 0.41', '0.34, 0.52')], PUDDLE.fragment[1], ['#include <lights_fragment_end>', `
+  #ifdef USE_ENVMAP
+    vec3 go = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); float level = max( length( go.xz ), 0.01 );
+    // By night a lamp may light the ground here and nothing else: what stands around is then hardly brighter than the sky.
+    vec3 around = irradiance * 0.17; around *= min( 1.0, 0.6 * dot( radiance, vec3( 0.333 ) ) / max( dot( around, vec3( 0.333 ) ), 0.0001 ) );
+    radiance = mix( around, radiance, smoothstep( - 0.08, 0.12, go.y / level - 0.3 - 0.4 * textureLod( map, go.xz / level * 0.3, 2.0 ).r ) );
+  #endif
+  #include <lights_fragment_end>`]] as [string, string][] }
 
 type Batch = { pos: number[]; nor: number[]; uv: number[]; uv1: number[]; tint: number[]; idx: number[] }
 const batch = (): Batch => ({ pos: [], nor: [], uv: [], uv1: [], tint: [], idx: [] })
@@ -128,7 +140,7 @@ export async function decals(map: GameMap, mesh: Patches, light: THREE.Texture |
   for (const d of all) if (d.kind === 'puddle') lay(d.at, d.yaw, 1, d.turn ?? 0, d.w, d.h, [0, 0, 1, 1], [1, 1, 1, d.fade ?? 1], mapped => pools[mapped ? 0 : 1])
   for (const d of all) if (d.kind !== 'puddle' && !GRIME.includes(d.kind)) put(spot(`${d.kind}|${d.w}|${d.h}|${d.tint}`, d.w, d.h, (g, w, h, seed) => drawDecal(g, d, w, h, seed)), d.at, d.yaw, d.up ?? 0, d.turn ?? 0, d.w, d.h, d.fade ?? 1)
   for (const s of map.signs) put(spot(`${s.text}|${s.w}|${s.h}|${s.color}|${s.style}`, s.w, s.h, (g, w, h, seed) => drawSign(g, s, w, h, seed)), s.at, s.yaw, 0, 0, s.w, s.h, 1)
-  const high = 2 ** Math.ceil(Math.log2(Math.max(4, y + row)))
+  const high = Math.ceil(Math.max(4, y + row) / 16) * 16
   await breath(); for (const j of jobs) j()
 
   const add = (t: Batch, m: THREE.Material, order: number) => {
@@ -142,13 +154,13 @@ export async function decals(map: GameMap, mesh: Patches, light: THREE.Texture |
     vertexShader: 'attribute vec4 color; varying vec2 vUv; varying vec4 vTint; varying vec3 vAt; void main() { vUv = uv; vTint = color; vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: `varying vec2 vUv; varying vec4 vTint; varying vec3 vAt; uniform sampler2D uMap; ${AIR}\nvoid main() { vec3 c = texture2D( uMap, vUv ).rgb; float deep = 1.0 - dot( c, vec3( 0.3333 ) ); c = mix( c, c * vTint.rgb, deep ); gl_FragColor = vec4( mix( vec3( 1.0 ), c, vTint.a * ( 1.0 - hazeAt( vAt, cameraPosition ) ) ), 1.0 ); }`,
   }), -900)
-  pools.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: texture('/tex/clouds.webp'), lightMap: i ? null : light, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), !i, PUDDLE)), -899) })
+  pools.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: texture('/tex/clouds.webp'), lightMap: i ? null : light, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), !i && !!light, map.weather === 'rain' ? PUDDLE : DRY)), -899) })
   if (jobs.length) {
     // All on the processor: fetching each picture back from the card would make the page wait for it.
     const board = document.createElement('canvas'); board.width = WIDTH; board.height = high; const g2 = board.getContext('2d', { willReadFrequently: true })!; let seed = 5
     for (const s of spots.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; s.draw(one.getContext('2d', { willReadFrequently: true })!, s.w, s.h, seed++); g2.drawImage(one, s.x, s.y) }
-    await breath(); const pic = painted(board); trash.push(pic); await breath()
-    coats.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: pic, lightMap: i ? null : light, vertexColors: true, transparent: true, roughness: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), !i, { key: 'paint' })), -890) })
+    await breath(); const pic = painted(board); trash.push({ dispose: () => press.drop(pic) }); await breath()
+    coats.forEach((t, i) => { if (t.idx.length) add(t, out(() => lit(new THREE.MeshStandardMaterial({ map: pic, lightMap: i ? null : light, vertexColors: true, transparent: true, roughness: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), !i && !!light, { key: 'paint' })), -890) })
   }
   return { group, dispose() { for (const t of trash) t.dispose() } }
 }

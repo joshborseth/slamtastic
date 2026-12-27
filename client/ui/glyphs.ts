@@ -1,5 +1,5 @@
 /** Pictures of keys, mouse buttons and controller buttons, always for the device in hand. */
-import { keyName, padBinds, type PadButton } from '../input.ts'
+import { buttonFor, keyName, type PadButton } from '../input.ts'
 import { settings, type Action } from '../settings.ts'
 
 export type PadKind = 'xbox' | 'play' | 'switch'
@@ -46,18 +46,16 @@ export function mouseSvg(code: string) { const m = /^Mouse(\d)$/.exec(code); ret
 /** What stands on a key. */
 export function keyWord(code: string) {
   const name = keyName(code)
-  return ({ Escape: 'Esc', 'Left Shift': 'Shift', 'Left Ctrl': 'Ctrl', 'Left Alt': 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[name] ?? ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[code] ?? name
+  return ({ Escape: 'Esc', 'Left Shift': 'Shift', 'Left Ctrl': 'Ctrl', 'Left Alt': 'Alt', Slash: '/', Backslash: '\\', Comma: ',', Period: '.', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[name] ?? ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' } as Record<string, string>)[code] ?? name
 }
 export function keyGlyph(code: string) {
   const name = keyName(code), art = mouseSvg(code); if (art) return span('mouse', art, name)
   const e = span('key', '', name), k = document.createElement('kbd'); k.textContent = keyWord(code); e.append(k); return e
 }
-export const padGlyph = (b: PadButton) => span(`pad ${b}`, padArt(b), WORDS[kind][b] ?? b)
+export const padGlyph = (b: PadButton) => span('pad', padArt(b), WORDS[kind][b] ?? b)
 export const stickGlyph = (which: 'L' | 'R') => span('pad stick', stickArt(which), `${which === 'L' ? 'Left' : 'Right'} stick`)
 /** The button or key that does `a` right now. */
 export function glyph(a: Action, pad: boolean) {
   if (!pad) return keyGlyph(settings.keys[a])
-  const b = padBinds(), found = (Object.keys(b) as PadButton[]).find(k => b[k] === a)
-  // Plant and defuse also sit on the reload button, which is the one people know.
-  return padGlyph(a === 'use' && settings.layout < 2 ? 'x' : found ?? 'a')
+  return padGlyph(buttonFor(a))
 }

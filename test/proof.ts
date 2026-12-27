@@ -1,4 +1,4 @@
-/** A small map with one of everything the rules know, for tests: hills and holes, steep banks, turned and round walls, ropes, water. */
+/** A small map with one of everything the rules know, for tests: hills and holes, steep banks, turned and round walls, water. */
 import { Builder, type GameMap } from '../shared/map.ts'
 
 const b = new Builder(), SIDE = 81, STEP = 0.5, X0 = -20, Z0 = -20
@@ -21,5 +21,4 @@ export const proof: GameMap = {
   id: 'proof', name: 'Proof', place: 'Nowhere', sky: 'dawn', sun: [0.5, 0.5, 0.5], sunColor: [1, 1, 1], skyPower: 1, haze: 0, hazeFar: 300, exposure: 1,
   bounds: [-20, -20, 20, 20], zones: ['Proof'], sites: ['A', 'B'], solids: b.solids, props: [], lights: [], spots: b.spots, signs: [], water: -1.2,
   ground: { x0: X0, z0: Z0, step: STEP, nx: SIDE, nz: SIDE, h, mix: new Uint8Array(SIDE * SIDE * 4), layers: ['sand', 'grass', 'dirt', 'rock'] },
-  zips: [{ a: [-7.5, 9.5, 2.5], b: [14.5, 7, -0.5] }, { a: [-12, 4.6, -12], b: [14, 5.4, 12] }],
 }

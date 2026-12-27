@@ -1,24 +1,27 @@
 /** What happens in whole matches of test players: how safe one comes back, and what each gun does in them. Runs the real rules without a picture.
  *  bun tools/fights.ts [matches of each kind] [map or all] [mode or all]   (WASM=file for other rules, SEED=n for other dice)
  *  A fight goes on for as long as nobody in it has two seconds without a hit, given or taken. */
+import { GUN_NAMES } from '../shared/arsenal.ts'
+import { armed } from '../shared/classes.ts'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { MAINS, PLAY_MAPS, setupFor } from '../shared/modes.ts'
+import { MAINS, MODES, PLAY_MAPS, setupFor } from '../shared/modes.ts'
 import { readSnapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain, Ground } from './brain.ts'
+import { Brain, type Ground } from './brain.ts'
+import { groundOf } from './grounds.ts'
 
-const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable'], GUNS = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler'], SHORT = ['LOCK', 'FUSE', 'DUNK']
+const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable']
 type Kill = { gun: number; main: number; far: number; by: number; victim: number; life: number; owner: number; duel: number }
 type Told = { map: string; mode: number; secs: number; backs: number; seen: number; watched: number; near: number[]; flips: number; turns: number; hitSoon: number; behind: number; calm: number[]; fell: number; hurtFirst: number; late: number; yards: number[]; kills: Kill[]; seats: number[]; spots: Record<string, number> }
 
 /** One match, and what came of it. */
 async function match(rules: WebAssembly.Module, ground: Ground, id: string, mode: number, seed: number): Promise<Told> {
   let dice = seed * 7919 + 1; Math.random = () => (dice = (dice * 48271) % 2147483647) / 2147483647
-  const map = wholeMap(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, ground)), s = setupFor(mode, id), guns = NAMES.map((_, i) => MAINS[(i * 5 + seed + (i >> 1)) % 6])
-  const told: Told = { map: id, mode, secs: 0, backs: 0, seen: 0, watched: 0, near: [], flips: 0, turns: 0, hitSoon: 0, behind: 0, calm: [], fell: 0, hurtFirst: 0, late: 0, yards: [0, 0, 0, 0], kills: [], seats: Array(7).fill(0), spots: {} }
-  guns.forEach(g => told.seats[g]++); NAMES.forEach((_, i) => sim.sit(i, i & 1, guns[i], false)); sim.start(mode, s.limit, s.minutes * 60, 999 + seed)
+  const map = wholeMap(id), sim = new Sim(Core.now(rules), map), brains = NAMES.map(n => new Brain(n, ground)), s = setupFor(mode, id), guns = NAMES.map((_, i) => MAINS[(i * 5 + seed + (i >> 1)) % MAINS.length])
+  const told: Told = { map: id, mode, secs: 0, backs: 0, seen: 0, watched: 0, near: [], flips: 0, turns: 0, hitSoon: 0, behind: 0, calm: [], fell: 0, hurtFirst: 0, late: 0, yards: [0, 0, 0, 0], kills: [], seats: Array(L.GUNS).fill(0), spots: {} }
+  guns.forEach(g => told.seats[g]++); NAMES.forEach((_, i) => sim.sit(i, i & 1, armed(guns[i]), false)); sim.start(mode, s.limit, s.minutes * 60, 999 + seed)
   const at = (i: number) => [sim.player(i, 'x'), sim.player(i, 'y'), sim.player(i, 'z')] as const, born = NAMES.map(() => -1), where = NAMES.map(() => ''), side: ({ x: number; z: number; k: number } | null)[] = [null, null], fresh = new Set<number>(), looked = NAMES.map(() => false), hurt = NAMES.map(() => -1)
   // The fight each of them is in: its last hit given or taken, what they had when it began, and what it has cost them. `free` is when they last came in or left one.
   const zones = map.spots.filter(q => q.kind === 2), last = NAMES.map(() => -999), free = NAMES.map(() => -1), had = NAMES.map(() => 100), cost = NAMES.map(() => 0), whole = NAMES.map(() => 100), touched = NAMES.map(() => false)
@@ -55,7 +58,7 @@ async function match(rules: WebAssembly.Module, ground: Ground, id: string, mode
     // A zone near one side: whose it is, the near side's, the far side's, fought over or nobody's.
     if (mode === L.M_ZONE && sim.get('phase') === 1) { const x = zones[sim.get('zone')].at[0], own = sim.get('zone_team'); if (Math.abs(x) > 8) told.yards[own > 1 ? own : own === (x < 0 ? 0 : 1) ? 0 : 1]++ }
     if (k % 10 === 0) for (const i of fresh) { if (k - born[i] > 120) fresh.delete(i); else if (!looked[i] && spotted(i, true)) { looked[i] = true; told.watched++ } }
-    // In the Fuse everybody's life begins with the round.
+    // In Search and Destroy everybody's life begins with the round.
     if (mode === L.M_FUSE && sim.get('phase') !== 1) born.fill(k)
     for (let i = 0; i < 8; i++) { whole[i] = sim.player(i, 'hp'); if (whole[i] >= 100) hurt[i] = -1 }
     for (const [i, d] of sim.news()) sim.input(i, [brains[i].think(readSnapshot(d.buffer as ArrayBuffer), { mode, map: id, seat: i, warm: false })])
@@ -64,17 +67,17 @@ async function match(rules: WebAssembly.Module, ground: Ground, id: string, mode
 }
 
 if (process.argv[2] === 'one') {
-  const [id, mode, from, many] = process.argv.slice(3), rules = await WebAssembly.compile(await Bun.file(process.env.WASM ?? new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), ground = new Ground(Core.now(rules), id), out: Told[] = []
+  const [id, mode, from, many] = process.argv.slice(3), rules = await WebAssembly.compile(await Bun.file(process.env.WASM ?? new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), ground = groundOf(rules, id), out: Told[] = []
   for (let n = 0; n < +many; n++) out.push(await match(rules, ground, id, +mode, +from + n))
   console.log(JSON.stringify(out))
 } else {
-  const many = +(process.argv[2] ?? 4), maps = !process.argv[3] || process.argv[3] === 'all' ? PLAY_MAPS : [process.argv[3]], modes = !process.argv[4] || process.argv[4] === 'all' ? [0, 2] : [+process.argv[4]], seed = +(process.env.SEED ?? 1)
+  const many = +(process.argv[2] ?? 4), maps = !process.argv[3] || process.argv[3] === 'all' ? PLAY_MAPS : [process.argv[3]], modes = !process.argv[4] || process.argv[4] === 'all' ? [L.M_ZONE, L.M_CTRL, L.M_DUNK] : [+process.argv[4]], seed = +(process.env.SEED ?? 1)
   const jobs = maps.flatMap(id => modes.flatMap(mode => Array.from({ length: Math.ceil(many / 2) }, (_, k) => [id, mode, seed + k * 2, Math.min(2, many - k * 2)]))), told: Told[] = []
   await Promise.all(Array.from({ length: 6 }, async () => { for (let j; (j = jobs.shift());) told.push(...JSON.parse(await new Response(Bun.spawn(['bun', import.meta.path, 'one', ...j.map(String)], { stdout: 'pipe' }).stdout).text()) as Told[]) }))
   const pc = (a: number, b: number) => `${((100 * a) / Math.max(1, b)).toFixed(1)}%`, q = (a: number[], p: number) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length * p)].toFixed(1) : '-'), sum = (l: Told[], f: (t: Told) => number) => l.reduce((n, t) => n + f(t), 0)
   console.log('| place | back | an enemy could shoot | on an enemy\'s screen within 2 s | dead in 3 s | side flips | nearest enemy, closest 5 % / middle | life, middle |\n|---|---|---|---|---|---|---|---|')
   const line = (name: string, l: Told[]) => { const b = sum(l, t => t.backs), kills = l.flatMap(t => t.kills); console.log(`| ${name} | ${b} | ${pc(sum(l, t => t.seen), b)} | ${pc(sum(l, t => t.watched), b)} | ${pc(kills.filter(k => k.life < 3).length, b)} | ${pc(sum(l, t => t.flips), sum(l, t => t.turns))} | ${q(l.flatMap(t => t.near), 0.05)} / ${q(l.flatMap(t => t.near), 0.5)} | ${q(kills.map(k => k.life).filter(x => x < 99), 0.5)} |`) }
-  for (const id of maps) for (const mode of modes) if (mode !== L.M_FUSE) line(`${id} ${SHORT[mode]}`, told.filter(t => t.map === id && t.mode === mode))
+  for (const id of maps) for (const mode of modes) if (mode !== L.M_FUSE) line(`${id} ${MODES[mode].short}`, told.filter(t => t.map === id && t.mode === mode))
   if (told.length > 1) line('all', told)
   // Matches differ a lot from one another: how far off the mean of this many may be, two times out of three.
   const each = (l: Told[], f: (t: Told) => number, d = 1) => { const v = l.map(f).filter(Number.isFinite), m = v.reduce((a, b) => a + b, 0) / v.length; return !v.length ? '-' : `${m.toFixed(d)} ± ${Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, v.length - 1) / v.length).toFixed(d)}` }
@@ -83,13 +86,13 @@ if (process.argv[2] === 'one') {
     ['life, middle, s', t => mid(t.kills.map(k => k.life).filter(x => x < 99))], ['quiet before a fight, middle, s', t => mid(t.calm)], ['fights lost wounded from the one before, %', t => (100 * t.hurtFirst) / t.fell], ['and only for that, %', t => (100 * t.late) / t.fell], ['kills a minute', t => (60 * t.fell) / t.secs]]
   console.log(`\n| a match, mean ± its error | ${VIEWS.map(v => v[0]).join(' | ')} |\n|---|${VIEWS.map(() => '---|').join('')}`)
   const row = (name: string, l: Told[]) => console.log(`| ${name} | ${VIEWS.map(([, f]) => each(l, f)).join(' | ')} |`)
-  for (const mode of modes) { for (const id of maps) row(`${id} ${SHORT[mode]}`, told.filter(t => t.map === id && t.mode === mode)); if (maps.length > 1) row(`all ${SHORT[mode]}`, told.filter(t => t.mode === mode)) }
+  for (const mode of modes) { for (const id of maps) row(`${id} ${MODES[mode].short}`, told.filter(t => t.map === id && t.mode === mode)); if (maps.length > 1) row(`all ${MODES[mode].short}`, told.filter(t => t.mode === mode)) }
   const yards = [0, 1, 2, 3].map(i => sum(told, t => t.yards[i])); if (yards.some(Boolean)) console.log(`zones near one side: held by it ${pc(yards[0], yards.reduce((a, b) => a + b))}, by the other ${pc(yards[1], yards.reduce((a, b) => a + b))}, fought over ${pc(yards[2], yards.reduce((a, b) => a + b))}`)
   if (process.env.OUT) await Bun.write(process.env.OUT, JSON.stringify(told))
   const spots: Record<string, number> = {}; for (const t of told) for (const [k, n] of Object.entries(t.spots)) spots[`${t.map} ${k}`] = (spots[`${t.map} ${k}`] ?? 0) + n
   console.log('worst places:', Object.entries(spots).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} x${n}`).join(', '))
-  const kills = told.flatMap(t => t.kills), foes = kills.filter(k => k.gun < 7)
+  const kills = told.flatMap(t => t.kills), foes = kills.filter(k => k.gun < L.GUNS)
   console.log('\n| brought | kills / deaths a match | with it, with the pistol, other | its kills at, 25 / 50 / 75 % | killed from, 50 % | first hit to kill |\n|---|---|---|---|---|---|')
-  for (const g of MAINS) { const n = sum(told, t => t.seats[g]), mine = kills.filter(k => k.main === g && k.by !== k.owner), own = mine.filter(k => k.gun === g), dead = kills.filter(k => k.victim === g); console.log(`| ${GUNS[g]} | ${(mine.length / n).toFixed(1)} / ${(dead.length / n).toFixed(1)} | ${[own.length, mine.filter(k => k.gun === 4).length, mine.filter(k => k.gun > 6).length].map(x => (x / n).toFixed(1)).join(', ')} | ${[0.25, 0.5, 0.75].map(p => q(own.map(k => k.far), p)).join(' / ')} | ${q(dead.map(k => k.far), 0.5)} | ${q(own.map(k => k.duel), 0.5)} |`) }
+  for (const g of MAINS) { const n = sum(told, t => t.seats[g]), mine = kills.filter(k => k.main === g && k.by !== k.owner), own = mine.filter(k => k.gun === g), dead = kills.filter(k => k.victim === g); console.log(`| ${GUN_NAMES[g]} | ${(mine.length / n).toFixed(1)} / ${(dead.length / n).toFixed(1)} | ${[own.length, mine.filter(k => k.gun === 4).length, mine.filter(k => k.gun >= L.GUNS).length].map(x => (x / n).toFixed(1)).join(', ')} | ${[0.25, 0.5, 0.75].map(p => q(own.map(k => k.far), p)).join(' / ')} | ${q(dead.map(k => k.far), 0.5)} | ${q(own.map(k => k.duel), 0.5)} |`) }
   const bands = [6, 12, 20, 30, 99]; console.log('kills by distance: ' + bands.map((b, i) => `${i ? bands[i - 1] : 0}-${b} m ${pc(foes.filter(k => k.far < b && k.far >= (bands[i - 1] ?? 0)).length, foes.length)}`).join(', ') + `; ${told.length} matches, ${(sum(told, t => t.secs) / 60 / told.length).toFixed(1)} minutes each`)
 }

@@ -19,7 +19,7 @@ const curve = (x: number) => { const v = x * 1.45; return Math.min(1, Math.max(0
 
 /** A number as the graphics card keeps it in two bytes. */
 const bits = new DataView(new ArrayBuffer(4))
-const half = (v: number) => { bits.setFloat32(0, v); const b = bits.getUint32(0), e = ((b >> 23) & 255) - 127, m = b & 0x7fffff; return e < -27 ? 0 : e < -14 ? (1024 >> (-e - 14)) + (m >> (-e - 1)) : ((e + 15) << 10) + (m >> 13) }
+export const half = (v: number) => { bits.setFloat32(0, v); const b = bits.getUint32(0), e = ((b >> 23) & 255) - 127, m = b & 0x7fffff; return e < -27 ? 0 : e < -14 ? (1024 >> (-e - 14)) + (m >> (-e - 1)) : ((e + 15) << 10) + (m >> 13) }
 
 /** The box for one grade, four numbers to a colour. */
 export function filmBox(g: Grade) {

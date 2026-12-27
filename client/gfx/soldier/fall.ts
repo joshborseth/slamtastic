@@ -1,4 +1,4 @@
-/** A body after death: weights at the joints held together by rods. For a moment the legs still carry, so it topples the way it was shot; then it goes limp, comes to lie and stays still. The gun falls by itself, a weight at each end. */
+/** A body after death: weights at the joints held together by rods. For a moment the legs still carry, so it topples the way it was shot; then it goes limp, comes to lie and stays still. The gun falls by itself, a weight at each end. What killed them shows in how they fall. */
 import * as THREE from 'three'
 import { clamp } from '../../sums.ts'
 import { PARENT, type Bone } from './bones.ts'
@@ -7,9 +7,25 @@ import { afresh, frame, I, LIMBS, quat, rest, type Rig, vec, X, Y } from './rig.
 const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
 /** Finds what is solid between two points: how far along, and which way it faces. */
-export type Cast = (o: THREE.Vector3, d: THREE.Vector3, max: number, normal: THREE.Vector3) => number
-/** What brought them down: where it struck, the way it flew, how hard it pushes in metres a second, and whether it was the head. */
-export type Blow = { at: THREE.Vector3; way: THREE.Vector3; push: number; head: boolean }
+export type Cast = (o: THREE.Vector3, d: THREE.Vector3, max: number, normal: THREE.Vector3, past?: number) => number
+/** A bullet, one through the head, a blast, a load of shot from close by, or a knife. */
+export type Cause = 'shot' | 'head' | 'blast' | 'shell' | 'blade'
+/** What brought them down: where it struck, the way it flew, how hard it pushes in metres a second, and what it was. */
+export type Blow = { at: THREE.Vector3; way: THREE.Vector3; push: number; cause: Cause }
+/** For how long the legs still carry, in seconds and by how much that varies; how much of the push the whole body takes and how much the part that was struck; and for how long the hand keeps the gun. */
+const WAYS: Record<Cause, { stand: number; more: number; whole: number; struck: number; grasp: number }> = {
+  shot: { stand: 0.34, more: 0.14, whole: 0.75, struck: 0.9, grasp: 0.3 },
+  // They drop where they are, like something cut from its strings, and the gun drops with them.
+  head: { stand: 0.1, more: 0.03, whole: 0.2, struck: 1.5, grasp: 0.04 },
+  // Off the ground, over their own head and shoulders.
+  blast: { stand: 0.02, more: 0.02, whole: 1, struck: 0.2, grasp: 0 },
+  // Taken off their feet, chest first.
+  shell: { stand: 0.09, more: 0.04, whole: 1, struck: 0.8, grasp: 0.12 },
+  // Down on their knees, both hands to the wound, and then over.
+  blade: { stand: 0.62, more: 0.16, whole: 0.5, struck: 0.5, grasp: 0.12 },
+}
+/** Hands that hold a wound: no further from the belly than this, in metres. */
+const CLUTCH = 0.2
 
 /** The weights: joint, how thick the body is there, how heavy, and how much of a push it takes while the feet still stand. */
 const JOINTS: [Bone, number, number, number][] = [
@@ -30,6 +46,8 @@ const WIDE: [string, string, number][] = [['shinR', 'shinL', 0.72], ['footR', 'f
 const HELD: [string, string, number][] = [['legR', 'footR', 1], ['legL', 'footL', 1], ['hips', 'footR', 1], ['hips', 'footL', 1], ['ribs', 'shinR', 0.6], ['ribs', 'shinL', 0.6], ['head', 'hips', 0.6], ['chest', 'handR', 0.5], ['chest', 'handL', 0.5], ['armR', 'handR', 0.6], ['armL', 'handL', 0.6]]
 /** Knees bend one way and elbows the other. */
 const HINGES: [string, string, string, number][] = [['legR', 'shinR', 'footR', 1], ['legL', 'shinL', 'footL', 1], ['armR', 'foreR', 'handR', -1], ['armL', 'foreL', 'handL', -1]]
+/** Nobody folds over backward: this far, in metres, the hips may stand out in front of the line from chest to knees. Beyond it everything above them turns back, each part by its height. */
+const ARCH = 0.045, ABOVE: [string, number][] = [['ribs', 0.45], ['chest', 1], ['armR', 1.2], ['armL', 1.2], ['head', 1.7]]
 const dist = (a: string, b: string) => rest[I[a as Bone]].distanceTo(rest[I[b as Bone]])
 const RADIUS = [...JOINTS.map(j => j[1]), 0.035, 0.035], LIGHT = [...JOINTS.map(j => 1 / j[2]), 1.6, 1.6]
 /** A plane something touches, and where. */
@@ -37,7 +55,7 @@ const plane = () => ({ n: new V(), at: 0, spot: new V() })
 /** Two weights and how far apart they want to be: exactly (0), at least (1) or at most (2). */
 type Rod = { i: number; j: number; len: number; how: number; kind: number }
 const rods: Rod[] = [...RODS.map(([a, b, how]) => ({ i: N[a], j: N[b], len: dist(a, b), how, kind: 0 })), ...APART.map(([a, b, k]) => ({ i: N[a], j: N[b], len: dist(a, b) * k, how: 0.6, kind: 1 })), ...WIDE.map(([a, b, len]) => ({ i: N[a], j: N[b], len, how: 0.4, kind: 2 })), { i: BODY, j: BODY + 1, len: 0.64, how: 1, kind: 0 }]
-const hinges = HINGES.map(([a, b, c, sign]) => ({ i: N[a], j: N[b], k2: N[c], sign })), LIMB = new Set(['foreR', 'handR', 'foreL', 'handL', 'shinR', 'footR', 'shinL', 'footL'].map(b => N[b]))
+const hinges = HINGES.map(([a, b, c, sign]) => ({ i: N[a], j: N[b], k2: N[c], sign })), above = ABOVE.map(([b, k]) => ({ i: N[b], k })), LIMB = new Set(['foreR', 'handR', 'foreL', 'handL', 'shinR', 'footR', 'shinL', 'footL'].map(b => N[b]))
 
 export class Fall {
   /** Where the weights are, were one step ago for the sake of their speed, and were when the step began for the picture. */
@@ -46,12 +64,12 @@ export class Fall {
   private planes = Array.from({ length: ALL * 2 }, plane); private touch = new Uint8Array(ALL)
   /** For how many steps each weight has been held back from where the body goes, and for how many more it may pass through things because of that. */
   private caught = new Uint8Array(ALL); private free = new Uint8Array(ALL)
-  /** Seconds since they were hit. */
-  time = 0; private lain = 0; private left = 0; private quiet = 0; private asleep = false; private flat = 0
+  /** Seconds since they were hit, and the lowest floor any part of them has touched. */
+  time = 0; private low = Infinity; private lain = 0; private left = 0; private quiet = 0; private asleep = false; private flat = 0
   /** Whether they lie as they will from now on. */
   laid = false
   private n = new V(); private d = new V(); private e = new V(); private last = [plane(), plane()]; private ahead = new V(0, 0, -1); private front = new V(0, 0, -1)
-  private gun: Q; private along: V; private rel: Q[]; private held: Rod[]; private strong: number; private grip: Rod[]; private grasp = 0.3 + Math.random() * 0.5
+  private gun: Q; private along: V; private rel: Q[]; private held: Rod[]; private strong: number; private grip: Rod[]; private grasp: number; private clutch: Rod[]
 
   constructor(rig: Rig, root: THREE.Object3D, speed: V, private cast: Cast, blow: Blow) {
     const turn = root.quaternion, { p, was, d, n } = this, wild = (k: number) => (Math.random() - 0.5) * k
@@ -61,18 +79,24 @@ export class Fall {
     // Whoever dies against a wall may have a hand or the gun in it.
     const mid = new V(); for (let i = 0; i < ALL; i++) { mid.copy(root.position).setY(Math.max(root.position.y + 0.25, p[i].y)); d.subVectors(p[i], mid); const l = d.length(); if (l < 0.02) continue; const t = cast(mid, d.multiplyScalar(1 / l), l + RADIUS[i], n); if (t < l + RADIUS[i]) p[i].copy(mid).addScaledVector(d, Math.max(0, t - RADIUS[i])) }
     this.before = p.map(q => q.clone()); this.rel = rig.rot.map((q, i) => (PARENT[i] < 0 ? q.clone() : rig.rot[PARENT[i]].clone().invert().multiply(q)))
-    this.held = HELD.map(([a, b, how]) => ({ i: N[a], j: N[b], len: p[N[a]].distanceTo(p[N[b]]), how, kind: 0 }))
+    const { way, push, cause } = blow, how = WAYS[cause], knees = cause === 'blade'
+    // On the way to the knees the legs do not hold, only what is above them.
+    this.held = HELD.filter(([, b]) => !knees || b[0] !== 'f' && b[0] !== 's' && b[0] !== 'h').map(([a, b, how]) => ({ i: N[a], j: N[b], len: p[N[a]].distanceTo(p[N[b]]), how, kind: 0 }))
     // The right hand keeps the gun for a while.
     this.grip = [BODY, BODY + 1].map(j => ({ i: N.handR, j, len: p[N.handR].distanceTo(p[j]), how: 0.8, kind: 0 }))
-    // Hit in the head they drop where they are. Otherwise what was struck goes first, and the rest is taken along over the feet.
-    const { way, push, head } = blow, f = new V(0, 0, -1).applyQuaternion(turn), kick = head ? 0.35 : 1; this.strong = head ? 0.12 : 0.34 + Math.random() * 0.14
+    this.clutch = knees ? ['handR', 'handL'].map(h => ({ i: N.ribs, j: N[h], len: CLUTCH, how: 0.12, kind: 2 })) : []
+    // What was struck goes first, and the rest is taken along over the feet.
+    const f = new V(0, 0, -1).applyQuaternion(turn), loose = cause === 'blast' || cause === 'shell', over = new V(way.z, 0, -way.x).multiplyScalar(cause === 'blast' ? 3.4 + wild(2.4) : 0), heart = p[N.ribs]; if (!loose) over.y = wild(knees ? 2 : 5)
+    // Half of those who are shot topple, the knees of the others give first.
+    const gives = cause === 'shot' && Math.random() < 0.5; this.strong = gives ? 0.14 : how.stand + Math.random() * how.more; this.grasp = how.grasp * (1 + Math.random() * 1.5)
     for (let i = 0; i < BODY; i++) {
-      const near = Math.exp(-p[i].distanceToSquared(blow.at) * 11), v = d.copy(speed).multiplyScalar(i === N.footR || i === N.footL ? 0.45 : 0.92).addScaledVector(way, push * (JOINTS[i][3] * kick * 0.75 + near * 0.9))
+      const near = Math.exp(-p[i].distanceToSquared(blow.at) * 11), v = d.copy(speed).multiplyScalar(loose ? 0.9 : i === N.footR || i === N.footL ? 0.45 : knees ? 0.6 : 0.92).addScaledVector(way, push * ((loose ? 0.3 + JOINTS[i][3] * 0.6 : JOINTS[i][3]) * how.whole + near * how.struck)).add(n.subVectors(p[i], heart).cross(over).negate())
       was.push(p[i].clone().addScaledVector(v.add(n.set(wild(0.3), 0, wild(0.3))), -STEP))
     }
     // The knees go their own way, one before the other.
-    const first = Math.random() < 0.5; for (const s of ['R', 'L']) was[N[`shin${s}`]].addScaledVector(f, -STEP * ((s === 'R') === first ? 1.4 : 0.5) * (head ? 1.5 : 1))
-    for (const i of [BODY, BODY + 1]) was.push(p[i].clone().addScaledVector(speed, -STEP).addScaledVector(way, -STEP * push * 0.4).add(new V(wild(1.4), -0.3 - Math.random() * 0.7, wild(1.4)).multiplyScalar(STEP)))
+    const first = Math.random() < 0.5; for (const s of ['R', 'L']) was[N[`shin${s}`]].addScaledVector(f, -STEP * ((s === 'R') === first ? 1.4 : 0.5) * (cause === 'head' ? 1.5 : knees ? 2.2 : gives ? 2.6 : loose ? 0 : 1))
+    if (knees) for (const b of ['hips', 'ribs', 'chest', 'head', 'armR', 'armL', 'legR', 'legL']) was[N[b]].y += STEP * 1.1
+    const fling = cause === 'blast' ? 3.2 : 1; for (const i of [BODY, BODY + 1]) was.push(p[i].clone().addScaledVector(speed, -STEP).addScaledVector(way, -STEP * push * 0.4).add(new V(wild(1.4), -0.3 - Math.random() * 0.7, wild(1.4)).multiplyScalar(STEP * fling)))
   }
 
   step(dt: number) {
@@ -95,7 +119,9 @@ export class Fall {
       if (hold > 0.01) for (const r of this.held) this.pull(r, r.how * hold)
       for (const r of rods) this.pull(r, r.how)
       if (this.time < this.grasp) for (const r of this.grip) this.pull(r, r.how)
+      if (this.time > 0.08 && this.time < 1.1) for (const r of this.clutch) this.pull(r, r.how)
       for (const h of hinges) this.bend(h)
+      this.arch()
       for (let i = 0; i < ALL; i++) for (let c = 0; c < touch[i]; c++) this.rest(i, this.planes[i * 2 + c])
     }
     for (let i = 0; i < ALL; i++) {
@@ -120,6 +146,11 @@ export class Fall {
     const { p, d } = this, front = sign > 0 ? this.front : this.ahead, w = d.copy(p[j]).addScaledVector(p[i], -0.5).addScaledVector(p[k2], -0.5).dot(front) * sign
     if (w < 0.01) { const push = (0.01 - w) * 0.35 * sign; p[j].addScaledVector(front, push); p[i].addScaledVector(front, -push * 0.4); p[k2].addScaledVector(front, -push * 0.4) }
   }
+  private arch() {
+    const { p, d, front } = this, hips = p[N.hips], w = d.copy(hips).addScaledVector(p[N.chest], -0.5).addScaledVector(p[N.shinR], -0.25).addScaledVector(p[N.shinL], -0.25).dot(front) - ARCH; if (w <= 0) return
+    for (const { i, k } of above) p[i].addScaledVector(front, w * 0.4 * k)
+    hips.addScaledVector(front, -w * 0.35); for (const b of ['legR', 'legL']) p[N[b]].addScaledVector(front, -w * 0.2); for (const b of ['shinR', 'shinL']) p[N[b]].addScaledVector(front, w * 0.2)
+  }
   /** Keeps a weight out of what it touches. The harder it is pressed on, the less it slides. */
   private rest(i: number, { n, at }: { n: V; at: number }) {
     const p = this.p[i], deep = at - p.dot(n); if (deep < 0) return
@@ -131,14 +162,15 @@ export class Fall {
   private move(i: number, calm: number) {
     const p = this.p[i], was = this.was[i], { d, n, last, planes } = this, r = RADIUS[i] + (i < 4 && i > 0 ? [0, 0.08, 0.1, 0.03][i] * Math.max(0, this.ahead.y) : 0), old = this.touch[i]; for (let c = 0; c < old; c++) { last[c].n.copy(planes[i * 2 + c].n); last[c].spot.copy(planes[i * 2 + c].spot) } this.touch[i] = 0
     d.subVectors(p, was).multiplyScalar(calm); was.copy(p); d.y -= 17 * STEP * STEP; const l = Math.min(d.length(), FASTEST); d.normalize()
-    if (this.free[i]) { this.free[i]--; p.addScaledVector(d, l); return }
+    // Whatever it comes through, that is never the floor.
+    if (this.free[i]) { this.free[i]--; p.addScaledVector(d, l); if (this.low < Infinity) p.y = Math.max(p.y, this.low + r); return }
     // An arm or a leg that lies on an edge does not hold up a body that hangs below it.
     if (LIMB.has(i) && this.time > 0.5 && p.y > this.p[0].y + 0.4 && !this.touch[0]) { p.addScaledVector(d, l); return }
     const t = this.cast(was, d, l + r, n)
     if (t < 1e-4) { p.lerp(this.p[0], 0.1); was.copy(p); return }
     p.addScaledVector(d, l); if (t < l + r) this.add(i, r, n, this.e.copy(was).addScaledVector(d, t))
     // The floor below, also for what only slides over it.
-    const down = this.cast(this.e.copy(was).setY(was.y + 0.1), d.set(0, -1, 0), 0.13 + r + l, n), floor = down > 1e-4 && down < 0.13 + r + l && n.y > 0.3; if (floor) this.add(i, r, n, this.e.addScaledVector(d, down))
+    const down = this.cast(this.e.copy(was).setY(was.y + 0.1), d.set(0, -1, 0), 0.13 + r + l, n), floor = down > 1e-4 && down < 0.13 + r + l && n.y > 0.3; if (floor) { this.add(i, r, n, this.e.addScaledVector(d, down)); this.low = Math.min(this.low, this.e.y) }
     for (let c = 0; c < old; c++) {
       const { n: w, spot } = last[c]
       // The wall it leaned on just now is still there, whether it goes toward it at this moment or not. What lies on an edge does so with its middle a little beside it.

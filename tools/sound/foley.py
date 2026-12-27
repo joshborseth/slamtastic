@@ -21,30 +21,47 @@ def click(f, dur=0.012, seed=0): return norm(bp(noise(dur, seed), f * 0.6, f * 1
 def tone(f, dur, decay, attack=0.002, shape=((1, 1.0),), bend=0.0):
     t = np.arange(int(dur * R)) / R; ph = 2 * np.pi * f * (t + bend * np.exp(-t / 0.02) * 0.02); return (sum(g * np.sin(ph * k) * np.exp(-t * (k - 1) * 3) for k, g in shape) * np.minimum(1, t / attack) * 10 ** (-3 * t / decay))[:, None]
 
+# What a boot on each floor looks like in octaves from 31 Hz to 16 kHz. Two things at once: every floor has an edge above 3 kHz, for that is what the ears place a sound by, and no two floors are alike.
+FLOORS = {
+    'stone': [-26, -14, -8, -6, -5, -7, -9, -12, -15, -25], 'tile': [-32, -20, -13, -10, -10, -7, -4, -7, -15, -28], 'metal': [-26, -11, -5, -2, -6, -9, -11, -14, -18, -30], 'grate': [-36, -26, -16, -11, -7, -3, -5, -9, -14, -25], 'wood': [-22, -8, -3, -3, -9, -14, -14, -15, -22, -34],
+    'grass': [-36, -24, -18, -16, -12, -9, -7, -6, -7, -13], 'gravel': [-26, -13, -10, -9, -8, -7, -6, -8, -12, -22], 'sand': [-28, -16, -10, -7, -6, -8, -11, -15, -21, -32], 'snow': [-38, -24, -16, -10, -5, -4, -5, -8, -13, -22], 'water': [-34, -20, -16, -14, -10, -8, -7, -6, -8, -16],
+}
 def feet():
-    """Boots on every floor. The recordings do the talking: a little weight under them and a rattle of gear, and time to roll from heel to toe."""
+    """Boots on every floor. The recordings do the talking: a little weight under them, and time to roll from heel to toe."""
     gear = every(['ARMY GEAR'], 0.3, 12, 0.3, 0.1); out = {}; r = np.random.default_rng(5); N = lambda x: norm(mono(x))
-    def boot(xs, lo=60, hi=16000, weight=-16, gear_=-20, body=(105, 62), hold=0.12, fall=0.9):
+    def boot(floor, xs, lo=60, hi=16000, weight=-16, body=(105, 62), hold=0.12, fall=0.9):
         done = []
         for i, x in enumerate(xs):
-            x = hp(lp(mono(x), hi), lo); x = norm(x) * env(len(x), 0, hold, fall); done.append(limit(norm(mix((x, 0), (thump(0.11, *body, 0.02, 0.12), weight), (mono(gear[(i * 5) % len(gear)]), gear_, 0.01))), 0.95))
-        return done
-    walk = every(['Metal_Boot_Walk'], 0.36, 8, 0.5, 0.3)
-    out['step_stone'] = boot(every(['Asphalt_Boot'], 0.36, 8, 0.2, 0.35))
-    out['step_metal'] = boot([mix((N(x), -4), (N(walk[i % len(walk)]), 0)) for i, x in enumerate(every(['Metal_Boots_Loop_Jogging'], 0.34, 8, 0.24, 0.3))])
-    out['step_grate'] = boot([mix((mono(x), 0), (mono(walk[i % len(walk)]), -4)) for i, x in enumerate(every(['1845', 'Metal Stairs'], 0.4, 8, 0.4, 0.2))])
-    b = every(['wooden floor 1'], 0.3, 4, 0.4, 0.2); out['step_wood'] = boot([mix((N(shelf(b[i % len(b)], 260, -5, False)), 0), (N(shelf(x, 1800, 4)), -3)) for i, x in enumerate(every(['1879', 'Wooden Stairs'], 0.4, 8, 0.6, 0.2))], body=(130, 78))
-    b = [cut(['PM_SDGS_113'], 0.27, 0.4), cut(['PM_SDGS_14 '], 0.08, 0.42), cut(['PM_SDGS_186'], 0.02, 0.4)]; out['step_grass'] = boot([mix((N(x), -4), (N(b[i % 3]), 0)) for i, x in enumerate(every(['Grass_Sneaker'], 0.42, 8, 0.4, 0.15))], weight=-20)
-    b = [cut(['Single_Step_Footstep_19'], 0.1, 0.4), cut(['Single_Step_Footstep_46'], 0.0, 0.42)]; gravel = every(['Gravel_Loafers'], 0.36, 8, 0.4, 0.25); out['step_gravel'] = boot([mix((N(x), 0), (N(b[i % 2]), -3)) for i, x in enumerate(gravel)])
-    # Sand gives way under a boot as snow does, only drier, and it runs.
-    out['step_sand'] = boot([mix((N(lp(x, 7000)), 0), (N(lp(b[i % 2], 5000)), -9), (norm(bp(noise(0.3, i), 1500, 6500)) * env(int(0.3 * R), 0.04, 0.04, 0.3), -25)) for i, x in enumerate(every(['Snow_Singles'], 0.42, 8, 0.4, 0.2))], weight=-20, gear_=-24)
-    out['step_water'] = boot(every(['0014_Footsteps_water'], 0.6, 8, 0.6, 0.15), 100, weight=-20, gear_=-30, hold=0.2, fall=1.2)
-    for k in ('stone', 'metal', 'grate', 'wood', 'grass', 'gravel', 'sand', 'water'):
+            x = hp(lp(mono(x), hi), lo); x = norm(x) * env(len(x), 0, hold, fall); x = mix((x, 0), (thump(0.11, *body, 0.02, 0.12), weight)); done.append(limit(norm(fade(match(x, FLOORS[floor], 0.9, 16, (0, 0.2)), 0, 0.05)), 0.95))
+        out[f'step_{floor}'] = done
+    ring = lambda fs, d, i: norm(sum(g * tone(f * (1 + 0.03 * ((i * 5) % 7 - 3)), d, d, 0.0006) for f, g in fs)); at = lambda x: starts(x, 0.12)
+    walk = every(['Metal_Boot_Walk'], 0.36, 8, 0.5, 0.3); grit = [at(cut(['FS Concrete Soldier Crouch N05'], 0, 0.3)), at(cut(['FS Concrete Soldier Crouch N02'], 0, 0.3))]; knock = [cut(['Impacts Hard - Short'], 0.008, 0.2, 0.0003), cut(['Impacts Soft - Short'], 0.008, 0.09, 0.0003)]
+    boot('stone', [mix((N(x), 0), (N(hp(grit[i % 2], 1800)), -7)) for i, x in enumerate(every(['Asphalt_Boot'], 0.36, 8, 0.2, 0.35))])
+    # Hard and smooth, as in a hall: a heel that clacks and nothing that crunches.
+    boot('tile', [mix((N(x), 0), (ring([(1420, 1), (2310, 0.7), (3650, 0.35)], 0.05, i), -9), (click(2900, 0.01, i), -8)) for i, x in enumerate(every(['BOOT_CONC CLEAN_WALK'], 0.3, 8, 0.24, 0.15))], weight=-15, hold=0.06, fall=0.5)
+    boot('metal', [mix((N(x), -4), (N(walk[i % len(walk)]), 0), (ring([(236, 1), (388, 0.8), (911, 0.4)], 0.3, i), -9)) for i, x in enumerate(every(['Metal_Boots_Loop_Jogging'], 0.34, 8, 0.24, 0.3))])
+    # Bars that sing and clatter.
+    boot('grate', [mix((mono(x), 0), (mono(walk[i % len(walk)]), -8), (ring([(1130, 1), (1790, 0.8), (3040, 0.5), (4680, 0.3)], 0.24, i), -8), (click(4200, 0.01, i), -7, 0.018 + 0.004 * (i % 3))) for i, x in enumerate(every(['1845', 'Metal Stairs'], 0.4, 8, 0.4, 0.2))])
+    b = every(['wooden floor 1'], 0.3, 4, 0.4, 0.2); boot('wood', [mix((N(shelf(b[i % len(b)], 260, -5, False)), 0), (N(shelf(x, 1800, 4)), -3), (N(hp(knock[i % 2], 900)), -9)) for i, x in enumerate(every(['1879', 'Wooden Stairs'], 0.4, 8, 0.6, 0.2))], body=(130, 78))
+    b = [cut(['PM_SDGS_113'], 0.27, 0.4), cut(['PM_SDGS_14 '], 0.08, 0.42), cut(['PM_SDGS_186'], 0.02, 0.4)]; boot('grass', [mix((N(x), -4), (N(b[i % 3]), 0)) for i, x in enumerate(every(['Grass_Sneaker'], 0.42, 8, 0.4, 0.15))], weight=-20)
+    b = [cut(['Single_Step_Footstep_19'], 0.1, 0.4), cut(['Single_Step_Footstep_46'], 0.0, 0.42)]; gravel = every(['Gravel_Loafers'], 0.36, 8, 0.4, 0.25); boot('gravel', [mix((N(x), 0), (N(b[i % 2]), -3)) for i, x in enumerate(gravel)])
+    # Snow breaks and squeaks under a boot. Sand gives way as softly, only drier, and it runs.
+    snow = every(['Snow_Singles'], 0.42, 8, 0.4, 0.2); ice = at(cut(['ice_crunchy_run_02'], 0, 0.35)); boot('snow', [mix((N(x), 0), (N(rate(ice, 0.9 + 0.04 * (i % 5))), -5, 0.01)) for i, x in enumerate(snow)], weight=-18, hold=0.16)
+    boot('sand', [mix((N(lp(x, 2600)) * env(len(x), 0.012, 0.1, 0.7), 0), (N(lp(b[i % 2], 5000)), -9), (norm(bp(noise(0.3, i), 1500, 6500)) * env(int(0.3 * R), 0.05, 0.05, 0.3), -17)) for i, x in enumerate(snow)], weight=-12, body=(95, 52))
+    boot('water', every(['0014_Footsteps_water'], 0.6, 8, 0.6, 0.15), 100, weight=-20, hold=0.2, fall=1.2)
+    for k in FLOORS:
         two = out[f'step_{k}']; out[f'land_{k}'] = [limit(norm(mix((rate(two[i], 0.88), 0), (rate(two[i + 4], 0.93), -2, 0.016 + r.uniform(0, 0.02)), (thump(0.24, 120, 48, 0.035, 0.26), -9), (mono(gear[i]), -8, 0.02))), 0.95) for i in range(3)]
-    # Sliding: cloth and kit over the floor, soles that skid, and what the floor itself says.
-    P = lambda w, t, d=0.95: norm(wide(cut(w, t, d, 0.012, 0.5))); drag, skid, mat = [P(['Body_Drag'], 0.3), P(['Body_Drag'], 2.4)], P(['SDGS_213'], 0, 0.8), [P(['Doormat_Scrapes'], 0.84, 0.9), P(['Doormat_Scrapes'], 1.9, 0.9)]
-    floor = {'stone': lambda i: ((drag[i], -4), (mat[i], 0), (skid, -3)), 'metal': lambda i: ((drag[i], -3), (P(['MetalPipe_Scraping'], 0.3 + 1.1 * i), 0), (mat[i], -4)), 'wood': lambda i: ((drag[i], -4), (norm(shelf(hp(P(['LargeWoodenObject'], 0.2 + 1.6 * i), 150), 400, -5, False)), -1), (mat[i], 0)), 'soft': lambda i: ((drag[i], -2), (skid, 0))}
-    for k, f in floor.items(): out[f'slide_{k}'] = [shaped(limit(press(norm(mix(*f(i), (wide(gear[i + 3]), -9))), -18, 2), 0.95), 0.01, 0.3, 1.5) for i in (0, 1)]
+    # What a run shakes: buckles, pouches and a sling. Short and high, so it says "fast" without hiding the floor under it.
+    out['rattle'] = [limit(norm(shelf(hp(mono(x), 900, 4), 3000, 3)) * env(len(x), 0.001, 0.05, 0.42), 0.95) for x in every(['ARMY GEAR'], 0.24, 8, 0.24, 0.12)]
+    # Sliding: cloth and kit over the floor, soles that skid, and what the floor itself says. It begins hard, for that is the warning.
+    P = lambda w, t, d=0.95: norm(wide(cut(w, t, d, 0.004, 0.5))); drag, skid, mat = [P(['Body_Drag'], 0.3), P(['Body_Drag'], 2.4)], P(['SDGS_213'], 0, 0.8), [P(['Doormat_Scrapes'], 0.84, 0.9), P(['Doormat_Scrapes'], 1.9, 0.9)]
+    def strew(xs, n, seed, dur=0.9):
+        """Many small ones, thick at first and then fewer."""
+        q = np.random.default_rng(seed); return norm(mix(*[(norm(mono(xs[int(q.integers(len(xs)))])), -14 * (t := q.random() ** 1.6) - q.uniform(0, 6), t * dur * 0.75) for _ in range(n)], n=int(dur * R)))
+    run_ = strew([hp(x, 700) for x in gravel], 14, 3), strew([hp(x, 700) for x in gravel], 14, 4); bars = [hp(x, 250) for x in every(['1845', 'Metal Stairs'], 0.3, 8, 0.4, 0.2)]; wet = [cut(['0014_Footsteps_water'], t, 0.9, 0.004, 0.5) for t in (1.55, 5.25)]
+    floor = {'stone': lambda i: ((drag[i], -4), (mat[i], 0), (skid, -3)), 'gravel': lambda i: ((drag[i], -5), (mat[i], -7), (wide(run_[i]), 0)), 'metal': lambda i: ((drag[i], -3), (P(['MetalPipe_Scraping'], 0.3 + 1.1 * i), 0), (mat[i], -4)), 'grate': lambda i: ((drag[i], -5), (P(['MetalPipe_Scraping'], 0.6 + 1.1 * i), -5), (wide(strew(bars, 11, 7 + i)), 0)),
+        'wood': lambda i: ((drag[i], -4), (norm(shelf(hp(P(['LargeWoodenObject'], 0.2 + 1.6 * i), 150), 400, -5, False)), -1), (mat[i], 0)), 'soft': lambda i: ((drag[i], -2), (skid, 0)), 'water': lambda i: ((drag[i], -8), (norm(wide(wet[i])), 0))}
+    for k, f in floor.items(): out[f'slide_{k}'] = [shaped(limit(press(norm(mix(*f(i), (wide(gear[i + 3]), -7), (wide(thump(0.14, 120, 58, 0.025, 0.14)), -8))), -18, 2), 0.95), 0.002, 0.35, 1.7)[:int(0.95 * R)] for i in (0, 1)]
     return out
 
 def body():
@@ -53,22 +70,12 @@ def body():
     push = every(['Asphalt_Boot'], 0.3, 4, 0.2, 0.35); scuff = hp(mono(cut(['Doormat_Scrapes'], 1.93, 0.3, 0.01)), 300)
     out['jump'] = [limit(norm(mix((norm(mono(cloth[i])), 0), (norm(mono(gear[i])), -4), (norm(mono(rate(swish, 0.9 + i * 0.07))), -7), (norm(lp(mono(push[i]), 2500)), -9))), 0.95) for i in range(3)]
     out['mantle'] = [limit(norm(mix((norm(mono(push[i])), -7), (norm(mono(pack[i])), 0, 0.05), (norm(mono(cloth[(i + 1) % 3])), -2, 0.1), (norm(mono(gear[i + 2])), -3, 0.2))), 0.95) for i in range(3)]
-    out['wallrun'] = [limit(norm(mix((norm(mono(push[i])), 0), (norm(scuff), -6, 0.02), (norm(mono(cloth[i])), -5, 0.03), (norm(mono(push[(i + 2) % 4])), -4, 0.16))), 0.95) for i in range(2)]
+    # Out of a slide and up: cloth pulled tight, a boot that catches, and the gun that comes back into the shoulder. Dry, and over in a fifth of a second.
+    snap = every(['MP 40, Handling'], 0.12, 1, 0.2, 0.3)[0]; catch = every(['AR-15 M4 Charging'], 0.1, 8, 0.12, 0.15)
+    out['cancel'] = [limit(norm(mix((norm(hp(mono(cloth[i % 3]), 500)) * env(len(cloth[i % 3]), 0.001, 0.03, 0.22), 0), (norm(mono(push[i])) * env(len(push[i]), 0, 0.02, 0.16), -4, 0.012), (norm(hp(mono(snap), 700)) * env(len(snap), 0, 0.01, 0.1), -3, 0.05), (norm(hp(mono(catch[(i * 3 + 1) % len(catch)]), 1200)), -6, 0.085), (thump(0.08, 170, 90, 0.014, 0.08), -7, 0.012), n=int(0.24 * R))), 0.95) for i in range(4)]
     out['wade'] = [norm(fade(hp(mono(take(['0014_Footsteps_water'], t, 0.6)), 150), 0.03, 0.3)) for t in (1.55, 5.25, 7.2)]
     sp = every(['Designed_water_impact'], 1.4, 1, 0.5, 0.1) or [cut(['designed_water_impact'], 0, 1.4)]
     out['splash'] = [match(x, [-16, -5, -1, 0, 0, -1, -2, -4, -7, -13], 0.85, 26, (0, 0.6)) for x in (limit(norm(mix((norm(wide(sp[0])), 0), (norm(wide(hp(cut(['Medium Wave Splash'], 0.3, 1.5, 0.05), 250))), -7, 0.02))), 0.95), limit(norm(mix((rate(norm(wide(sp[0])), 1.12), 0), (norm(wide(hp(cut(['GS projectile splash'], 0, 1.5, 0.002), 200))), -4))), 0.95))]; out['splash'] = [limit(norm(x) * 1.4, 0.95) for x in out['splash']]
-    # The jet: a puff that catches fire, a roar that can go on for ever, and a breath as it stops.
-    burn = norm(wide(take(['Gas Burner'], 18, 7))); sky = norm(wide(tile(take(['F-16 Jet Fighter passing'], 3, 4), 7))); drone = norm(wide(tile(take(['drone_jet_texture'], 0, 2), 7))); roar = norm(hp(mix((burn, 0), (norm(rate(sky, 1.4)), -5), (drone, -6), n=int(5 * R)), 45))
-    out['jet'] = [loop(roar, 4.5)]
-    puff, fire, N = cut(['torch_whoosh'], 0, 0.8, 0.002, 0.5), [cut(['Firestorm Flamer'], 1.0 + 0.55 * i, 0.9, 0.004, 0.6) for i in range(3)], lambda x: norm(wide(x))
-    out['jeton'] = [limit(press(norm(mix((N(f), 0), (N(rate(puff, 0.94 + 0.08 * i)), -2), (N(fade(roar[int(i * R):][:int(0.8 * R)], 0.005, 0.6)), -3), (thump(0.25, 120, 50, 0.04, 0.25), -6))), -12, 2.5), 0.95) for i, f in enumerate(fire)]
-    out['jetoff'] = [fade(norm(mix((norm(wide(rate(fade(take(['Air Release'], 1.55, 0.36), 0.002, 0.3), 0.8))), -2), (norm(fade(roar[:int(0.45 * R)], 0.001, 0.43)), 0))), 0, 0.2)]
-    # The rope: a trolley clapping shut, wheels singing over steel, and the brake.
-    snap = every(['MP 40, Handling'], 0.2, 1, 0.2, 0.3); clap = every(['Heavy_Chain'], 0.3, 3, 0.3, 0.3); wheel = take(['Mechanism,Pulley,Passing'], 3.0, 2.0); sing = take(['rope moving through metal'], 2.4, 1.2)
-    out['zip'] = [loop(norm(mix((norm(wide(take(['cable car ride'], 3, 5.5))), 0), (norm(wide(hp(tile(wheel, 5.5), 250))), -6))), 5.0)]
-    out['zipon'] = [limit(norm(mix((mono(snap[0]), -1), (mono(clap[i % len(clap)]), 0, 0.012), (norm(mono(fade(sing, 0.002, 0.8))), -5, 0.05), (mono(gear[i]), -6, 0.02), (thump(0.12, 150, 80, 0.02, 0.12), -5))), 0.95) for i in range(2)]
-    out['zipoff'] = [limit(norm(mix((norm(mono(fade(rate(sing, 1.3), 0.002, 0.5))), -4), (mono(clap[-1]), 0, 0.08), (mono(gear[4]), -4, 0.1))), 0.95)]
-    out['whizair'] = [loop(widen(norm(bp(noise(5, 3), 250, 2200) * (1 + 0.35 * np.sin(2 * np.pi * 0.9 * np.arange(5 * R) / R))[:, None])), 3.0)]
     return out
 def match_(x, goal):
     b = bands(x, 0, 0.8); d = np.array(goal, float) - b; d -= d.mean(); return fft_eq(x, np.array(BANDS), np.clip(d, -14, 14))
@@ -139,15 +146,7 @@ def hands():
 
 def hits():
     out = {}; r = np.random.default_rng(2)
-    # What we hit. A dry tick for a hit and a bright one for the head, in the very moment of the shot. When they go down a deep knock closes it, a moment after that tick, so it has none of its own.
-    tk, tk2 = cut(['UI_Mechanical_Move_40'], 0.006, 0.12, 0.0003), cut(['vintage_radio_button'], 0.065, 0.1, 0.0003); plate = cut(['Plate_Impact_Hard'], 0.048, 0.3, 0.0004)
-    out['hit'] = [limit(norm(mix((norm(hp(mono(tk), 900)), 0), (click(3400 + i * 260, 0.014, i), -3), (norm(hp(mono(tk2), 700)), -6, 0.002), (tone(1150 + i * 40, 0.05, 0.05, 0.0004), -13))), 0.95) for i in range(4)]
-    # It rings like a helmet. Anything of glass in it is heard as glass.
-    out['head'] = [limit(norm(mix((norm(hp(mono(tk), 1200)), 0), (tone(2350 + i * 90, 0.3, 0.34, 0.0005, ((1, 1), (2.01, 0.45), (2.76, 0.4), (4.1, 0.2))), -5), (click(5200, 0.012, i), -3), (tone(620, 0.06, 0.06, 0.0005), -10))), 0.95) for i in range(3)]
-    perc = cut(['impact_percussion'], 0, 0.6, 0.0003); low = cut(['PUNCH_PERCUSSIVE'], 0, 0.3, 0.0003)
-    def down(extra=0):
-        return limit(press(norm(mix((norm(wide(low)), -1), (thump(0.3, 150, 52, 0.035, 0.3), 0), (norm(wide(hp(tk2, 400))), -3), (click(2100, 0.016, 3), -6), (norm(widen(bp(mono(perc), 200, 4000))), -7), (norm(wide(bp(tk, 250, 2600))), -7, 0.07), (thump(0.16, 118, 60, 0.02, 0.15), -6, 0.07), (tone(988, 0.3, 0.3, 0.001, ((1, 1), (1.5, 0.5))), -16, 0.07), *([(tone(2350, 0.45, 0.5, 0.0006, ((1, 1), (2.01, 0.5), (2.76, 0.4))), -8)] if extra else []))), -14, 2.4, 0.004), 0.95)
-    out['kill'] = [down()]; out['headkill'] = [down(1)]
+    plate = cut(['Plate_Impact_Hard'], 0.048, 0.3, 0.0004); low = cut(['PUNCH_PERCUSSIVE'], 0, 0.3, 0.0003)
     # What hits us.
     thud = [cut(['bullet_impact_body_thump'], 0.035, 0.4, 0.0004), cut(['Hit_Body_Flesh'], 0.225, 0.4, 0.0004), cut(['PUNCH_SIMPLE_CLEAN'], 0.225, 0.4, 0.0006)]; wet = [cut(['Splatter_Splat'], 0.03, 0.3), cut(['Bloody_Squish'], 0.17, 0.25), cut(['GORE Impact stab'], 0.0, 0.25)]
     out['hurt'] = [limit(press(norm(mix((norm(wide(t)), 0), (norm(wide(wet[i])), -9, 0.01), (norm(wide(hp(plate, 300))), -12), (thump(0.16, 170, 70, 0.02, 0.16), -5))), -14, 3), 0.95) for i, t in enumerate(thud)]

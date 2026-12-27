@@ -1,8 +1,9 @@
 /** How a soldier stands and moves: captured legs and hips under a body that aims, with hands that hold the gun. Worked out each frame from what the rules say the player is doing. */
 import * as THREE from 'three'
 import type { Gun3D } from '../guns.ts'
+import type { Thing } from './held.ts'
 import { NAMES, PARENT, REST, type Bone } from './bones.ts'
-import { Feet, type Foot, type Going } from './feet.ts'
+import { Feet, SOLE, type Foot, type Going } from './feet.ts'
 import { BODY, clip, long, read, track, type Track } from './moves.ts'
 import { clamp, ease, mix, ramp } from '../../sums.ts'
 
@@ -10,25 +11,29 @@ const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
 export const I = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<Bone, number>
 export const rest = REST.map(p => new V(...p)), COUNT = NAMES.length
-/** The soles are a little lower than the feet they were made for. */
-const SOLE = 0.012
 export const Y = new V(0, 1, 0), Z = new V(0, 0, 1), X = new V(1, 0, 0)
 const toward = (a: number, b: number, dt: number, speed: number) => a + (b - a) * (1 - Math.exp(-dt * speed)), bump = (t: number) => Math.sin(clamp(t) * Math.PI)
 
 /** What the pose depends on. Speeds are in metres a second, seen from the soldier. */
 export type Doing = {
-  forward: number; side: number; up: number; h: number; pitch: number; ground: boolean; wall: number; slide: boolean; ads: number; sprint: number
+  forward: number; side: number; up: number; h: number; pitch: number; ground: boolean; slide: boolean; ads: number; sprint: number
   /** 0 to 1 through a reload, a melee, a throw or a swap. -1 when not doing it. */
   reload: number; melee: number; nade: number; swap: number
-  jet: boolean; carry: boolean; work: boolean; gun: number; shot: number
-  /** 0 to 1: hanging from a rope. Which of `WINS` is playing, or -1. */
-  zip: number; win: number
+  carry: boolean; work: boolean; gun: number; shot: number
+  /** At a run at full tilt, dazed by a stun, and with a grenade burning in the hand. */
+  flat: boolean; stun: boolean; cook: boolean
+  /** What `nade` is about: a tactical instead of a lethal, and whether that is the needle. */
+  tac: boolean; stim: boolean
+  /** `work` ends a bomb instead of arming it. */
+  cut: boolean
+  /** Which of `WINS` is playing, or -1. */
+  win: number
   /** 0 to 1: at ease, gun low, looking about. For the menu and the winners' stage. */
   calm: number
-  /** How far the middle of the body is from the wall they run along, and how high above their feet the edge is they pull themselves onto, or -1. */
-  gap: number; ledge: number
+  /** How high above their feet the edge is they pull themselves onto, or -1. */
+  ledge: number
 }
-export const still = (): Doing => ({ forward: 0, side: 0, up: 0, h: 1.8, pitch: 0, ground: true, wall: 0, slide: false, ads: 0, sprint: 0, reload: -1, melee: -1, nade: -1, swap: -1, jet: false, carry: false, work: false, gun: 0, shot: 9, zip: 0, win: -1, calm: 0, gap: 0.42, ledge: -1 })
+export const still = (): Doing => ({ forward: 0, side: 0, up: 0, h: 1.8, pitch: 0, ground: true, slide: false, ads: 0, sprint: 0, reload: -1, melee: -1, nade: -1, swap: -1, carry: false, work: false, gun: 0, shot: 9, flat: false, stun: false, cook: false, tac: false, stim: false, cut: false, win: -1, calm: 0, ledge: -1 })
 
 // Working a body out takes a hundred vectors a frame. They are lent from here and all taken back by `afresh`, so that nothing is left for the garbage collector.
 const vecs: V[] = [], quats: Q[] = []; let lentV = 0, lentQ = 0
@@ -69,6 +74,8 @@ const GRIPS = {
   open: [0.1, 0.1, 0.1, 0.15, 0.2, 0.15, 0.15, 0.22, 0.15, 0.18, 0.25, 0.18, 0.22, 0.28, 0.2],
   flat: [0.35, 0.3, 0.2, 0, 0.02, 0, 0, 0.02, 0, 0, 0.02, 0, 0, 0.02, 0],
   fist: [0.5, 0.7, 0.6, 1.25, 1.5, 1, 1.3, 1.55, 1, 1.35, 1.55, 1, 1.35, 1.5, 1],
+  /** The first finger out, the others closed. */
+  point: [0.5, 0.7, 0.6, 0, 0.03, 0, 1.3, 1.55, 1, 1.35, 1.55, 1, 1.35, 1.5, 1],
   /** Round a pistol grip, the first finger along the trigger. */
   trigger: [0.45, 0.45, 0.35, 0.42, 0.62, 0.4, 1, 1.25, 0.75, 1.08, 1.28, 0.75, 1.15, 1.25, 0.75],
   /** Under a handguard, up both sides. */
@@ -132,15 +139,17 @@ export class Rig {
   readonly blade = new V(0, 0, -1)
   /** 0 to 1: the gun hangs on its strap. */
   slung = 0
+  /** What is in the left fist, or in the right one for the cutter. */
+  thing: Thing | null = null
   /** How far behind the hand the gun ends: that end goes to the shoulder. */
   butt = 0.25
-  private run = 0; private turned = 0; private air = 0; private low = 0; private down = 0; private roll = 0; private jet = 0; private carry = 0; private sprint = 0; private zip = 0; private climb = 0; private edge = 0; private work = 0; private calm = 0; private way = 1
-  private go = new THREE.Vector2(); private vel = new V(); private push = new THREE.Vector2(); private breath = Math.random() * 9; private fell = 0; private look = { yaw: 0, pitch: 0, next: 0, ty: 0, tp: 0 }; private blink = { at: Math.random() * 4, k: 0 }
+  private run = 0; private turned = 0; private air = 0; private low = 0; private down = 0; private carry = 0; private sprint = 0; private flat = 0; private stun = 0; private cook = 0; private climb = 0; private edge = 0; private work = 0; private snip = 0; private calm = 0; private way = 1
+  private go = new THREE.Vector2(); private vel = new V(); private lag = new V(); private push = new THREE.Vector2(); private yawWas = 0; private yawRate = 0; private breath = Math.random() * 9; private fell = 0; private look = { yaw: 0, pitch: 0, next: 0, ty: 0, tp: 0 }; private blink = { at: Math.random() * 4, k: 0 }
   private dip = new Spring(160, 17); private bow = new Spring(150, 13); private twist = new Spring(140, 13); private tilt = new Spring(150, 13); private kick = new Spring(420, 26); private nod = new Spring(260, 17); private cant = new Spring(260, 17)
-  private reload = new Act(); private strike = new Act(); private toss = new Act(); private swap = new Act(); private gunNow = -1; private slip = new V(); private held = new V(); private left = new V(); private slipL = new V()
-  private win = { move: -1, t: 0, k: 0 }; private show = track(); private pose = { salute: 0, high: 0, rest: 0 }; private grips = { R: new Float32Array(15), L: new Float32Array(15) }
-  private bent: Partial<Record<Bone, { pole: V; mid: V; end: V }>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private gap = 0.42; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
-  private going: Going = { home: this.home, yaw: 0, speed: this.vel, low: 0, calm: 0, hips: new V(), heading: 0, way: 1, wall: 0 }
+  private reload = new Act(); private strike = new Act(); private toss = new Act(); private lob = new Act(); private jab = new Act(); private swap = new Act(); private gunNow = -1; private slip = new V(); private held = new V(); private left = new V(); private slipL = new V(); private loose = 0
+  private win = { move: -1, t: 0, k: 0 }; private show = track(); private pose = { salute: 0, high: 0, rest: 0, point: 0, knee: 0 }; private grips = { R: new Float32Array(15), L: new Float32Array(15) }
+  private bent: Partial<Record<Bone, { pole: V; mid: V; end: V }>> = {}; private dt = 0; private shotBefore = 9; private fresh = true; private sink = 0; private rise = 0; private high = 0; private stood = 0; private posture = { hips: 0, chest: 0, blade: 0, x: 0, z: 0 }
+  private going: Going = { home: this.home, yaw: 0, speed: this.vel, low: 0, calm: 0, hips: new V(), heading: 0, way: 1 }
 
   /** Forgets how it got here: for jumps in time and place. */
   reset() { this.fresh = true; this.feet.reset() }
@@ -148,9 +157,9 @@ export class Rig {
   flinch(at: V, from: V, force: number) {
     const y = at.y / (1 - 0.38 * this.low), k = force / (1 + 2.5 * (Math.abs(this.bow.at) + Math.abs(this.twist.at) + Math.abs(this.tilt.at)))
     const head = y > 1.42, leg = y < 0.8, body = k * (head ? 0.45 : leg ? 0.4 : 1), up = leg ? -0.6 : clamp((y - 0.95) / 0.3, -0.5, 1)
-    this.bow.v += from.z * 12 * up * body; this.tilt.v -= from.x * 12 * up * body
+    this.bow.v += from.z * 8 * up * body; this.tilt.v -= from.x * 9 * up * body
     this.twist.v += clamp(at.z * from.x - at.x * from.z, -0.22, 0.22) * 75 * body; this.dip.v -= (leg ? 2.4 : 0.6) * k
-    if (head) { this.nod.v += from.z * 20 * k; this.cant.v -= from.x * 20 * k }
+    if (head) { this.nod.v += from.z * 15 * k; this.cant.v -= from.x * 15 * k }
     if (leg) this.tilt.v -= Math.sign(at.x) * 3.5 * k
   }
 
@@ -189,35 +198,43 @@ export class Rig {
   }
 
   update(dt: number, s: Doing, gun: Held | null) {
-    afresh()
+    afresh(); const knee = this.pose.knee = toward(this.pose.knee, MOVES[s.win]?.pose === 'knee' ? 1 : 0, dt, 6); if (knee > 0.01) s = { ...s, h: mix(s.h, 1.12, ease(knee)) }
     if (this.fresh) dt = Math.max(dt, 0.0001)
     this.dt = dt
     // What the body feels follows what it is told, each at its own pace.
-    const quick = this.fresh ? 1e9 : 1, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), { vel, go, push, feet, going: g } = this
-    vel.x = toward(vel.x, s.side * cos - s.forward * sin, dt, 15 * quick); vel.z = toward(vel.z, -s.side * sin - s.forward * cos, dt, 15 * quick); vel.y = s.wall ? s.up : 0
+    const quick = this.fresh ? 1e9 : 1, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), { vel, lag, go, push, feet, going: g } = this
+    const wx = s.side * cos - s.forward * sin, wz = -s.side * sin - s.forward * cos
+    vel.x = toward(vel.x, wx, dt, 15 * quick); vel.z = toward(vel.z, wz, dt, 15 * quick)
+    lag.x = toward(lag.x, wx, dt, 5.5 * quick); lag.z = toward(lag.z, wz, dt, 5.5 * quick)
     go.x = vel.x * cos - vel.z * sin; go.y = -vel.x * sin - vel.z * cos
-    push.x = toward(push.x, clamp((s.side - go.x) / 3, -1, 1), dt, 9); push.y = toward(push.y, clamp((s.forward - go.y) / 3, -1, 1), dt, 9)
-    const speed = go.length(), feetOn = s.ground || s.wall > 0
-    this.run = toward(this.run, feetOn ? clamp(speed / 1.3) : 0, dt, 13 * quick); this.air = toward(this.air, feetOn ? 0 : 1, dt, 12 * quick); this.low = toward(this.low, clamp((1.8 - s.h) / 0.62), dt, 24 * quick); this.down = toward(this.down, s.slide ? 1 : 0, dt, 13 * quick)
-    this.jet = toward(this.jet, s.jet ? 1 : 0, dt, 9 * quick); this.roll = toward(this.roll, s.wall === 2 ? 0.3 : s.wall === 1 ? -0.3 : 0, dt, 9 * quick); this.carry = toward(this.carry, s.carry ? 1 : 0, dt, 12 * quick); this.sprint = toward(this.sprint, s.sprint, dt, 12 * quick)
-    this.zip = toward(this.zip, s.zip, dt, 12 * quick); this.climb = toward(this.climb, s.ledge >= 0 ? 1 : 0, dt, (s.ledge >= 0 ? 24 : 13) * quick); if (s.ledge >= 0) this.edge = s.ledge; this.work = toward(this.work, s.work ? 1 : 0, dt, 9 * quick); this.calm = toward(this.calm, s.win >= 0 ? 1 : s.calm, dt, 6 * quick)
+    const lagX = lag.x * cos - lag.z * sin, lagY = -lag.x * sin - lag.z * cos
+    let dy = this.yaw - this.yawWas; if (dy > Math.PI) dy -= 2 * Math.PI; if (dy < -Math.PI) dy += 2 * Math.PI
+    this.yawWas = this.yaw; this.yawRate = this.fresh ? 0 : toward(this.yawRate, clamp(dy / Math.max(dt, 0.004), -8, 8), dt, 14)
+    // Acceleration, braking and cutting into a turn lean the body before the feet catch up.
+    push.x = toward(push.x, clamp((s.side - lagX - go.y * clamp(this.yawRate, -5, 5) * 0.22) / 4.4, -1, 1), dt, 10 * quick)
+    push.y = toward(push.y, clamp((s.forward - lagY) / 4.4, -1, 1), dt, 10 * quick)
+    const speed = go.length()
+    this.run = toward(this.run, s.ground ? clamp(speed / 1.3) : 0, dt, 13 * quick); this.air = toward(this.air, s.ground ? 0 : 1, dt, 12 * quick); this.low = toward(this.low, clamp((1.8 - s.h) / 0.62), dt, 24 * quick); this.down = toward(this.down, s.slide ? 1 : 0, dt, (s.slide ? 13 : 28) * quick)
+    this.carry = toward(this.carry, s.carry ? 1 : 0, dt, 12 * quick); this.sprint = toward(this.sprint, s.sprint, dt, 12 * quick); this.flat = toward(this.flat, s.flat ? 1 : 0, dt, 11 * quick)
+    this.stun = toward(this.stun, s.stun ? 1 : 0, dt, (s.stun ? 14 : 5) * quick); this.cook = toward(this.cook, s.cook ? 1 : 0, dt, 14 * quick)
+    this.climb = toward(this.climb, s.ledge >= 0 ? 1 : 0, dt, (s.ledge >= 0 ? 24 : 13) * quick); if (s.ledge >= 0) this.edge = s.ledge; this.work = toward(this.work, s.work ? 1 : 0, dt, 9 * quick); this.snip = toward(this.snip, s.cut ? 1 : 0, dt, 9 * quick); this.calm = toward(this.calm, s.win >= 0 ? 1 : s.calm, dt, 6 * quick)
     if (s.ground && this.fell < -2) this.dip.v += this.fell * 0.2
     this.fell = s.ground ? 0 : s.up
     if (s.shot < this.shotBefore) this.kick.v += s.gun === 2 || s.gun === 5 ? 1.7 : s.gun === 4 ? 1.1 : 0.75
     this.shotBefore = s.shot
     for (const sp of [this.dip, this.bow, this.twist, this.tilt, this.kick, this.nod, this.cant]) sp.step(Math.min(dt, 0.03))
-    this.reload.step(dt, s.reload); this.strike.step(dt, s.melee); this.toss.step(dt, s.nade); this.swap.step(dt, s.swap)
+    this.reload.step(dt, s.reload); this.strike.step(dt, s.melee); this.toss.step(dt, s.tac ? -1 : s.nade); this.lob.step(dt, s.tac && !s.stim ? s.nade : -1); this.jab.step(dt, s.stim ? s.nade : -1); this.swap.step(dt, s.swap)
     // Stairs lift the body all at once. It takes a moment to follow.
     const step = this.home.y - this.high; this.high = this.home.y; this.rise = !this.fresh && this.stood > 0.06 && Math.abs(step) > 4.5 * dt ? clamp(this.rise - step, -0.32, 0.32) : this.rise * Math.exp(-dt * 18); this.stood = s.ground ? this.stood + dt : 0
-    this.breath += dt; this.slung = 0
+    this.breath += dt
 
     // Going back, the legs face the other way and run in reverse.
     let want = speed > 0.4 ? Math.atan2(-go.x, go.y) : 0
-    if (s.wall) this.way = 1; else if (Math.abs(want) > (this.way > 0 ? 1.95 : 1.4)) this.way = -1; else this.way = 1
+    if (Math.abs(want) > (this.way > 0 ? 1.95 : 1.4)) this.way = -1; else this.way = 1
     if (this.way < 0) want -= Math.sign(want) * Math.PI
-    this.turned = toward(this.turned, want * (s.slide || !feetOn || s.wall ? 0 : 1), dt, 12 * quick)
-    g.yaw = this.yaw; g.low = this.low; g.calm = this.calm; g.heading = this.turned * 0.62; g.way = this.way; this.gap = toward(this.gap, s.gap, dt, 14 * quick); g.wall = s.wall === 1 ? -this.gap : s.wall === 2 ? this.gap : 0
-    const walks = feetOn && !s.slide && !s.zip
+    this.turned = toward(this.turned, want * (s.slide || !s.ground ? 0 : 1), dt, 12 * quick)
+    g.yaw = this.yaw; g.low = this.low; g.calm = this.calm; g.heading = this.turned * 0.62; g.way = this.way
+    const walks = s.ground && !s.slide
     if (this.fresh) this.torso(dt, s)
     if (walks) feet.walk(dt, g)
     this.torso(dt, s)
@@ -229,30 +246,34 @@ export class Rig {
   /** Moves the posture toward another one: how far hips and chest lean back, how far the chest is turned from where the gun points, and where the head is. */
   private lean(k: number, hips: number, chest: number, blade: number, x: number, z: number) { const p = this.posture; p.hips += (hips - p.hips) * k; p.chest += (chest - p.chest) * k; p.blade += (blade - p.blade) * k; p.x += (x - p.x) * k; p.z += (z - p.z) * k }
   private torso(dt: number, s: Doing) {
-    const { pos, rot, posture: p, down, zip, go, push } = this, t = this.feet.now, c = this.low * (1 - down), run = this.run * (1 - down), air = this.air * (1 - zip), breath = Math.sin(this.breath * 1.55), still = 1 - run, aim = s.ads * (1 - this.carry), wall = Math.abs(this.roll) / 0.3
+    const { pos, rot, posture: p, down, go, push } = this, t = this.feet.now, c = this.low * (1 - down), run = this.run * (1 - down), air = this.air, breath = Math.sin(this.breath * 1.55), still = 1 - run, aim = s.ads * (1 - this.carry)
     const swing = Math.sin(this.feet.phase * 2 * Math.PI), fast = clamp((go.length() - 2.5) / 4.5), ahead = Math.cos(this.turned) * this.way
     this.lean(1, -0.03, -0.1, -0.4, 0, -0.045); this.lean(aim, -0.05, -0.17, -0.28, 0.005, -0.055)
-    this.lean(run, -0.08 - 0.06 * fast * ahead, -0.13 - 0.13 * fast * Math.max(-0.3, ahead), mix(-0.3, -0.24, aim), 0, -0.055); this.lean(this.sprint * run, -0.22, -0.44, -0.26, 0, -0.085)
-    this.lean(air, -0.04, -0.14, -0.3, 0, -0.05); this.lean(this.jet * air, -0.2, -0.3, -0.24, 0, -0.07); this.lean(zip, 0, -0.04, -0.16, 0, -0.03); this.lean(wall, -0.06, -0.2, -0.2, 0, -0.06)
-    this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, -0.3, -0.72, -0.08, 0, -0.08)
-    this.lean(c, mix(-0.08, -0.46, run), mix(-0.56, -0.84, run), -0.24, 0, -0.085); this.lean(down, 0.2, -0.3, -0.1, 0, 0)
-    this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(this.toss.hold(0.16, 0.45, 0.95), -0.12, -0.3, -0.85, 0, -0.075)
-    const side = -push.x * 0.14 - go.x * 0.008 * run + this.roll, start = -push.y * 0.16 * (1 - c), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c)
+    this.lean(run, -0.08 - 0.06 * fast * ahead, -0.13 - 0.13 * fast * Math.max(-0.3, ahead), mix(-0.3, -0.24, aim), 0, -0.055); this.lean(this.sprint * run, -0.22, -0.44, -0.26, 0, -0.085); this.lean(this.flat * run, -0.27, -0.52, -0.12, 0, -0.085)
+    this.lean(air, -0.04, -0.14, -0.3, 0, -0.05);
+    this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, mix(-0.06, -0.22, c), mix(-0.2, -0.42, c), -0.08, 0, mix(-0.05, -0.075, c))
+    this.lean(c, mix(-0.08, -0.3, run), mix(-0.46, -0.78, run), -0.24, 0, mix(-0.075, -0.115, run)); this.lean(down, 0.42, 0.02, -0.12, 0, 0.03)
+    this.lean(this.strike.hold(0.14, 0.45, 0.95), -0.14, -0.34, -0.8, 0, -0.08); this.lean(Math.max(this.cook, this.toss.hold(0.16, 0.45, 0.95)) * (1 - c * 0.6), -0.1, -0.22, -0.85, 0, -0.06); this.lean(this.lob.hold(0.14, 0.4, 0.95) * (1 - c * 0.6), -0.14, -0.34, -0.7, 0, -0.075)
+    // Dazed, they bend over and reel.
+    const reel = this.stun * (1 - down); this.lean(reel, mix(-0.08, -0.22, c), mix(-0.32, -0.46, c), -0.3, 0, mix(-0.07, -0.1, c))
+    // Whoever sprints is bent forward already: driving off once more, in a turn, would bend them out from under their own hit box.
+    const side = -push.x * 0.21 - go.x * 0.011 * run + Math.sin(this.breath * 4.3) * 0.1 * reel, start = -push.y * 0.22 * (1 - c) * (push.y > 0 ? 1 - 0.85 * this.sprint * run : 1), twist = swing * (-0.1 - this.sprint * 0.14) * run * fast * this.way * (1 - 0.6 * c) - clamp(this.yawRate * 0.04, -0.2, 0.2) * (1 - aim * 0.6)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.
     q3.set(t.q[0], t.q[1], t.q[2], t.q[3]).normalize()
-    euler(p.hips + start * 0.5, this.turned * 0.55 * run - 0.3 * still * (1 - zip) * (1 - down) + down * 0.3, side, rot[0]).multiply(q2.identity().slerp(q3, run * 0.75 * (1 - c * 0.5)))
-    const chest = euler(p.chest + start + s.pitch * mix(0.45, 0.25, Math.max(c, down)) + breath * 0.012 * still, (p.blade + Math.max(0, this.turned) * 0.2 * run) * (1 - this.calm * 0.55) + twist, side * 1.2 - aim * 0.02, rot[I.chest])
+    euler(p.hips + start * 0.5, this.turned * 0.55 * run - 0.3 * still * (1 - down) + down * 0.3, side, rot[0]).multiply(q2.identity().slerp(q3, run * 0.75 * (1 - c * 0.5)))
+    const chest = euler(p.chest + start + s.pitch * (s.pitch > 0 ? 0.12 : mix(0.24, 0.18, Math.max(c, down))) + breath * 0.012 * still, (p.blade + Math.max(0, this.turned) * 0.2 * run) * (1 - this.calm * 0.55) + twist, side * 1.15 - aim * 0.02, rot[I.chest])
     rot[I.waist].copy(rot[0]).slerp(chest, 0.36); rot[I.ribs].copy(rot[0]).slerp(chest, 0.72)
     // The head looks where the gun looks, and comes to the stock to aim. At ease it looks about.
     const l = this.look
     if ((l.next -= dt) < 0) { l.next = 1.2 + Math.random() * 3.2; l.ty = (Math.random() - 0.5) * 0.9; l.tp = (Math.random() - 0.5) * 0.22 }
     l.yaw = toward(l.yaw, l.ty * this.calm, dt, 4); l.pitch = toward(l.pitch, l.tp * this.calm, dt, 4)
-    const tuck = aim * (s.gun === 4 ? 0.3 : 1) * (1 - zip)
-    euler(s.pitch * 0.82 - 0.03 - tuck * 0.1 + down * 0.06 + l.pitch - this.reload.bump * 0.3, l.yaw - tuck * 0.05, -tuck * 0.2 + side * 0.35, rot[I.head]); rot[I.neck].copy(chest).slerp(rot[I.head], 0.55)
+    const tuck = aim * (s.gun === 4 ? 0.3 : 1)
+    euler(s.pitch * 0.82 - 0.03 - tuck * 0.1 + down * 0.06 + l.pitch - this.reload.bump * 0.3 - reel * 0.42 - this.work * 0.5, l.yaw - tuck * 0.05 + Math.sin(this.breath * 3.1) * 0.16 * reel, -tuck * 0.2 + side * 0.35, rot[I.head]); rot[I.neck].copy(chest).slerp(rot[I.head], 0.55)
     // The head is where the rules look for it. Whatever the back does, the hips make up for it.
     const up = a1.set(0, 0, 0); for (let i = 0; i < 6; i++) up.add(a2.copy(BACKBONE[i]).applyQuaternion(rot[i]))
     const free = 1 - this.calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872, t.hips[1] - 0.012, run), height = Math.max(0.2, mix(own, s.h - CROWN + HIGH - up.y + bob * 0.5, low))
-    pos[0].set(mix(0.012, p.x - up.x, free), Math.min(height, 0.9) + breath * 0.0022 * still + this.dip.at * (1 - 0.4 * c) - this.sink + this.rise + SOLE, mix(0.015, p.z - up.z, free))
+    const brace = Math.min(1, Math.hypot(push.x, push.y)) * 0.025 * (1 - c) * (1 - down) * (1 - air)
+    pos[0].set(mix(0.012, p.x - up.x, free), Math.min(height, 0.9) + breath * 0.0022 * still + this.dip.at * (1 - 0.4 * c) - brace - this.sink + this.rise + SOLE, mix(0.015, p.z - up.z, free))
     this.going.hips.copy(pos[0])
     // What strikes the body and what the gun gives back come on top.
     const bow = this.bow.at + this.kick.at * 0.12, tw = this.twist.at, tilt = this.tilt.at
@@ -275,7 +296,7 @@ export class Rig {
   }
 
   private legs(dt: number, s: Doing, walks: boolean) {
-    const { pos, rot, feet, zip, down, jet, low } = this, t = feet.now, w = feet.walks, hips = pos[0], g = this.going, on = 1 - this.air
+    const { pos, rot, feet, down, low } = this, t = feet.now, w = feet.walks, hips = pos[0], g = this.going, on = 1 - this.air
     let short = 0
     for (const d of SIDES) {
       const right = d === 'R', side = right ? 1 : -1, f: Foot = feet[d], F = I[`foot${d}`], T = I[`toe${d}`], hip = pos[I[`leg${d}`]]
@@ -283,19 +304,18 @@ export class Rig {
       const knee = vec(side * 0.2, 0.1, -1).lerp(right ? a2.set(0.4, -0.4, -1) : a2.set(-0.22, 0.6, -1), low).normalize()
       if (w > 0.01) {
         const h = own(t, 0, quat()), l = quat().copy(h).multiply(own(t, right ? 14 : 18, q1)), k = vec().copy(BONE[d].thigh).applyQuaternion(l), e = vec().copy(BONE[d].shin).applyQuaternion(quat().copy(l).multiply(own(t, right ? 15 : 19, q1)))
-        k.sub(e).normalize().applyAxisAngle(Y, g.heading); if (g.wall) k.add(a2.set(-Math.sign(g.wall) * 0.45, 0.35, -0.3)); knee.lerp(k, w).normalize()
+        // Low down the knees are bent far more than the captured ones, and what those do sideways would throw them out like a frog's.
+        k.sub(e).normalize().lerp(a2.set(side * 0.16, 0.4, -1), low * 0.8).applyAxisAngle(Y, g.heading); knee.lerp(k, w).normalize()
       }
       if (down > 0.01) knee.lerp(right ? a2.set(0.95, 0.55, -0.7) : a2.set(-0.15, 1, -0.4), down).normalize()
       if (!walks) {
-        // In the air one leg leads and one trails, the more the faster it goes up. The jets let both hang back.
-        const rise = clamp(s.up / 6, -1, 1), a = right ? vec(0.12, 0.29 + rise * 0.13, -0.2 - rise * 0.08) : vec(-0.11, 0.2 + rise * 0.08, 0.25 + rise * 0.1), q = euler(right ? -0.3 - rise * 0.1 : -0.65 - rise * 0.35, side * -0.12, 0)
-        a.lerp(a2.set(side * 0.12, right ? 0.24 : 0.14, right ? 0.24 : 0.36), jet); q.slerp(euler(-0.95, 0, 0, q1), jet)
-        if (zip > 0.01) { const sway = Math.sin(this.breath * 2.1 + side) * 0.05; a.lerp(a2.set(side * 0.1, right ? 0.24 : 0.14, (right ? 0.18 : 0.34) + sway), zip); q.slerp(euler(right ? -0.5 : -0.75, 0, 0, q1), zip) }
+        // In the air one leg leads and one trails, the more the faster it goes up.
+        const rise = clamp(s.up / 6, -1, 1), a = right ? vec(0.12, 0.29 + rise * 0.13, -0.13 - rise * 0.06) : vec(-0.11, 0.2 + rise * 0.08, 0.25 + rise * 0.1), q = euler(right ? -0.3 - rise * 0.1 : -0.65 - rise * 0.35, side * -0.12, 0)
         // Pulling up onto a ledge: the left knee comes up to the edge, the right foot pushes off below.
-        if (this.climb > 0.01) { a.lerp(right ? a2.set(0.12, 0.07, 0.1) : a2.set(-0.13, clamp(this.edge - 0.42, 0.12, 0.62), -0.28), this.climb); q.slerp(euler(right ? -0.7 : -0.15, 0, 0, q1), this.climb) }
+        if (this.climb > 0.01) { a.lerp(right ? a2.set(0.12, 0.07, 0.1) : a2.set(-0.13, clamp(this.edge - 0.42, 0.12, 0.62), -0.2), this.climb); q.slerp(euler(right ? -0.7 : -0.15, 0, 0, q1), this.climb) }
         a.x += hips.x; a.z += hips.z * 0.8
         // Sliding: one leg ahead, the other folded under.
-        if (down > 0.01) { a.lerp(right ? a2.set(0.2, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.13, hips.z - 0.72), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
+        if (down > 0.01) { a.lerp(right ? a2.set(0.17, 0.15, hips.z - 0.16) : a2.set(-0.07, 0.12, hips.z - 0.57), down); q.slerp(right ? euler(-0.1, -0.85, -0.6, q1) : euler(0.6, 0.08, 0, q1), down) }
         feet.hang(f, dt, g, a, q, s.slide ? 26 : 11)
       }
       this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg, s.ground ? KNEE : -9)
@@ -306,23 +326,26 @@ export class Rig {
   }
 
   private arms(dt: number, s: Doing, gun: Held | null) {
-    const { pos, rot } = this, chest = rot[I.chest], pistol = s.gun === 4, tend = Math.min(1, this.reload.bump * 2.2), throws = this.toss.hold(0.1, 0.45, 0.95), cut = this.strike.hold(0.12, 0.42, 0.95), swap = this.swap.bump, aim = s.ads * (1 - this.carry), sprint = this.sprint * (1 - aim) * (1 - 0.85 * this.reload.k), calm = this.calm * (1 - aim), one = this.zip
+    const { pos, rot } = this, chest = rot[I.chest], pistol = s.gun === 4, tend = Math.min(1, this.reload.bump * 2.2), throws = Math.max(this.cook, this.toss.hold(0.1, 0.45, 0.95)), lobs = this.lob.hold(0.1, 0.42, 0.95), jabs = this.jab.hold(0.3, 0.72, 0.97), cut = this.strike.hold(0.12, 0.42, 0.95), swap = this.swap.bump, aim = s.ads * (1 - this.carry), tilt = this.flat * this.run * (1 - aim) * (1 - this.reload.k), sprint = this.sprint * (1 - aim) * (1 - 0.85 * this.reload.k) * (1 - tilt), reel = this.stun, calm = this.calm * (1 - aim)
     const from = (x: number, y: number, z: number) => vec(x, y, z).sub(rest[I.chest]).applyQuaternion(chest).add(pos[I.chest])
     // The gun: at the shoulder and level with the eye to aim, lower and across the body when running, low at ease.
     const face = euler(s.pitch, 0, 0), step = Math.sin(this.feet.phase * 4 * Math.PI) * this.run * 0.016, sway = Math.sin(this.feet.phase * 2 * Math.PI) * this.run
     const pose = euler(-0.5 * Math.max(sprint, calm * 0.98), (0.95 + sway * 0.1) * sprint + calm * 0.62, mix(0, 0.22, sprint) + calm * 0.12)
     const g = this.gunRot.copy(face).multiply(pose)
-    g.multiply(euler(cut * 0.45 - throws * 0.35 - swap * 0.95 + tend * 0.26 + this.kick.at * 0.5, cut * -0.6, tend * -0.42 + cut * -0.3, q1))
+    g.multiply(euler(cut * 0.45 - (throws + lobs) * 0.35 + jabs * 0.3 - swap * 0.95 + tend * 0.26 + this.kick.at * 0.5 - reel * 0.6, cut * -0.6 + reel * 0.35, tend * -0.42 + cut * -0.3, q1))
     const mark = gun?.at, eye = vec().subVectors(vec(0, 0, 0), rest[I.head]).add(a1.copy(rest[I.eyeR]).setX(0.03)).applyQuaternion(rot[I.head]).add(pos[I.head])
     const stock = from(pistol ? 0.05 : 0.135, pistol ? 1.36 : 1.355, -0.125), back = pistol ? vec(0, 0.03, 0.34) : vec(0, -0.005, clamp(this.butt, 0.2, 0.34) - 0.015)
     const at = this.gunAt.copy(stock).sub(back.applyQuaternion(g))
     if (mark && aim > 0) at.lerp(a2.set(pistol ? 0 : 0.012, 0, pistol ? -0.5 : 0.055 - this.butt).applyQuaternion(face).add(eye).sub(a1.set(mark.eye.x, mark.eye.y, 0).applyQuaternion(g)), ease(aim))
-    at.add(a1.set(0, -0.09 * sprint + step * (1 - aim), 0.02 * sprint)).add(a1.set(0.05 * cut, -0.1 * cut, this.kick.at * 0.9 + cut * 0.1).applyQuaternion(face)).add(a1.set(-0.03 * calm, -0.15 * calm, 0.03 * calm))
-    if (one > 0.01) at.lerp(from(0.2, 1.22, -0.3), one)
+    at.add(a1.set(0, -0.09 * sprint + step * (1 - aim), 0.02 * sprint)).add(a1.set(0.05 * cut, -0.1 * cut, this.kick.at * 0.9 + cut * 0.1).applyQuaternion(face)).add(a1.set(-0.03 * calm, -0.15 * calm, 0.03 * calm)).add(a1.set(0, -0.1 * reel, 0.02 * reel))
+    // At full tilt the gun is up at the shoulder in one hand, and the other arm runs along.
+    if (tilt > 0.01) { g.slerp(euler(1.12 + sway * 0.07, -0.55, -0.12, q1), tilt); at.lerp(from(0.25, 1.27 + step, -0.2), tilt) }
     if (this.climb > 0.01) { g.slerp(euler(0.95, 0.3, -0.2, q1), this.climb); at.lerp(from(0.23, 1.3, -0.2), this.climb) }
-    if (this.carry > 0.01) at.lerp(from(0.2, 1, 0.1), this.carry)
+    // With both hands busy it hangs at the right side, muzzle down.
+    const hangs = Math.max(this.carry, this.work); this.slung = hangs
+    if (hangs > 0.01) { g.slerp(euler(-1.42, 0.12, 0.1, q1).premultiply(chest), hangs); at.lerp(from(0.235, 1.12, 0.1), hangs) }
     const act = MOVES[s.win]?.pose; let up = 0
-    for (const n of ['salute', 'high', 'rest'] as const) this.pose[n] = toward(this.pose[n], act === n ? 1 : 0, dt, 7)
+    for (const n of ['salute', 'high', 'rest', 'point'] as const) this.pose[n] = toward(this.pose[n], act === n ? 1 : 0, dt, 7)
     if (this.pose.high > 0.01) {
       // Up, and shaken three times before it stays there.
       const t = this.win.t; up = ease(this.pose.high); g.slerp(euler(1.02, 0.75, -0.1, q1), up)
@@ -351,8 +374,26 @@ export class Rig {
     }
     if (throws > 0.01) {
       // The rules let go of it at once: the arm is up and over before anyone looks, and follows through.
-      const w = ramp(this.toss.at, 0.08, 0.4); wL.lerp(a1.set(mix(-0.27, 0.06, w), mix(0.2, -0.24, w), mix(-0.2, -0.58, w)).applyQuaternion(face).add(eye), throws)
-      fL.lerp(a1.set(0.1, mix(1, -0.35, w), -0.6), throws).normalize(); nL.lerp(a1.set(0.3, mix(0.1, -1, w), mix(-1, -0.2, w)), throws).normalize(); poleL.lerp(a1.set(-1, -0.2, 0.2), throws); if (throws > 0.4) gL = 'open'
+      const w = ramp(this.toss.at, 0.02, 0.28) * clamp(this.toss.k * 1.6); wL.lerp(a1.set(mix(-0.3, 0.06, w), mix(0.01, -0.24, w), mix(0.06, -0.58, w)).addScaledVector(Y, bump(w) * 0.22).applyQuaternion(face).add(eye), throws)
+      fL.lerp(a1.set(0.1, mix(1, -0.35, w), -0.6), throws).normalize(); nL.lerp(a1.set(0.3, mix(0.1, -1, w), mix(-1, -0.2, w)), throws).normalize(); poleL.lerp(a1.set(-1, -0.45, 0.35), throws); if (throws > 0.4) gL = this.toss.k < 0.3 || this.toss.at < 0.15 ? 'ball' : 'open'
+    }
+    if (lobs > 0.01) {
+      // A tactical goes from the hip, under the arm.
+      const w = ramp(this.lob.at, 0, 0.3); wL.lerp(from(mix(-0.36, -0.2, w), mix(0.96, 1.42, w), mix(0.14, -0.58, w)), lobs)
+      fL.lerp(a1.set(0.05, mix(-1, 0.75, w), mix(0.1, -0.75, w)), lobs).normalize(); nL.lerp(a1.set(0.2, mix(0, 0.8, w), mix(-1, -0.5, w)), lobs).normalize(); poleL.lerp(a1.set(-0.6, -1, 0.5), lobs); if (lobs > 0.4) gL = this.lob.at < 0.15 ? 'ball' : 'open'
+    }
+    if (jabs > 0.01) {
+      // The needle goes into the neck, under the collar.
+      const w = ramp(this.jab.at, 0.42, 0.58); wL.lerp(vec(mix(-0.16, -0.075, w), mix(-0.03, -0.085, w), mix(-0.26, -0.15, w)).applyQuaternion(rot[I.neck]).add(pos[I.head]), jabs)
+      fL.lerp(a1.set(1, 0.25, 0.25).applyQuaternion(chest), jabs).normalize(); nL.lerp(a1.set(0.1, -0.3, 1).applyQuaternion(chest), jabs).normalize(); poleL.lerp(a1.set(-1, 0.05, -0.2), jabs); if (jabs > 0.4) gL = 'fist'
+    }
+    if (tilt > 0.01) { wL.lerp(from(-0.3, 1.1 + Math.abs(sway) * 0.09, -0.12 - sway * 0.3), tilt); fL.lerp(a1.set(0.12, 0.3 - sway * 0.3, -1), tilt).normalize(); nL.lerp(a1.set(1, 0, 0.1), tilt).normalize(); poleL.lerp(a1.set(-0.5, -0.8, 0.8), tilt); if (tilt > 0.5) gL = 'hold' }
+    // In a slide the left hand is out behind for balance, until the gun is wanted.
+    this.loose = toward(this.loose, s.slide && s.ads < 0.05 && s.shot > 0.35 && s.reload < 0 && s.swap < 0 && s.melee < 0 && s.nade < 0 && !s.cook ? 1 : 0, dt, s.slide ? 13 : 20)
+    if (this.loose > 0.01) { const w = this.loose; wL.lerp(a1.set(-0.44, 0.34, pos[0].z + 0.3), w); fL.lerp(a1.set(-0.55, -0.35, 0.75), w).normalize(); nL.lerp(a1.set(0, -1, -0.35), w).normalize(); poleL.lerp(a1.set(-0.6, 0.6, 0.8), w); if (w > 0.5) gL = 'open' }
+    if (reel > 0.01) {
+      // Dazed: the arm goes up in front of the eyes.
+      wL.lerp(vec(-0.1, 0.1, -0.2).applyQuaternion(rot[I.head]).add(pos[I.head]), reel); fL.lerp(a1.set(0.9, 0.4, -0.05).applyQuaternion(rot[I.head]), reel).normalize(); nL.lerp(a1.set(0, 0.1, -1).applyQuaternion(rot[I.head]), reel).normalize(); poleL.lerp(a1.set(-1, -0.25, -0.35), reel); if (reel > 0.5) gL = 'flat'
     }
     if (cut > 0.01) {
       // The blade goes across from the left, as far out as the arm goes.
@@ -364,20 +405,21 @@ export class Rig {
       // The free hand lies on the edge and pushes down.
       const w = this.climb; wL.lerp(a1.set(-0.24, this.edge + 0.07, -0.36), w); fL.lerp(a1.set(0.25, -0.2, -1), w).normalize(); nL.lerp(a1.set(0, -1, 0.2), w).normalize(); poleL.lerp(a1.set(-0.9, 0.5, 0.6), w); if (w > 0.5) gL = 'flat'
     }
-    if (one > 0.01) {
-      // One hand on the bar over the head, the other keeps the gun.
-      const bar = vec(-0.05, 1.925, -0.06); wL.lerp(bar.addScaledVector(a1.set(0.05, 1, -0.1).normalize(), -0.085), one); fL.lerp(a1.set(0.05, 1, -0.12), one).normalize(); nL.lerp(a1.set(0.1, 0.1, -1), one).normalize(); if (one > 0.5) gL = 'fist'
-    }
     if (this.carry > 0.01) {
       // The core sits in the right hand at the hip; the left arm swings free.
       const w = this.carry; wR.lerp(from(0.3, 1.1, -0.2), w); fR.lerp(a1.set(-0.25, 0.1, -1), w).normalize(); nR.lerp(a1.set(-0.2, 1, 0.1), w).normalize()
       wL.lerp(from(-0.3, 1.1 + Math.abs(sway) * 0.06, -0.14 - sway * 0.24), w); fL.lerp(a1.set(0.1, 0.2, -1), w).normalize(); nL.lerp(a1.set(1, 0, 0.1), w).normalize(); if (w > 0.5) { gR = 'ball'; gL = 'hold' }
     }
     if (this.work > 0.01) {
-      const w = this.work, tap = Math.sin(this.breath * 11) * 0.012; wL.lerp(a1.set(-0.09, 0.36, -0.46), w); wR.lerp(a1.set(0.1, 0.38 + tap, -0.46), w); fL.lerp(a1.set(0.35, -0.35, -0.9), w).normalize(); fR.lerp(a1.set(-0.35, -0.45, -0.9), w).normalize(); nL.lerp(a1.set(0.5, -0.8, 0), w).normalize(); nR.lerp(a1.set(-0.4, -0.9, 0), w).normalize(); if (w > 0.5) { gL = 'hold'; gR = 'open' }
+      // To arm it the set lies in the left hand and the right one types. To end it one hand feels for the wire and the other has the cutter.
+      const w = this.work, l = this.low, c = this.snip, tap = Math.max(0, Math.sin(this.breath * 11)) * 0.02 * (1 - c), over = Math.sin(this.breath * 2.3) * 0.03
+      wL.lerp(from(-0.13, 1.13, -0.27).lerp(a1.set(-0.13, 0.52, -0.3), l).lerp(from(-0.12, 0.98, -0.34).lerp(a1.set(-0.12, 0.3, -0.4), l), c), w)
+      wR.lerp(from(0.14 + over, 1.2 + tap, -0.22).lerp(a1.set(0.13 + over, 0.6 + tap, -0.26), l).lerp(from(0.13 + over, 1.02, -0.32).lerp(a1.set(0.13 + over, 0.34, -0.38), l), c), w)
+      fL.lerp(a1.set(0.45, 0.1, -0.9).lerp(a2.set(0.4, -0.6, -0.75), c), w).normalize(); fR.lerp(a1.set(-0.6, -0.35, -0.7).lerp(a2.set(-0.35, -0.5, -0.85), c), w).normalize()
+      nL.lerp(a1.set(0, 1, 0.1).lerp(a2.set(0.7, -0.6, 0), c), w).normalize(); nR.lerp(a1.set(-0.2, -0.95, 0).lerp(a2.set(-0.9, -0.2, 0.3), c), w).normalize(); if (w > 0.5) { gL = c > 0.5 ? 'open' : 'hold'; gR = c > 0.5 ? 'post' : 'open' }
     }
-    // On the winners' stage: a salute, the gun held up high, or laid over the shoulder.
-    const { salute, high, rest: laid } = this.pose, k = Math.max(salute, high, laid)
+    // On the winners' stage: a salute, the gun held up high or laid over the shoulder, or an arm stretched out.
+    const { salute, high, rest: laid, point } = this.pose, k = Math.max(salute, high, laid, point)
     if (k > 0.01) {
       const side = from(-0.29, 0.94, 0.02), brow = vec(0.088, 0.152, -0.1).applyQuaternion(rot[I.head]).add(pos[I.head])
       // The free hand hangs at the trouser seam, or is a fist at the hip.
@@ -385,12 +427,17 @@ export class Rig {
       if (salute > 0.01) {
         fR.lerp(a1.set(-0.62, 0.66, -0.12), salute).normalize(); nR.lerp(a1.set(-0.42, -0.5, -0.62), salute).normalize(); wR.lerp(brow.addScaledVector(fR, -0.19), salute); poleR.lerp(a1.set(1, -0.12, 0.1), salute); if (salute > 0.4) gR = 'flat'
       }
+      if (point > 0.01) {
+        // Straight at whoever looks, from the shoulder.
+        fR.lerp(a1.set(-0.12, 0.1, -1), point).normalize(); nR.lerp(a1.set(-0.55, -0.8, 0), point).normalize(); wR.lerp(from(0.14, 1.42, -0.5), point); poleR.lerp(a1.set(1, -0.9, 0.2), point); if (point > 0.4) gR = 'point'
+      }
       if (high + laid > 0.01) { fR.copy(dir(-0.16, -0.12, -1)); nR.copy(dir(-1, 0.05, 0.16)); wR.copy(wrist(world(mark ? a1.copy(mark.grip) : a1.set(0, -0.03, 0.06)), fR, nR, 0.062, 0.03)); poleR.lerp(laid > high ? a1.set(0.5, -1, -0.15) : a1.set(1, 0.1, 0.35), k) }
     }
     if (other) this.slipL.subVectors(this.left, wL).clampLength(0, 0.5)
     this.left.copy(wL.add(this.slipL.multiplyScalar(Math.exp(-dt * 16))))
+    this.thing = this.work > 0.4 ? (s.cut ? 'cutter' : 'set') : this.cook > 0.4 || (this.toss.k > 0.4 && this.toss.at < 0.15) ? 'frag' : this.lob.k > 0.4 && this.lob.at < 0.15 ? 'can' : this.jab.k > 0.4 && this.jab.at > 0.1 && this.jab.at < 0.8 ? 'needle' : null
     this.arm('R', wR, fR, nR, poleR, gR); this.arm('L', wL, fL, nL, poleL, gL)
-    if (salute > 0.01) this.sling(ease(salute))
+    if (salute + point > 0.01) this.sling(ease(Math.max(salute, point)))
   }
 
   /** One arm: the shoulder helps, elbow and wrist follow, half of the hand's turn is taken by the forearm, and the fingers close. */
@@ -406,6 +453,12 @@ export class Rig {
     let turn = 2 * Math.atan2(t, rel.w); if (turn > Math.PI) turn -= 2 * Math.PI; if (turn < -Math.PI) turn += 2 * Math.PI
     rot[F].multiply(q3.setFromAxisAngle(axis, clamp(turn * 0.55, -1.2, 1.2)))
     this.hang(H); this.close(d, grip)
+  }
+  /** The middle of a closed hand and how it is turned: x along the fingers, y past the thumb, z out of the left palm or into the right one. */
+  fist(d: Side, off: number, at: V, turn: Q) {
+    const h = I[`hand${d}`], f = a1.copy(HAND[d].f).applyQuaternion(this.rot[h]), n = a2.copy(HAND[d].n).applyQuaternion(this.rot[h])
+    at.copy(this.pos[h]).addScaledVector(f, 0.082).addScaledVector(n, off)
+    turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, d === 'L' ? a4.crossVectors(n, f) : a4.crossVectors(f, n), d === 'L' ? n : n.negate()))
   }
   private palm(d: Side, f: V, n: V) { frame(this.rot[I[`hand${d}`]], HAND[d].f, HAND[d].n, f, n) }
   /** Bends the fingers, a little further toward the grip each frame. */
@@ -436,13 +489,13 @@ export class Rig {
   }
   /** The gun hangs across the chest on its strap. */
   private sling(k: number) {
-    this.slung = k
+    this.slung = Math.max(this.slung, k)
     const c = this.rot[I.chest], q = this.gunRot.slerp(euler(-0.95, 0.35, 0.5).premultiply(c), k)
     this.gunAt.lerp(a1.set(0.07, 1.2, -0.2).sub(rest[I.chest]).applyQuaternion(c).add(this.pos[I.chest]).sub(a2.set(0, 0, 0.05).applyQuaternion(q)), k)
   }
 }
 /** In the order of `WINS` in shared/look.ts. The first is standing easy with the gun in hand. */
-const MOVES: { clip?: string; hands?: Grip; pose?: 'salute' | 'high' | 'rest' }[] = [
-  {}, { pose: 'salute' }, { clip: 'pump', hands: 'fist' }, { clip: 'arms', hands: 'fist' }, { clip: 'clap', hands: 'flat' }, { clip: 'wave' }, { clip: 'cool' }, { clip: 'stomp', hands: 'fist' }, { clip: 'silly' }, { clip: 'laugh' }, { pose: 'high' }, { pose: 'rest' }, { clip: 'dust', hands: 'flat' },
+const MOVES: { clip?: string; hands?: Grip; pose?: 'salute' | 'high' | 'rest' | 'point' | 'knee' }[] = [
+  {}, { pose: 'salute' }, { clip: 'pump', hands: 'fist' }, { clip: 'arms', hands: 'fist' }, { clip: 'clap', hands: 'flat' }, { clip: 'wave' }, { pose: 'knee' }, { clip: 'stomp', hands: 'fist' }, { pose: 'point' }, { clip: 'laugh' }, { pose: 'high' }, { pose: 'rest' }, { clip: 'dust', hands: 'flat' },
 ]
 export { ready } from './feet.ts'

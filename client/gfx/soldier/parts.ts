@@ -16,6 +16,8 @@ export const parts = (async () => {
   return head
 })()
 
+/** Whether nobody has worn it yet: opening it is a piece of work of its own. */
+export const fresh = (name: string) => !open.has(name)
 export function piece(name: string) {
   let p = open.get(name)
   if (p) return p
@@ -30,33 +32,33 @@ export function piece(name: string) {
 
 /** Moves a corner, or says the triangles that touch it are not wanted. */
 export type Change = (at: Float32Array, i: number, raw: Uint8Array) => boolean | void
-/** One mesh out of many, with three lists of triangles one behind the other: near, far, and very far. */
-export function joined(list: readonly { name: string; change?: Change }[]) {
+/** One mesh out of many, with three lists of triangles one behind the other: near, far, and very far. In steps: all of it at once is too much for one picture of a match. */
+export function* joined(list: readonly { name: string; change?: Change }[]): Generator<void, { shape: THREE.BufferGeometry; ranges: [number, number][] }> {
   const all = list.map(l => ({ ...l, p: piece(l.name) })), corners = all.reduce((n, l) => n + l.p.corners, 0)
   const raw = new Uint8Array(corners * CORNER), place = new Float32Array(corners * 3), gone = new Uint8Array(corners)
-  const starts: number[] = [], index: number[] = [], ranges: [number, number][] = []
-  let at = 0
+  const starts: number[] = [], index = new Uint32Array(all.reduce((n, l) => n + l.p.lists.reduce((m, t) => m + t.length, 0), 0)), ranges: [number, number][] = []
+  let at = 0, end = 0
   for (const { p, change } of all) {
     raw.set(p.raw, at * CORNER); place.set(p.place, at * 3); starts.push(at)
-    if (change) for (let i = at; i < at + p.corners; i++) if (change(place, i, raw)) gone[i] = 1
+    if (change) { yield; for (let i = at; i < at + p.corners; i++) if (change(place, i, raw)) gone[i] = 1 }
     at += p.corners
   }
   for (let l = 0; l < FAR; l++) {
-    const from = index.length
-    all.forEach(({ p }, k) => { const t = p.lists[l], s = starts[k]; for (let i = 0; i < t.length; i += 3) { const a = t[i] + s, b = t[i + 1] + s, c = t[i + 2] + s; if (!(gone[a] && gone[b] && gone[c])) index.push(a, b, c) } })
-    ranges.push([from, index.length - from])
+    const from = end; yield
+    all.forEach(({ p }, k) => { const t = p.lists[l], s = starts[k]; for (let i = 0; i < t.length; i += 3) { const a = t[i] + s, b = t[i + 1] + s, c = t[i + 2] + s; if (!(gone[a] && gone[b] && gone[c])) { index[end++] = a; index[end++] = b; index[end++] = c } } })
+    ranges.push([from, end - from])
   }
-  const g = new THREE.BufferGeometry(), i8 = new Int8Array(raw.buffer), u16 = new Uint16Array(raw.buffer), i16 = new Int16Array(raw.buffer)
-  /** Every kind of number in its own list, taken out of the rows of 32 bytes. */
-  const add = (name: string, out: Int8Array | Uint8Array | Uint16Array | Int16Array, from: typeof out, size: number, first: number, shared: boolean) => {
-    const row = from.length / corners
-    for (let i = 0; i < corners; i++) for (let k = 0; k < size; k++) out[i * size + k] = from[i * row + first + k]
-    g.setAttribute(name, new THREE.BufferAttribute(out, size, shared))
+  const g = new THREE.BufferGeometry(), rows = new Uint32Array(raw.buffer)
+  /** Every kind of number in its own list. In a row of 32 bytes each of them is one word of four, whatever is written in it. */
+  const add = (name: string, word: number, as: (b: ArrayBuffer) => THREE.TypedArray, size: number, shared: boolean) => {
+    const out = new Uint32Array(corners); for (let i = 0, k = word; i < corners; i++, k += CORNER / 4) out[i] = rows[k]
+    g.setAttribute(name, new THREE.BufferAttribute(as(out.buffer), size, shared))
   }
+  const i8 = (b: ArrayBuffer) => new Int8Array(b), u8 = (b: ArrayBuffer) => new Uint8Array(b)
   g.setAttribute('position', new THREE.BufferAttribute(place, 3))
-  add('normal', new Int8Array(corners * 4), i8, 4, 8, true); add('uv', new Uint16Array(corners * 2), u16, 2, 6, true); add('cuv', new Int16Array(corners * 2), i16, 2, 8, true)
-  add('skinIndex', new Uint8Array(corners * 4), raw, 4, 20, false); add('skinWeight', new Uint8Array(corners * 4), raw, 4, 24, true); add('kind', new Uint8Array(corners * 4), raw, 4, 28, false)
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1))
+  yield; add('normal', 2, i8, 4, true); add('uv', 3, b => new Uint16Array(b), 2, true); add('cuv', 4, b => new Int16Array(b), 2, true)
+  yield; add('skinIndex', 5, u8, 4, false); add('skinWeight', 6, u8, 4, true); add('kind', 7, u8, 4, false)
+  g.setIndex(new THREE.BufferAttribute(index.slice(0, end), 1))
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2)
   return { shape: g, ranges }
 }

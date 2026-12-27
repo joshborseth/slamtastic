@@ -116,6 +116,8 @@ export class Targets {
     const t = this.byseat.get(s.seat); if (!t) return
     const p = Math.abs(before.x - s.x) + Math.abs(before.z - s.z) > 3 ? s : before; t.show(s, mix(p.x, s.x, k), mix(p.y, s.y, k), mix(p.z, s.z, k), dt)
   }
+  /** A drill sets up its own: the others are out of sight meanwhile. */
+  only(seen: readonly Seen[]) { for (const t of this.list) if (!(t.root.visible = seen.some(s => s.dummy && s.seat === t.seat))) t.seen = null }
   /** Steel answers in its own way. */
   hit(e: Happening, how: number) {
     const t = this.byseat.get(e.b); if (!t) return false

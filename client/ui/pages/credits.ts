@@ -12,7 +12,7 @@ export function credits(app: App): Page {
   const on = <T extends HTMLElement>(row: T, f: () => void) => { row.addEventListener('focus', f); return row }
   const rows = (g: Group) => [
     h('p', { class: 'group' }, g.name),
-    g.licence ? on(link(g.licenceUrl, `licence:${g.name}`, h('span', {}, 'Licence'), h('em', {}, g.licence)), () => tell(g.licence, g.name, { ...g, licence: '' }, g.licenceUrl)) : null,
+    g.licence ? on(link(g.licenceUrl, `licence:${g.name}`, h('span', {}, 'License'), h('em', {}, g.licence)), () => tell(g.licence, g.name, { ...g, licence: '' }, g.licenceUrl)) : null,
     g.changed ? h('p', { class: 'fine' }, g.changed) : null,
     ...g.works.map(w => on(link(w.url, `${g.name}:${w.title}:${w.url}`, h('span', {}, w.title), h('em', {}, w.by)), () => tell(w.title, `By ${w.by}`, g, w.url))),
     ...g.lines.map((l, i) => on(h('p', { class: 'row words', key: `${g.name}:${i}`, tabIndex: 0 }, l), () => tell(g.name, g.licence))),

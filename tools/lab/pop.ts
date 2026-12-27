@@ -50,9 +50,9 @@ export async function popping(view: View, map: GameMap) {
   return async (cell = 220, cols = 8, zoom = 1, only: number[] = []) => {
     view.setFov(90, zoom)
     while (men.length < WORN.length) { const m = new Soldier({ ...plain(), face: men.length, ...WORN[men.length] }); men.push(m); await m.arm(men.length % 7); await m.wear(m.look) }
-    const all = places(rules, map).filter((_, i) => !only.length || only.includes(i)), sheet = new OffscreenCanvas(cell * cols, cell * 2 * Math.ceil(all.length / cols)), s = sheet.getContext('2d')!, rows = []; s.font = '13px sans-serif'
+    const all = places(rules, map).map((p, i) => ({ ...p, i })).filter(p => !only.length || only.includes(p.i)), sheet = new OffscreenCanvas(cell * cols, cell * 2 * Math.ceil(all.length / cols)), s = sheet.getContext('2d')!, rows = []; s.font = '13px sans-serif'
     for (const [n, p] of all.entries()) {
-      const m = men[n % men.length], cam = view.camera; cam.position.fromArray(p.eye); cam.lookAt(p.at[0], p.at[1] + 1.1, p.at[2]); cam.updateMatrixWorld(true)
+      const m = men[p.i % men.length], cam = view.camera; cam.position.fromArray(p.eye); cam.lookAt(p.at[0], p.at[1] + 1.1, p.at[2]); cam.updateMatrixWorld(true)
       m.root.position.fromArray(p.at); m.root.rotation.y = p.yaw; for (let i = 0; i < 40; i++) m.update(1 / 60, cam.position); m.root.updateMatrixWorld(true)
       const size = Math.max(cell, Math.min(H, (2.6 / (2 * p.far * Math.tan((cam.fov * Math.PI) / 360))) * H)) | 0, x = Math.max(0, (W - size) >> 1), y = Math.max(0, (H - size) >> 1), bare = shoot(x, y, size, size)
       view.scene.add(m.root)
@@ -60,10 +60,10 @@ export async function popping(view: View, map: GameMap) {
       const r = view.renderer, px = new Float32Array(size * size * 4); r.setRenderTarget(flat); r.clear(); r.render(view.scene, cam); r.readRenderTargetPixels(flat, x, H - y - size, size, size, px); r.setRenderTarget(null); for (const [q, own] of kept) q.material = own
       const on = new Uint8Array(size * size); let many = 0; for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) if (px[((size - 1 - v) * size + u) * 4] > 60) { on[v * size + u] = 1; many++ }
       const pics = [1, 0].map(side => { m.join(side); return shoot(x, y, size, size) }); m.root.removeFromParent()
-      const row = { n, far: p.far, sun: p.sun, look: n % men.length, many, ...measure(on, size, bare, pics) }; rows.push(row)
+      const row = { n: p.i, far: p.far, sun: p.sun, look: p.i % men.length, many, ...measure(on, size, bare, pics) }; rows.push(row)
       for (const k of [0, 1]) {
         const c = new OffscreenCanvas(size, size); c.getContext('2d')!.putImageData(pics[k], 0, 0); const X = (n % cols) * cell, Y = Math.floor(n / cols) * cell * 2 + k * cell
-        s.drawImage(c, X, Y, cell - 2, cell - 2); s.fillStyle = '#000a'; s.fillRect(X, Y, 112, 16); s.fillStyle = '#fff'; s.fillText(k ? `apart ${row.sides.toFixed(0)}` : `${n}: ${p.far} m ${p.sun ? 'sun' : 'shade'} ${row.pop.toFixed(0)}`, X + 3, Y + 12)
+        s.drawImage(c, X, Y, cell - 2, cell - 2); s.fillStyle = '#000a'; s.fillRect(X, Y, 112, 16); s.fillStyle = '#fff'; s.fillText(k ? `apart ${row.sides.toFixed(0)}` : `${p.i}: ${p.far} m ${p.sun ? 'sun' : 'shade'} ${row.pop.toFixed(0)}`, X + 3, Y + 12)
       }
     }
     const blob = await sheet.convertToBlob({ type: 'image/jpeg', quality: 0.9 }), url = await new Promise<string>(ok => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.readAsDataURL(blob) })

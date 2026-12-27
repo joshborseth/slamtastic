@@ -46,6 +46,12 @@ GUNS = {
     # Slow, heavy and mechanical.
     'mauler': dict(crack=[(['L86', 'on_gun'], {}), (['L110A2', '1m_right'], dict(gap=1))], body=[(['L7A2', '1m_in_front'], dict(gap=1)), (['M1918', '0.1m'], {}), (['L110A2', '1m_right'], dict(gap=1))], air=[(['STDSGN', 'M1919'], dict(want=1)), (['BR AK47'], dict(start=0.9, want=1))],
         push=(145, 50, 0.022, 0.19, 1), goal=[-12, -1, 0, -1, -4, -6, -5, -7, -9, -16], decay=0.17, long=0.34, far=[(['L7A2', '50m'], dict(gap=1)), (['L110A2', '50m'], dict(gap=1)), (['XM8 Auto Distant'], dict(start=0.9, want=6, gap=0.06))], n=8, bite=3.0, airy=-7),
+    # Light and tight: a slap with a bright edge and little underneath.
+    'kestrel': dict(crack=[(['L85', 'on_gun'], {}), (['Tavor', '1m_left'], dict(gap=0.06, rise=1.6))], body=[(['Tavor', '1m_left'], dict(gap=0.06, rise=1.6)), (['L85', '1m_left'], dict(gap=0.06, rise=1.6))], air=[(['Assault Rifle - M4 - 03'], dict(want=2)), (['M4 Shots'], dict(start=9.8, want=2))],
+        push=(210, 88, 0.013, 0.11, -3), goal=[-22, -11, -5, -4, -2.5, -1, 0, -2.5, -6, -13], decay=0.12, long=0.28, far=[(['Tavor', '20m'], dict(gap=0.15)), (['L110A2', '50m'], dict(gap=1))], n=8, bite=2.3, airy=-9),
+    # Round and hollow: a bark from low in the throat, longer than the other light one.
+    'stiletto': dict(crack=[(['P90', '1m_left'], {}), (['Uzi_9mm_1m_right'], {})], body=[(['Uzi_9mm_1m_right'], {}), (['PPSh41', 'Firing'], dict(gap=0.05, want=6))], air=[(['MP5_Burst'], dict(want=2, gap=0.06)), (['SMG MP7A1'], dict(start=11.9, want=2, gap=0.08))],
+        push=(150, 62, 0.02, 0.15, 0), goal=[-19, -6, 0, 0, -1, -4.5, -6.5, -8, -11, -18], decay=0.13, long=0.29, far=[(['P90', '75m'], dict(gap=0.12)), (['Uzi_9mm_75m'], dict(gap=0.15))], n=8, bite=2.6, airy=-8),
 }
 def pool(list_, cut, seed):
     """All shots of all takes, in an order that alternates between takes."""
@@ -85,6 +91,8 @@ HUSH = {
     'ripsaw': (['gun_pistol_shot_silenced_04'], 0.1, [-16, -5, 0, -1, -4, -7, -9, -12, -17, -26]), 'hornet': (['gun_pistol_shot_silenced_04'], 0.075, [-24, -12, -4, 0, -2, -4, -7, -10, -14, -23]),
     'verdict': (['gun_silenced_sniper1_shot_01'], 0.2, [-8, 0, -1, -3, -6, -9, -11, -13, -17, -25]), 'anvil': (['gun_silenced_sniper1_shot_01'], 0.13, [-11, -1, 0, -2, -5, -9, -11, -13, -18, -27]),
     'breaker': (['gun_silenced_sniper1_shot_01'], 0.17, [-9, 0, 0, -1, -3, -7, -10, -13, -18, -27]), 'mauler': (['TRG_silencer_1m_right'], 0.11, [-12, -2, 0, -1, -4, -8, -9, -12, -17, -26]),
+    'kestrel': (['gun_pistol_shot_silenced_04'], 0.085, [-22, -10, -4, -2, -1, -3, -6, -9, -14, -24]), 'stiletto': (['gun_pistol_shot_silenced_04'], 0.09, [-18, -6, 0, 0, -3, -7, -10, -14, -19, -28]),
+    'sidekick': (['gun_pistol_shot_silenced_04'], 0.07, [-26, -14, -6, -1, 0, -2, -5, -8, -12, -21]),
 }
 def hushed():
     """The same guns with a suppressor. One set for our own hands and for others: without a bang there is little to tell apart."""

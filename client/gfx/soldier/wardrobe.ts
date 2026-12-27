@@ -1,8 +1,9 @@
 /** What each choice in a look is made of: which pieces, and which tiles of which sheet they need. */
 import type { Look } from '../../../shared/look.ts'
 import { breath } from '../breath.ts'
+import { spread } from '../spread.ts'
 import { HAIR } from './paint.ts'
-import { CORNER, joined, parts, piece, type Change } from './parts.ts'
+import { CORNER, fresh, joined, parts, piece, type Change } from './parts.ts'
 import { sheets } from './sheets.ts'
 
 /** Name of the tile, its sheet, and its quarter there. tools/soldiers puts the corners where these say. */
@@ -15,7 +16,6 @@ const HEADGEAR: Thing[] = [
   { names: [], tiles: [] }, { names: ['head1'], tiles: [ASSAULT] }, { names: ['head2'], tiles: [['h2', 8, 1]] }, { names: ['head3'], tiles: [['h3', 8, 2]] }, { names: ['head4'], tiles: [['e1', 7, 3]] },
   { names: ['head5'], tiles: [SOFT] }, { names: ['head6'], tiles: [SOFT] }, { names: ['head7'], tiles: [['s1', 10, 2]] }, { names: ['head8'], tiles: [['h8', 9, 0]] }, { names: ['head9'], tiles: [SOFT] },
 ]
-const JETS: Tile[] = [['p0', 9, 1], ['p1', 9, 2], ['p2', 9, 3]]
 const GOGGLES: Thing = { names: ['head1g'], tiles: [ASSAULT] }, SOFTS: Tile = ['m0', 10, 0], HARDS: Tile = ['m1', 10, 3]
 const MASKED: Thing[] = [
   { names: [], tiles: [] }, { names: ['mask1'], tiles: [SOFTS] }, { names: ['mask2'], tiles: [HARDS] }, { names: ['mask3'], tiles: [SOFTS] }, { names: ['mask4'], tiles: [HARDS] }, { names: ['mask5'], tiles: [SOFTS] }, { names: ['mask6'], tiles: [HARDS] }, GOGGLES,
@@ -47,20 +47,22 @@ function bent(face: number): Change {
     at[o] = x * k; at[o + 1] = y0 + y * k
   }
 }
+const BACKS: Thing[] = [{ names: [], tiles: [] }, { names: ['pack0'], tiles: [['p0', 9, 1]] }, { names: ['pack1'], tiles: [['p1', 9, 2]] }, { names: ['pack2'], tiles: [['p2', 9, 3]] }, { names: ['pack3'], tiles: [['p2', 9, 3]] }]
 export function outfit(look: Look) {
   const top = HEADGEAR[look.head], extra: Thing[] = [top]
   // The visor helmet covers the whole face. The assault helmet comes with goggles, unless something else is over the eyes.
   if (look.head !== 8) { extra.push(MASKED[look.mask]); if (look.head === 1 && ![4, 6, 7].includes(look.mask)) extra.push(GOGGLES) }
-  const names = [`kit${look.kit}`, `face${look.face}`, `pack${look.pack}`, ...extra.flatMap(e => e.names)], tiles: Tile[] = [...kit(look.kit), EXTRA[look.kit], face(look.face), JETS[look.pack], ...extra.flatMap(e => e.tiles)]
+  const back = BACKS[look.pack], names = [`kit${look.kit}`, `face${look.face}`, ...back.names, ...extra.flatMap(e => e.names)], tiles: Tile[] = [...kit(look.kit), EXTRA[look.kit], face(look.face), ...back.tiles, ...extra.flatMap(e => e.tiles)]
   return { names, tiles, over: extra.flatMap(e => e.names) }
 }
 /** Fetches everything a look needs. */
 export async function gather(look: Look) { await Promise.all(outfit(look).tiles.map(t => sheets.tile(...t))) }
 /** The whole soldier as one mesh, the colour of their skin, and how much paler or darker the hands have to be to go with it. */
-export async function dressed(look: Look) {
-  await parts; await breath()
-  // A cap's peak would go through the breather's glass, so it is turned round. Jetpacks sit on the back of whatever is worn.
-  const { names, over } = outfit(look), kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = look.mask === 6, out = (kit.back as number) - 0.176
-  const how: Record<string, Change | undefined> = { [head]: under(over, back), [CAP]: back ? behind : undefined, [HEADSET]: names.includes(HEADSET) ? bent(look.face) : undefined, [`pack${look.pack}`]: (at, i) => { at[i * 3 + 2] += out } }
-  return { ...joined(names.map(name => ({ name, change: how[name] }))), skin: b.map((x, i) => x / a[i]), tone: b, out }
+export async function dressed(look: Look) { await parts; await breath(); return spread.made(sewn(look)) }
+export function* sewn(look: Look) {
+  // A cap's peak would go through the breather's glass, so it is turned round. What is on the back sits on whatever is worn.
+  const { names, over } = outfit(look); for (const name of names) if (fresh(name)) { piece(name); yield }
+  const kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = look.mask === 6, out = (kit.back as number) - 0.176
+  const how: Record<string, Change | undefined> = { [head]: under(over, back), [CAP]: back ? behind : undefined, [HEADSET]: names.includes(HEADSET) ? bent(look.face) : undefined, [BACKS[look.pack].names[0]]: (at, i) => { at[i * 3 + 2] += out } }
+  return { ...yield* joined(names.map(name => ({ name, change: how[name] }))), skin: b.map((x, i) => x / a[i]), tone: b }
 }

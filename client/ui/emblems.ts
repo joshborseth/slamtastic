@@ -33,7 +33,7 @@ export const EMBLEMS = {
   skull: { name: 'Dead Calm', colours: ['#eae4d6', '#ff3b2f', '#15161a', '#ffffff'], layers: [
     ['a', 'M50 5C27 5 13 20 13 41C13 50 16 56 20 60L21 73L35 77L36 91L50 95Z', -1], ['k', 'M19 43L43 51L42 61L31 66L21 60Z', 1], ['b', 'M26 51L39 55.6L37.6 59L29 58.6Z', 1], ['k', 'M50 61L44.4 73L50 70.6Z', 1], ['k', bars([[42.4, 80, 2.2, 13], [49, 80, 2, 15], [55.4, 80, 2.2, 13]])],
   ] },
-  wolf: { name: 'Grey Wolf', colours: ['#7f93ad', '#ffd21f', '#10151d', '#eef4fb'], layers: [
+  wolf: { name: 'Gray Wolf', colours: ['#7f93ad', '#ffd21f', '#10151d', '#eef4fb'], layers: [
     ['a', 'M50 28L38 23L19 3L14 33L5 54L18 62L27 78L41 92L50 97Z', -1], ['k', 'M22 15L34 27L21 38Z', 1], ['w', 'M7 54L23 57L37 67L43 82L41 91L28 77L19 62Z', -1], ['w', 'M50 33L42 30L38 42L45 56L46 74L50 76Z', -1], ['k', 'M22 43L45 54L43 60L29 56Z', 1], ['b', 'M29 48.6L41 54.4L39.4 57L31 54.4Z', 1], ['k', 'M50 75L40 78L45 88L50 90Z', 1],
   ] },
   hawk: { name: 'Talon', colours: ['#f2ede2', '#ffb01f', '#1a120c', '#ffffff'], layers: [
@@ -105,12 +105,12 @@ export const EMBLEMS = {
   rounds: { name: 'Three Round', colours: ['#e6a83a', '#c65a2c', '#160e06', '#ffe2a0'], layers: [
     ['b', 'M20 6C12 18 9 28 9 38H20ZM50 2C42 14 39 24 39 34H50ZM80 6C72 18 69 28 69 38H80Z'], ['B', 'M20 6C28 18 31 28 31 38H20ZM50 2C58 14 61 24 61 34H50ZM80 6C88 18 91 28 91 38H80Z'], ['a', bars([[8, 41, 12, 46], [38, 37, 12, 50], [68, 41, 12, 46]])], ['A', bars([[20, 41, 12, 46], [50, 37, 12, 50], [80, 41, 12, 46]])], ['w', bars([[6, 90, 28, 6], [36, 90, 28, 6], [66, 90, 28, 6]])],
   ] },
-  reticle: { name: 'Dead Centre', colours: ['#ff2f3f', '#ffffff', '#120507', '#ffffff'], layers: [['a', ring(31, 38, 8, 82)], ['a', ring(31, 38, 98, 172)], ['a', ring(31, 38, 188, 262)], ['a', ring(31, 38, 278, 352)], ['b', 'M47 2H53L51.6 34H48.4ZM47 98H53L51.6 66H48.4ZM2 47V53L34 51.6V48.4ZM98 47V53L66 51.6V48.4Z'], ['a', 'M50 40L60 50L50 60L40 50Z']] },
+  reticle: { name: 'Dead Center', colours: ['#ff2f3f', '#ffffff', '#120507', '#ffffff'], layers: [['a', ring(31, 38, 8, 82)], ['a', ring(31, 38, 98, 172)], ['a', ring(31, 38, 188, 262)], ['a', ring(31, 38, 278, 352)], ['b', 'M47 2H53L51.6 34H48.4ZM47 98H53L51.6 66H48.4ZM2 47V53L34 51.6V48.4ZM98 47V53L66 51.6V48.4Z'], ['a', 'M50 40L60 50L50 60L40 50Z']] },
   eye: { name: 'Lookout', colours: ['#f3eee4', '#19b5a5', '#0a1f1d', '#ffcf33'], layers: [
     ['w', rays(12, 27, 48, 0)], ['W', rays(12, 27, 48, 1)], ['k', disc(33)], ['a', 'M12 50C24 30 38 24 50 24C62 24 76 30 88 50C76 70 62 76 50 76C38 76 24 70 12 50Z'], ['b', disc(20)], ['B', 'M50 30A20 20 0 0 1 50 70Z'], ['k', disc(10)], ['a', disc(4.4, 44, 43)],
   ] },
-  jet: { name: 'Jump Jet', colours: ['#dfe5ea', '#ff5a1f', '#12161b', '#ffd21f'], layers: [
-    ['a', 'M36 4C26 4 20 12 20 24V58H46V24C46 12 44 6 36 4Z', -1], ['A', 'M20 40H46V46H20Z', 1], ['k', bars([[46, 18, 8, 8], [46, 36, 8, 8]])], ['A', 'M24 58H42L46 66H20Z', 1], ['b', 'M22 68H44L40 82L33 99L26 82Z', 1], ['w', 'M27 68H39L33 86Z', 1], ['b', 'M12 22L20 28V50L8 60Z', -1],
+  tilt: { name: 'Full Tilt', colours: ['#dfe5ea', '#ff5a1f', '#12161b', '#ffd21f'], layers: [
+    ['a', 'M40 8H60L94 50H74Z'], ['A', 'M74 50H94L60 92H40Z'], ['b', 'M20 22H36L58 50H42Z'], ['B', 'M42 50H58L36 78H20Z'], ['w', 'M4 34H13L25 50H16Z'], ['W', 'M16 50H25L13 66H4Z'],
   ] },
   wings: { name: 'Airborne', colours: ['#f3eee4', '#ffb01f', '#0d1a2b', '#ffffff'], layers: [
     ['a', 'M44 40L4 18L10 36L18 38L16 47L25 48L24 57L33 57L34 66L46 64Z', -1], ['k', 'M12 30L40 46L40 49L16 38ZM22 42L42 54L42 57L24 49Z', 1], ['b', 'M50 14L36 20V46C36 60 42 70 50 78Z', -1], ['k', star(5, 4.4, 11, 50, 40)],
@@ -122,7 +122,7 @@ export const EMBLEMS = {
   peak: { name: 'High Ground', colours: ['#dfe9f2', '#ff6a3a', '#101b2a', '#ffb98a'], layers: [
     ['b', disc(30, 50, 36)], ['w', bars([[14, 44, 72, 2.6]])], ['a', 'M50 18L22 64L50 70Z'], ['A', 'M50 18L78 64L50 70Z'], ['k', 'M4 92L30 49.6L34 62L42 52L44 70L50 60V92Z'], ['k', 'M96 92L69 48.4L64 60L56 50L55 66L50 60V92Z'],
   ] },
-  ring: { name: 'Through The Ring', colours: ['#ff7a1f', '#ffe08a', '#1b0c03', '#ffffff'], layers: [
+  core: { name: 'Core Runner', colours: ['#ff7a1f', '#ffe08a', '#1b0c03', '#ffffff'], layers: [
     ['A', 'M50 60C24 60 4 67 4 77S24 96 50 96S96 87 96 77S76 60 50 60ZM50 69C67 69 82 72.6 82 77S67 85 50 85S18 81.4 18 77S33 69 50 69Z'], ['b', 'M50 10L76 25V55L50 70L24 55V25Z'], ['w', 'M50 10L76 25L50 40L24 25Z'], ['B', 'M76 25V55L50 70V40Z'], ['k', 'M50 24L62 31V49L50 56L38 49V31Z'], ['a', 'M50 30L56.6 34V46L50 50L43.4 46V34Z'],
     ['a', 'M4 77C4 87 24 96 50 96S96 87 96 77C94 83 75 87 50 87S6 83 4 77Z'],
   ] },
@@ -139,7 +139,7 @@ export const EMBLEMS = {
   gem: { name: 'Hard Cut', colours: ['#4fe3ff', '#b7f6ff', '#04232e', '#ffffff'], layers: [
     ['a', 'M22 12L4 36L50 94L30 36Z'], ['b', 'M22 12L30 36H50V12Z'], ['w', 'M22 12L4 36H30Z'], ['b', 'M30 36L50 94V36Z'], ['a', 'M50 12V36H70L78 12Z'], ['A', 'M50 36V94L70 36Z'], ['a', 'M78 12L96 36H70Z'], ['A', 'M96 36L50 94L70 36Z'],
   ] },
-  turbine: { name: 'Spool Up', colours: ['#aeb9c4', '#ff5a1f', '#0f1317', '#ffffff'], layers: [
+  wheel: { name: 'Rotation', colours: ['#aeb9c4', '#ff5a1f', '#0f1317', '#ffffff'], layers: [
     ['b', ring(42, 48)], ['k', disc(42)], ...[0, 45, 90, 135, 180, 225, 270, 315].flatMap((r): Layer[] => [['a', 'M50 50L47 12C58 9 66 12 70 18Z', { r }], ['A', 'M50 50L60 12.6C64 14 68 15 70 18Z', { r }]]), ['k', disc(12)], ['b', disc(8)],
   ] },
 } satisfies Record<string, Emblem>
@@ -179,3 +179,5 @@ export function emblem(id: EmblemId | Emblem, size: number, colours?: readonly s
   paint(c.getContext('2d')!, id, 0, 0, size, colours, line)
   return c
 }
+/** A faction as it stands in a match: white like its name, with only a stroke of the colour its side has for the reader. Whoever plays for Redline is blue, and a blue "Redline" reads like a mistake. */
+export const crest = (team: number, size: number, side: string) => emblem(team ? 'redline' : 'vanguard', size, ['#f4f1ea', side, '#0b0c0f', '#ffffff'])

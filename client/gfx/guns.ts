@@ -4,13 +4,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { camoOf, type Look, type Paint } from '../../shared/look.ts'
 import { keep } from './free.ts'
 import { gunskin, holdCamos, picture, type Sheets } from './gunskin.ts'
+import { spread } from './spread.ts'
 import { press } from './squeeze.ts'
 import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
-import { SIGHTS, splinter, widened, type Sight } from './widen.ts'
+import { glazed, SIGHTS, splinter, widened, type Sight } from './widen.ts'
 import { again } from '../file.ts'
 
-export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler'] as const
-export const GUN_NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
+export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler', 'kestrel', 'stiletto'] as const
+export { GUN_NAMES } from '../../shared/arsenal.ts'
 export type Mark = 'eye' | 'muzzle' | 'grip' | 'fore' | 'eject' | 'well' | 'bolt'
 /** Where parts of a kit go: on the rail, where the barrel ends, under the fore end and beside it. */
 export type Seat = 'rail' | 'nose' | 'under' | 'side'
@@ -21,7 +22,8 @@ type Step = { part: string; of: [number, number]; by?: [number, number, number];
 export type Shapes = Map<string, THREE.BufferGeometry>
 /** What can come off a gun: which part it is drawn with, and where in its list of corners. */
 export type Loose = Record<string, { part: string; at: number; n: number }>
-type Kit = { parts: Shapes; at: Record<string, THREE.Vector3>; moves: Record<string, Step[]>; ride: Record<string, string>; loose: Loose; sheets: Sheets }
+type Form = { parts: Shapes; at: Record<string, THREE.Vector3>; moves: Record<string, Step[]>; ride: Record<string, string>; loose: Loose }
+type Kit = Form & { sheets: Sheets }
 
 const loader = new GLTFLoader()
 const kits = new Map<string, Promise<Kit>>()
@@ -31,14 +33,31 @@ function kit(file: string, far: boolean) {
   const key = far ? `${file}_far` : file
   let p = kits.get(key)
   if (p) { kits.delete(key); kits.set(key, p); return p }
-  kits.set(key, (p = Promise.all([again(() => loader.loadAsync(`/guns/${key}.glb`)), picture(`/guns/${key}_base.webp`, 'colour'), picture(`/guns/${key}_nor.webp`, 'slope'), picture(`/guns/${key}_arm.webp`, 'data')]).then(([g, base, nor, arm]) => {
-    const { at, moves, ride, loose = {} } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Kit, 'moves' | 'ride' | 'loose'>
-    return { parts: shapes(g, far ? undefined : SIGHTS[file]), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride, sheets: { base, nor, arm } }
-  }).catch(e => { kits.delete(key); throw e })))
+  kits.set(key, (p = Promise.all([form(key), picture(`/guns/${key}_base.webp`, 'colour'), picture(`/guns/${key}_nor.webp`, 'slope'), picture(`/guns/${key}_arm.webp`, 'data')]).then(([f, base, nor, arm]) => ({ ...f, sheets: { base, nor, arm } })).catch(e => { kits.delete(key); throw e })))
   void tidy()
   return p
 }
-const shapes = (g: { scene: THREE.Group }, sight?: Sight): Shapes => new Map(g.scene.children.map(o => [(o.userData.name as string) ?? o.name, unpack(o as THREE.Mesh, sight)]))
+/** The light ones stay, so whoever needs only the shape does not wait for the pictures on it. */
+const forms = new Map<string, Promise<Form>>()
+function form(key: string) {
+  const far = key.endsWith('_far'); let p = forms.get(key); if (p) return p
+  p = again(() => loader.loadAsync(`/guns/${key}.glb`)).then(async g => {
+    const { at, moves, ride, loose = {} } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Form, 'moves' | 'ride' | 'loose'>
+    return { parts: await shapes(g, far ? undefined : SIGHTS[key]), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride }
+  })
+  if (far) forms.set(key, (p = p.catch(e => { forms.delete(key); throw e })))
+  return p
+}
+/** A light gun as it is at rest, in one colour. Its shapes belong to all. */
+export async function bare(id: number, colour: THREE.Material) {
+  const all = new THREE.Group(); for (const [name, g] of (await form(`${GUN_FILES[id]}_far`)).parts) if (name !== 'shell') all.add(new THREE.Mesh(g, colour))
+  return all
+}
+async function shapes(g: { scene: THREE.Group }, sight?: Sight): Promise<Shapes> {
+  const all = g.scene.children as THREE.Mesh[], work = function* () { for (const m of all) yield* unpack(m, sight) }
+  await spread.whole(work())
+  return new Map(all.map(m => [called(m), m.geometry]))
+}
 /** For parts that go on guns (kit3d.ts): loads them, and says from when to when somebody holds them. */
 export const bring = kit
 export const stay = (file: string, far: boolean) => { const key = far ? `${file}_far` : file; users.set(key, (users.get(key) ?? 0) + 1) }
@@ -50,20 +69,28 @@ export function magazines(id: number) {
   if (!p) others.set(id, (p = again(() => loader.loadAsync(`/guns/${GUN_FILES[id]}_mags.glb`)).then(g => shapes(g)).catch(e => { others.delete(id); throw e })))
   return p
 }
-/** Places come as short numbers to load quickly. Everyone else expects metres. */
-function unpack(m: THREE.Mesh, sight?: Sight) {
+/** Places come as short numbers to load quickly. Everyone else expects metres. Hands back every few milliseconds, for a whole gun may arrive in the middle of a match. */
+function* unpack(m: THREE.Mesh, sight?: Sight) {
   const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), k = m.scale.x, v = new THREE.Vector3()
-  for (let i = 0; i < from.count; i++) { v.set(from.getX(i) * k, from.getY(i) * k, from.getZ(i) * k); if (sight) widened(sight, v, m.name !== 'body'); to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z }
+  for (let i = 0; i < from.count; i++) { v.set(from.getX(i) * k, from.getY(i) * k, from.getZ(i) * k); if (sight) widened(sight, v, m.name !== 'body'); to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z; if (i % 1024 === 1023) yield }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3))
-  if (sight?.fold && m.name === 'body') g.setIndex(clean(sight, g))
-  g.computeBoundingSphere(); g.computeBoundingBox()
-  if (/(^|[.])(glass|back)$/.test((m.userData.name as string) ?? m.name)) round(g)
-  return keep(g)
+  if (sight?.fold && m.name === 'body') { yield; g.setIndex(new THREE.BufferAttribute(yield* clean(sight, to, g.index!.array as Uint16Array), 1)) }
+  if (sight?.rim && (m.name === 'lens' || m.name === 'pane')) { m.geometry = keep(glazed(sight, g, m.name === 'pane')); return }
+  yield; g.computeBoundingSphere(); g.computeBoundingBox()
+  if (/(^|[.])(glass|back)$/.test(called(m))) round(g)
+  keep(g)
 }
+const called = (m: THREE.Object3D) => (m.userData.name as string) ?? m.name
 /** The corners without what is left standing in the window of a torn sight. What goes shrinks to a point and keeps its place in the list, for `loose` counts by it. */
-function clean(sight: Sight, g: THREE.BufferGeometry) {
-  const p = g.attributes.position, all = [...g.index!.array], c = [0, 1, 2].map(() => new THREE.Vector3()), v = new THREE.Vector3()
-  for (let t = 0; t < all.length; t += 3) { for (const j of [0, 1, 2]) c[j].fromBufferAttribute(p, all[t + j]); if ([0, 1, 2].some(j => splinter(sight, c[j]) || splinter(sight, v.lerpVectors(c[j], c[(j + 1) % 3], 0.5)))) all[t + 1] = all[t + 2] = all[t] }
+function* clean(sight: Sight, p: Float32Array, was: Uint16Array | Uint32Array) {
+  let seen = 0; const all = was.slice(), [near, far] = sight.z, c = [0, 1, 2].map(() => new THREE.Vector3()), v = new THREE.Vector3()
+  for (let t = 0; t < all.length; t += 3) {
+    // Most of a gun is nowhere near its sight.
+    const a = p[all[t] * 3 + 2], b = p[all[t + 1] * 3 + 2], d = p[all[t + 2] * 3 + 2]; if ((a < near && b < near && d < near) || (a > far && b > far && d > far)) continue
+    if (!(++seen % 256)) yield
+    for (const j of [0, 1, 2]) c[j].fromArray(p, all[t + j] * 3)
+    if ([0, 1, 2].some(j => splinter(sight, c[j]) || splinter(sight, v.lerpVectors(c[j], c[(j + 1) % 3], 0.5)))) all[t + 1] = all[t + 2] = all[t]
+  }
   return all
 }
 /** Tells every corner of a scope's lenses where it lies on its own round, -1 to 1, so a flat disc can be drawn as a bulging one. */
@@ -160,13 +187,13 @@ export async function stock(looks: Paint[], hands: number[], begun: Promise<void
 }
 
 /** One mesh, one skin: for what comes in one piece. */
-async function single(file: string, look: Pick<Look, 'gun' | 'gunCamo'>, layer: number) {
+async function single(file: string, look: Pick<Look, 'gun' | 'gunCamo'>, layer: number, part = 'body') {
   users.set(file, 1)
-  const k = await kit(file, false), root = new THREE.Group(), skin = await gunskin(k.sheets, look, !!layer), m = new THREE.Mesh(k.parts.get('body')!, skin)
+  const k = await kit(file, false), root = new THREE.Group(), skin = await gunskin(k.sheets, look, !!layer), m = new THREE.Mesh(k.parts.get(part)!, skin)
   m.layers.set(layer); m.castShadow = m.receiveShadow = true; root.add(m)
   return { root, at: k.at, skin }
 }
 /** The knife: the handle is in the fist, the blade points to -z with its edge down. */
 export async function knife3D(look: Pick<Look, 'gun' | 'gunCamo'>, layer = 0) { const { root, at, skin } = await single('knife', look, layer); return { root, tip: at.tip, skin } }
-/** The grenade: it stands upright about the middle of the fist, and lights up at `band`. */
-export async function grenade3D(layer = 0) { const { root, at, skin } = await single('grenade', { gun: '#3b4149', gunCamo: 0 }, layer); return { root, band: at.band, skin } }
+/** What is thrown, and the needle, by name: the frag has a sheet of its own, the others share one. `at` says where something on it burns. See things/equipment.ts. */
+export const gear3D = (name: string, layer = 0) => single(name === 'frag' ? 'grenade' : 'gear', { gun: '#3b4149', gunCamo: 0 }, layer, name === 'frag' ? 'body' : name)

@@ -1,0 +1,134 @@
+/// Where people come back: the rule at the top of spawns.blood, sentence by sentence.
+namespace slam
+
+/// Two ends 60 metres apart with two places each, two in the middle of the sides, a hill in the middle, and a wall across the map on either side of it that hides the ends from each other.
+fn two_ends() -> Vec<Spot> {
+    [
+        spot_of(1, 0, -30.0, 0.0, -10.0, 0.0, 1.0, 1.0, 1.0), spot_of(1, 0, -30.0, 0.0, 10.0, 0.0, 1.0, 1.0, 1.0)
+        spot_of(1, 1, 30.0, 0.0, -10.0, 0.0, 1.0, 1.0, 1.0), spot_of(1, 1, 30.0, 0.0, 10.0, 0.0, 1.0, 1.0, 1.0)
+        spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0), spot_of(5, 0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    ]
+}
+fn walled() -> Vec<u32> {
+    packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), box_of(-25.0, 0.0, -40.0, -24.0, 5.0, 40.0), box_of(24.0, 0.0, -40.0, 25.0, 5.0, 40.0)], [], 0, -100.0)
+}
+/// Player 0 is down, his three are too, and so is everybody else until somebody is stood somewhere.
+fn all_down() -> Vec<Player> {
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    for i in 0..SEATS {
+        ps[i].active = 1
+        ps[i].alive = 0
+        ps[i].team = (i % 2).to_u32()
+        ps[i].x = 0.0
+        ps[i].z = 45.0
+    }
+    ps
+}
+fn stood(mut ps: [Player], i: u64, x: f32, z: f32) {
+    ps[i].alive = 1
+    ps[i].x = x
+    ps[i].z = z
+}
+/// Which of the places player 0 comes back at in most of twenty tries, by its x. 99 when it is not always the same end.
+fn end_for(mode: u32, ps: [Player]) -> f32 {
+    let w = walled()
+    let spots = two_ends()
+    let x: f32 = 0.0
+    for k in 0u32..20 {
+        let m = match_of(mode)
+        m.tick = k * 17
+        let (s, _) = come_back(m, ps, spots, open(w), 0)
+        if x != 0.0 && x != spots[s].x { return 99.0 }
+        x = spots[s].x
+    }
+    x
+}
+
+test "Hardpoint: a side comes back at its own end, also when the others have the hill" {
+    let ps = all_down()
+    assert end_for(M_ZONE, ps) == -30.0
+    stood(mut ps, 1, 0.0, 0.0)
+    stood(mut ps, 3, 2.0, 1.0)
+    assert end_for(M_ZONE, ps) == -30.0
+}
+
+test "Hardpoint: somebody out in front of the places turns the map round, and one of ours nearer than them does not let it" {
+    let ps = all_down()
+    stood(mut ps, 1, 0.0, 0.0)
+    stood(mut ps, 3, -17.0, 0.0)
+    assert end_for(M_ZONE, ps) == 30.0
+    stood(mut ps, 2, -29.0, 0.0)
+    assert end_for(M_ZONE, ps) == -30.0
+}
+
+test "Hardpoint: one anchor holds an end for the others, but not from the hill" {
+    let ps = all_down()
+    stood(mut ps, 2, 29.0, 0.0)
+    // At the far end, with an enemy on the way to our own: everybody comes to him.
+    stood(mut ps, 1, -10.0, 0.0)
+    assert end_for(M_ZONE, ps) == 30.0
+    // Without him the own end is still the better one.
+    stood(mut ps, 2, 3.0, 0.0)
+    assert end_for(M_ZONE, ps) == -30.0
+}
+
+test "Control and Overload: nobody ever leaves their own end" {
+    for mode in [M_CTRL, M_DUNK] {
+        let ps = all_down()
+        stood(mut ps, 1, -17.0, 0.0)
+        stood(mut ps, 3, -20.0, 8.0)
+        stood(mut ps, 2, 29.0, 0.0)
+        assert end_for(mode, ps) == -30.0
+        // Of its two places it is the one that is not blocked.
+        let spots = two_ends()
+        stood(mut ps, 1, -17.0, 14.0)
+        ps[3].alive = 0
+        let w = walled()
+        let (s, shut) = come_back(match_of(mode), ps, spots, open(w), 0)
+        assert s == 0 && !shut
+    }
+}
+
+test "nobody comes back within 12 metres of an enemy or before their eyes: they wait for a place to open, two seconds at the most" {
+    let w = walled()
+    let spots = two_ends()
+    let m = match_of(M_CTRL)
+    let ps = all_down()
+    // One enemy behind the wall with them, between the two places: both are shut.
+    stood(mut ps, 1, -31.0, 0.0)
+    let ev: Vec<Event> = [none() for _ in 0..8]
+    let log: Vec<u32> = [0]
+    ps[0].spawn_t = -0.5
+    assert !place(m, mut ps, spots, open(w), 0, mut ev, mut log) && ps[0].alive == 0 && log[0] == 0
+    // He goes, and the door is open.
+    stood(mut ps, 1, 10.0, 0.0)
+    assert place(m, mut ps, spots, open(w), 0, mut ev, mut log) && ps[0].alive == 1 && ps[0].x == -30.0
+    // He stays: after two seconds the better of two bad places has to do.
+    ps[0].alive = 0
+    ps[0].spawn_t = -2.1
+    stood(mut ps, 1, -31.0, -4.0)
+    assert place(m, mut ps, spots, open(w), 0, mut ev, mut log) && ps[0].alive == 1 && ps[0].z == 10.0
+}
+
+test "a life in Control is only gone once somebody is really back" {
+    let w = walled()
+    let spots = two_ends()
+    let zones: Vec<Spot> = [spots[0], spots[1], spots[2], spots[3], spot_of(9, 0, -8.0, 0.0, 0.0, 0.0, 3.0, 3.0, 3.0), spot_of(9, 1, 8.0, 0.0, 0.0, 0.0, 3.0, 3.0, 3.0)]
+    let m = match_of(M_CTRL)
+    let ps = all_down()
+    for i in 1..SEATS { ps[i].spawn_t = 99.0 }
+    stood(mut ps, 1, -31.0, 0.0)
+    let pr: Vec<Proj> = [nothing()]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    for _ in 0..60 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, zones, open(w), mut ev, mut log)
+    }
+    assert ps[0].alive == 0 && m.lives_a == LIVES
+    ps[1].x = 10.0
+    log[0] = 0
+    rules(mut m, mut ps, mut pr, keys, zones, open(w), mut ev, mut log)
+    assert ps[0].alive == 1 && m.lives_a == LIVES - 1
+}

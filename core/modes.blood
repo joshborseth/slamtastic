@@ -3,13 +3,14 @@ namespace slam
 
 const RADIUS: f32 = 0.9
 const PASS_RADIUS: f32 = 1.9
-const PLANT: f32 = 4.0
-const DEFUSE: f32 = 5.0
-const FUSE_TIME: f32 = 40.0
-const ZONE_TIME: f32 = 60.0
 const CORE_LOCK: f32 = 4.0
 const OT_CORE_LOCK: f32 = 3.0
 const SPAWN_HOLD_MAX: f32 = 10.0
+/// How long a core lies where it fell before it goes home, and how long somebody may still run with it once the time is up.
+pub const CORE_LIES: f32 = 10.0
+const LAST_RUN: f32 = 10.0
+/// For how long a level overtime goes on after its time, in seconds. Whoever plays scores within that.
+const LAST_WORD: f32 = 300.0
 
 /// Minimum respawn wait in seconds for each mode before a player may come back.
 pub fn spawn_wait(mode: u32, dummy: u32) -> f32 {
@@ -17,6 +18,7 @@ pub fn spawn_wait(mode: u32, dummy: u32) -> f32 {
     else if mode == M_FUSE { 9999.0 }
     else if mode == M_ZONE { 1.5 }
     else if mode == M_DUNK { 2.5 }
+    else if mode == M_CTRL { 4.0 }
     // A kill has to leave a gap in their line for a moment.
     else if mode == M_TEAM { 2.0 }
     else { 1.0 }
@@ -28,29 +30,34 @@ pub fn dress(mut p: Player) {
     p.vz = 0.0
     p.height = 1.8
     p.ground = 1
-    p.wall = 0
-    p.wall_t = 0.0
-    p.wall_lock = 0.0
-    p.wall_y = 1000.0
     p.slide_t = 0.0
     p.slide_cd = 0.0
     p.mantle_t = 0.0
     p.coyote = 0.0
-    p.boost = 1.0
-    p.jet = 0
+    p.slid = 0
+    p.loose = 0.0
+    p.burst = 1.0
+    p.tired = 0.0
+    p.knees = 0.0
     p.kick_p = 0.0
     p.kick_y = 0.0
     p.ads = 0.0
     p.sprint = 0.0
     p.slot = 0
     p.ammo_a = fit(p.main, p.kit).mag
-    p.ammo_b = gun(SIDEARM).mag
+    p.ammo_b = if p.second == NO_GUN { 0 } else { fit(p.second, p.kit_b).mag }
     p.fire_cd = 0.0
+    p.bolt_t = 0.0
     p.reload_t = 0.0
     p.swap_t = 0.3
     p.melee_t = 0.0
-    p.nades = 1
+    p.nades = p.nades_of
     p.nade_t = 0.0
+    p.tacs = p.tacs_of
+    p.tac_t = 0.0
+    p.stun_t = 0.0
+    p.stim_t = 0.0
+    p.back_t = 0.0
     p.want = 0
     p.want_t = 0.0
     p.hp = 100.0
@@ -59,126 +66,19 @@ pub fn dress(mut p: Player) {
     p.carry = 0
     p.work = 0.0
     p.hurt_by = 0
-    p.zip = 0
-    p.zip_near = 0
-    p.zip_lock = 0.0
     p.wet = 0.0
     p.deep_t = 0.0
     p.jam_t = 0.0
     p.hop_t = 0.0
     p.jolt_p = 0.0
     p.jolt_y = 0.0
+    p.sore_p = 0.0
+    p.sore_y = 0.0
     p.rest_t = 0.0
     p.jump_t = 0.0
     p.cook = 0.0
     p.fell = 0
     p.cut = 0
-}
-
-/// How bad it is to come back at `q` with enemy `o` about: how near he is, whether he looks upon it now, and whether he will in a second.
-fn threat(o: Player, q: Spot, w: World) -> f32 {
-    let d = len2(o.x - q.x, o.z - q.z)
-    let much = if d < 10.0 { 90.0 } else { 300.0 / d }
-    if d > 75.0 { return much }
-    // Far away it matters less, and behind his back less still.
-    let near = cap(1.35 - d / 55.0, 0.45, 1.0)
-    let front = ((o.x - q.x) * std.f32.sin(o.yaw) + (o.z - q.z) * std.f32.cos(o.yaw)) / hi(d, 0.1)
-    let eye = o.y + o.height - 0.14
-    if sees(w, o.x, eye, o.z, q.x, q.y + 1.65, q.z) || sees(w, o.x, eye, o.z, q.x, q.y + 1.0, q.z) { return much + near * (if front > 0.5 { 66.0 } else { 54.0 }) }
-    let x = o.x + o.vx * 1.1
-    let z = o.z + o.vz * 1.1
-    if sees(w, x, eye, z, q.x, q.y + 1.4, q.z) { much + near * (if front > 0.5 { 26.0 } else { 14.0 }) } else { much }
-}
-
-/// The safest spot: out of the enemy's sight and far from him, near friends, and on the team's own side for as long as that will do.
-fn safest(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
-    let me = ps[i]
-    let best: f32 = -100000.0
-    let pick: u64 = 0
-    let open = m.mode != M_FUSE && m.phase == 1
-    let half: u32 = if m.mode == M_FUSE { if me.team == m.attack { 0 } else { 1 } } else { me.team }
-    for s in 0..spots.len() {
-        let q = spots[s]
-        if q.kind != (if m.mode == M_FUSE { 6 } else { 1 }) { continue }
-        let v = dice(m.tick * 31 + s.to_u32() * 7 + m.seed) * 4.0
-        if q.team == half { v += if !open { 1000.0 } else if m.mode == M_DUNK { 40.0 } else { 28.0 } }
-        // Not where they just fell.
-        if open && len2(me.x - q.x, me.z - q.z) < 13.0 { v -= 12.0 }
-        for j in 0..SEATS {
-            let o = ps[j]
-            if j == i || o.active == 0 || o.alive == 0 { continue }
-            let d = len2(o.x - q.x, o.z - q.z)
-            if d < 1.3 { v -= 500.0 }
-            if o.team == me.team && d < 16.0 { v += 5.0 }
-        }
-        if open {
-            for j in 0..SEATS {
-                if v <= best { break }
-                if ps[j].active == 1 && ps[j].alive == 1 && ps[j].team != me.team { v -= threat(ps[j], q, w) }
-            }
-        }
-        if v > best {
-            best = v
-            pick = s
-        }
-    }
-    pick
-}
-
-/// Puts a player back into the match.
-pub fn place(m: Match, mut ps: [Player], spots: [Spot], w: World, i: u64, mut ev: [Event], mut log: [u32]) {
-    let open = m.mode != M_FUSE && m.phase == 1
-    let q = spots[if open && m.mode == M_TEAM { behind(m, ps, spots, w, i) } else { safest(m, ps, spots, w, i) }]
-    let me = ps[i]
-    dress(mut me)
-    me.x = q.x
-    me.y = q.y
-    me.z = q.z
-    me.yaw = face_goal(m, spots, w, q)
-    me.pitch = 0.0
-    me.spawn_t = 0.0
-    me.safe_t = if open { 0.6 } else { 0.0 }
-    ps[i] = me
-    say(mut ev, mut log, at(E_SPAWN, i.to_u32(), 0, 0, q.x, q.y, q.z))
-}
-
-fn open_way(w: World, q: Spot, yaw: f32) -> bool {
-    let y = q.y + 1.62
-    for k in 0..3 {
-        let a = yaw + (k.to_f32() - 1.0) * 0.25
-        let h = cast(w, q.x, y, q.z, 0.0 - std.f32.sin(a), 0.0, 0.0 - std.f32.cos(a), 4.5, CLIP)
-        if h.hit == 1 && h.t < 4.5 { return false }
-    }
-    true
-}
-
-/// Turns a returning player toward the active zone or core when that way is clear.
-fn face_goal(m: Match, spots: [Spot], w: World, q: Spot) -> f32 {
-    if m.mode != M_ZONE && m.mode != M_DUNK { return q.yaw }
-    let tx: f32 = 0.0
-    let tz: f32 = 0.0
-    if m.mode == M_ZONE {
-        let z = spots[find(spots, 2, m.zone)]
-        tx = z.x
-        tz = z.z
-    } else if m.phase == 1 {
-        tx = m.thing_x
-        tz = m.thing_z
-    } else {
-        let b = spots[find(spots, 5, 0)]
-        tx = b.x
-        tz = b.z
-    }
-    let dx = tx - q.x
-    let dz = tz - q.z
-    if len2(dx, dz) < 2.0 { return q.yaw }
-    let goal = std.f32.atan2(0.0 - dx, 0.0 - dz)
-    if open_way(w, q, goal) { return goal }
-    if open_way(w, q, goal + 0.4) { return goal + 0.4 }
-    if open_way(w, q, goal - 0.4) { return goal - 0.4 }
-    if open_way(w, q, goal + 0.8) { return goal + 0.8 }
-    if open_way(w, q, goal - 0.8) { return goal - 0.8 }
-    q.yaw
 }
 
 fn find(spots: [Spot], kind: u32, nth: u32) -> u64 {
@@ -286,9 +186,9 @@ pub fn begin(mut m: Match, mut ps: [Player], mut pr: [Proj], spots: [Spot], w: W
             ps[i].alive = 0
         }
     }
-    for i in 0..SEATS { if ps[i].active == 1 && ps[i].dummy == 0 { place(m, mut ps, spots, w, i, mut ev, mut log) } }
+    for i in 0..SEATS { if ps[i].active == 1 && ps[i].dummy == 0 { let _ = place(m, mut ps, spots, w, i, mut ev, mut log) } }
     if m.mode == M_FUSE {
-        m.clock = 90.0
+        m.clock = ROUND
         m.thing = 2
         m.thing_by = 99
         m.worker = 99
@@ -308,6 +208,15 @@ pub fn begin(mut m: Match, mut ps: [Player], mut pr: [Proj], spots: [Spot], w: W
         }
     }
     if m.mode == M_DUNK { ball_home(mut m, spots, 0.0, mut ev, mut log) }
+    if m.mode == M_CTRL {
+        m.clock = ROUND
+        m.cap_a = 0.0
+        m.cap_b = 0.0
+        m.at_a = 3
+        m.at_b = 3
+        m.lives_a = LIVES
+        m.lives_b = LIVES
+    }
     say(mut ev, mut log, at(E_ROUND, m.round, m.attack, 0, 0.0, 0.0, 0.0))
 }
 
@@ -320,29 +229,39 @@ fn round_won(mut m: Match, team: u32, why: u32, mut ev: [Event], mut log: [u32])
     say(mut ev, mut log, at(E_SCORE, team, 99, why, 0.0, 0.0, 0.0))
 }
 
+/// The match is over. An Overload that is level after overtime goes to the side that has carried the core farther in it.
 fn finish(mut m: Match, mut ev: [Event], mut log: [u32]) {
     m.phase = 3
     m.phase_t = 0.0
-    m.winner = if m.score_a > m.score_b { 0 } else if m.score_b > m.score_a { 1 } else { 2 }
+    m.winner = if m.score_a > m.score_b { 0 } else if m.score_b > m.score_a { 1 } else if m.cap_a > m.cap_b { 0 } else if m.cap_b > m.cap_a { 1 } else { 2 }
     say(mut ev, mut log, at(E_OVER, m.winner, 0, 0, 0.0, 0.0, 0.0))
 }
 
+/// The hill moves on. They always come in the same order, so everybody can be at the next one before it opens.
+fn next_hill(mut m: Match, spots: [Spot], mut ev: [Event], mut log: [u32]) {
+    m.zone = (m.zone + 1) % count(spots, 2)
+    m.zone_t = HILL
+    m.zone_acc = 0.0
+    m.zone_team = 3
+    m.zone_last = 3
+    let q = spots[find(spots, 2, m.zone)]
+    say(mut ev, mut log, at(E_ZONE, m.zone, 0, 0, q.x, q.y, q.z))
+}
+
+/// Hardpoint: a point for every whole second a side has the hill to itself, down to the last one before it moves. While both are in it nobody scores, and what a side
+/// had of a second waits. Whoever takes the hill from the others begins a second of their own.
 fn zone_rules(mut m: Match, mut ps: [Player], spots: [Spot], mut ev: [Event], mut log: [u32]) {
     m.zone_t -= DT
-    if m.zone_t <= 0.0 {
-        m.zone = (m.zone + 1) % count(spots, 2)
-        m.zone_t = ZONE_TIME
-        m.zone_acc = 0.0
-        m.zone_team = 3
-        m.zone_last = 3
-        let q = spots[find(spots, 2, m.zone)]
-        say(mut ev, mut log, at(E_ZONE, m.zone, 0, 0, q.x, q.y, q.z))
-    }
+    hill_points(mut m, mut ps, spots, mut ev, mut log)
+    if m.zone_t <= DT * 0.25 { next_hill(mut m, spots, mut ev, mut log) }
+}
+
+fn hill_points(mut m: Match, mut ps: [Player], spots: [Spot], mut ev: [Event], mut log: [u32]) {
     let q = spots[find(spots, 2, m.zone)]
     // Bonus points for kills made while defending or attacking the active zone.
     for k in 0..log[0].to_u64() {
         let e = ev[k]
-        if e.kind == E_KILL && e.a != e.b && e.a < 8 && e.b < 8 {
+        if e.kind == E_KILL && e.a < 8 && e.b < 8 && ps[e.a.to_u64()].team != ps[e.b.to_u64()].team {
             let by = e.a.to_u64()
             if within(ps[by], q) || within_at(e.x, e.y, e.z, q) { ps[by].score += 25 }
         }
@@ -360,6 +279,7 @@ fn zone_rules(mut m: Match, mut ps: [Player], spots: [Spot], mut ev: [Event], mu
     let captured: u32 = if owner < 2 && owner != m.zone_last { 1 } else { 0 }
     if captured == 1 {
         m.zone_last = owner
+        m.zone_acc = 0.0
         for i in 0..SEATS {
             if ps[i].active == 1 && ps[i].alive == 1 && ps[i].team == owner && within(ps[i], q) {
                 ps[i].score += 50
@@ -373,14 +293,103 @@ fn zone_rules(mut m: Match, mut ps: [Player], spots: [Spot], mut ev: [Event], mu
     }
     if owner > 1 { return }
     m.zone_acc += DT
-    if m.zone_acc < 1.0 { return }
-    m.zone_acc -= 1.0
+    if m.zone_acc < 1.0 - DT * 0.25 { return }
+    m.zone_acc = 0.0
     give(mut m, owner, 1)
     for i in 0..SEATS {
         if ps[i].alive == 1 && ps[i].team == owner && within(ps[i], q) {
             ps[i].score += 10
             ps[i].obj_a += 1
         }
+    }
+}
+
+/// How much faster several take a zone than one alone.
+fn together(n: u32) -> f32 { if n < 2 { 1.0 } else if n == 2 { 1.5 } else if n == 3 { 1.85 } else { 2.1 } }
+
+/// How much of a zone nobody can take back any more: the parts of it that are finished.
+fn held_part(done: f32) -> u32 { (done * PARTS + 0.001).to_u32() }
+
+/// Control: one side attacks two zones, the other holds them. A zone falls in parts, and a finished part stays.
+fn control_rules(mut m: Match, mut ps: [Player], spots: [Spot], mut ev: [Event], mut log: [u32]) {
+    let pushing = false
+    // Whoever goes down in a zone or shoots from it was at the work this mode is about.
+    for n in 0..log[0].to_u64() {
+        let e = ev[n]
+        if e.kind != E_KILL || e.a == e.b || e.a > 7 || e.b > 7 || ps[e.a.to_u64()].team == ps[e.b.to_u64()].team { continue }
+        let by = e.a.to_u64()
+        let near = false
+        for k in 0u32..2 {
+            let q = spots[find(spots, 9, k)]
+            if (if k == 0 { m.cap_a } else { m.cap_b }) >= 1.0 { continue }
+            let here = within_at(e.x, e.y, e.z, q)
+            if here || within(ps[by], q) { near = true }
+            if here && ps[by].team != m.attack { ps[by].obj_b += 1 }
+        }
+        if near { ps[by].score += 25 }
+    }
+    for k in 0u32..2 {
+        let q = spots[find(spots, 9, k)]
+        let done = if k == 0 { m.cap_a } else { m.cap_b }
+        let was = if k == 0 { m.at_a } else { m.at_b }
+        if done >= 1.0 { continue }
+        let n: u32 = 0
+        let foes: u32 = 0
+        for i in 0..SEATS {
+            if ps[i].active == 0 || ps[i].alive == 0 || !within(ps[i], q) { continue }
+            if ps[i].team == m.attack { n += 1 } else { foes += 1 }
+        }
+        if n > 0 { pushing = true }
+        let now: u32 = if n > 0 && foes > 0 { 2 } else if n > 0 { m.attack } else if foes > 0 { 1 - m.attack } else { 3 }
+        if now != was { say(mut ev, mut log, at(E_HOLD, now, k, 0, q.x, q.y, q.z)) }
+        let part = held_part(done)
+        if n > 0 && foes == 0 { done = lo(done + DT / CAPTURE * together(n), 1.0) }
+        else if n == 0 { done = hi(done - DT / CAPTURE, part.to_f32() / PARTS) }
+        let got = if done >= 0.9999 { 3 } else { held_part(done) }
+        if got == 3 {
+            done = 1.0
+            now = 3
+        }
+        if k == 0 { m.cap_a = done } else { m.cap_b = done }
+        if k == 0 { m.at_a = now } else { m.at_b = now }
+        if got == part { continue }
+        if m.attack == 0 { m.took_a += got - part } else { m.took_b += got - part }
+        for i in 0..SEATS {
+            if ps[i].active == 1 && ps[i].alive == 1 && ps[i].team == m.attack && within(ps[i], q) {
+                ps[i].score += 50
+                ps[i].obj_a += 1
+            }
+        }
+        say(mut ev, mut log, at(E_CAP, m.attack, k, got, q.x, q.y, q.z))
+        if got == 3 && lo(m.cap_a, m.cap_b) < 1.0 { m.clock += MORE_TIME }
+    }
+    if lo(m.cap_a, m.cap_b) >= 1.0 {
+        round_won(mut m, m.attack, 5, mut ev, mut log)
+        return
+    }
+    // Do the last ones of both sides fall together, the zones are still the defenders'.
+    for t in [m.attack, 1 - m.attack] {
+        let alive: u32 = 0
+        for i in 0..SEATS { if ps[i].active == 1 && ps[i].alive == 1 && ps[i].team == t { alive += 1 } }
+        if alive == 0 && (if t == 0 { m.lives_a } else { m.lives_b }) == 0 {
+            round_won(mut m, 1 - t, 1, mut ev, mut log)
+            return
+        }
+    }
+    // The last ones in a zone may finish what they are at.
+    if m.clock > 0.0 { return }
+    m.clock = 0.0
+    if !pushing { round_won(mut m, 1 - m.attack, 4, mut ev, mut log) }
+}
+
+/// The bomb falls where its carrier fell. Where there is no ground under it, it starts again at home.
+fn drops(mut m: Match, spots: [Spot], w: World) {
+    let _ = bounce(w, mut m.thing_x, mut m.thing_y, mut m.thing_z, mut m.thing_vx, mut m.thing_vy, mut m.thing_vz, 0.12, 0.2)
+    if sunk(w, m.thing_y) {
+        let q = spots[find(spots, 6, 0)]
+        m.thing_x = q.x
+        m.thing_y = q.y + 0.4
+        m.thing_z = q.z
     }
 }
 
@@ -395,13 +404,7 @@ fn fuse_rules(mut m: Match, mut ps: [Player], cmds: [u32], spots: [Spot], w: Wor
     let defenders = if m.attack == 0 { live1 } else { live0 }
 
     if m.thing == 2 {
-        let _ = bounce(w, mut m.thing_x, mut m.thing_y, mut m.thing_z, mut m.thing_vx, mut m.thing_vy, mut m.thing_vz, 0.12, 0.2)
-        if sunk(w, m.thing_y) {
-            let q = spots[find(spots, 6, 0)]
-            m.thing_x = q.x
-            m.thing_y = q.y + 0.4
-            m.thing_z = q.z
-        }
+        drops(mut m, spots, w)
         m.thing_t += DT
         for i in 0..SEATS {
             let p = ps[i]
@@ -441,7 +444,7 @@ fn fuse_rules(mut m: Match, mut ps: [Player], cmds: [u32], spots: [Spot], w: Wor
                     m.thing = 3
                     m.site = site
                     m.thing_y = p.y + 0.12
-                    m.thing_t = FUSE_TIME
+                    m.thing_t = BOMB
                     m.thing_by = 99
                     m.worker = 99
                     say(mut ev, mut log, at(E_PLANT, i.to_u32(), site, 0, p.x, p.y, p.z))
@@ -473,7 +476,7 @@ fn fuse_rules(mut m: Match, mut ps: [Player], cmds: [u32], spots: [Spot], w: Wor
             say(mut ev, mut log, at(E_BOOM, m.site, 0, 0, m.thing_x, m.thing_y, m.thing_z))
             for i in 0..SEATS {
                 if ps[i].active == 1 && ps[i].alive == 1 && len2(ps[i].x - m.thing_x, ps[i].z - m.thing_z) < 11.0 {
-                    hurt(mut m, mut ps, i, i, 200.0, 22, 1, ps[i].x, ps[i].y + 1.0, ps[i].z, mut ev, mut log)
+                    hurt(mut m, mut ps, i, i, 200.0, HOW_BOMB, 1, ps[i].x, ps[i].y + 1.0, ps[i].z, mut ev, mut log)
                 }
             }
             round_won(mut m, m.attack, 3, mut ev, mut log)
@@ -481,43 +484,59 @@ fn fuse_rules(mut m: Match, mut ps: [Player], cmds: [u32], spots: [Spot], w: Wor
         }
     }
     if m.phase != 1 { return }
-    if defenders == 0 { round_won(mut m, m.attack, 1, mut ev, mut log) }
-    else if attackers == 0 && m.thing != 3 { round_won(mut m, 1 - m.attack, 1, mut ev, mut log) }
+    // Do the last two fall together, it is the bomb that says who has won.
+    if attackers == 0 && m.thing != 3 { round_won(mut m, 1 - m.attack, 1, mut ev, mut log) }
+    else if defenders == 0 { round_won(mut m, m.attack, 1, mut ev, mut log) }
     else if m.clock <= 0.0 && m.thing != 3 { round_won(mut m, 1 - m.attack, 4, mut ev, mut log) }
 }
 
-/// Whether the way from a to b goes through the ring.
-fn through(q: Spot, ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> bool {
-    if (ax - q.x) * (bx - q.x) > 0.0 || ax == bx { return false }
-    let k = (q.x - ax) / (bx - ax)
-    let y = ay + (by - ay) * k - q.y
-    let z = az + (bz - az) * k - q.z
-    y * y + z * z < q.sx * q.sx
+/// One round decides. In Search and Destroy the sides change once more. In Control whoever has taken more parts of zones so far attacks, so a part counts also in a round that was lost.
+fn decide(mut m: Match) {
+    m.overtime = 1
+    if m.mode == M_CTRL && m.took_a != m.took_b { m.attack = if m.took_a > m.took_b { 0 } else { 1 } }
 }
 
 /// Whether something is gone for good: off the map, or on the bottom of deep water.
 fn sunk(w: World, y: f32) -> bool { y < w.bottom || w.water - y > DEEP }
 
-fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [Event], mut log: [u32]) {
-    let scored: u32 = 0
-    let by: u64 = 99
+/// How far a side has carried the core toward their goal, 0 at home and 1 in it. In overtime the farthest of each side counts.
+fn carried(mut m: Match, spots: [Spot], team: u32) {
+    let home = spots[find(spots, 5, 0)]
+    let goal = spots[find(spots, 4, 1 - team)]
+    let k = cap(1.0 - len2(goal.x - m.thing_x, goal.z - m.thing_z) / hi(len2(goal.x - home.x, goal.z - home.z), 1.0), 0.0, 1.0)
+    if team == 0 { m.cap_a = hi(m.cap_a, k) } else { m.cap_b = hi(m.cap_b, k) }
+}
+
+/// Whether the time may not end the match yet: a side that is not ahead is on its way with the core, or it is in the air between two of them.
+fn running(m: Match, ps: [Player]) -> bool {
+    if m.mode != M_DUNK || m.phase_t >= LAST_RUN || m.thing != 1 && (m.thing != 2 || m.site != 1) { return false }
+    let by = if m.thing == 1 { m.thing_by } else { m.worker }
+    if by > 7 { return false }
+    let team = ps[by.to_u64()].team
+    if team == 0 { m.score_a <= m.score_b } else { m.score_b <= m.score_a }
+}
+
+/// Overload: the core has to be carried into their goal. It can be thrown ahead or passed, but not thrown in. When its carrier falls it lies there for anybody, and goes home after a while.
+fn core_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [Event], mut log: [u32]) {
     if m.thing == 1 {
         let i = m.thing_by.to_u64()
         let p = ps[i]
         if p.active == 0 || p.carry == 0 { ball_home(mut m, spots, 0.0, mut ev, mut log) }
         else {
-            let x = p.x
-            let y = p.y + p.height * 0.6
-            let z = p.z
-            let q = spots[find(spots, 4, 1 - p.team)]
-            if through(q, m.thing_x, m.thing_y, m.thing_z, x, y, z) {
-                scored = 2
-                by = i
-            }
-            m.thing_x = x
-            m.thing_y = y
-            m.thing_z = z
-            if sunk(w, p.y) { ball_home(mut m, spots, 0.0, mut ev, mut log) }
+            m.thing_x = p.x
+            m.thing_y = p.y + p.height * 0.6
+            m.thing_z = p.z
+            if m.overtime == 1 { carried(mut m, spots, p.team) }
+            if p.alive == 1 && within(p, spots[find(spots, 4, 1 - p.team)]) {
+                give(mut m, p.team, 1)
+                ps[i].score += 200
+                ps[i].obj_a += 1
+                ps[i].carry = 0
+                ps[i].swap_t = 0.3
+                say(mut ev, mut log, at(E_SCORE, p.team, i.to_u32(), 1, m.thing_x, m.thing_y, m.thing_z))
+                ball_home(mut m, spots, CORE_LOCK, mut ev, mut log)
+                if m.overtime == 1 { finish(mut m, mut ev, mut log) }
+            } else if sunk(w, p.y) { ball_home(mut m, spots, 0.0, mut ev, mut log) }
         }
     } else {
         if m.thing == 0 && m.thing_t < 0.0 {
@@ -535,16 +554,9 @@ fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
             if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, 90, 0, hard.to_u32(), m.thing_x, m.thing_y, m.thing_z)) }
             m.thing_t += DT
             if m.site == 1 && (m.thing_t >= 2.5 || std.f32.sqrt(m.thing_vx * m.thing_vx + m.thing_vy * m.thing_vy + m.thing_vz * m.thing_vz) < 3.0) { m.site = 0 }
-            if m.worker < 8 {
-                let i = m.worker.to_u64()
-                if through(spots[find(spots, 4, 1 - ps[i].team)], ax, ay, az, m.thing_x, m.thing_y, m.thing_z) {
-                    scored = 1
-                    by = i
-                }
-            }
-            if sunk(w, m.thing_y) || m.thing_t > 14.0 { ball_home(mut m, spots, 0.0, mut ev, mut log) }
+            if sunk(w, m.thing_y) || m.thing_t > CORE_LIES { ball_home(mut m, spots, 0.0, mut ev, mut log) }
         }
-        if scored == 0 && !(m.thing == 0 && m.thing_t < 0.0) {
+        if m.thing != 0 || m.thing_t >= 0.0 {
             for i in 0..SEATS {
                 let p = ps[i]
                 if p.active == 0 || p.alive == 0 || p.dummy == 1 { continue }
@@ -584,27 +596,20 @@ fn dunk_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
             }
         }
     }
-    if scored > 0 {
-        give(mut m, ps[by].team, scored)
-        ps[by].score += scored * 100
-        if scored == 2 { ps[by].obj_a += 1 } else { ps[by].obj_b += 1 }
-        ps[by].carry = 0
-        ps[by].swap_t = 0.3
-        say(mut ev, mut log, at(E_SCORE, ps[by].team, by.to_u32(), scored, m.thing_x, m.thing_y, m.thing_z))
-        ball_home(mut m, spots, CORE_LOCK, mut ev, mut log)
-        if m.overtime == 1 { finish(mut m, mut ev, mut log) }
-    }
 }
 
 /// One step of the match, after everyone has moved.
 pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots: [Spot], w: World, mut ev: [Event], mut log: [u32]) {
     if m.phase == 3 { return }
     if m.phase != 1 {
+        // Whoever dies last may have carried the bomb: it still falls while everybody looks at it.
+        if m.phase == 2 && m.mode == M_FUSE && m.thing == 2 { drops(mut m, spots, w) }
         m.phase_t -= DT
         // A step has no exact length in these numbers, and every page counts down by itself: what is left over after the last step is nothing.
         if m.phase_t > DT * 0.25 { return }
         if m.phase == 0 {
             m.phase = 1
+            m.phase_t = 0.0
             say(mut ev, mut log, at(E_LIVE, m.round, 0, 0, 0.0, 0.0, 0.0))
             return
         }
@@ -614,6 +619,7 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
         }
         m.round += 1
         m.attack = 1 - m.attack
+        if m.score_a + 1 >= m.limit && m.score_b + 1 >= m.limit { decide(mut m) }
         begin(mut m, mut ps, mut pr, spots, w, mut ev, mut log)
         return
     }
@@ -623,53 +629,77 @@ pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots:
         let p = ps[i]
         if p.active == 0 { continue }
         if p.alive == 1 {
-            if p.y < w.bottom || p.deep_t > 1.5 || p.wet > 3.2 { hurt(mut m, mut ps, i, i, 500.0, 23, 1, p.x, p.y, p.z, mut ev, mut log) }
+            if p.y < w.bottom || p.deep_t > 1.5 || p.wet > 3.2 { hurt(mut m, mut ps, i, i, 500.0, HOW_FALL, 1, p.x, p.y, p.z, mut ev, mut log) }
             p = ps[i]
+            if p.alive == 0 { continue }
             p.safe_t = down(p.safe_t)
             p.regen_t = down(p.regen_t)
             if p.regen_t <= 0.0 && p.hp < 100.0 {
                 p.hp = lo(p.hp + DT * 60.0, 100.0)
                 if p.hp >= 100.0 { p.hurt_by = 0 }
             }
-            if m.mode == M_RANGE { p.nades = 1 }
+            if p.stim_t > 0.0 {
+                p.stim_t = down(p.stim_t)
+                p.hp = lo(p.hp + DT * 90.0, 100.0)
+            }
+            if m.mode == M_RANGE {
+                p.nades = p.nades_of
+                p.tacs = p.tacs_of
+            }
+            if p.has(PK_RESTOCK) && (p.nades < p.nades_of || p.tacs < p.tacs_of) {
+                p.back_t += DT
+                if p.back_t >= RESTOCK {
+                    p.back_t = 0.0
+                    p.nades = least(p.nades + 1, p.nades_of)
+                    p.tacs = least(p.tacs + 1, p.tacs_of)
+                }
+            }
             ps[i] = p
         } else if m.mode != M_FUSE {
             ps[i].spawn_t -= DT
             let hold = keys[i] & WAIT != 0 && ps[i].spawn_t > 0.0 - SPAWN_HOLD_MAX
-            if ps[i].spawn_t <= 0.0 && !hold {
+            // In Control everybody who comes back costs their side a life.
+            let out = m.mode == M_CTRL && (if p.team == 0 { m.lives_a } else { m.lives_b }) == 0
+            if ps[i].spawn_t <= 0.0 && !hold && !out {
                 if p.dummy == 1 {
                     ps[i].hp = 100.0
                     ps[i].alive = 1
                     ps[i].hurt_by = 0
                     say(mut ev, mut log, at(E_SPAWN, i.to_u32(), 0, 0, p.x, p.y, p.z))
-                } else { place(m, mut ps, spots, w, i, mut ev, mut log) }
+                } else if place(m, mut ps, spots, w, i, mut ev, mut log) && m.mode == M_CTRL { if p.team == 0 { m.lives_a -= 1 } else { m.lives_b -= 1 } }
             }
         }
     }
     match m.mode {
         0 => zone_rules(mut m, mut ps, spots, mut ev, mut log)
         1 => fuse_rules(mut m, mut ps, keys, spots, w, mut ev, mut log)
-        2 => dunk_rules(mut m, mut ps, spots, w, mut ev, mut log)
+        2 => core_rules(mut m, mut ps, spots, w, mut ev, mut log)
         4 => team_rules(mut m, ps, spots)
+        5 => control_rules(mut m, mut ps, spots, mut ev, mut log)
         _ => range_rules(mut m, mut ps, spots)
     }
-    if m.phase != 1 || m.mode == M_FUSE || m.mode == M_RANGE { return }
+    if m.phase != 1 || by_rounds(m.mode) || m.mode == M_RANGE { return }
     if m.score_a >= m.limit || m.score_b >= m.limit { finish(mut m, mut ev, mut log) }
     else if m.clock <= 0.0 {
+        m.clock = 0.0
+        if running(m, ps) {
+            m.phase_t += DT
+            return
+        }
+        // Level after overtime as well: the next point decides, or whoever gets the core on its way. A match has a winner.
+        if m.overtime == 1 && m.score_a == m.score_b && m.cap_a == m.cap_b && m.phase_t < LAST_WORD {
+            m.phase_t += DT
+            return
+        }
+        m.phase_t = 0.0
         if m.score_a != m.score_b { finish(mut m, mut ev, mut log) }
         else if m.overtime == 0 {
             // Level at the end: start fresh so it takes a real play to win.
             m.overtime = 1
             m.clock = 120.0
             if m.mode == M_ZONE {
-                m.zone = (m.zone + 1) % count(spots, 2)
-                m.zone_t = ZONE_TIME
-                m.zone_team = 3
-                m.zone_last = 3
-                m.zone_acc = 0.0
+                next_hill(mut m, spots, mut ev, mut log)
                 m.limit = m.score_a + 10
-                let q = spots[find(spots, 2, m.zone)]
-                say(mut ev, mut log, at(E_ZONE, m.zone, 0, 0, q.x, q.y, q.z))
             } else if m.mode == M_DUNK {
                 for i in 0..SEATS {
                     if ps[i].carry == 1 {

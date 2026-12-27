@@ -61,41 +61,6 @@ def bridge():
     return k
 
 
-def stand():
-    """A platform to leap from, 3.2 by 8 metres at 2.6, stairs toward +z down to z 8.2."""
-    k = Kit(42)
-    k.light = True
-    k.whole = 0.76
-    deck(k, -1.52, -3.94, 1.52, 3.94, 2.6)
-    for x in (-1.6, 1.52):
-        k.box('worn', x, 2.36, -3.92, x + 0.08, 2.64, 3.92, TINT, 0.01)
-    for z in (-4, 3.92):
-        k.box('worn', -1.6, 2.36, z, 1.6, 2.6 if z > 0 else 2.64, z + 0.08, TINT, 0.01)
-    for z in (-2.7, -1.35, 0, 1.35, 2.7):
-        k.box('worn', -1.52, 2.4, z - 0.05, 1.52, 2.54, z + 0.05, TINT)
-    # Pale sheets between the joists, so it is not a black hole one runs into, and a tube in its cage.
-    k.box('worn', -1.52, 2.535, -3.92, 1.52, 2.545, 3.92, 0xd6d2c4, whole=0.86, skip='t')
-    k.box('worn', -0.1, 2.33, -0.6, 0.1, 2.4, 0.6, 0xe6e2d6, 0.01, 0.9)
-    k.box('lamp', -0.05, 2.305, -0.56, 0.05, 2.335, 0.56, 0xe8c48a)
-    k.tube('worn', [(0.14, 2.38, -3.9), (0.14, 2.38, 3.9)], 0.018, 0x2c3234, 5)
-    for x in (-1.35, 1.35):
-        k.beam('worn', (x, 2.4, -3.9), (x, 2.4, 3.9), 0.12, 0.2, TINT)
-        for z in (-3.65, 3.55):
-            k.box('worn', x - 0.15, 0, z - 0.15, x + 0.15, 0.06, z + 0.15, STEEL, whole=0.4)
-            for q in ((-0.13, -0.1), (0.1, 0.13)):
-                k.box('worn', x + q[0], 0.05, z - 0.13, x + q[1], 2.3, z + 0.13, TINT)
-            k.box('worn', x - 0.12, 0.05, z - 0.015, x + 0.12, 2.3, z + 0.015, TINT)
-            k.box('worn', x - 0.135, 0.1, z - 0.135, x + 0.135, 0.9, z + 0.135, YELLOW, whole=0.6, skip='tb')
-            d = 1 if z < 0 else -1
-            k.beam('worn', (x, 1.6, z), (x, 2.35, z + d * 0.75), 0.07, 0.07, TINT)
-            k.beam('worn', (x, 1.6, z), (x - math.copysign(0.75, x), 2.35, z), 0.07, 0.07, TINT)
-    # Yellow edge toward the leap.
-    for x in (-1.6, 1.5):
-        k.box('worn', x, 2.601, -3.95, x + 0.1, 2.645, 3.95, YELLOW, whole=0.65)
-    flight(k, 0.9, 2.6, 4.0, 8.2)
-    return k
-
-
 def flight(k, half, high, z0, z1, rail=True):
     """Steel steps from (z1, 0) up to (z0, high)."""
     n = round(high / 0.2)
@@ -604,7 +569,7 @@ def hills():
     return k
 
 
-MODELS = {'bridge': bridge, 'stand': stand, 'middeck': middeck, 'wayboard': wayboard, 'gang': gang, 'roofbeam': roofbeam, 'lantern': lantern, 'panes': panes, 'bigsign': bigsign, 'gantry': gantry, 'runway': runway, 'office': office,
+MODELS = {'bridge': bridge, 'middeck': middeck, 'wayboard': wayboard, 'gang': gang, 'roofbeam': roofbeam, 'lantern': lantern, 'panes': panes, 'bigsign': bigsign, 'gantry': gantry, 'runway': runway, 'office': office,
           'stage': stage, 'moorings': moorings, 'rungs': rungs, 'bulbs': bulbs, 'gulls': gulls, 'lighthouse': lighthouse, 'town': town, 'works': works, 'hills': hills}
 if __name__ == '__main__':
     main(MODELS)

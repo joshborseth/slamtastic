@@ -1,4 +1,4 @@
-/** Sparks from a torch, a tap or a broken cable, and steam from a pipe. One draw for all sparks of a map and one for all steam, worked out on the graphics card. */
+/** Sparks from a torch, a tap or a broken cable, steam from a pipe, and a wood fire. One draw for all sparks of a map, one for all steam and one for all fires, worked out on the graphics card. */
 import * as THREE from 'three'
 import type { Life } from '../../shared/map.ts'
 import { AIR, air, AIRY, DEEP, deep } from './air.ts'
@@ -16,9 +16,9 @@ function cards(rows: number, attributes: Record<string, [number[], number]>, m: 
   return o
 }
 
-/** `r` is how fast they fly (metres a second), `h` how far down the floor is where they bounce, `to` the way they go, `every` the seconds between bursts. The first card of each is the glow of the place itself. */
 /** Where in its turn a burst stands when the clock starts: the ears need it too. */
 export const turn = (l: Life) => (Math.abs(l.at[0]) * 0.37 + Math.abs(l.at[2]) * 0.61 + l.at[1] * 0.17 + (l.at[0] < 0 ? 0.5 : 0)) % 1
+/** `r` is how fast they fly (metres a second), `h` how far down the floor is where they bounce, `to` the way they go, `every` the seconds between bursts. The first card of each is the glow of the place itself. */
 export function sparks(list: Life[]) {
   const at: number[] = [], way: number[] = [], hue: number[] = [], seed: number[] = []; let n = 7
   const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647
@@ -58,7 +58,7 @@ export function sparks(list: Life[]) {
   }))
 }
 
-/** `h` metres of steam, `r` metres wide where it ends, blown along `to`. With `every` a valve opens and closes. */
+/** `h` metres of steam, `r` metres wide where it ends, blown along `to`. With `every` a valve opens and closes. It is thin enough to see a person through: only what somebody throws may hide one. */
 export function steam(list: Life[]) {
   const at: number[] = [], way: number[] = [], hue: number[] = [], seed: number[] = []
   list.forEach(l => { const c = new THREE.Color(l.tint ?? 0xf2f4f6), w = new THREE.Vector3(...(l.to ?? [0, 1, 0])).normalize(); at.push(...l.at, l.h ?? 3); way.push(w.x, w.y, w.z, l.r ?? 1); hue.push(c.r, c.g, c.b, l.every ?? 0); seed.push(turn(l)) })
@@ -73,15 +73,44 @@ export function steam(list: Life[]) {
         vWide = mix( 0.04, 0.22, step( 0.95, aWay.y ) );
         // An open valve throws a front of steam that runs to the end and thins out.
         float beat = aHue.w > 0.0 ? fract( uTime / aHue.w + aOne ) * aHue.w : 3.0, push = aHue.w > 0.0 ? smoothstep( k * 1.4, k * 1.4 + 0.35, beat ) * smoothstep( 2.4 + k * 1.6, 1.0 + k, beat ) : 1.0;
+        // Over a grate in the ground people walk through it.
+        push *= 1.0 - 0.6 * step( 0.95, aWay.y ) * step( aAt.y, 1.0 );
         vK = vec4( uv.x, k, push, aOne ); vAt = p; vC = aHue.rgb; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
       }`,
     fragmentShader: /* glsl */ `uniform float uTime; uniform sampler2D uMap; uniform vec3 uSunLight; varying vec3 vAt, vC; varying vec4 vK; varying float vWide; ${AIR} ${DEEP}
       void main() {
         float k = vK.y, t = uTime * 0.42 + vK.w * 7.0, x = vK.x * 2.0 - 1.0; vec2 q = vec2( x * ( 0.12 + 0.3 * k ) + vK.w, pow( k, 0.75 ) * 0.6 - t );
         float a = texture2D( uMap, q ).r, b = texture2D( uMap, q * 2.1 + vec2( 0.3, -t * 0.6 ) ).r, body = 1.0 - x * x;
-        float thick = smoothstep( 0.4, 1.15, a * 0.7 + b * 0.35 + body * 0.6 - k * 0.45 ) * body * smoothstep( 0.0, vWide, k ) * smoothstep( 1.0, 0.35, k ) * vK.z * soft( 0.5 ) * smoothstep( 0.3, 1.6, distance( vAt, cameraPosition ) );
+        float thick = smoothstep( 0.4, 1.15, a * 0.7 + b * 0.35 + body * 0.6 - k * 0.45 ) * body * smoothstep( 0.0, vWide, k ) * smoothstep( 1.0, 0.35, k ) * vK.z * soft( 0.5 ) * smoothstep( 0.3, 2.5, distance( vAt, cameraPosition ) );
         vec3 c = vC * ( airColor( vec3( 0.0, 1.0, 0.0 ) ) * ( 0.75 + 0.4 * b ) + uSunLight * ( 0.2 + 0.35 * a ) );
-        gl_FragColor = vec4( hazed( c, vAt, cameraPosition ), thick * 0.75 );
+        gl_FragColor = vec4( hazed( c, vAt, cameraPosition ), thick * 0.4 );
+      }`,
+  }))
+}
+
+/** A wood fire: `at` is the middle of its embers, `r` half its width, `h` how high the tallest tongue licks. One card that turns with the eye, so what burns in front of it, logs and people, hides it. */
+export function fires(list: Life[]) {
+  const at: number[] = [], size: number[] = []; for (const l of list) { at.push(...l.at, turn(l)); size.push(l.r ?? 0.5, l.h ?? 0.8) }
+  return cards(1, { aAt: [at, 4], aSize: [size, 2] }, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...air, ...deep, uTime: shared.time, uMap: { value: texture('/tex/clouds.webp') } },
+    vertexShader: /* glsl */ `attribute vec4 aAt; attribute vec2 aSize; varying vec3 vK, vAt; varying vec2 vSize;
+      void main() {
+        vec3 side = normalize( vec3( cameraPosition.z - aAt.z, 0.0, aAt.x - cameraPosition.x ) ), p = aAt.xyz + side * ( uv.x - 0.5 ) * aSize.x * 2.6 + vec3( 0.0, ( uv.y * 1.25 - 0.1 ) * aSize.y, 0.0 );
+        vK = vec3( ( uv.x - 0.5 ) * 2.6, uv.y * 1.25 - 0.1, aAt.w ); vSize = aSize; vAt = p; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
+      }`,
+    fragmentShader: /* glsl */ `uniform float uTime; uniform sampler2D uMap; varying vec3 vK, vAt; varying vec2 vSize; ${AIR} ${DEEP}
+      void main() {
+        float t = uTime * 0.55 + vK.z * 7.0, k = max( vK.y, 0.0 ), wide = vSize.x / vSize.y;
+        // Tongues lean and part as they rise: the air is looked up three times, fast and fine over slow and large.
+        vec2 q = vec2( vK.x * wide * 0.42 + vK.z, vK.y * 0.3 );
+        float slow = texture2D( uMap, q - vec2( 0.0, t * 0.5 ) ).r, fine = texture2D( uMap, vec2( q.x * 2.9 + slow * 0.2, q.y * 1.5 - t * 1.35 ) ).r, tiny = texture2D( uMap, vec2( q.x * 7.1 + slow * 0.3, q.y * 3.1 - t * 2.3 ) ).r;
+        float x = vK.x + ( slow - 0.5 ) * 1.1 * k, tall = 0.35 + 0.95 * texture2D( uMap, vec2( vK.x * wide * 0.62 + vK.z * 3.0, t * 0.16 ) ).r, body = 1.0 - smoothstep( 0.2, 1.05, abs( x ) * ( 1.0 + 0.35 * k ) );
+        float heat = body * smoothstep( 1.0, 0.0, k / tall ) * 1.42 - ( 1.0 - fine ) * ( 0.62 + 0.8 * k ) - ( 1.0 - tiny ) * 0.4;
+        heat = clamp( heat * 1.25, 0.0, 1.0 ) * smoothstep( -0.1, 0.08, vK.y );
+        vec3 c = mix( vec3( 0.28, 0.02, 0.002 ), vec3( 1.1, 0.24, 0.018 ), smoothstep( 0.04, 0.5, heat ) ); c = mix( c, vec3( 1.9, 0.92, 0.2 ), smoothstep( 0.42, 1.0, heat ) );
+        // The embers: they breathe.
+        float bed = ( 1.0 - smoothstep( 0.0, 0.16, abs( vK.y ) ) ) * ( 1.0 - smoothstep( 0.55, 1.1, abs( vK.x ) ) ) * smoothstep( 0.42, 0.75, texture2D( uMap, vec2( vK.x * 0.9, vK.y * 0.7 + uTime * 0.01 ) ).r + 0.1 * sin( uTime * 0.9 + vK.x * 4.0 ) );
+        gl_FragColor = vec4( ( c * smoothstep( 0.0, 0.25, heat ) + vec3( 1.1, 0.2, 0.02 ) * bed ) * soft( 0.05 ) * ( 1.0 - hazeAt( vAt, cameraPosition ) ), 1.0 );
       }`,
   }))
 }

@@ -1,8 +1,14 @@
 /// Shooting, melee, grenades and getting hurt.
 namespace slam
 
-const EYE: f32 = 0.14
-const NADE_REACH: f32 = 6.2
+/// How far each of them reaches and what it does right where it goes off.
+const FRAG_REACH: f32 = 6.2
+const FRAG_MOST: f32 = 145.0
+const SEMTEX_REACH: f32 = 5.6
+const SEMTEX_MOST: f32 = 135.0
+const STUN_REACH: f32 = 7.5
+/// What Flak Jacket leaves of a blast.
+const FLAK: f32 = 0.6
 /// How long a press waits for the gun to be ready, in seconds.
 const EARLY: f32 = 0.2
 /// An empty gun needs its bolt pulled as well, so its rounds only count from this part of the reload on.
@@ -11,19 +17,30 @@ const BOLTED: f32 = 0.86
 const REST: f32 = 0.18
 /// How much of a blow is left out when it met somebody.
 const FREED: f32 = 0.17
+/// How quickly the kick of an automatic gun fades while it goes on firing: hardly. What it climbs is for the hand to hold, and comes back once the trigger is let go.
+const HANG: f32 = 0.4
+/// How quickly a flinch passes.
+const SORE: f32 = 7.0
+/// The part of a kick that is chance.
+const CHANCE: f32 = 0.13
+/// How much of the usual speed the sights come up at during a slide.
+const SLID_AIM: f32 = 0.6
 /// The most a flinch lifts the sight, in radians, however many hits come at once.
 const FLINCH: f32 = 0.009
 
 /// Runs a player's hands for one step: swapping, reloading, aiming and firing. Returns 1 when a shot
-/// leaves the gun, 2 for a melee, 3 for a grenade and 4 for a thrown ball.
+/// leaves the gun, 2 for a melee, 3 for a lethal, 4 for the thrown core, 5 for a pass and 6 for a tactical.
 pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) -> u32 {
     let g = p.gun()
     let press = c.keys & (c.keys ^ p.held)
     // A press that comes a moment too early still counts, as soon as it can.
-    let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE)
-    // A shot asked for in a run waits until the gun is up, however long that takes, and a reload until the bolt is home.
+    let fresh = press & (FIRE | RELOAD | SWAP | MELEE | NADE | TAC)
+    // A shot asked for in a run waits until the gun is up, however long that takes, one whose trigger is still held until it can go, and a reload until the bolt is home.
+    // Whatever else the hands are asked for while they are at something waits until that is done. Only the same thing once more has to be asked for near its end: two quick presses are not two blows.
     let loaded = p.ammo() > 0 || p.carry == 1
-    let waits = p.want & FIRE != 0 && p.sprint > 0.0 && loaded || p.want & RELOAD != 0 && p.fire_cd > 0.0
+    let throws = p.nade_t > 0.0 || p.cook > 0.0
+    let waits = p.want & FIRE != 0 && (loaded && p.sprint > 0.0 || (loaded || p.reload_t > 0.0) && c.keys & FIRE != 0) || p.want & RELOAD != 0 && (p.fire_cd > 0.0 || p.swap_t > 0.0)
+        || p.want & (RELOAD | SWAP | NADE | TAC) != 0 && p.melee_t > 0.0 || p.want & (RELOAD | SWAP | MELEE | TAC) != 0 && throws || p.want & (RELOAD | SWAP | MELEE | NADE) != 0 && p.tac_t > 0.0 || p.want & (NADE | TAC) != 0 && p.swap_t > 0.0
     if !waits { p.want_t = down(p.want_t) }
     if fresh != 0 {
         p.want = fresh
@@ -34,13 +51,21 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     p.swap_t = down(p.swap_t)
     p.melee_t = down(p.melee_t)
     if p.fire_cd > 0.0 { p.fire_cd -= DT }
+    p.bolt_t = down(p.bolt_t)
 
-    let calm: f32 = if p.fire_cd > 0.0 { 5.0 } else { 11.0 }
-    p.kick_p -= p.kick_p * calm * DT
-    p.kick_y -= p.kick_y * calm * DT
+    // While an automatic gun goes on firing only what a wound did to the aim goes by itself.
+    let goes = g.auto == 1 && p.streak > 0 && c.keys & FIRE != 0 && loaded && p.reload_t <= 0.0
+    let calm: f32 = if goes { HANG } else if p.fire_cd > 0.0 { 5.0 } else { 11.0 }
+    let sore: f32 = if goes { SORE } else { calm }
+    p.kick_p -= ((p.kick_p - p.sore_p) * calm + p.sore_p * sore) * DT
+    p.kick_y -= ((p.kick_y - p.sore_y) * calm + p.sore_y * sore) * DT
+    p.sore_p -= p.sore_p * sore * DT
+    p.sore_y -= p.sore_y * sore * DT
     // A flinch comes in over a few steps, so the eye can follow it.
     p.kick_p += p.jolt_p * 0.4
     p.kick_y += p.jolt_y * 0.4
+    p.sore_p += p.jolt_p * 0.4
+    p.sore_y += p.jolt_y * 0.4
     p.jolt_p *= 0.6
     p.jolt_y *= 0.6
     p.rest_t = if c.keys & FIRE != 0 && loaded { REST } else { down(p.rest_t) }
@@ -54,12 +79,28 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         // Only a real move lets go of it, even when its time is up.
         p.cook = hi(p.cook - DT, DT)
     } else if p.cook > 0.0 {
-        p.cook = down(p.cook)
+        // A semtex only burns once it is on its way.
+        if p.lethal == FRAG { p.cook = down(p.cook) }
         if p.nade_t <= 0.0 && (c.keys & NADE == 0 || p.cook <= 0.0) { p.nade_t = THROW }
         if p.nade_t > 0.0 && p.nade_t <= OPEN || p.cook <= 0.0 {
             p.cook = 0.0
             return 3
         }
+    }
+
+    // A tactical leaves the hand as soon as its key is down. A guess stops right before that.
+    if p.tac_t > 0.0 {
+        let gate: f32 = if p.tac == STIM { IN } else { OPEN }
+        let next = if c.guess == 1 && p.tac_t > gate { hi(p.tac_t - DT, gate + 0.001) } else { down(p.tac_t) }
+        let now = p.tac_t > gate && next <= gate
+        p.tac_t = next
+        if now && p.tac == STIM {
+            p.stim_t = 1.0
+            p.burst = 1.0
+            p.tired = 0.0
+            p.stun_t = 0.0
+            say(mut ev, mut log, at(E_STIM, id, 0, 0, p.x, p.y, p.z))
+        } else if now { return 6 }
     }
 
     // A blow that met somebody lets go of the hands a little sooner.
@@ -85,7 +126,9 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         return 0
     }
 
-    let busy = p.swap_t > 0.0 || cutting || p.nade_t > 0.0 || p.cook > 0.0
+    let busy = p.swap_t > 0.0 || cutting || p.nade_t > 0.0 || p.cook > 0.0 || p.tac_t > 0.0
+    // Two things asked for in the very same step: the shot goes first if the gun is up, and the other right after it. Nothing a hand asked for is lost.
+    if ask & FIRE != 0 && !busy && loaded && p.reload_t <= 0.0 && p.fire_cd <= 0.0 && p.sprint <= 0.0 { ask = FIRE }
     if p.reload_t > 0.0 {
         p.reload_t = down(p.reload_t)
         if g.each == 0 { if p.reload_t <= g.reload * (1.0 - (if p.ammo() == 0 { BOLTED } else { g.seat })) { p.set_ammo(g.mag) } }
@@ -97,18 +140,21 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
             }
         }
     }
-    if ask & SWAP != 0 && !cutting && p.cook <= 0.0 {
-        p.want = 0
+    if ask & SWAP != 0 && !cutting && p.cook <= 0.0 && p.tac_t <= 0.0 {
+        p.want = p.want & (p.want ^ SWAP)
+        if p.second == NO_GUN { return 0 }
         p.slot = 1 - p.slot
         p.reload_t = 0.0
         p.swap_t = p.gun().raise
-        p.fire_cd = 0.0
+        let bolt = p.bolt_t
+        p.bolt_t = hi(p.fire_cd, 0.0)
+        p.fire_cd = bolt
         p.streak = 0
         say(mut ev, mut log, at(E_SWAP, id, p.gun_id(), 0, p.x, p.y, p.z))
         return 0
     }
-    if ask & MELEE != 0 && !cutting && p.nade_t <= 0.0 && p.cook <= 0.0 {
-        p.want = 0
+    if ask & MELEE != 0 && !cutting && p.nade_t <= 0.0 && p.cook <= 0.0 && p.tac_t <= 0.0 {
+        p.want = p.want & (p.want ^ MELEE)
         p.melee_t = 0.62
         p.cut = 0
         p.reload_t = 0.0
@@ -117,31 +163,44 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         return 2
     }
     if ask & NADE != 0 && !busy && p.nades > 0 {
-        p.want = 0
+        p.want = p.want & (p.want ^ NADE)
         p.nades -= 1
         p.cook = FUSE
         p.reload_t = 0.0
         p.safe_t = 0.0
         return 0
     }
+    if ask & TAC != 0 && !busy && p.tacs > 0 {
+        p.want = p.want & (p.want ^ TAC)
+        p.tacs -= 1
+        p.tac_t = if p.tac == STIM { NEEDLE } else { THROW }
+        p.reload_t = 0.0
+        p.safe_t = 0.0
+        return 0
+    }
 
-    // Once the rounds are in, the rest of the move is for show: shooting or aiming cuts it short, as swapping, a blow and a throw do anyway.
-    if g.each == 0 && p.reload_t > 0.0 && p.ammo() == g.mag && (c.keys | ask) & (FIRE | ADS) != 0 { p.reload_t = 0.0 }
+    // Once the rounds are in, the rest of the move is for show: shooting, aiming or a slide cuts it short, as swapping, a blow and a throw do anyway.
+    if g.each == 0 && p.reload_t > 0.0 && p.ammo() == g.mag && ((c.keys | ask) & (FIRE | ADS) != 0 || p.slide_t > 0.0) { p.reload_t = 0.0 }
     let up = c.keys & ADS != 0 && !busy && p.reload_t <= 0.0
-    p.ads = if up { lo(p.ads + DT / g.ads, 1.0) } else { hi(p.ads - DT / (g.ads * 0.8), 0.0) }
+    // Down on the floor the sights come up more slowly: they are there when the slide ends.
+    p.ads = if up { lo(p.ads + DT / g.ads * (if p.slide_t > 0.0 { SLID_AIM } else { 1.0 }), 1.0) } else { hi(p.ads - DT / (g.ads * 0.8), 0.0) }
 
     let empty = p.ammo() == 0
-    // Pulling the trigger again breaks a reload off.
+    // Pulling the trigger again breaks a reload off, but not in the last moment before the rounds are in: then the shot waits for them.
+    let nearly = g.each == 0 && p.reload_t > 0.0 && p.ammo() < g.mag && p.reload_t - g.reload * (1.0 - g.seat) < EARLY - DT
     let pull = ask & FIRE != 0 || g.auto == 1 && c.keys & FIRE != 0 && p.reload_t <= 0.0
     if (ask & RELOAD != 0 && p.ammo() < g.mag || empty) && p.reload_t <= 0.0 && !busy && p.fire_cd <= 0.0 {
         if empty && press & FIRE != 0 { say(mut ev, mut log, at(E_DRY, id, 0, 0, p.x, p.y, p.z)) }
         p.want = 0
         p.reload_t = g.reload
-        say(mut ev, mut log, at(E_RELOAD, id, p.gun_id(), 0, p.x, p.y, p.z))
+        // Whoever watches sees and hears the bolt being pulled as well when it was shot dry.
+        let e = at(E_RELOAD, id, p.gun_id(), 0, p.x, p.y, p.z)
+        e.nx = if empty { 1.0 } else { 0.0 }
+        say(mut ev, mut log, e)
         return 0
     }
-    if pull && !busy && p.fire_cd <= 0.0 && p.sprint <= 0.0 && !empty {
-        p.want = 0
+    if pull && !busy && !nearly && p.fire_cd <= 0.0 && p.sprint <= 0.0 && !empty {
+        p.want = p.want & (p.want ^ FIRE)
         p.reload_t = 0.0
         p.fire_cd = hi(p.fire_cd, 0.0 - DT) + g.gap
         p.set_ammo(p.ammo() - 1)
@@ -151,14 +210,15 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
     0
 }
 
-/// The kick of the shot that just went. It is the same every time, so it can be learned: the first shots climb straight up, then the gun
-/// hangs there and drifts, first to its own side for about ten shots, then back to the other. Aiming takes a third off.
+/// The kick of the shot that just went. Every gun has its own way, which can be learned: the first shots climb straight up, then it
+/// hangs there and swings, first to its own side, then back. A little of it is chance, so nobody can stop looking. Aiming takes a third off.
 pub fn recoil(mut p: Player) {
     let g = p.gun()
     let steady = 1.0 - p.ads * 0.3
-    p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.2 } else if p.streak < 9 { 1.0 } else { g.calm })
+    p.kick_p += g.kick_p * steady * (if p.streak < 2 { 1.2 } else if p.streak < 9 { 1.0 } else { g.calm }) * (1.0 + CHANCE * dice(p.seq * 5 + 3))
     let n = p.streak.to_f32() - 4.0
-    p.kick_y += g.kick_y * steady * g.drift * (if n < 0.0 { 0.12 } else { std.f32.sin(n * 0.32 + 0.12) })
+    let way: f32 = if n < 0.0 { 0.12 } else { g.lean + (1.0 - g.lean) * std.f32.sin(n * g.wave + 0.12) }
+    p.kick_y += g.kick_y * steady * (g.drift * way + CHANCE * dice(p.seq * 7 + 5))
     p.streak += 1
 }
 
@@ -195,29 +255,60 @@ fn ray_ball(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, x: f32, y: f32
     hi(0.0 - b - std.f32.sqrt(d), 0.0)
 }
 
+/// Somebody whose legs are under them.
+pub fn upright(x: f32, y: f32, z: f32, h: f32) -> Pose { Pose { x, y, z, h, lx: 0.0, lz: 0.0 } }
+
+/// A body as it stands, with its legs where one sees them: a runner's hind leg trails behind, a slide goes feet first.
+pub fn pose(p: Player) -> Pose {
+    let b = upright(p.x, p.y, p.z, p.height)
+    let v = len2(p.vx, p.vz)
+    if v < 0.01 { return b }
+    let far: f32 = if p.slide_t > 0.0 { SLIDE_LEGS } else { 0.0 - lo(v * STRIDE, STRIDE_MOST) }
+    b.lx = p.vx / v * far
+    b.lz = p.vz / v * far
+    b
+}
+
+/// The legs: a post, drawn out to where a stride or a slide takes them.
+fn ray_legs(b: Pose, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> f32 {
+    let top = b.y + b.h * 0.44
+    let l = len2(b.lx, b.lz)
+    if l < 0.01 { return ray_post(ox, oy, oz, dx, dy, dz, b.x, b.z, LEGS, b.y, top) }
+    let ux = b.lx / l
+    let uz = b.lz / l
+    // Squeezed along the stride it is round again. How far along the ray something lies stays the same.
+    let k = LEGS / (LEGS + l * 0.5)
+    let fx = ox - b.x - b.lx * 0.5
+    let fz = oz - b.z - b.lz * 0.5
+    ray_post((fx * ux + fz * uz) * k, oy, fz * ux - fx * uz, (dx * ux + dz * uz) * k, dy, dz * ux - dx * uz, 0.0, 0.0, LEGS, b.y, top)
+}
+const LEGS: f32 = 0.26
+
 /// Where a ray meets a body, and whether that is the head (2), the trunk (1) or the legs (0).
 /// Everyone has the same outline here, whatever their character looks like.
 pub fn ray_body(b: Pose, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> (f32, u32) {
     let head = ray_ball(ox, oy, oz, dx, dy, dz, b.x, b.y + b.h - 0.2, b.z, 0.25)
     let trunk = ray_post(ox, oy, oz, dx, dy, dz, b.x, b.z, 0.33, b.y + b.h * 0.44, b.y + b.h - 0.38)
-    let legs = ray_post(ox, oy, oz, dx, dy, dz, b.x, b.z, 0.26, b.y, b.y + b.h * 0.44)
+    let legs = ray_legs(b, ox, oy, oz, dx, dy, dz)
     let t = lo(head, lo(trunk, legs))
     (t, if t >= FAR { 0 } else if t == head { 2 } else if t == trunk { 1 } else { 0 })
 }
 
 /// Where everyone was at the moment the shooter saw.
-fn seen(past: [Pose], j: u64, view: f32) -> Pose {
+fn seen(past: [Pose], j: u64, view: f32, last: u32) -> Pose {
     let t = view.to_u32()
     let k = view - t.to_f32()
     let a = past[(t.to_u64() % PAST) * SEATS + j]
+    if t >= last { return past[(last.to_u64() % PAST) * SEATS + j] }
     let b = past[((t + 1).to_u64() % PAST) * SEATS + j]
     if std.f32.abs(a.x - b.x) + std.f32.abs(a.y - b.y) + std.f32.abs(a.z - b.z) > 3.0 { return b }
-    Pose { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, h: a.h + (b.h - a.h) * k }
+    Pose { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, h: a.h + (b.h - a.h) * k, lx: a.lx + (b.lx - a.lx) * k, lz: a.lz + (b.lz - a.lz) * k }
 }
 
 /// The same, or where they are now while the match is too young to remember.
 fn where_was(m: Match, ps: [Player], past: [Pose], j: u64, view: f32) -> Pose {
-    if m.tick > 30 { seen(past, j, view) } else { Pose { x: ps[j].x, y: ps[j].y, z: ps[j].z, h: ps[j].height } }
+    // The step being played now is written when it is over.
+    if m.tick > 30 { seen(past, j, view, m.tick - 1) } else { pose(ps[j]) }
 }
 
 /// Whether anything of a body can be seen from (x, y, z): the head, or one side of the chest.
@@ -235,7 +326,7 @@ fn aimed_at(m: Match, ps: [Player], past: [Pose], w: World, i: u64, view: f32, m
     let when = cap(view, now - 26.0, now)
     let p = ps[i]
     for j in 0..SEATS {
-        if j == i || ps[j].active == 0 || ps[j].alive == 0 || ps[j].team == p.team { continue }
+        if j == i || ps[j].active == 0 || ps[j].alive == 0 || ps[j].team == p.team && m.ff == 0 { continue }
         if now - when > GRACE && !shows(w, p.x, p.y + p.height - EYE, p.z, where_was(m, ps, past, j, now - GRACE)) { continue }
         them[j] = where_was(m, ps, past, j, when)
     }
@@ -247,11 +338,15 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
         if by != j { say(mut ev, mut log, at(E_SAFE, by.to_u32(), j.to_u32(), 0, x, y, z)) }
         return
     }
-    let dmg = if ps[j].carry == 1 && how != 23 { much * HARDY } else { much }
+    let dmg = much
+    if ps[j].carry == 1 && how != HOW_FALL { dmg *= HARDY }
+    if ps[j].has(PK_FLAK) && (how == HOW_FRAG || how == HOW_SEMTEX) { dmg *= FLAK }
     let took = lo(ps[j].hp, dmg)
     ps[j].hp -= dmg
-    ps[j].regen_t = 4.0
-    if by != j {
+    ps[j].regen_t = if ps[j].has(PK_QUICK) { 3.5 } else { 4.0 }
+    // Where bullets do not ask whose they are, one of ours is worth nothing.
+    let foe = by != j && ps[by].team != ps[j].team
+    if foe {
         ps[by].damage += took.to_u32()
         ps[j].hurt_by = ps[j].hurt_by | (1u32 << by.to_u32())
     }
@@ -260,28 +355,36 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
     if by != j && ps[j].dummy == 0 {
         let d = hi(len2(ps[by].x - ps[j].x, ps[by].z - ps[j].z), 0.1)
         let right = ((ps[by].x - ps[j].x) * std.f32.cos(ps[j].yaw) - (ps[by].z - ps[j].z) * std.f32.sin(ps[j].yaw)) / d
-        let k = lo(0.0028 + took * 0.00006, FLINCH - lo(ps[j].jolt_p, FLINCH))
+        let k = lo(0.0028 + took * 0.00006, FLINCH - lo(ps[j].jolt_p, FLINCH)) * (if ps[j].has(PK_TOUGH) { 0.45 } else { 1.0 })
         ps[j].jolt_p += k
         ps[j].jolt_y += k * 0.4 * right
     }
     let e = at(E_HIT, by.to_u32(), j.to_u32(), dmg.to_u32(), x, y, z)
-    e.nx = zone.to_f32()
+    e.nx = (zone & 3).to_f32()
     e.ny = if dead { 1.0 } else { 0.0 }
+    e.nz = if zone & THROUGH != 0 { 1.0 } else { 0.0 }
     say(mut ev, mut log, e)
     if !dead { return }
-    if ps[j].carry == 1 { let_go(mut m, mut ps, j, 0.0, 2.0, 0.0, mut ev, mut log) }
+    if ps[j].carry == 1 {
+        let_go(mut m, mut ps, j, 0.0, 2.0, 0.0, mut ev, mut log)
+        if foe {
+            ps[by].score += 25
+            ps[by].obj_b += 1
+        }
+    }
     ps[j].alive = 0
     ps[j].fell = 1
-    ps[j].zip = 0
     ps[j].hp = 0.0
     ps[j].deaths += 1
     ps[j].run = 0
     if m.mode == M_TEAM { fell(mut m, ps[j].team) }
     ps[j].spawn_t = spawn_wait(m.mode, ps[j].dummy)
-    if by != j {
+    if by != j && !foe { ps[by].score -= least(ps[by].score, 50) }
+    if foe {
         ps[by].kills += 1
         ps[by].score += 100
         ps[by].run += 1
+        if ps[by].has(PK_QUICK) { ps[by].regen_t = lo(ps[by].regen_t, 1.0) }
         for k in 0..SEATS {
             if k != by && k != j && ps[j].hurt_by & (1u32 << k.to_u32()) != 0 {
                 ps[k].assists += 1
@@ -290,59 +393,99 @@ pub fn hurt(mut m: Match, mut ps: [Player], by: u64, j: u64, much: f32, how: u32
         }
     }
     let n = at(E_KILL, by.to_u32(), j.to_u32(), how, ps[j].x, ps[j].y, ps[j].z)
-    n.nx = zone.to_f32()
+    n.nx = (zone & 3).to_f32()
     n.ny = ps[by].run.to_f32()
     n.nz = len2(ps[by].x - ps[j].x, ps[by].z - ps[j].z)
     say(mut ev, mut log, n)
 }
 
 /// Nobody to hit: a body without height is not there.
-pub const NOBODY: Pose = Pose { x: 0.0, y: 0.0, z: 0.0, h: 0.0 }
-/// What one shot did to one body, and where its last pellet went in.
+pub const NOBODY: Pose = Pose { x: 0.0, y: 0.0, z: 0.0, h: 0.0, lx: 0.0, lz: 0.0 }
+/// What one shot did to one body, where its last pellet went in, and how many of them came through something.
 @derive(Copy)
-pub struct Wound { much: f32, n: u32, heads: u32, trunks: u32, x: f32, y: f32, z: f32 }
-pub const NO_WOUND: Wound = Wound { much: 0.0, n: 0, heads: 0, trunks: 0, x: 0.0, y: 0.0, z: 0.0 }
+pub struct Wound { much: f32, n: u32, heads: u32, trunks: u32, x: f32, y: f32, z: f32, walls: u32 }
+pub const NO_WOUND: Wound = Wound { much: 0.0, n: 0, heads: 0, trunks: 0, x: 0.0, y: 0.0, z: 0.0, walls: 0 }
 /// The part that is told: the head (2), the trunk (1) or the legs (0).
 pub fn part_of(b: Wound) -> u32 { if b.heads * 2 >= b.n { 2 } else if b.trunks > 0 { 1 } else { 0 } }
 
-/// Follows each pellet of a shot to the first thing in its way and adds up what it does to the bodies in `them`, one for each seat.
-/// One blast is one wound, however many pellets it takes. The server and the page both ask this, so they agree on who is hit.
+/// How thick the soft thing `h` is along a shot, or FAR if it is hard or thicker than `most`.
+fn thick(w: World, h: Hit, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, most: f32) -> f32 {
+    if most <= 0.0 || h.hit == 0 || h.brush >= ON_BODY || w.solid(h.brush).flags & SOFT == 0 { return FAR }
+    // Looking back from as far behind it as the bullet may get.
+    let to = h.t + most
+    let back = cast(w, x + dx * to, y + dy * to, z + dz * to, 0.0 - dx, 0.0 - dy, 0.0 - dz, most, THIN | CLIP)
+    if back.hit == 1 && back.brush == h.brush { most - back.t } else { FAR }
+}
+
+/// Follows each pellet of a shot and adds up what it does to the bodies in `them`, one for each seat. One blast is one wound, however many pellets it takes.
+/// A bullet goes on through a body and through what is soft and thin, as far as its gun is good for it, and with less behind it each time: a Verdict takes down two who
+/// stand in line, a Hornet hardly scratches the second. The first thing it meets is told as the shot, what it meets after that like the pellets of a blast.
+/// The server and the page both ask this, so they agree on who is hit.
 pub fn volley(p: Player, i: u64, them: [Pose], w: World, mut got: [Wound], mut ev: [Event], mut log: [u32]) {
     let g = p.gun()
     let oy = p.y + p.height - EYE
     for k in 0..g.pellets {
         let (dx, dy, dz) = aim(p, g, k)
-        let wall = cast(w, p.x, oy, p.z, dx, dy, dz, FAR, THIN | CLIP)
-        let best = wall.t
-        let who: u64 = 99
-        let zone: u32 = 0
-        for j in 0..them.len() {
-            if j == i || them[j].h <= 0.0 { continue }
-            let (t, part) = ray_body(them[j], p.x, oy, p.z, dx, dy, dz)
-            if t < best {
-                best = t
-                who = j
-                zone = part
+        let from: f32 = 0.0
+        let force: f32 = 1.0
+        let behind: u32 = 0
+        let done: u32 = 1u32 << i.to_u32()
+        for n in 0u32..4 {
+            let wall = cast(w, p.x + dx * from, oy + dy * from, p.z + dz * from, dx, dy, dz, FAR - from, THIN | CLIP)
+            let best = from + wall.t
+            let who: u64 = 99
+            let zone: u32 = 0
+            for j in 0..them.len() {
+                if done & (1u32 << j.to_u32()) != 0 || them[j].h <= 0.0 { continue }
+                let (t, part) = ray_body(them[j], p.x, oy, p.z, dx, dy, dz)
+                if t < best && t >= from {
+                    best = t
+                    who = j
+                    zone = part
+                }
             }
+            let x = p.x + dx * best
+            let y = oy + dy * best
+            let z = p.z + dz * best
+            let e = at(if k == 0 && n == 0 { E_SHOT } else { E_PELLET }, i.to_u32(), p.gun_id(), wall.brush, x, y, z)
+            if who < SEATS {
+                e.v = ON_BODY + who.to_u32()
+                let b = got[who]
+                b.much += damage_at(g, best) * force * (if zone == 2 { g.head } else if zone == 0 { g.legs } else { 1.0 })
+                b.n += 1
+                if zone == 2 { b.heads += 1 }
+                if zone == 1 { b.trunks += 1 }
+                b.x = x
+                b.y = y
+                b.z = z
+                b.walls += behind
+                got[who] = b
+            } else {
+                e.nx = wall.nx
+                e.ny = wall.ny
+                e.nz = wall.nz
+            }
+            say(mut ev, mut log, e)
+            if who < SEATS {
+                force *= lo(g.pierce * 2.2, 1.0)
+                done = done | (1u32 << who.to_u32())
+                from = best
+            } else {
+                let deep = thick(w, wall, p.x + dx * from, oy + dy * from, p.z + dz * from, dx, dy, dz, g.pierce)
+                if deep >= FAR { break }
+                force *= 0.85 - 0.45 * deep / g.pierce
+                behind = 1
+                from = best + deep + 0.002
+            }
+            if force < 0.15 { break }
         }
-        let e = shot(p, i.to_u32(), k, wall, dx, dy, dz)
-        if who < SEATS {
-            e = at(e.kind, e.a, e.b, ON_BODY + who.to_u32(), p.x + dx * best, oy + dy * best, p.z + dz * best)
-            let b = got[who]
-            b.much += damage_at(g, best) * (if zone == 2 { g.head } else if zone == 0 { g.legs } else { 1.0 })
-            b.n += 1
-            if zone == 2 { b.heads += 1 }
-            if zone == 1 { b.trunks += 1 }
-            b.x = e.x
-            b.y = e.y
-            b.z = e.z
-            got[who] = b
-        }
-        say(mut ev, mut log, e)
     }
 }
 
-/// Fires one shot and hurts whoever is first in the way of each pellet.
+/// Added to the part that was hit when the bullet came through something.
+const THROUGH: u32 = 4
+
+/// Fires one shot and hurts whoever is in the way of each pellet.
 pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, view: f32, mut ev: [Event], mut log: [u32]) {
     let them: [Pose; 8] = [NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY]
     aimed_at(m, ps, past, w, i, view, mut them)
@@ -350,17 +493,8 @@ pub fn shoot(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, vie
     volley(ps[i], i, them, w, mut got, mut ev, mut log)
     for j in 0..SEATS {
         let b = got[j]
-        if b.n > 0 { hurt(mut m, mut ps, i, j, b.much, ps[i].gun_id(), part_of(b), b.x, b.y, b.z, mut ev, mut log) }
+        if b.n > 0 { hurt(mut m, mut ps, i, j, b.much, ps[i].gun_id(), part_of(b) + (if b.walls > 0 { THROUGH } else { 0 }), b.x, b.y, b.z, mut ev, mut log) }
     }
-}
-
-/// What is told about pellet `k` of a shot that ended at `h`.
-pub fn shot(p: Player, id: u32, k: u32, h: Hit, dx: f32, dy: f32, dz: f32) -> Event {
-    let e = at(if k == 0 { E_SHOT } else { E_PELLET }, id, p.gun_id(), h.brush, p.x + dx * h.t, p.y + p.height - EYE + dy * h.t, p.z + dz * h.t)
-    e.nx = h.nx
-    e.ny = h.ny
-    e.nz = h.nz
-    e
 }
 
 /// Whom the knife reaches: whoever of `them` stands nearest in front. SEATS or more is nobody.
@@ -392,12 +526,14 @@ pub fn swing(mut m: Match, mut ps: [Player], past: [Pose], w: World, i: u64, vie
     ps[i].cut = 1
     let o = ps[who]
     let behind = std.f32.sin(p.yaw) * std.f32.sin(o.yaw) + std.f32.cos(p.yaw) * std.f32.cos(o.yaw) > 0.5
-    hurt(mut m, mut ps, i, who, if behind || p.carry == 1 { 150.0 } else { CUT }, 20, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
+    hurt(mut m, mut ps, i, who, if behind || p.carry == 1 { 150.0 } else { CUT }, HOW_BLOW, 1, o.x, o.y + 1.2, o.z, mut ev, mut log)
 }
 
-/// Throws a grenade that has `t` seconds left to burn.
-pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut log: [u32]) {
+/// Throws what `did` stands for in `hands`: the lethal, which has `burns` seconds left if it is a frag, or the tactical.
+/// Something leaves the hand. Returns its place among `pr`, or how many there are when none is free.
+pub fn lob(ps: [Player], mut pr: [Proj], i: u64, did: u32, burns: f32, mut ev: [Event], mut log: [u32]) -> u64 {
     let p = ps[i]
+    let (kind, t): (u32, f32) = if did == 6 { if p.tac == SMOKE { (T_SMOKE, SMOKE_FUSE) } else { (T_STUN, TAC_FUSE) } } else if p.lethal == SEMTEX { (T_SEMTEX, SEMTEX_FUSE) } else { (T_FRAG, burns) }
     let c = std.f32.cos(p.pitch + 0.12)
     let dx = 0.0 - std.f32.sin(p.yaw) * c
     let dy = std.f32.sin(p.pitch + 0.12)
@@ -406,47 +542,160 @@ pub fn lob(ps: [Player], mut pr: [Proj], i: u64, t: f32, mut ev: [Event], mut lo
         if pr[k].on == 1 { continue }
         let y = p.y + p.height - 0.2
         pr[k] = Proj { on: 1, by: i.to_u32(), t, x: p.x, y, z: p.z
-            vx: dx * 17.0 + p.vx * 0.4, vy: dy * 17.0 + 1.5, vz: dz * 17.0 + p.vz * 0.4, ball: 0 }
-        say(mut ev, mut log, at(E_THROW, i.to_u32(), k.to_u32(), 0, p.x, y, p.z))
+            vx: dx * 18.5 + p.vx * 0.4, vy: dy * 18.5 + 1.5, vz: dz * 18.5 + p.vz * 0.4, kind, stuck: 0 }
+        say(mut ev, mut log, at(E_THROW, i.to_u32(), k.to_u32(), kind, p.x, y, p.z))
+        return k
+    }
+    pr.len()
+}
+
+/// How long after its first touch of the ground a smoke goes off.
+const DOWN: f32 = 0.2
+
+/// One step of the way of something thrown. Says how hard it hit something, or 0.
+pub fn roll(mut q: Proj, w: World) -> f32 {
+    q.t -= DT
+    if q.kind == T_CLOUD || q.stuck > 0 { return 0.0 }
+    let (r, keep): (f32, f32) = if q.kind == T_CORE { (0.2, 0.62) } else { (0.07, if q.kind == T_SMOKE { 0.2 } else { 0.42 }) }
+    let falls = q.vy < 0.0
+    let hard = bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, r, keep)
+    // A smoke goes off where it comes down, so a throw can be learned.
+    if q.kind == T_SMOKE && hard > 0.0 && falls && q.vy >= 0.0 { q.t = lo(q.t, DOWN) }
+    if q.kind == T_SEMTEX && hard > 0.0 {
+        q.stuck = STONE
+        q.vx = 0.0
+        q.vy = 0.0
+        q.vz = 0.0
+    }
+    hard
+}
+
+/// A semtex sticks to whoever it touches on its way, and goes where they go.
+fn cling(m: Match, ps: [Player], mut q: Proj, ax: f32, ay: f32, az: f32, k: u32, mut ev: [Event], mut log: [u32]) {
+    if q.stuck > 0 && q.stuck <= SEATS.to_u32() {
+        let o = ps[q.stuck.to_u64() - 1]
+        if o.active == 1 && o.alive == 1 {
+            q.x = o.x
+            q.y = o.y + o.height * 0.62
+            q.z = o.z
+        } else { q.stuck = 0 }
+        return
+    }
+    let by = q.by.to_u64()
+    for j in 0..SEATS {
+        let o = ps[j]
+        if j == by || o.active == 0 || o.alive == 0 || o.team == ps[by].team && m.ff == 0 { continue }
+        let dx = q.x - ax
+        let dy = q.y - ay
+        let dz = q.z - az
+        let long = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+        if long < 0.0001 { continue }
+        let (t, _) = ray_body(pose(o), ax, ay, az, dx / long, dy / long, dz / long)
+        if t > long + 0.08 { continue }
+        q.stuck = j.to_u32() + 1
+        q.vx = 0.0
+        q.vy = 0.0
+        q.vz = 0.0
+        say(mut ev, mut log, at(E_STUCK, q.by, j.to_u32(), k, q.x, q.y, q.z))
         return
     }
 }
 
-/// One step of a grenade's way. Says how hard it hit something, or 0.
-pub fn roll(mut q: Proj, w: World) -> f32 {
-    q.t -= DT
-    let (r, keep): (f32, f32) = if q.ball == 1 { (0.2, 0.62) } else { (0.07, 0.42) }
-    bounce(w, mut q.x, mut q.y, mut q.z, mut q.vx, mut q.vy, mut q.vz, r, keep)
+/// One step of the way of something, with whom it meets there. One whose fuse is down goes nowhere any more.
+pub fn glide(m: Match, ps: [Player], mut q: Proj, w: World, k: u32, mut ev: [Event], mut log: [u32]) {
+    if q.t <= 0.0 { return }
+    let ax = q.x
+    let ay = q.y
+    let az = q.z
+    let hard = roll(mut q, w)
+    if q.kind == T_SEMTEX && q.stuck != STONE { cling(m, ps, mut q, ax, ay, az, k, mut ev, mut log) }
+    if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k, q.kind, hard.to_u32(), q.x, q.y, q.z)) }
 }
 
 pub fn fly(mut m: Match, mut ps: [Player], mut pr: [Proj], w: World, mut ev: [Event], mut log: [u32]) {
     for k in 0..pr.len() {
         let q = pr[k]
         if q.on == 0 { continue }
-        let hard = roll(mut q, w)
-        if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), 0, hard.to_u32(), q.x, q.y, q.z)) }
-        if q.t <= 0.0 {
-            q.on = 0
+        glide(m, ps, mut q, w, k.to_u32(), mut ev, mut log)
+        if q.t > 0.0 {
             pr[k] = q
-            say(mut ev, mut log, at(E_BLAST, q.by, 0, 0, q.x, q.y, q.z))
-            blast(mut m, mut ps, w, q.by.to_u64(), q.x, q.y + 0.1, q.z, NADE_REACH, 145.0, 21, mut ev, mut log)
-        } else { pr[k] = q }
+            continue
+        }
+        let by = q.by.to_u64()
+        if q.kind == T_SMOKE {
+            q.kind = T_CLOUD
+            q.t = SMOKE_TIME
+            say(mut ev, mut log, at(E_POP, q.by, T_SMOKE, 0, q.x, q.y, q.z))
+        } else {
+            q.on = 0
+            if q.kind == T_STUN {
+                say(mut ev, mut log, at(E_POP, q.by, T_STUN, 0, q.x, q.y, q.z))
+                stun(m, mut ps, w, by, q.x, q.y + 0.1, q.z, mut ev, mut log)
+            } else if q.kind == T_CLOUD { say(mut ev, mut log, at(E_POP, q.by, T_CLOUD, 0, q.x, q.y, q.z)) }
+            else {
+                let sticky = q.kind == T_SEMTEX
+                say(mut ev, mut log, at(E_BLAST, q.by, q.kind, 0, q.x, q.y, q.z))
+                blast(mut m, mut ps, w, by, q.x, q.y + 0.1, q.z, if sticky { SEMTEX_REACH } else { FRAG_REACH }, if sticky { SEMTEX_MOST } else { FRAG_MOST }, if sticky { HOW_SEMTEX } else { HOW_FRAG }, mut ev, mut log)
+            }
+        }
+        pr[k] = q
+    }
+}
+
+/// How far (x, y, z) is from the middle of a body it can see, or FAR.
+fn bare_to(o: Player, w: World, x: f32, y: f32, z: f32) -> f32 {
+    let mid = o.y + o.height * 0.55
+    if !(sees(w, x, y, z, o.x, mid, o.z) || sees(w, x, y, z, o.x, o.y + o.height - 0.1, o.z)) { return FAR }
+    std.f32.sqrt((o.x - x) * (o.x - x) + (mid - y) * (mid - y) + (o.z - z) * (o.z - z))
+}
+
+/// For how long a stun that goes off `d` metres away slows somebody down.
+fn dazed(o: Player, d: f32) -> f32 { DAZE * (1.0 - 0.6 * d / STUN_REACH) * (if o.has(PK_MASK) { 0.35 } else { 1.0 }) }
+
+/// How a blast `d` metres away throws somebody.
+fn shove(mut o: Player, x: f32, z: f32, reach: f32, d: f32) {
+    let k = 6.0 * (1.0 - d / reach) / hi(d, 0.3)
+    o.vx += (o.x - x) * k
+    o.vz += (o.z - z) * k
+    o.vy += 3.0 * (1.0 - d / reach)
+}
+
+/// What something that goes off at (x, y, z) does to the feet of whoever threw it, and nothing of how much it hurts. Says for how long it stuns them, 0 for a push, or below 0 when it does not reach them.
+pub fn kicked(mut o: Player, w: World, kind: u32, x: f32, y: f32, z: f32) -> f32 {
+    let d = bare_to(o, w, x, y + 0.1, z)
+    if kind == T_STUN {
+        if d > STUN_REACH || o.safe_t > 0.0 { return -1.0 }
+        let long = dazed(o, d)
+        o.stun_t = hi(o.stun_t, long)
+        return long
+    }
+    let reach = if kind == T_SEMTEX { SEMTEX_REACH } else { FRAG_REACH }
+    if d > reach { return -1.0 }
+    shove(mut o, x, z, reach, d)
+    0.0
+}
+
+/// Everybody near a stun who is not on the side of whoever threw it, and that player too: slow on their feet, and no running, for a while.
+fn stun(m: Match, mut ps: [Player], w: World, by: u64, x: f32, y: f32, z: f32, mut ev: [Event], mut log: [u32]) {
+    for j in 0..SEATS {
+        let o = ps[j]
+        if o.active == 0 || o.alive == 0 || o.dummy == 0 && o.safe_t > 0.0 || j != by && o.team == ps[by].team && m.ff == 0 { continue }
+        let d = bare_to(o, w, x, y, z)
+        if d > STUN_REACH { continue }
+        let long = dazed(o, d)
+        ps[j].stun_t = hi(o.stun_t, long)
+        say(mut ev, mut log, at(E_DAZE, by.to_u32(), j.to_u32(), (long * 100.0).to_u32(), o.x, o.y + 1.2, o.z))
     }
 }
 
 pub fn blast(mut m: Match, mut ps: [Player], w: World, by: u64, x: f32, y: f32, z: f32, reach: f32, most: f32, how: u32, mut ev: [Event], mut log: [u32]) {
     for j in 0..SEATS {
         let o = ps[j]
-        if o.active == 0 || o.alive == 0 || (j != by && o.team == ps[by].team && how == 21) { continue }
-        let mid = o.y + o.height * 0.55
-        let d = std.f32.sqrt((o.x - x) * (o.x - x) + (mid - y) * (mid - y) + (o.z - z) * (o.z - z))
-        if d > reach || !(sees(w, x, y, z, o.x, mid, o.z) || sees(w, x, y, z, o.x, o.y + o.height - 0.1, o.z)) { continue }
-        let much = most * (1.0 - 0.8 * d / reach)
-        hurt(mut m, mut ps, by, j, much, how, 1, o.x, mid, o.z, mut ev, mut log)
-        let k = 6.0 * (1.0 - d / reach) / hi(d, 0.3)
-        ps[j].vx += (o.x - x) * k
-        ps[j].vz += (o.z - z) * k
-        ps[j].vy += 3.0 * (1.0 - d / reach)
+        if o.active == 0 || o.alive == 0 || j != by && o.team == ps[by].team && m.ff == 0 { continue }
+        let d = bare_to(o, w, x, y, z)
+        if d > reach { continue }
+        hurt(mut m, mut ps, by, j, most * (1.0 - 0.8 * d / reach), how, 1, o.x, o.y + o.height * 0.55, o.z, mut ev, mut log)
+        shove(mut ps[j], x, z, reach, d)
     }
 }
 

@@ -5,7 +5,7 @@ import { probeGrid } from '../../shared/mesh.ts'
 import { ask } from '../helper.ts'
 import { setAir } from './air.ts'
 import { breath } from './breath.ts'
-import { cloths } from './cloth.ts'
+import { cloths, hang } from './cloth.ts'
 import { decals } from './decals.ts'
 import { filmOf } from './film.ts'
 import { lamps } from './lamps.ts'
@@ -14,7 +14,6 @@ import { readLight } from './light.ts'
 import { newRound, shared, surface, sweep, texture } from './materials.ts'
 import { plants } from './plants.ts'
 import { Props } from './props.ts'
-import { ropes } from './ropes.ts'
 import { press } from './squeeze.ts'
 import { look } from './sight.ts'
 import { Sun } from './sun.ts'
@@ -24,7 +23,7 @@ import { ground, soils } from './terrain.ts'
 import { Halos } from './halos.ts'
 import { outside, wetUniforms } from './roof.ts'
 import { chart, water } from './water.ts'
-import { QUALITY, type View } from './view.ts'
+import type { View } from './view.ts'
 import { Falls } from './weather.ts'
 export { model } from './props.ts'
 
@@ -32,6 +31,8 @@ export type World = {
   map: GameMap; film: THREE.Data3DTexture; group: THREE.Group; sun: THREE.DirectionalLight; shade: Sun; sky: Sky; falls: Falls; halos: Halos
   /** Walls, ground, props and plants: only the first drawing of a frame has to look through them. */
   fixed: THREE.Group
+  /** Those of them that three.js need not draw: solid props, by what they are made of. */
+  shelf: THREE.Group
   /** Something broke the surface of the water: 1 is somebody falling in, 0.2 a bullet. */
   splash(at: { x: number; z: number }, power: number): void
   /** Once a frame, before drawing: wind, water, everything that moves on its own. */
@@ -42,7 +43,7 @@ export type World = {
 /** The place asked for ahead, if any: its walls are being worked out before anybody goes there. */
 let early: { id: string; got: ReturnType<typeof building> } | null = null
 const building = (id: string) => ask('place', id)
-export const placeAhead = (id: string) => { if (early?.id !== id) { early = { id, got: building(id) }; early.got.catch(() => { early = null }) } }
+export const placeAhead = (id: string) => { if (early?.id !== id) { const now = (early = { id, got: building(id) }); now.got.catch(() => { if (early === now) early = null }) } }
 
 export type Plan = Awaited<ReturnType<typeof building>>
 /** One of everything a place is painted with, for `view.learn`. Its pictures come along: they are on the card when somebody goes there. Without `of` it is the place asked for ahead. */
@@ -55,7 +56,7 @@ export async function* samples(of?: Plan): AsyncGenerator<THREE.Object3D> {
     yield* Props.samples(map, mesh, light, lies)
   } finally { light.dispose(); dot.dispose() }
 }
-const liesIn = (map: GameMap) => map.weather === 'rain' ? 'wet' : map.weather === 'snow' ? 'snowy' : ''
+const liesIn = (map: GameMap) => map.weather === 'rain' ? 'wet' : /snow|frost|blizzard/.test(map.weather ?? '') ? 'snowy' : ''
 
 /** `of` is the name of a place, or a map that has none. `off` ends it at its next stop, and nothing of it stays. `step` hears how much of the work is done, 0 to 1. `lit` is told when the scene has its sky, its air and its sun: what the card builds from then on is what will be drawn here. */
 export async function loadWorld(of: string | GameMap, view: View, off: AbortSignal, step: (n: number) => void = () => {}, lit: (p: Plan) => void = () => {}): Promise<World> {
@@ -80,6 +81,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   const film = soon(filmOf(map)), sky = soon(loadSky(map, renderer)), soil = soon(map.ground ? soils(renderer, map.ground.layers) : Promise.resolve(null)), shapes = Props.fetch(map)
   shapes.catch(() => {})
   const read = readLight(map, mesh); read.catch(() => {})
+  const hung = hang(map)
   // The sky is small and comes first: with it the card can begin to build programs while all the rest is still on its way.
   const above = await here(sky)
   setAir(map, above.low)
@@ -124,12 +126,11 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   step(0.2); await live(breath())
   const grass = out(() => plants(map, mesh, light))
   if (grass) { fixed.add(grass.group); trash.push(grass) } await live(breath())
-  const cloth = await cloths(map, out)
+  const cloth = await here(cloths(hung, out))
   if (cloth) { group.add(cloth.mesh); trash.push(cloth) }
   await live(breath())
   const lights = out(() => lamps(map))
   group.add(lights.group); trash.push(lights)
-  if (map.zips?.length) { const r = out(() => ropes(map.zips!)); group.add(r.mesh); still.push(r.mesh); trash.push(r) }
   const flat = await decals(map, mesh, light, out)
   group.add(flat.group); trash.push(flat); await live(breath())
   const alive = life(map)
@@ -154,7 +155,7 @@ async function raise(of: string | GameMap, view: View, off: AbortSignal, step: (
   const colours = await live(film)
   step(1)
   return {
-    map, film: colours, fixed, sun, shade, sky: above, falls, halos,
+    map, film: colours, fixed, shelf: props.shelf, sun, shade, sky: above, falls, halos,
     splash(at: { x: number; z: number }, power: number) { sea?.splash(at.x, at.z, power, shared.time.value) },
     update(_dt: number, time: number, camera: THREE.Camera) { look(camera); above.update(time); props.update(time); grass?.update(); sea?.update(camera as THREE.PerspectiveCamera, time) },
   }

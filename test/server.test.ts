@@ -1,28 +1,31 @@
 /** The running server: pages, accounts, quick play, lobbies, ranked, and coming back after a dropped line. */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { brotliDecompressSync } from 'node:zlib'
 import { Net } from '../client/link.ts'
 import { credits } from '../client/ui/credits.ts'
 import { easy, Gate, place, Turns } from '../server/guard.ts'
+import { madeFrom } from '../server/made.ts'
 import { classesOf, Store } from '../server/store.ts'
-import { READY } from '../shared/classes.ts'
+import { armed, READY } from '../shared/classes.ts'
 import * as L from '../shared/layout.ts'
 import { plain } from '../shared/look.ts'
 import { hourName, hoursOf, modeAfter, MODES, PLAY_MAPS, PLAY_MODES, setupFor, tidySetup } from '../shared/modes.ts'
 import { Heard } from '../shared/changes.ts'
-import { packCommands, PROTOCOL, readSnapshot, type Snapshot, type ToClient, type ToServer } from '../shared/net.ts'
+import { packCommands, PROTOCOL, readSnapshot, type Input, type Queue, type Snapshot, type ToClient, type ToServer } from '../shared/net.ts'
 
-const PORT = 5800 + Math.floor(Math.random() * 150), HTTP = `http://127.0.0.1:${PORT}`
+/** A port nobody has: on a taken one our server would end at once, and the tests would talk to somebody else's. */
+const free = () => { const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } }), { port } = s; s.stop(true); return port }
+const PORT = free(), HTTP = `http://127.0.0.1:${PORT}`
 // A busy machine is slow, not broken.
 setDefaultTimeout(60000)
 let server: Bun.Subprocess
 beforeAll(async () => {
   server = Bun.spawn(['bun', 'server/main.ts'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: `${PORT}`, SLAM_DB: ':memory:' }, stdout: 'ignore', stderr: 'inherit' })
-  for (let i = 0; i < 1000; i++) { if (await fetch(`${HTTP}/api/me`).then(r => r.ok, () => false)) return; await Bun.sleep(50) }
+  for (let i = 0; i < 1000 && server.exitCode === null; i++) { if (await fetch(`${HTTP}/api/me`).then(r => r.ok, () => false)) return; await Bun.sleep(50) }
   throw new Error('the server did not come up')
 })
 afterAll(() => server.kill())
@@ -30,13 +33,15 @@ afterAll(() => server.kill())
 class Guest {
   heard: ToClient[] = []; snaps = 0; last: Snapshot | null = null; closed = false; private lines = new Heard(); private ws: WebSocket; private wait: (() => void)[] = []
   /** `cookie` can be other headers as well. */
-  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string, gun = 0, kit = 0) {
-    this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`, { headers: typeof cookie === 'string' ? (cookie ? { cookie } : {}) : cookie } as never); this.ws.binaryType = 'arraybuffer'
-    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), gun, kit, pad: false, key })
+  constructor(readonly name: string, cookie: string | Record<string, string> = '', key?: string, gun = 0, kit = 0, port = PORT) {
+    this.ws = new WebSocket(`ws://127.0.0.1:${port}/play`, { headers: typeof cookie === 'string' ? (cookie ? { cookie } : {}) : cookie } as never); this.ws.binaryType = 'arraybuffer'
+    this.ws.onopen = () => this.say({ t: 'hello', v: PROTOCOL, name, look: plain(), load: armed(gun, kit), pad: false, key })
     this.ws.onmessage = e => { if (typeof e.data === 'string') this.heard.push(JSON.parse(e.data)); else { this.last = readSnapshot(this.lines.read(new Uint8Array(e.data as ArrayBuffer))); this.snaps++ } for (const f of this.wait.splice(0)) f() }
     this.ws.onclose = () => { this.closed = true; for (const f of this.wait.splice(0)) f() }
   }
   say(m: ToServer) { this.ws.send(JSON.stringify(m)) }
+  /** Takes this in hand and looks for a match. */
+  rank(queue: Queue, input: Input) { this.say({ t: 'me', name: this.name, look: plain(), pad: input === 'pad' }); this.say({ t: 'ranked', queue }) }
   send(b: ArrayBuffer) { this.ws.send(b) }
   close() { this.ws.close() }
   async until<T extends ToClient['t']>(t: T, ok: (m: Extract<ToClient, { t: T }>) => boolean = () => true, ms = 25000) {
@@ -77,6 +82,11 @@ test('files: a new release only sends what changed, and big models come small', 
   expect(br.headers.get('content-encoding')).toBe('br'); expect(br.headers.get('vary')).toBe('accept-encoding'); expect(packed.length).toBeLessThan(whole.length * 0.6)
   expect(Bun.hash(new Uint8Array(brotliDecompressSync(packed)))).toBe(Bun.hash(whole))
   expect((await get(model, { 'if-none-match': br.headers.get('etag')!, 'accept-encoding': 'br' })).status).toBe(304)
+})
+
+test('a page made from other rules, maps or messages is told to load itself again, one made from ours is let in', async () => {
+  const root = new URL('..', import.meta.url).pathname, first = (made?: string, v = PROTOCOL) => new Promise<string>(done => { const ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`); ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v, name: 'Page', look: plain(), load: armed(0), pad: false, made } satisfies ToServer)); ws.onmessage = e => { ws.close(); done((JSON.parse(e.data as string) as ToClient).t) } })
+  expect(await Promise.all([first(await madeFrom(root)), first(), first('of yesterday'), first(undefined, PROTOCOL - 1)])).toEqual(['welcome', 'welcome', 'old', 'old'])
 })
 
 test('odd requests are turned away, not stumbled over', async () => {
@@ -245,7 +255,7 @@ test('accounts: the five classes are kept and come back on any computer, and str
   // A page from before there were classes cannot wipe them.
   await here('keep', { look: plain(), gun: 1, camos: [] }); expect((await here('me')).body.classes).toEqual(kept)
   await here('keep', { look: plain(), gun: 1, camos: [], classes: { at: 77, list: [{ gun: 4, kit: 1e9, name: ['x'] }] } })
-  expect((await here('me')).body.classes).toEqual({ at: 0, list: [{ name: '', gun: 0, kit: 0 }, ...READY.slice(1)] })
+  expect((await here('me')).body.classes).toEqual({ at: 0, list: [{ name: '', ...armed(0) }, ...READY.slice(1)] })
   const fresh = await post('/api/signup', { name: 'Dotterel', password: 'long enough', look: plain(), gun: 2, camos: [], classes: kept }, { 'x-forwarded-for': '198.51.100.9' }); expect((await fresh.json()).classes).toEqual(kept)
 })
 test('accounts from before there were classes keep their gun, first and in hand', async () => {
@@ -256,7 +266,7 @@ test('accounts from before there were classes keep their gun, first and in hand'
   const s = new Store(file)
   try {
     const a = (await s.logIn('Marksman', 'password'))!, c = classesOf(a)!
-    expect([c.at, c.list[0], c.list.length]).toEqual([0, { name: '', gun: 3, kit: 0 }, 5]); expect(classesOf((await s.logIn('Nobody yet', 'password'))!)).toBeNull()
+    expect([c.at, c.list[0], c.list.length]).toEqual([0, { name: '', ...armed(3) }, 5]); expect(classesOf((await s.logIn('Nobody yet', 'password'))!)).toBeNull()
     s.keep(a, { look: plain(), gun: 3, camos: [], classes: { ...c, at: 4 } }); const again = (await s.logIn('Marksman', 'password'))!
     expect(classesOf(again)).toEqual({ ...c, at: 4 }); expect(again.gun).toBe(c.list[4].gun)
   } finally { s.end(); for (const x of ['', '-wal', '-shm']) rmSync(file + x, { force: true }) }
@@ -279,7 +289,7 @@ test('quick play: Team Deathmatch is a mode like the others, a number that is no
   a.say({ t: 'quick', mode: 4 }); await a.until('match'); b.say({ t: 'quick', mode: 4 })
   const m = await b.until('match'); expect(m.mode).toBe(4); expect(m.kind).toBe('casual'); expect(m.warm).toBe(false)
   for (const g of [a, b]) g.close()
-  for (const mode of [3, 5, -1, 1.5]) { const c = new Guest('Odd'); await c.until('welcome'); c.say({ t: 'quick', mode }); expect(PLAY_MODES).toContain((await c.until('match')).mode); c.close() }
+  for (const mode of [3, 6, -1, 1.5]) { const c = new Guest('Odd'); await c.until('welcome'); c.say({ t: 'quick', mode }); expect(PLAY_MODES).toContain((await c.until('match')).mode); c.close() }
 })
 
 test('a private Team Deathmatch goes to the score its host wants', async () => {
@@ -293,7 +303,7 @@ test('a private Team Deathmatch goes to the score its host wants', async () => {
   for (const g of [host, pal]) g.close()
 })
 
-test('quick play goes round all four modes and comes back to the first', () => {
+test('quick play goes round all its modes and comes back to the first', () => {
   const seen = [0]; for (let m = modeAfter(0); m !== 0 && seen.length < 9; m = modeAfter(m)) seen.push(m)
   expect(seen.sort()).toEqual([...PLAY_MODES].sort()); expect(seen).not.toContain(L.M_RANGE); expect(PLAY_MODES.every(m => MODES[m].limit > 0)).toBe(true)
 })
@@ -321,11 +331,13 @@ test('a page on a line that goes dark says so within a second or so, and is back
   const net = new Net(), told: ToClient[] = [], news: number[] = [], states: [number, boolean][] = []; let since = 0
   net.onMessage = m => told.push(m); net.onSnapshot = s => news.push(s.tick); net.onState = () => { if (since) states.push([performance.now() - since, net.stuck]) }
   const until = async (ok: () => boolean) => { for (const end = Date.now() + 25000; !ok(); await Bun.sleep(10)) if (Date.now() > end) throw new Error('never') }, match = () => told.filter(m => m.t === 'match')
-  net.open(); net.say({ t: 'quick', mode: 1 }); await until(() => news.length > 60); expect(net.stuck).toBe(false)
+  net.pad = true; net.open(); net.say({ t: 'quick', mode: 1 }); await until(() => news.length > 60); expect(net.stuck).toBe(false)
   const last = news.at(-1)!; since = performance.now(); for (const a of all) dark.add(a)
   await until(() => net.stuck); expect(performance.now() - since).toBeWithin(700, 2500)
   await until(() => !net.stuck && news.at(-1)! > last + 60); expect(performance.now() - since).toBeLessThan(8000)
   expect(match().length).toBeGreaterThan(1); expect(match().at(-1)!.run).toBe(match()[0].run); expect(match().at(-1)!.seat).toBe(match()[0].seat)
+  // And they are still somebody with a pad: ranked looks at that.
+  expect(match().at(-1)!.who.find(w => w.seat === match()[0].seat)!.pad).toBe(true)
   expect(states.some(s => s[1])).toBe(true); net.onState = () => {}; net.say({ t: 'leave' }); await until(() => told.at(-1)!.t === 'home'); way.close()
 })
 
@@ -343,28 +355,45 @@ test('a private lobby: code, sides, settings, only the host starts', async () =>
   for (const g of [host, b, c]) g.close()
 })
 
-test('ranked: needs an account, keeps inputs apart, and leaving loses', async () => {
-  const guest = new Guest('Nobody'); await guest.until('welcome'); guest.say({ t: 'ranked', queue: 'duel', input: 'pad' }); expect((await guest.until('home')).why).toContain('account')
+/** Two people with accounts who are found, and vote. */
+const drafted = async (a: Guest, b: Guest, input: 'pad' | 'mouse') => {
+  for (const g of [a, b]) g.rank('duel', input)
+  const { draft } = await a.until('draft'); await b.until('draft'); for (const g of [a, b]) g.say({ t: 'ban', map: 0 }); return draft
+}
+test('ranked: needs an account, keeps inputs apart, lets both sides ban a map, and leaving costs time', async () => {
+  const guest = new Guest('Nobody'); await guest.until('welcome'); guest.rank('duel', 'pad'); expect((await guest.until('home')).why).toContain('account')
   const [ca, cb, cc] = [await signUp('Rook'), await signUp('Quill'), await signUp('Pike')], a = new Guest('Rook', ca), b = new Guest('Quill', cb), c = new Guest('Pike', cc)
   for (const g of [a, b, c]) await g.until('welcome')
-  a.say({ t: 'ranked', queue: 'duel', input: 'pad' }); c.say({ t: 'ranked', queue: 'duel', input: 'mouse' }); await a.until('queue'); await Bun.sleep(1500)
-  expect(a.heard.some(m => m.t === 'match')).toBe(false)
-  b.say({ t: 'ranked', queue: 'duel', input: 'pad' })
-  const m = await a.until('match'); expect(m.kind).toBe('ranked'); expect(m.who.map(w => w.name).sort()).toEqual(['Quill', 'Rook'])
-  b.say({ t: 'leave' }); const r = await a.until('result'); expect(r.result!.change).toBeGreaterThan(0)
-  const lost = await (await fetch(`${HTTP}/api/me`, { headers: { cookie: cb } })).json(); expect(lost.ratings.find((x: { input: string }) => x.input === 'pad').rating).toBeLessThan(1000)
-  const board = await (await fetch(`${HTTP}/api/board?queue=duel&input=pad`)).json(); expect(board[0].name).toBe('Rook')
+  a.rank('duel', 'pad'); c.rank('duel', 'mouse'); expect(await a.until('queue')).toMatchObject({ waiting: 1, size: 2 }); await Bun.sleep(1500)
+  expect(a.heard.some(m => m.t === 'draft')).toBe(false); c.say({ t: 'ping', at: 1 }); expect((await c.until('pong')).queues).toEqual({ duel: { pad: 1, mouse: 1 }, squad: { pad: 0, mouse: 0 } })
+  const d = await drafted(a, b, 'pad'); expect(d.people.map(p => p.name).sort()).toEqual(['Quill', 'Rook']); const m = await a.until('match'); expect(m).toMatchObject({ kind: 'ranked', queue: 'duel', input: 'pad', mode: d.mode }); expect(d.maps.slice(1)).toContain(m.map.split('_')[0])
+  // Nobody sees what the other side carries.
+  expect(m.who.map(w => !!w.load)).toEqual(m.who.map(w => w.name === 'Rook'))
+  b.say({ t: 'leave' }); await a.until('queue', x => x.waited > 5); expect((await a.until('say')).why).toContain('Quill left')
+  const me = async (cookie: string) => (await fetch(`${HTTP}/api/me`, { headers: { cookie } })).json(); expect((await me(cb)).wait).toBeWithin(100, 121); expect(await me(ca)).toMatchObject({ wait: 0, season: { n: 1, ends: null } })
+  b.rank('duel', 'pad'); expect((await b.until('home', x => !!x.wait)).why).toContain('closed for you')
   for (const g of [guest, a, b, c]) g.close()
-}, 20000)
+})
 
 test('ranked: a page that was loaded again gets its seat back, and a login ends the one before', async () => {
-  const [ca, cb] = [await signUp('Moss'), await signUp('Fern')], a = new Guest('Moss', ca), b = new Guest('Fern', cb); await a.until('welcome'); await b.until('welcome')
-  for (const g of [a, b]) g.say({ t: 'ranked', queue: 'duel', input: 'mouse' })
+  const [ca, cb] = [await signUp('Moss'), await signUp('Fern')], a = new Guest('Moss', ca), b = new Guest('Fern', cb); await a.until('welcome'); await b.until('welcome'); await drafted(a, b, 'mouse')
   const m = await a.until('match'); expect(m.input).toBe('mouse'); a.close(); await b.until('who', x => x.who.some(w => w.away))
   const again = new Guest('Moss', ca), back = await again.until('match'); expect(back.seat).toBe(m.seat); expect(back.kind).toBe('ranked')
   again.close(); b.close()
   await post('/api/login', { name: 'Fern', password: 'long enough' }, { cookie: cb })
   expect(await (await fetch(`${HTTP}/api/me`, { headers: { cookie: cb } })).json()).toBeNull()
+})
+
+test('two windows of one account: only one of them plays ranked, and neither throws the other out', async () => {
+  const cookie = await signUp('Double'), a = new Guest('Double', cookie), b = new Guest('Double', cookie); await a.until('welcome'); await b.until('welcome')
+  a.rank('squad', 'pad'); await a.until('queue'); b.rank('duel', 'pad'); expect((await b.until('home')).why).toContain('already playing ranked')
+  b.say({ t: 'quick', mode: 0 }); await b.until('match'); expect(a.closed || b.closed).toBe(false); for (const g of [a, b]) g.close()
+})
+
+test('the record can be asked for by name and by number', async () => {
+  const cookie = await signUp('Linnet'), get = async (path: string, me = '') => { const r = await fetch(`${HTTP}/api/${path}`, { headers: { cookie: me } }); return { status: r.status, body: await r.json() } }
+  expect((await get('player?name=linnet')).body).toMatchObject({ name: 'Linnet', season: { n: 1 }, played: [], split: [], record: { matches: 0 } }); expect((await get('player?name=nobody at all')).status).toBe(404); expect((await get('career')).status).toBe(401); expect((await get('career', cookie)).body.name).toBe('Linnet')
+  for (const id of ['', '0', '-1', '1e99', 'x', '7']) expect((await get(`match?id=${id}`)).status).toBe(404); expect((await get('board?queue=squad&input=mouse')).body).toEqual({ all: 0, rows: [] })
 })
 
 test('a page that comes back is told where it stands', async () => {
@@ -384,6 +413,33 @@ test('floods are cut off, and one place cannot take every line', async () => {
   const many = Array.from({ length: 40 }, () => new Guest('Many', { 'x-forwarded-for': '198.51.100.4' })), other = new Guest('Other', { 'x-forwarded-for': '198.51.100.5' })
   await other.until('welcome'); await Bun.sleep(300); expect(many.filter(g => g.closed).length).toBe(8)
   for (const g of [...many, other]) g.close()
+})
+
+/** Waits until one of them is told this. Whose try is the one too many is chance. */
+async function anybody(crowd: Guest[], why: string) { const told = () => crowd.some(g => g.heard.some(x => x.t === 'say' && x.why.includes(why))); for (let n = 0; n < 400 && !told(); n++) await Bun.sleep(50); expect(told()).toBe(true) }
+test('one place cannot begin matches or ask for films without end, and a long letter without its length is not read', async () => {
+  const from = { 'x-forwarded-for': '198.51.100.9' }, crowd = Array.from({ length: 8 }, (_, i) => new Guest(`Starter${i}`, from)); for (const g of crowd) await g.until('welcome')
+  // Twice as many as one place may, or a slow machine frees new places while it works through them.
+  for (const g of crowd) for (let i = 0; i < 15; i++) g.say({ t: 'quick', mode: 0 })
+  await anybody(crowd, 'Too many matches'); const other = new Guest('Elsewhere', { 'x-forwarded-for': '198.51.100.10' }); await other.until('welcome'); other.say({ t: 'quick', mode: 1 }); await other.until('match'); for (const g of [...crowd, other]) g.close()
+  // Once more from another place, if the minute that is counted ended among them.
+  const film = (n: number, encoding: string) => fetch(`${HTTP}/api/film?id=none`, { headers: { 'x-forwarded-for': `198.51.100.${20 + n}`, 'accept-encoding': encoding } }).then(r => r.status)
+  let had = 0, more = 0; for (let n = 0; n < 2 && (more !== 429 || had > 32); n++) { had = (await Promise.all(Array.from({ length: 40 }, () => film(n, 'gzip')))).filter(s => s === 404).length; more = await film(n, 'br') }
+  expect(had).toBeWithin(20, 32); expect(more).toBe(429); expect((await fetch(`${HTTP}/api/film?id=none`, { headers: { 'x-forwarded-for': '198.51.100.11' } })).status).toBe(404)
+  const letter = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(`{"name":"${'x'.repeat(30000)}"}`)); c.close() } }); expect((await fetch(`${HTTP}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: letter })).status).toBe(413)
+})
+
+test('the code of a lobby cannot be found by trying', async () => {
+  const from = { 'x-forwarded-for': '198.51.100.12' }, host = new Guest('Hidden'); await host.until('welcome'); host.say({ t: 'host' }); const { code } = (await host.until('lobby')).lobby, crowd = Array.from({ length: 5 }, (_, i) => new Guest(`Guess${i}`, from)); for (const g of crowd) await g.until('welcome')
+  for (const g of crowd) for (let i = 0; i < 14; i++) g.say({ t: 'join', code: `ZZZZ${i}` }); await anybody(crowd, 'wrong codes')
+  crowd[0].heard.length = 0; crowd[0].say({ t: 'join', code }); await crowd[0].until('say', x => x.why.includes('wrong codes')); expect(crowd[0].heard.some(m => m.t === 'lobby')).toBe(false)
+  const friend = new Guest('Friend', { 'x-forwarded-for': '198.51.100.13' }); await friend.until('welcome'); friend.say({ t: 'join', code: code.toLowerCase() }); await friend.until('lobby'); for (const g of [host, friend, ...crowd]) g.close()
+})
+
+test('a guest who takes the name of an account is shown as a guest', async () => {
+  const cookie = await signUp('Halloran'), own = new Guest('x', cookie), guest = new Guest('HALLORAN'), like = new Guest('H\u0430lloran'), free = new Guest('Hallorane')
+  expect([(await own.until('welcome')).name, (await guest.until('welcome')).name, (await like.until('welcome')).name, (await free.until('welcome')).name]).toEqual(['Halloran', 'HALLORAN (guest)', 'H\u0430lloran (guest)', 'Hallorane'])
+  expect((await post('/api/signup', { name: 'H\u0430lloran', password: 'tide 4 the harbour' })).status).toBe(400); for (const g of [own, guest, like, free]) g.close()
 })
 
 test('team pings over the wire reach teammates only and never the other side', async () => {
@@ -409,7 +465,7 @@ test('team pings over the wire reach teammates only and never the other side', a
 test('noise does not bring it down', async () => {
   const g = new Guest('Loud'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
   g.send(new Uint8Array([9, 9, 9]).buffer); g.send(new Uint8Array([1, 200]).buffer); g.send(packCommands([{ seq: 4e9, keys: 65535, mx: 9, my: -9, yaw: 1e4, pitch: 99, view: 1e9 }]))
-  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'gun', gun: 'x' }, { t: 'gun', gun: 0, kit: 'x' }, { t: 'gun', gun: 0, kit: 1e99 }, { t: 'side', team: 7 }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: 'mark', yaw: 'x', pitch: NaN }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
+  for (const m of [{ t: 'join' }, { t: 'setup', setup: null }, { t: 'class' }, { t: 'class', load: 'x' }, { t: 'class', load: { gun: 'x', kit: 1e99, perks: -1, nade: null } }, { t: 'side', team: 7 }, { t: 'move', id: 'x', team: 0 }, { t: 'kick' }, { t: 'swap' }, { t: 'veto', pick: {} }, { t: 'ban', map: '__proto__' }, { t: 'pause', on: 1 }, { t: 'stop' }, { t: 'back' }, { t: 'room' }, { t: 'ready', on: null }, { t: 'ranked', queue: 'constructor', input: 'pad' }, { t: 'me', name: 5, look: 'no', pad: 1 }, { t: 'mark', yaw: 'x', pitch: NaN }, { t: '?' }, null, 7]) (g as unknown as { say(m: unknown): void }).say(m)
   await Bun.sleep(300); expect((await fetch(`${HTTP}/api/me`)).status).toBe(200)
   const after = new Guest('After'); await after.until('welcome'); after.say({ t: 'quick', mode: 0 }); await after.until('match'); g.close(); after.close()
 })
@@ -453,6 +509,21 @@ test('the hour of a private match: any by default, one the map has, and it does 
   const seen = new Set<string>(); for (let i = 0; i < 40 && seen.size < 2; i++) seen.add(await play('')); expect([...seen].sort()).toEqual([...hoursOf('stormbreak')].sort())
 })
 
+test('a match goes on after a new start of the server, with everybody in their seats', async () => {
+  const dir = mkdtempSync(`${tmpdir()}/slam-again-`), port = free(), up = async () => {
+    const s = Bun.spawn(['bun', 'server/main.ts'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: `${port}`, SLAM_DB: `${dir}/slam.db`, SLAM_FILMS: `${dir}/films` }, stdout: 'ignore', stderr: 'inherit' })
+    for (let i = 0; i < 1000; i++) { if (await fetch(`http://127.0.0.1:${port}/api/me`).then(r => r.ok, () => false)) return s; await Bun.sleep(50) } throw new Error('the server did not come up')
+  }
+  let on = await up()
+  try {
+    const a = new Guest('Ada', '', undefined, 0, 0, port), b = new Guest('Bo', '', undefined, 0, 0, port), ka = (await a.until('welcome')).key, kb = (await b.until('welcome')).key; a.say({ t: 'host' }); b.say({ t: 'join', code: (await a.until('lobby')).lobby.code }); await b.until('lobby'); a.say({ t: 'start' })
+    const ma = await a.until('match'), mb = await b.until('match'); for (const end = Date.now() + 20000; a.snaps < 60 && Date.now() < end;) await Bun.sleep(50); const { tick } = a.last!
+    on.kill('SIGTERM'); expect(await on.exited).toBe(0); expect(a.heard.some(m => m.t === 'home')).toBe(false); on = await up()
+    const c = new Guest('Ada', '', ka, 0, 0, port), again = await c.until('match'); expect(again).toMatchObject({ run: ma.run, seat: ma.seat, map: ma.map, mode: ma.mode }); expect((await c.until('pause')).pause).toMatchObject({ on: true, by: '' })
+    const d = new Guest('Bo', '', kb, 0, 0, port); expect((await d.until('match')).seat).toBe(mb.seat); await c.until('who', x => x.who.every(w => !w.away)); await Bun.sleep(300); expect(c.last!.tick).toBeGreaterThanOrEqual(tick); for (const g of [c, d]) g.close()
+  } finally { on.kill(); await on.exited; rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('the dark line is gone after ten seconds or a little more, a quiet one is not', async () => {
   while (!dark.for && Date.now() - dark.since < 20000) await Bun.sleep(100)
   expect(dark.for).toBeGreaterThan(9000); expect(dark.quiet!.closed).toBe(false); dark.quiet!.close()
@@ -460,5 +531,5 @@ test('the dark line is gone after ten seconds or a little more, a quiet one is n
 
 test('a stop says so, closes everything and ends well', async () => {
   const g = new Guest('Last'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
-  server.kill('SIGTERM'); expect((await g.until('home')).why).toContain('starting again'); expect(await server.exited).toBe(0)
+  server.kill('SIGTERM'); expect((await g.until('home')).why).toContain('restarting'); expect(await server.exited).toBe(0)
 })

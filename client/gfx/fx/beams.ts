@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { AIRY, DEEP } from '../air.ts'
 import { airUniforms, HEAD, spawn, clock } from './air.ts'
 
-const MAX = 96, WORDS = 16, NAMES = ['aFrom', 'aTo', 'aInk', 'aHow']
+const MAX = 160, WORDS = 16, NAMES = ['aFrom', 'aTo', 'aInk', 'aHow']
 export class Beams {
   readonly mesh: THREE.Mesh
   private geo = new THREE.InstancedBufferGeometry(); private f = new Float32Array(MAX * WORDS); private data = new THREE.InstancedInterleavedBuffer(this.f, WORDS); private next = 0; private last = 0; private fresh = false
@@ -26,9 +26,11 @@ export class Beams {
           if ( aHow.z > 0.0 ) { wide *= 1.0 + part * 5.0; p += ( vec3( sin( s * 1.7 + 3.0 ), sin( s * 2.3 ) + 0.4, cos( s * 1.9 ) ) * 0.05 + uWind * 0.25 ) * t; }
           vec4 v = viewMatrix * vec4( p, 1.0 ); vec3 side = normalize( cross( mat3( viewMatrix ) * way, v.xyz ) + vec3( 1e-6 ) );
           // Never thinner than a pixel or so: far lines get fainter instead.
+          // And never a bar across the picture, however close it passes.
+          if ( aHow.z <= 0.0 ) wide = min( wide, 0.012 - v.z * 0.012 );
           float w = max( wide, - v.z * ( aHow.x > 0.0 ? 0.0095 : 0.0045 ) ); v.xyz += side * position.y * w; gl_Position = projectionMatrix * v;
           float haze = hazeAt( p, cameraPosition ); vAt = vec2( u, position.y * 2.0 ); vLong = s; vHow = vec3( aHow.z, part, haze );
-          float near = smoothstep( 0.2, 1.2, - v.z ); vInk = vec4( aInk.rgb * ( aHow.z > 0.0 ? 1.0 : calm() ), aHow.w * near * sqrt( wide / w ) );
+          float near = smoothstep( 0.2, 1.2, - v.z ); vInk = vec4( aInk.rgb * ( aHow.z > 0.0 ? 1.0 : calm() ), aHow.w * near * sqrt( wide / w ) * clearTo( cameraPosition, p ) );
           if ( aHow.z > 0.0 ) { vec3 mean, lean; skyAt( p, mean, lean ); vInk.rgb *= mean * 1.3 + uGlow * 0.9; }
         }`,
       fragmentShader: /* glsl */ `
@@ -43,7 +45,7 @@ export class Beams {
           }
           // It also covers a little of what is behind it, or it would drown before a bright wall.
           float core = exp( - y * y * 26.0 ), glow = exp( - y * y * 4.0 ) * ( 1.0 - y ), ends = smoothstep( 0.0, 0.5, vAt.x ) * smoothstep( 1.0, 0.94, vAt.x ), k = seen * vInk.a * ends * ( 1.0 - vHow.y * vHow.y ) * ( 1.0 - vHow.z );
-          gl_FragColor = vec4( ( vInk.rgb * glow * 0.55 + ( vInk.rgb * 0.8 + dot( vInk.rgb, vec3( 0.22 ) ) ) * core * 1.6 ) * k, min( 0.8, k ) * glow );
+          gl_FragColor = vec4( ( vInk.rgb * glow * 0.55 + ( vInk.rgb * 0.8 + dot( vInk.rgb, vec3( 0.1 ) ) ) * core * 1.6 ) * k, min( 0.8, k ) * glow );
         }`,
     }))
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 9; this.mesh.layers.set(AIRY); this.mesh.visible = false

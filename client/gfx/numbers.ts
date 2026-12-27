@@ -2,7 +2,7 @@
 import type { Material, WebGLRenderer } from 'three'
 
 type GL = WebGL2RenderingContext
-type One = { id: string; addr?: WebGLUniformLocation; type?: number; size?: number; cache?: unknown; seq?: One[]; setValue(gl: GL, v: never, textures: unknown): void }
+export type One = { id: string; addr?: WebGLUniformLocation; type?: number; size?: number; cache?: unknown; seq?: One[]; setValue(gl: GL, v: never, textures: unknown): void }
 /** How many numbers each kind has: float, vec2, vec3 and vec4, then the square ones. What is left are whole numbers and pictures. */
 const WIDE: Record<number, number> = { 0x1406: 1, 0x8b50: 2, 0x8b51: 3, 0x8b52: 4 }, SQUARE: Record<number, number> = { 0x8b5a: 4, 0x8b5b: 9, 0x8b5c: 16 }, WHOLE = new Set([0x1404, 0x1405, 0x8b56, 0x8b53, 0x8b54, 0x8b55])
 
@@ -31,30 +31,33 @@ function mend(u: One) {
   }
 }
 
-type Holder = { value: unknown }
+export type Holder = { value: unknown }
 const everywhere = new Set<Holder>()
 /** These numbers and pictures are the same for everything that is drawn, and change only between two drawings of the scene. */
 export function common<T extends Record<string, Holder>>(all: T) { for (const h of Object.values(all)) everywhere.add(h); return all }
 
-type Pictures = { allocateTextureUnit(): number; isReversedDepthBuffer(): boolean } & Record<'setTexture2D' | 'setTexture2DArray' | 'setTexture3D' | 'setTextureCube', (t: unknown, unit: number) => void>
+export type Pictures = { allocateTextureUnit(): number; resetTextureUnits?(): void; isReversedDepthBuffer(): boolean } & Record<'setTexture2D' | 'setTexture2DArray' | 'setTexture3D' | 'setTextureCube', (t: unknown, unit: number) => void>
 /** Pictures everybody looks at, besides those of `common`. */
 const SHOWN = /^(directionalShadowMap|envMap|dfgLUT|lightMap)$/, SEATS = 16
-const seats = new Map<string, Pictures>(); let now: Pictures
+const seats = new Map<string, Pictures>(); let now: Pictures | undefined
+/** What puts pictures in their places, as three.js handed it out last, and the shadows it last showed. */
+export const hands = { get pictures() { return now }, shadows: null as unknown, drop() { now = undefined; this.shadows = null } }
 /** Gives such a picture a place of its own on the card, counted down from the last one, where it stays. The others are laid out from the first on, for each material anew. */
 function seat(u: One, last: number) {
   let s = seats.get(u.id)
   if (!s) {
     if (seats.size === SEATS) return
     const unit = last - seats.size
-    seats.set(u.id, (s = { allocateTextureUnit: () => unit, isReversedDepthBuffer: () => now.isReversedDepthBuffer(), setTexture2D: (t, n) => now.setTexture2D(t, n), setTexture2DArray: (t, n) => now.setTexture2DArray(t, n), setTexture3D: (t, n) => now.setTexture3D(t, n), setTextureCube: (t, n) => now.setTextureCube(t, n) }))
+    seats.set(u.id, (s = { allocateTextureUnit: () => unit, isReversedDepthBuffer: () => now!.isReversedDepthBuffer(), setTexture2D: (t, n) => now!.setTexture2D(t, n), setTexture2DArray: (t, n) => now!.setTexture2DArray(t, n), setTexture3D: (t, n) => now!.setTexture3D(t, n), setTextureCube: (t, n) => now!.setTextureCube(t, n) }))
   }
   const mine = s, set = u.setValue
-  u.setValue = (gl, v, textures) => { now = textures as Pictures; set.call(u, gl, v, mine) }
+  const shadows = u.id === 'directionalShadowMap'
+  u.setValue = (gl, v, textures) => { if (textures !== mine) now = textures as Pictures; if (shadows) hands.shadows = v; set.call(u, gl, v, mine) }
 }
 
-type Program = { id: number; getUniforms(): { seq: One[] }; isReady(): boolean }
+export type Program = { id: number; program: WebGLProgram; getUniforms(): { seq: One[]; map: Record<string, One | undefined> }; getAttributes(): Record<string, unknown>; isReady(): boolean }
 /** All that is the same everywhere for one program, as if it were a single number. */
-class Gate {
+export class Gate {
   readonly id = 'uEverywhere'; private frame = -1; private all: [One, Holder][] = []; private own = new Set<One>()
   constructor(private r: WebGLRenderer, readonly program: Program, uniforms: Record<string, Holder>) {
     const gl = r.getContext() as GL, last = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) - 1
@@ -65,7 +68,7 @@ class Gate {
     }
   }
   setValue(gl: GL, _: never, textures: unknown) {
-    const { frame } = this.r.info.render; if (frame === this.frame) return
+    now = textures as Pictures; const { frame } = this.r.info.render; if (frame === this.frame) return
     this.frame = frame; for (const [u, h] of this.all) u.setValue(gl, h.value as never, textures)
   }
   /** What a material still has to tell for itself. */
@@ -84,5 +87,7 @@ export function mendNumbers(r: WebGLRenderer, made: Iterable<Material>) {
   }
 }
 type Item = { groupOrder: number; renderOrder: number; material: Rowed; materialVariant: number; z: number; id: number }
-/** What is drawn by the same program comes one after the other, then what is made of the same, then what is near. */
-export const byProgram = (a: Item, b: Item) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.material.row ?? 0) - (b.material.row ?? 0) || a.material.id - b.material.id || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id
+/** What is drawn by the same program comes one after the other, then what is made of the same. */
+export const byMaterial = (a: Material, b: Material) => ((a as Rowed).row ?? 0) - ((b as Rowed).row ?? 0) || (a as Rowed).id - (b as Rowed).id
+/** The same for all that three.js draws, and then what is near. */
+export const byProgram = (a: Item, b: Item) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || byMaterial(a.material, b.material) || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id

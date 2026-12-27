@@ -1,20 +1,21 @@
 /** A player's card: their ground, patch, name and title, and the division they play in. Used wherever a player is named with pride. */
 import { TITLES, type Look } from '../../shared/look.ts'
 import { cardArt } from './cardart.ts'
-import { emblem, patchId } from './emblems.ts'
+import { crest, emblem, patchId } from './emblems.ts'
 import { h } from './kit.ts'
 import { badge } from './ranks.ts'
 
 export type CardOf = { name: string; look: Pick<Look, 'card' | 'title' | 'patch' | 'tag'>; team?: number; rating?: number | null; host?: boolean; note?: string; me?: boolean }
 const patches = new Map<string, HTMLCanvasElement>()
-/** A player's patch. Copies share one drawing. */
-export function patch(i: number, size: number, cls = 'patch') {
-  const key = `${i}:${size}`, c = document.createElement('canvas')
-  let src = patches.get(key)
-  if (!src) patches.set(key, (src = emblem(patchId(i), size)))
-  c.width = c.height = size; c.className = cls; c.getContext('2d')!.drawImage(src, 0, 0)
-  return c
+/** One drawing of each emblem, copied to wherever it stands: a copy takes the page a hundredth of the time. */
+function copied(key: string, size: number, draw: () => HTMLCanvasElement, cls: string) {
+  let src = patches.get(key); if (!src) patches.set(key, (src = draw()))
+  const c = document.createElement('canvas'); c.width = c.height = size; if (cls) c.className = cls; c.getContext('2d')!.drawImage(src, 0, 0); return c
 }
+/** A player's patch. */
+export const patch = (i: number, size: number, cls = 'patch') => copied(`${i}:${size}`, size, () => emblem(patchId(i), size), cls)
+/** The emblem of a team, white with a stroke of its side's colour. */
+export const sign = (team: number, size: number, side: string) => copied(`t${team}:${size}:${side}`, size, () => crest(team, size, side), '')
 const ruler = document.createElement('canvas').getContext('2d')!
 /** How wide a name is, in its own font size: long ones are set smaller, never cut off. */
 export const wide = (text: string) => { ruler.font = '800 100px Slam'; return ruler.measureText(text).width / 100 + 0.06 }

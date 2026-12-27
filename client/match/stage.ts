@@ -7,11 +7,11 @@ import { lamp } from './lamp.ts'
 import type { Other } from './people.ts'
 import { ease, mix, UP, V } from './util.ts'
 
-const none = new V(), down = new V(0, -1, 0), t1 = new V(), t2 = new V(), aim = new V(), GAP = 1.35, LONG = 9
+const none = new V(), down = new V(0, -1, 0), t1 = new V(), t2 = new V(), aim = new V(), GAP = 1.35, LONG = 7
 export type Place = { at: V; yaw: number }
 
 /** The spots with the best view, picked by eye: where, and the way the winners face. */
-const PICKED: Record<string, readonly [number, number, number, number]> = { drydock: [-10.9, 7.18, 16.4, 2.356], foundry: [0, 8.2, 4.57, 3.927] }
+const PICKED: Record<string, readonly [number, number, number, number]> = { drydock: [-10.9, 7.18, 16.4, 2.356], foundry: [0, 8.2, 4.57, 3.927], lowtown: [-3.4, 3.4, 11.2, -1.83] }
 /** Finds level ground with room for four and a camera, sunlight on their faces and as much sky and distance behind them as there is. */
 export function findStage(g: Game): Place {
   const map = g.map, [x0, z0, x1, z1] = map.bounds, sun = new V(...map.sun).normalize(), o = new V(), d = new V(); let best: Place = { at: new V((x0 + x1) / 2, 0, (z0 + z1) / 2), yaw: 0 }, top = -1e9
@@ -61,7 +61,7 @@ export class Stage implements Scene {
   private constructor(private g: Game, private men: Other[], winner: number) {
     this.heard = men.map(o => new MoveSounds(what => g.people.cry(o.seat, what), () => g.sound.play('clap', { at: { x: o.at.x, y: o.at.y + 1.2, z: o.at.z } })))
     const { at, yaw } = g.place; this.face = new V(-Math.sin(yaw), 0, -Math.cos(yaw)); this.right = new V(-this.face.z, 0, this.face.x)
-    for (const o of g.people.all.values()) { o.man.root.visible = false; o.flame.set(0) }
+    for (const o of g.people.all.values()) { o.man.root.visible = false; }
     // The best in the middle, the others to both sides.
     men.forEach((o, i) => {
       const s = men.length === 4 ? [-0.5, 0.5, -1.5, 1.5][i] : [0, 1, -1][i], b = i > 1 ? 0.35 : 0
@@ -91,4 +91,5 @@ export class Stage implements Scene {
   skip() { if (this.time > 1) this.over = true }
   end() { this.g.view.look.focus = 0; this.g.view.look.dark = 1; this.g.cine.close(); for (const o of this.men) o.man.doing.win = -1 }
 }
-const STILL = { forward: 0, side: 0, up: 0, h: 1.8, pitch: 0, ground: true, wall: 0, slide: false, ads: 0, sprint: 0, reload: -1, melee: -1, nade: -1, swap: -1, jet: false, carry: false, work: false, shot: 9 }
+/** Somebody who does nothing at all. */
+export const STILL = { forward: 0, side: 0, up: 0, h: 1.8, pitch: 0, ground: true, slide: false, ads: 0, sprint: 0, reload: -1, melee: -1, nade: -1, swap: -1, carry: false, work: false, flat: false, stun: false, cook: false, shot: 9 }

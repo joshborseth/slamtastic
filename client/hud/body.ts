@@ -1,51 +1,57 @@
-/** What belongs to the player: the sights, where it hurts from, health, the gun in hand, the jet, and what can be done here.
+/** What belongs to the player: the sights, where it hurts from, health, the gun in hand, what there is to throw, and what can be done here.
  *  The middle of the screen belongs to the enemy: whatever has to stand near it is small, below the sights, and gone at once. */
+import { bits, PERKS } from '../../shared/gear.ts'
 import { GUN_NAMES } from '../gfx/guns.ts'
-import { ALARM, FIGHT, HOT, INK, LEAN, NIGHT, SOFT, THEIR_NAME, WHITE, type Ink } from './ink.ts'
+import { ALARM, FIGHT, HOT, INK, LEAN, NIGHT, OURS, SOFT, THEIR_NAME, WHITE, type Ink } from './ink.ts'
+import { drawCook, drawCross, type Cross } from './cross.ts'
 import { ease, part, say } from './say.ts'
 import type { Frame } from './types.ts'
 
-const RED = 0xff3a24, DULL = 0x8b9499, RAD = Math.PI / 180
+/** Which ways the marks of a hit point: outward to the corners, or level for one of ours. */
+const TICKS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const, BARS = [[1, 0], [-1, 0]] as const
+const RED = 0xff3a24, DULL = 0x8b9499, BAD = 0xff6552, RAD = Math.PI / 180
+/** How high the plates beside the rounds are, in steps. */
+const TALL = 2.9
+/** For so many seconds of a life its perks can be read. */
+const NEW = 5
 export class Body {
   private hurts: { yaw: number; age: number; power: number }[] = []
-  private hitAge = 9; private head = false; private dead = false; private vain = false
-  private calm = 0; private lastHp = 100; private struck = 9; private shown = 1
-  private gap = 20; private cross = 0; private fuel = 0; private gun = -1; private held = 9; private ammo = 0; private filled = 9; private few = 0
-  start() { this.hurts = []; this.gun = -1; this.held = 0; this.hitAge = 9; this.lastHp = 100; this.shown = 1 }
-  hit(head: boolean, dead: boolean) { if (this.hitAge < 0.2 && this.dead && !dead) return; this.hitAge = 0; this.head = head; this.dead = dead; this.vain = false }
+  private hitAge = 9; private head = false; private dead = false; private vain = false; private mate = false
+  private living = false; private calm = 0; private lastHp = 100; private struck = 9; private shown = 1
+  private gap = 20; private cross = 0; private legs = 0; private full = 9; private rested = 1; private gun = -1; private held = 9; private ammo = 0; private filled = 9; private few = 0
+  start() { this.lived = 0; this.hurts = []; this.gun = -1; this.held = 0; this.hitAge = 9; this.lastHp = 100; this.shown = 1 }
+  hit(head: boolean, dead: boolean) { if (this.hitAge < 0.2 && this.dead && !dead) return; this.hitAge = 0; this.head = head; this.dead = dead; this.vain = this.mate = false }
+  /** It met one of ours, who feels it with friendly fire: two level bars in our own colour, nothing like the mark of a hit. */
+  friend() { this.hitAge = 0; this.head = this.dead = false; this.vain = this.mate = true }
   /** A round that met somebody who cannot be hurt yet. */
-  blocked() { if (this.hitAge < 0.16 && !this.vain) return; this.hitAge = 0; this.head = this.dead = false; this.vain = true }
+  blocked() { if (this.hitAge < 0.16 && !this.vain) return; this.hitAge = 0; this.head = this.dead = this.mate = false; this.vain = true }
   /** From where it hurt, and how much. Shots from one side stay one mark. */
   hurt(yaw: number, power: number) {
     const near = this.hurts.find(h => Math.abs(turn(h.yaw - yaw)) < 0.3); if (near) { near.yaw = yaw; near.power = Math.min(1, near.power * Math.max(0, 1 - near.age) + power); near.age = 0; return }
     this.hurts.push({ yaw, age: 0, power }); if (this.hurts.length > 4) this.hurts.shift()
   }
 
-  /** `clear` is 0 to 1: how much of this may be seen, for the way into and out of films. */
-  frame(d: Ink, f: Frame, dt: number, dot: boolean, cap: (a: 'use' | 'jump' | 'reload') => string) {
+  /** `strong` is how much of what stands in the corners may be seen. */
+  frame(d: Ink, f: Frame, dt: number, cross: Cross, strong: number, cap: (a: 'use' | 'jump' | 'reload') => string) {
     const live = f.alive && !f.over; this.shown = part(this.shown, live ? 1 : 0, dt, live ? 14 : 8); d.fade *= this.shown
     this.struck += dt; this.held += dt; this.filled += dt
+    // While the killcam runs nobody comes here, so what hurt the last life would still be told in the next.
+    if (f.alive && !this.living) this.hurts = []; this.living = f.alive
     for (const h of this.hurts) h.age += dt; if (this.hurts.length && this.hurts[0].age > 2) this.hurts.shift()
-    if (this.shown < 0.01) { this.hitAge = 9; return }
+    if (this.shown < 0.01) { this.hitAge = 9; this.lived = 0; return }
     if (f.scope) this.lens(d)
-    this.jet(d, f, dt); this.wounds(d, f); this.frags(d, f); this.sights(d, f, dt, dot); this.life(d, f, dt); this.arms(d, f, dt); this.middle(d, f, dt, cap)
+    this.run(d, f, dt); this.wounds(d, f); this.frags(d, f); this.sights(d, f, dt, cross); this.middle(d, f, dt, cap); d.fade *= strong; this.life(d, f, dt); this.perks(d, f, dt); this.arms(d, f, dt)
   }
 
-  private sights(d: Ink, f: Frame, dt: number, dot: boolean) {
-    const { E, px } = d, x = Math.round((1 + f.aim.x) * d.W / 2), y = Math.round((1 - f.aim.y) * d.H / 2), wish = f.scope || f.ads > 0.6 || f.carry ? 0 : Math.max(0, 1 - f.sprint * 0.75 - f.ads * 1.4)
+  private sights(d: Ink, f: Frame, dt: number, own: Cross) {
+    const { E, px } = d, x = Math.round((1 + f.aim.x) * d.W / 2), y = Math.round((1 - f.aim.y) * d.H / 2), wish = f.scope || f.ads > 0.6 || f.carry ? 0 : Math.max(0, 1 - f.sprint * (own.moves ? 0.75 : 0.4) - f.ads * 1.4)
     this.cross = part(this.cross, wish, dt, wish < this.cross ? 40 : 22); this.gap = part(this.gap, Math.min(5.8 * E, (f.spread * d.H) / 2 + f.sprint * 0.6 * E), dt, 45)
-    if (this.cross > 0.02) {
-      const c = f.target ? THEIR_NAME : WHITE, a = this.cross, l = Math.round(0.62 * E), g = Math.round(this.gap), t = Math.max(2, Math.round(E / 7.4)), s = Math.floor(t / 2)
-      for (const [w, col, k] of [[px, 0, 0.6 * a], [0, c, a]] as const) {
-        d.slab(x + g - w, y - s - w, l + 2 * w, t + 2 * w, col, k); d.slab(x - g - l - w + (t & 1), y - s - w, l + 2 * w, t + 2 * w, col, k)
-        d.slab(x - s - w, y + g - w, t + 2 * w, l + 2 * w, col, k); d.slab(x - s - w, y - g - l - w + (t & 1), t + 2 * w, l + 2 * w, col, k)
-        if (dot) d.slab(x - s - w, y - s - w, t + 2 * w, t + 2 * w, col, k)
-      }
-    }
+    if (this.cross > 0.02) drawCross(d, own, x, y, E, this.gap, f.target ? THEIR_NAME : 0, this.cross)
+    if (f.cook >= 0) drawCook(d, x, y, E, f.cook)
     // A hit is four ticks: white, yellow for the head, red and larger when they went down. Full size in the very frame of the shot, and gone before it is in the way.
-    const age = this.hitAge, full = this.dead ? 0.12 : 0.07, long = this.dead ? 0.35 : 0.16; this.hitAge += dt; if (age > long) return
-    const a = age < full ? 1 : 1 - (age - full) / (long - full), s = E * (1 + 0.35 * Math.max(0, 1 - age / 0.05)) * (this.dead ? 1.12 : this.vain ? 0.72 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : this.vain ? DULL : WHITE
-    for (const [w, col, m] of [[2 * px, 0, 0.55 * a], [0, c, a]] as const) for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) { const p = 0.44 * s - w * 0.35, q = 0.98 * s + w * 0.35; d.line(x + i * p, y + j * p, x + i * q, y + j * q, thick + w, col, m) }
+    const age = this.hitAge, full = this.dead ? 0.12 : 0.07, long = this.dead ? 0.35 : this.mate ? 0.3 : 0.16; this.hitAge += dt; if (age > long) return
+    const a = age < full ? 1 : 1 - (age - full) / (long - full), s = E * (1 + 0.35 * Math.max(0, 1 - age / 0.05)) * (this.dead ? 1.12 : this.mate ? 1.3 : this.vain ? 0.72 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : this.mate ? OURS : this.vain ? DULL : WHITE
+    for (const [w, col, m] of [[2 * px, 0, 0.55 * a], [0, c, a]] as const) for (const [i, j] of this.mate ? BARS : TICKS) { const p = 0.44 * s - w * 0.35, q = 0.98 * s + w * 0.35; d.line(x + i * p, y + j * p, x + i * q, y + j * q, thick + w, col, m) }
     if (this.dead && this.head) { const k = age / long; d.arc(x, y, (0.7 + 1.1 * ease(k)) * E, (0.82 + 1.1 * ease(k)) * E, 0, 4, RED, 1 - k) }
   }
 
@@ -64,55 +70,70 @@ export class Body {
     const { E } = d, r = Math.min(10.6 * E, d.H * 0.24)
     for (const g of f.frags) {
       const kill = g.far < 3, at = -(g.yaw - f.me.yaw) - Math.PI / 2, cos = Math.cos(at), sin = Math.sin(at), x = d.W / 2 + cos * r, y = d.H / 2 + sin * r, a = Math.min(1, (7.6 - g.far) / 0.8), beat = kill ? 1.12 + 0.12 * Math.sin(performance.now() / 45) : 1, c = kill ? ALARM : WHITE
-      d.sign('disc', x, y, 2.7 * E * beat, kill ? 0x4a0a02 : NIGHT, 0.78 * a, 0); d.arc(x, y, 1.27 * E * beat, 1.4 * E * beat, 0, 4, c, a, 1.2); d.sign('arm21', x, y, 1.8 * E * beat, WHITE, a, 0); d.sign('dart', x + cos * 2.05 * E * beat, y + sin * 2.05 * E * beat, 0.9 * E, c, a, 1, at + Math.PI / 2)
+      d.sign('disc', x, y, 2.7 * E * beat, kill ? 0x4a0a02 : NIGHT, 0.78 * a, 0); d.arc(x, y, 1.27 * E * beat, 1.4 * E * beat, 0, 4, c, a, 1.2); d.sign('frag', x, y, 1.5 * E * beat, WHITE, a, 0); d.sign('dart', x + cos * 2.05 * E * beat, y + sin * 2.05 * E * beat, 0.9 * E, c, a, 1, at + Math.PI / 2)
     }
   }
 
-  /** The fuel lies as an arc to the left of the sights while it is used or fills up again. */
-  private jet(d: Ink, f: Frame, dt: number) {
-    const wish = f.fuel < 0.995 || f.burning ? 1 : 0; this.fuel = part(this.fuel, wish, dt, wish ? 30 : 5); if (this.fuel < 0.02) return
-    const { E } = d, x = d.W / 2, y = d.H / 2, r = 7.2 * E, a = this.fuel * (f.burning ? 0.95 : 0.7) * (1 - 0.8 * f.ads), half = 25 * RAD, t = 0.15 * E, low = f.fuel < 0.2
-    d.arc(x, y, r - t * 1.7, r + t * 1.7, Math.PI, half + 0.01, NIGHT, 0.55 * a, 1.2); const on = half * Math.max(0, f.fuel)
-    if (on > 0.004) d.arc(x, y, r - t, r + t, Math.PI - half + on, on, low ? ALARM : f.burning ? HOT : INK, a, 1.2)
+  /** What is left for a tactical sprint: a thin line below the sights, there only while it is used or comes back. A slide cancel fills it at once, and that is seen. */
+  private run(d: Ink, f: Frame, dt: number) {
+    if (f.legs > this.rested + 0.12) this.full = 0; this.rested = f.legs; this.full += dt
+    const wish = f.flat || (f.legs < 0.995 && f.sprint > 0.5) || this.full < 0.5 ? 1 : f.legs < 0.995 ? 0.45 : 0; this.legs = part(this.legs, wish * (1 - f.ads), dt, wish ? 16 : 6); if (this.legs < 0.02) return
+    const { E, px } = d, w = Math.round(8.4 * E), h = Math.max(2, Math.round(0.17 * E)), x = Math.round(d.W / 2 - w / 2), y = Math.round(d.H / 2 + 8.6 * E), flash = Math.max(0, 1 - this.full / 0.45), a = this.legs, on = w * f.legs
+    d.slab(x - px, y - px, w + 2 * px, h + 2 * px, NIGHT, 0.5 * a); d.slab(x + (w - on) / 2, y, on, h, f.legs < 0.25 && !flash ? ALARM : INK, a); if (flash > 0) d.slab(x - px, y - px, w + 2 * px, h + 2 * px, HOT, flash * a)
   }
 
   /** Health steps back while nothing is wrong. */
   private life(d: Ink, f: Frame, dt: number) {
-    const { E } = d, x = inset(d), base = d.H * 0.965, hp = Math.ceil(f.hp), low = f.hp < 36; this.calm = f.hp > 99.5 ? this.calm + dt : 0
+    const { E } = d, x = d.X, base = d.H - d.Y, hp = Math.ceil(f.hp), low = f.hp < 36; this.calm = f.hp > 99.5 ? this.calm + dt : 0
     if (hp < this.lastHp - 1) this.struck = 0; this.lastHp = hp
-    const a = this.calm > 2.5 ? Math.max(0.6, 1 - (this.calm - 2.5) * 1.2) : 1, c = low ? 0xff6552 : INK, w = 13.6 * E, h = 0.62 * E, k = this.struck / 0.3, mid = base - h - 1.85 * E
-    const beat = low ? 1 + 0.16 * Math.max(0, Math.sin(performance.now() / 95)) : 1
-    d.sign('cross', x + 0.75 * E, mid, 1.3 * E * beat, c, a); d.text('count', say(hp), x + 1.75 * E, mid, k < 0.5 ? 0xff5a46 : c, a, 0, 1 + 0.18 * (1 - ease(k)))
-    for (let i = 0; i < 4; i++) { const l = x + (i * (w + 0.18 * E)) / 4, q = (w - 0.54 * E) / 4, full = Math.max(0, Math.min(1, (f.hp / 100) * 4 - i)); d.slab(l, base - h, q, h, NIGHT, 0.62 * a, LEAN); if (full > 0) d.slab(l, base - h, q * full, h, low ? ALARM : INK, a, LEAN) }
-    if (f.streak > 1) { const hot = f.streak >= 5, n = say(f.streak), l = x + w + 1.1 * E, wide = 2.35 * E + d.wide('lead', n, 0.84), y = base - 1.72 * E; d.slab(l, y, wide, 1.72 * E, hot ? HOT : NIGHT, hot ? 1 : 0.6, LEAN); d.sign('flame', l + 1.05 * E, y + 0.86 * E, 1.1 * E, hot ? 0x0b0f14 : FIGHT, 1, hot ? 0 : 0.85); d.text('lead', n, l + 1.8 * E, y + 0.88 * E, hot ? 0x0b0f14 : INK, 1, 0, 0.84, hot ? 0 : 0.85) }
+    const a = this.calm > 2.5 ? Math.max(0.55, 1 - (this.calm - 2.5) * 1.2) : 1, c = low ? BAD : INK, w = 13.6 * E, h = 0.62 * E, k = this.struck / 0.3, mid = base - h - 1.75 * E, beat = low ? 1 + 0.16 * Math.max(0, Math.sin(performance.now() / 95)) : 1
+    d.sign('cross', x + 0.85 * E, mid, 1.15 * E * beat, c, a); d.text('count', say(hp), x + 1.9 * E, mid, k < 0.5 ? 0xff5a46 : c, a, 0, 1 + 0.18 * (1 - ease(k)))
+    d.slab(x, base - h, w, h, NIGHT, 0.66 * a, LEAN); this.was = part(Math.max(this.was, f.hp / 100), f.hp / 100, dt, 5); if (this.was > f.hp / 100 + 0.005) d.slab(x, base - h, w * this.was, h, BAD, 0.6 * a, LEAN); d.slab(x, base - h, (w * f.hp) / 100, h, low ? ALARM : INK, a, LEAN)
+    for (let i = 1; i < 4; i++) d.slab(x + (w * i) / 4 - 0.07 * E, base - h, 0.14 * E, h, NIGHT, 0.75 * a, LEAN)
+  }
+  private was = 1
+  private lived = 9
+  /** The perks of this life, above our health while it is young. */
+  private perks(d: Ink, f: Frame, dt: number) {
+    this.lived += dt; if (this.lived > NEW || !f.perks) return
+    const { E } = d, h = 1.85 * E, a = Math.min(ease(this.lived / 0.2), (NEW - this.lived) / 0.4), list = bits(f.perks); let y = d.H - d.Y - 4.6 * E - list.length * (h + 0.16 * E)
+    for (const [n, i] of list.entries()) { const w = 2.6 * E + d.wide('body', PERKS[i].name), x = d.X - (1 - ease((this.lived - n * 0.05) / 0.2)) * 2 * E; d.slab(x, y, w + 0.6 * E, h, NIGHT, 0.7 * a, LEAN); d.sign(`perk${i}`, x + 1.35 * E, y + h / 2, 1.35 * E, HOT, a); d.text('body', PERKS[i].name, x + 2.5 * E, y + h / 2, INK, a); y += h + 0.16 * E }
   }
 
-  /** Rounds large, everything else small. The gun itself shows when it was just taken up, then it leaves. */
+  /** Rounds large, everything else small: from the right the rounds, what is thrown, the other gun. The gun itself shows when it was just taken up, then it leaves. */
   private arms(d: Ink, f: Frame, dt: number) {
-    const { E } = d, r = d.W - inset(d), base = d.H * 0.965, w = 13.6 * E, h = 0.62 * E, busy = f.reload >= 0
+    const { E } = d, r = d.W - d.X, base = d.H - d.Y, w = 13.6 * E, h = 0.62 * E, busy = f.reload >= 0
     if (this.gun !== f.gun) { this.gun = f.gun; this.held = 0; this.ammo = f.ammo }
     if (f.ammo !== this.ammo) { if (f.ammo > this.ammo) this.filled = 0; this.ammo = f.ammo }
-    if (f.carry) { d.sign('core', r - 1.3 * E, base - 1.3 * E, 2.6 * E, FIGHT, 1, 1); d.text('lead', 'Core', r - 3.1 * E, base - 1.25 * E, INK, 1, 1); this.few = 0; return }
-    const low = f.ammo <= Math.max(1, f.mag * 0.25), c = low ? 0xff6552 : INK, mid = base - h - 1.95 * E, m = say(f.mag); this.few = part(this.few, low && !busy ? 1 : 0, dt, 14)
+    if (f.carry) { this.few = 0; const cw = d.wide('word', 'CORE', 0.8) + 5 * E; d.slab(r - cw, base - 2.9 * E, cw, 2.9 * E, FIGHT, 0.95, LEAN); d.sign('core', r - cw + 2 * E, base - 1.45 * E, 2 * E, 0x1a0f00, 1, 0); d.text('word', 'CORE', r - 1.1 * E, base - 1.45 * E, 0x1a0f00, 1, 1, 0.8, 0); return }
+    const low = f.ammo <= Math.max(1, f.mag * 0.25), c = low ? BAD : INK, mid = base - h - 1.95 * E, m = say(f.mag); this.few = part(this.few, low && !busy ? 1 : 0, dt, 14)
     const mw = d.text('lead', m, r, mid + 0.6 * E, SOFT, 1, 1, 0.92); d.line(r - mw - 0.52 * E, mid + 1.15 * E, r - mw - 0.24 * E, mid + 0.05 * E, 0.13 * E, SOFT, 0.7)
-    const n = say(f.ammo), x = r - mw - 0.75 * E, aw = d.wide('big', '00'); d.text('big', n, x, mid, c, busy ? 0.4 : 1, 1, 1 + 0.16 * (1 - ease(this.filled / 0.2)))
-    for (let i = 0; i < Math.max(1, f.nades); i++) d.sign('arm21', x - Math.max(aw, d.wide('big', n)) - (1 + i * 1.15) * E, mid + 0.1 * E, 1.9 * E, WHITE, f.nades ? 1 : 0.28)
+    d.text('big', say(f.ammo), r - mw - 0.75 * E, mid, c, busy ? 0.4 : 1, 1, 1 + 0.16 * (1 - ease(this.filled / 0.2)))
     // One stroke for each round, or for each few.
     const many = Math.min(40, f.mag), step = (w + 0.12 * E) / many, left = Math.ceil((f.ammo / f.mag) * many)
-    if (busy) { d.slab(r - w, base - h, w, h, NIGHT, 0.62, LEAN); d.slab(r - w, base - h, w * f.reload, h, HOT, 1, LEAN) }
+    if (busy) { d.slab(r - w, base - h, w, h, NIGHT, 0.66, LEAN); d.slab(r - w, base - h, w * f.reload, h, HOT, 1, LEAN) }
     else for (let i = 0; i < many; i++) d.slab(r - w + i * step, base - h, step - 0.12 * E, h, i < left ? (low ? ALARM : INK) : NIGHT, i < left ? 1 : 0.6, LEAN)
-    const a = this.held < 2.4 ? ease(this.held / 0.12) : Math.max(0, 1 - (this.held - 2.4) / 0.5)
-    if (a > 0) { const y = mid - 3.9 * E, wide = d.across(`held${f.gun}`, 4.55 * E); d.flipped(`held${f.gun}`, r - wide / 2 + (1 - ease(this.held / 0.16)) * 2 * E, y, 4.55 * E, WHITE, a); d.text('bold', GUN_NAMES[f.gun], r - wide - 0.7 * E, y, INK, a, 1) }
-    // The other one waits beside it.
-    const o = `arm${f.spare}`, ow = Math.max(3, d.across(o, 1.3 * E) / E + 1.2) * E, ox = r - w - 0.9 * E - ow; d.slab(ox, base - 1.72 * E, ow, 1.72 * E, NIGHT, 0.5, LEAN); d.flipped(o, ox + ow / 2, base - 0.86 * E, 1.3 * E, WHITE, 0.75)
-    if (f.bag) { const bx = ox - 3.1 * E; d.slab(bx, base - 1.72 * E, 2.6 * E, 1.72 * E, FIGHT, 1, LEAN); d.sign('bomb', bx + 1.45 * E, base - 0.86 * E, 1.35 * E, 0x1a0f00, 1, 0) }
+    let l = r - w - 0.9 * E; l -= this.pouch(d, f.lethal, l, base, f.back, 0, dt); l -= this.pouch(d, f.tac, l, base, f.back, 1, dt)
+    if (f.spare < 90) { const o = `arm${f.spare}`, ow = Math.max(3.2 * E, d.across(o, 1.5 * E) + 1.4 * E); d.slab(l - ow, base - TALL * E, ow, TALL * E, NIGHT, 0.5, LEAN); d.flipped(o, l - ow / 2, base - (TALL / 2) * E, 1.5 * E, WHITE, 0.8); l -= ow + 0.22 * E }
+    if (f.bag) { const bw = 3.2 * E; d.slab(l - bw, base - TALL * E, bw, TALL * E, FIGHT, 1, LEAN); d.sign('bomb', l - bw / 2, base - (TALL / 2) * E, 1.9 * E, 0x1a0f00, 1, 0) }
+    const a = this.held < 2.4 ? ease(this.held / 0.12) : Math.max(0, 1 - (this.held - 2.4) / 0.5); if (a <= 0) return
+    const y = mid - 3.9 * E, wide = d.across(`held${f.gun}`, 4.55 * E); d.flipped(`held${f.gun}`, r - wide / 2 + (1 - ease(this.held / 0.16)) * 2 * E, y, 4.55 * E, WHITE, a); d.text('bold', GUN_NAMES[f.gun], r - wide - 0.7 * E, y, INK, a, 1)
+  }
+  private bags = [0, 0]; private bagAge = [9, 9]
+  /** Something to throw on a plate of its own, with a mark for each that is left. What Restock brings back fills up its mark. Returns how much room it took. */
+  private pouch(d: Ink, p: Frame['lethal'], r: number, base: number, back: number, slot: 0 | 1, dt: number) {
+    if (!p) { this.bags[slot] = 0; return 0 }
+    const { E } = d, w = 3 * E, h = TALL * E, x = r - w / 2, out = p.n === 0; if (p.n > this.bags[slot]) this.bagAge[slot] = 0; this.bags[slot] = p.n; this.bagAge[slot] += dt; const flash = Math.max(0, 1 - this.bagAge[slot] / 0.5)
+    d.slab(r - w, base - h, w, h, NIGHT, out ? 0.36 : 0.62, LEAN); if (flash > 0) d.slab(r - w, base - h, w, h, HOT, 0.7 * flash, LEAN); d.sign(p.icon, x + 0.05 * E, base - h / 2 - 0.22 * E, 1.7 * E, INK, out ? 0.32 : 1)
+    const many = Math.max(p.of, p.n), step = Math.min(0.95 * E, (w - 0.8 * E) / many), y = base - 0.5 * E; for (let i = 0; i < many; i++) { const bx = x + (i - many / 2) * step + 0.02 * E; d.slab(bx, y, step - 0.14 * E, 0.22 * E, i < p.n ? INK : 0x59646d, i < p.n ? 1 : 0.7, LEAN); if (i === p.n && back > 0) d.slab(bx, y, (step - 0.14 * E) * back, 0.22 * E, HOT, 1, LEAN) }
+    return w + 0.22 * E
   }
 
   /** Below the sights: what to press. Out of rounds comes first, because it kills. */
   private middle(d: Ink, f: Frame, dt: number, cap: (a: 'use' | 'jump' | 'reload') => string) {
     const { E } = d, x = d.W / 2, p = f.prompt
     if (this.few > 0.02 && !f.carry) {
-      const dry = f.ammo === 0, y = f.scope ? d.H * 0.8 : d.H / 2 + (7 + 4 * f.ads) * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? 0xff6552 : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
+      const dry = f.ammo === 0, y = f.scope ? d.H * 0.8 : d.H / 2 + (7 + 4 * f.ads) * E, a = this.few * (dry ? 0.86 + 0.14 * Math.sin(performance.now() / 90) : 0.92), c = dry ? BAD : HOT, pic = cap('reload'), kw = pic ? d.across(pic, 1.45 * E) + 0.45 * E : 0, w = kw + d.wide('bold', 'Reload', 1.08)
       d.slab(x - w / 2 - 0.7 * E, y - 1.05 * E, w + 1.4 * E, 2.1 * E, NIGHT, (dry ? 0.7 : 0.5) * a, LEAN); if (pic) d.own(pic, x - w / 2 + (kw - 0.45 * E) / 2, y, 1.45 * E, a); d.text('bold', 'Reload', x - w / 2 + kw, y, c, a, 0, 1.08)
     }
     this.asked = part(this.asked, p ? 1 : 0, dt, p ? 24 : 16); if (p) this.last = p; const l = this.last; if (!l || this.asked < 0.02) return
@@ -132,5 +153,3 @@ export class Body {
   }
 }
 const turn = (a: number) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI
-/** How far things stay away from the left and right edge. On very wide screens they come closer together. */
-export const inset = (d: Ink) => Math.max(0.017 * d.W, (d.W - 2 * d.H) / 2)

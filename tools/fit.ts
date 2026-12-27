@@ -1,9 +1,9 @@
 /** Makes solid what one sees and shoots through: `bun tools/fit.ts <map> [looks]` writes shared/maps/<map>.fits.json.
- *  It looks about from everywhere one can stand or fly, notes in small cubes where it meets something drawn that no solid stands for and where there is only air, and covers the first with boxes that keep out of the second.
+ *  It looks about from everywhere one can stand, notes in small cubes where it meets something drawn that no solid stands for and where there is only air, and covers the first with boxes that keep out of the second.
  *  The boxes stop bullets, and those that stand in somebody's way stop bodies too. Solids that stand well in front of what is drawn are left to bodies. */
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
-import { groundAt, solidsOf, type GameMap, type Solid } from '../shared/map.ts'
+import { GHOST, groundAt, solidsOf, type GameMap, type Solid } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { PROPS } from '../shared/props.ts'
 import { Nav } from './nav.ts'
@@ -40,10 +40,11 @@ function within(s: Solid, x: number, y: number, z: number, by: number) {
 }
 
 // Which solids stand in the air. Floors and slopes people stand on stay as they are.
-const list = solidsOf(bare), struck = new Uint32Array(list.length), vain = new Uint32Array(list.length), first = new Rules(core, nav.w), stood = new Set<number>()
+// What bullets go through a little is a copy in `list`; `whole` has the solids of the map itself, in the same order.
+const list = solidsOf(bare), whole = bare.solids.filter(s => !(s.flags & GHOST)), struck = new Uint32Array(list.length), vain = new Uint32Array(list.length), first = new Rules(core, nav.w), stood = new Set<number>()
 for (const s of floor) { const b = first.cast([nav.spots[s], nav.spots[s + 1] + 0.2, nav.spots[s + 2]], [0, -1, 0], 1, SKIP); if (b < 1 && first.brush < list.length) stood.add(first.brush) }
 for (let n = 0; n < looks / 4; n++) { look(o, d); const b = first.cast(o, d, 60, SKIP), i = first.brush; if (b < 60 && i < list.length) { struck[i]++; if (soup.cast(o, d, 60) > b + 0.12) vain[i]++ } }
-const off = list.filter((s, i) => s.hidden && struck[i] > 12 && vain[i] > struck[i] * 0.25 && !(stood.has(i) && (s.b[1] - s.a[1] < 0.4 || (s.kind > 0 && s.kind < 5)))), gone = new Set(off)
+const off = list.filter((s, i) => s.hidden && struck[i] > 12 && vain[i] > struck[i] * 0.25 && !(stood.has(i) && (s.b[1] - s.a[1] < 0.4 || (s.kind > 0 && s.kind < 5)))), gone = new Set(off.map(s => whole[list.indexOf(s)]))
 console.log(`${off.length} solids left to bodies: ${[...new Set(off.map(s => s.mat))].map(m => `${off.filter(s => s.mat === m).length} ${m}`).join(', ')}`)
 const kept_ = bare.solids.map(s => (gone.has(s) ? { ...s, flags: s.flags | L.THIN } : s)), rules = new Rules(core, core.world({ ...bare, solids: kept_ }))
 
@@ -125,13 +126,12 @@ const total = boxes.reduce((n, b) => n + b.hits, 0); for (const at of [500, 1000
 const most = +(process.argv[4] ?? 5500), kept = boxes.slice(0, most).filter(b => b.hits), sum = (l: typeof boxes) => l.reduce((n, b) => n + b.hits, 0)
 console.log(`${boxes.length} boxes, ${kept.length} kept, which stop ${((100 * sum(kept)) / sum(boxes)).toFixed(1)} % of those looks`)
 // Posts, rocks and beams somebody on foot would walk into stop bodies as well. Low, small and overhead things do not, nor what already lies in a solid.
-// Nor does what stands by a rope: people hang below it, and have to get on and off.
-const ropes = (bare.zips ?? []).flatMap(({ a, b }) => Array.from({ length: 60 }, (_, i) => a.map((v, k) => v + ((b[k] - v) * i) / 59)))
 const solid = solidsOf(bare), blocks = kept.filter(({ mat, r: [ax, ay, az, bx, by, bz] }) => {
-  if (ropes.some(([x, y, z]) => x > ax - 1 && x < bx + 1 && z > az - 1 && z < bz + 1 && y - 3 < by && y + 0.3 > ay)) return false
   if (mat !== 'cliff' && by - ay < 0.35 && (bx - ax) * (bz - az) < 0.1) return false
   // A cone or a table leg gives way.
   if (mat !== 'cliff' && by - ay < 0.75 && (bx - ax) * (bz - az) < 0.05) return false
+  // So does a line with washing on it.
+  if (mat === 'canvas' && by - ay < 0.35) return false
   const mx = (ax + bx) / 2, mz = (az + bz) / 2
   // Nobody may come into play inside one.
   if (bare.spots.some(({ kind, at: [x, y, z] }) => (kind === 1 || kind === 6 || kind === 8) && x > ax - 0.6 && x < bx + 0.6 && z > az - 0.6 && z < bz + 0.6 && by > y && ay < y + 1.9)) return false

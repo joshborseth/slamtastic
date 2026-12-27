@@ -1,5 +1,5 @@
 """Builds the sounds and packs them: pack.py <out folder> <pack>...
-Packs: menu and theme, game, hush (guns with a suppressor) and score (every match), and coast reef storm iron docks forge field, of which each map takes what it needs.
+Packs: menu, theme and night (the other menu theme), then what every match needs: moves (feet and bodies), guns, hush (the same with a suppressor), game (hands, hits and what the match says without words) and score, and coast reef storm iron docks forge field, of which each map takes what it needs.
 A pack is one file: four bytes with the length of an index, the index as JSON, then every sound as Ogg Opus. The index says for each name where its
 takes lie, how loud they are and, for loops, how much of them runs on past both ends so the seam stays clean. What is long is cut into pieces of a few
 seconds, each a file of its own that begins a little early, so the page can fetch them one after another out of memory instead of holding all of it unpacked."""
@@ -40,26 +40,39 @@ def pack(path, sounds, loops=(), rates=None, long=()):
     print(f'{os.path.basename(path)}: {os.path.getsize(path) / 1024:.0f} KB, {len(jobs)} takes, {sum(j_[4] for j_ in jobs):.0f} s; heaviest', ', '.join(f'{k} {v // 1024}' for k, v in sorted(size.items(), key=lambda q: -q[1])[:8]))
     again(path)
 
+CRIES = {v: 48 for v in ('hurt_', 'die_', 'effort_', 'cheer_', 'laugh_')}
+def guns():
+    import guns as g
+    return dict(sounds=g.build(), rates={'tail': 48, '': 72})
+def moves():
+    import foley
+    return dict(sounds={**foley.feet(), **foley.body()}, rates={'step': 56, 'rattle': 48, '': 64})
 def game():
-    import guns, foley, cues, spaces, vox, places
-    s = {**guns.build(), **foley.feet(), **foley.body(), **foley.hands(), **foley.hits(), **foley.bangs(), **cues.match_cues(), **vox.vox(), **places.cloth(), **spaces.build()}
-    return dict(sounds=s, loops={'jet', 'zip', 'whizair'}, rates={'tail': 48, 'space': 56, 'brass': 48, 'step': 56, 'blastfar': 48, **{v: 48 for v in ('hurt_', 'die_', 'effort_', 'cheer_', 'laugh_')}, **{g: 72 for g in guns.GUNS}})
+    import foley, cues, spaces, vox, places
+    s = {**foley.hands(), **foley.hits(), **foley.bangs(), **cues.match_cues(), **vox.vox(), **places.cloth(), **spaces.build()}
+    return dict(sounds=s, rates={'space': 56, 'brass': 48, 'blastfar': 48, **CRIES})
+def gear():
+    import gear as g
+    return dict(sounds={**g.gear(), **g.marks()}, loops={'gas', 'ringing'}, rates={'ringing': 24, '': 60})
 def hush():
     import guns
     return dict(sounds=guns.hushed(), rates={'': 60})
 def place(name):
     import places
-    return dict(sounds=getattr(places, name)(), loops=places.LOOPS, long=places.BEDS, rates={'thunder': 48, 'drip': 44, 'horn': 40, 'lamp': 40, 'roof': 44, '': 56})
+    return dict(sounds=getattr(places, name)(), loops=places.LOOPS, long=places.BEDS, rates={'thunder': 40, 'drip': 40, 'horn': 36, 'lamp': 36, 'roof': 36, '': 44})
 def theme():
     import score
-    return dict(sounds={'theme': [score.theme()]}, loops={'theme'}, long={'theme'}, rates={'': 60})
+    return dict(sounds={'theme': [score.theme()]}, loops={'theme'}, long={'theme'}, rates={'': 48})
 def score():
     import score as s
-    war = s.war(); all_ = {**{k: [v] for k, v in war.items()}, 'win': [s.triumph()], 'lose': [s.gloom()], 'heroes': [s.heroes()], 'fallen': [s.fallen()], 'last_kill': [s.last_kill()], 'round_won': [s.round_won()], 'round_lost': [s.round_lost()]}; return dict(sounds=all_, loops=set(war), long=set(all_), rates={'war_low': 32, '': 56})
+    war = s.war(); all_ = {**{k: [v] for k, v in war.items()}, 'win': [s.triumph()], 'lose': [s.gloom()], 'heroes': [s.heroes()], 'fallen': [s.fallen()], 'last_kill': [s.last_kill()], 'round_won': [s.round_won()], 'round_lost': [s.round_lost()]}; return dict(sounds=all_, loops=set(war), long=set(all_), rates={'war_low': 28, '': 44})
+def night():
+    import night as n
+    return dict(sounds={'late_watch': [n.late_watch()]}, loops={'late_watch'}, long={'late_watch'}, rates={'': 48})
 def menu():
     import cues
     return dict(sounds=cues.menu(), rates={'': 72})
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'game', 'score', 'hush') else place(name)))
+    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'night', 'guns', 'moves', 'gear', 'game', 'score', 'hush') else place(name)))
     print('from:', '; '.join(f'{k} ({len(v)})' for k, v in sorted(USED.items())))

@@ -1,6 +1,6 @@
 /** Keys and controller buttons for the sheet of the HUD: the same pictures the menus show, drawn onto a canvas. */
 import type * as THREE from 'three'
-import { padBinds, type PadButton } from '../input.ts'
+import { buttonFor, type PadButton } from '../input.ts'
 import { settings, type Action } from '../settings.ts'
 import { keyWord, mouseSvg, padArt, padNow } from '../ui/glyphs.ts'
 import type { Sheet } from './sheet.ts'
@@ -8,8 +8,7 @@ import type { Sheet } from './sheet.ts'
 /** What does `a` right now, as a name for its picture. */
 function capOf(a: Action, pad: boolean) {
   if (!pad) return `key ${settings.keys[a]}`
-  // Plant and defuse also sit on the reload button, which is the one people know.
-  const b = padBinds(); return `pad ${padNow()} ${a === 'use' && settings.layout < 2 ? 'x' : ((Object.keys(b) as PadButton[]).find(k => b[k] === a) ?? 'a')}`
+  return `pad ${padNow()} ${buttonFor(a)}`
 }
 /** Draws one of our own small pictures. Its words are written here, because a picture in the page cannot use the page's letters. */
 async function fromSvg(svg: string, high: number) {

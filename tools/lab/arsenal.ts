@@ -4,21 +4,23 @@ import type { View } from '../../client/gfx/view.ts'
 import { gun3D, knife3D, type Gun3D, type PartName } from '../../client/gfx/guns.ts'
 import { LENS } from '../../client/gfx/hands.ts'
 import { fitKit } from '../../client/gfx/kit3d.ts'
-import { grenade } from '../../client/gfx/things.ts'
+import { equipment, type Kind } from '../../client/gfx/things.ts'
 
 type Pose = 'hip' | 'aim' | 'left' | 'right' | 'top' | 'front' | 'back' | 'under'
 const TURN: Record<Exclude<Pose, 'hip' | 'aim'>, [number, number]> = { left: [Math.PI / 2, 0], right: [-Math.PI / 2, 0], top: [Math.PI / 2, 1.2], front: [2.6, 0.25], back: [0.6, 0.3], under: [Math.PI / 2, -1.1] }
-const HIP = [0.112, -0.162, -0.3], SIZE = [0.95, 0.75, 1.3, 1.2, 0.32, 0.95, 1.15, 0.45, 0.24]
+const HIP = [0.112, -0.162, -0.3], SIZE = [0.95, 0.75, 1.3, 1.2, 0.32, 0.95, 1.15, 0.9, 0.85, 0.45, 0.24]
+
+const GEAR: Kind[] = ['frag', 'semtex', 'stun', 'smoke', 'stim']
 
 export function arsenal(view: View) {
   const hold = new THREE.Group()
   view.scene.add(hold); view.handsOn = true
   let gun: Gun3D | null = null
-  /** id 7 is the knife, 8 the grenade. `far` pulls the camera back, `x` and `y` move the gun on the screen. */
+  /** id 9 is the knife, from 10 on comes what is thrown. `far` pulls the camera back, `x` and `y` move the gun on the screen. */
   async function show(id: number, pose: Pose, camo = 0, color = '#3b4149', o: { far?: number; x?: number; y?: number; set?: [PartName, number][]; detail?: number; spin?: [number, number]; kit?: number } = {}) {
-    view.handsOn = true; const look = { gun: color, gunCamo: camo }, nade = id === 8 ? grenade(1) : null; await nade?.ready
-    const got = nade ? { root: nade } : id === 7 ? await knife3D(look, 1) : await gun3D(id, look, 1, o.detail ?? 0)
-    gun = id > 6 ? null : (got as Gun3D); if (gun) await fitKit(gun, o.kit ?? 0, 1)
+    view.handsOn = true; const look = { gun: color, gunCamo: camo }, nade = id > 9 ? equipment(GEAR[id - 10], 1) : null; await nade?.ready
+    const got = nade ? { root: nade } : id === 9 ? await knife3D(look, 1) : await gun3D(id, look, 1, o.detail ?? 0)
+    gun = id > 8 ? null : (got as Gun3D); if (gun) await fitKit(gun, o.kit ?? 0, 1)
     hold.clear(); hold.add(got.root); got.root.position.set(0, 0, 0); got.root.rotation.set(0, 0, 0)
     for (const [p, k] of o.set ?? []) gun?.set(p, k)
     const c = view.camera
@@ -28,7 +30,7 @@ export function arsenal(view: View) {
     else {
       const [y, x] = o.spin ?? TURN[pose as 'left'], box = new THREE.Box3().setFromObject(got.root), mid = box.getCenter(new THREE.Vector3()).sub(hold.position).applyQuaternion(hold.quaternion.clone().invert())
       const turn = new THREE.Euler(x, 0, 0).clone(), q = new THREE.Quaternion().setFromEuler(turn).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), y))
-      got.root.quaternion.copy(q); got.root.position.copy(mid.applyQuaternion(q).negate()).add(new THREE.Vector3(o.x ?? 0, o.y ?? 0, -(o.far ?? SIZE[id])))
+      got.root.quaternion.copy(q); got.root.position.copy(mid.applyQuaternion(q).negate()).add(new THREE.Vector3(o.x ?? 0, o.y ?? 0, -(o.far ?? SIZE[id] ?? 0.24)))
     }
     hold.updateMatrixWorld(true)
     return `${got.root.children.length} parts, ${count(got.root)} triangles`

@@ -1,5 +1,5 @@
 /** Maps are lists of solids, props, lights and places. The rules see only boxes and ramps. The page draws more. */
-import { SMOOTH, THIN, CLIP, SHOT } from './layout.ts'
+import { THIN, CLIP, SHOT, SOFT } from './layout.ts'
 import { PROPS } from './props.ts'
 import { SHAPES } from './shapes.ts'
 
@@ -24,15 +24,14 @@ export type Move = { kind: 'bob' | 'swing' | 'spin' | 'slide' | 'sail'; far: num
 /** Uneven ground: heights in metres on a square grid, row after row along x. The rules walk and shoot on it, the page draws it.
  *  `mix` says how much of each of the four `layers` shows at a node, four bytes a node. */
 export type Ground = { x0: number; z0: number; step: number; nx: number; nz: number; h: Float32Array; mix: Uint8Array; layers: [string, string, string, string] }
-/** A rope to ride, either way. */
-export type Zip = { a: V3; b: V3 }
 /** Cloth that moves in the wind, `w` wide and `h` high (or deep), facing `yaw`. `banner` hangs from the middle of its top edge at `at`, torn below, with an emblem of client/ui/emblems.ts.
  *  `awning` is a striped roof with its middle over `at`, whose front edge (toward `yaw`) hangs `lean` metres lower. `sail` hangs from a yard and fills with wind.
  *  `flags` is a string of pennants of that size from `at` to `to`. */
 export type Cloth = { kind: 'banner' | 'awning' | 'flags' | 'sail'; at: V3; to?: V3; yaw: number; w: number; h: number; color: number; second?: number; emblem?: string; lean?: number }
 /** Grass spread over a place: `name` is `grass`, `meadow` (long), `dune` (on sand) or `reeds`, `many` tufts within `r` metres (35 a square metre is a thick lawn, `r` 10 takes 11000). It only grows where its kind of ground shows. */
 export type Plants = { name: string; at: V3; r: number; many: number; size: [number, number]; seed: number }
-export type Weather = 'clear' | 'rain' | 'snow' | 'embers' | 'dust' | 'leaves'
+/** On `frost` nothing falls but a glitter in the air, and snow lies on everything open to the sky, as it does under `snow` and in a `blizzard`. */
+export type Weather = 'clear' | 'rain' | 'snow' | 'embers' | 'dust' | 'leaves' | 'frost' | 'blizzard'
 /** `mist` is how much a metre of mist hides (0.01 is thin, 0.05 thick), `ground` how many metres deep it lies above `floor`. `shafts` is how strongly
  *  the sun shows in the air (1 is usual), `lamps` the same for lamps. `hazeFar` of the map is how far one sees. */
 export type Air = { ground?: number; floor?: number; mist?: number; shafts?: number; lamps?: number }
@@ -45,11 +44,15 @@ export type Decal = { kind: string; at: V3; yaw: number; up?: number; turn?: num
 export type Sea = { kind: 'lagoon' | 'ocean' | 'harbour'; waves?: number; foam?: number }
 /** Small things that move on their own. `gulls` circle `r` metres around `at`, `moths` flutter within `r` metres of it, `smoke` rises `h` metres from a far chimney `r` metres wide.
  *  `sparks` fly `r` metres a second along `to` and bounce off the floor `h` metres below, `steam` blows `h` metres along `to` and is `r` metres wide there; both come in bursts `every` so many seconds, or all the time.
+ *  A `fire` of wood burns on `at`, `r` wide to each side and `h` high.
  *  A `beam` shines from a strong lamp along `to`, `h` metres far and `r` wide out there; with `every` it turns once in so many seconds. For a boat or a lamp give a prop a `move`. */
-export type Life = { kind: 'gulls' | 'moths' | 'smoke' | 'sparks' | 'steam' | 'beam'; at: V3; r?: number; h?: number; many?: number; tint?: number; to?: V3; every?: number }
+export type Life = { kind: 'gulls' | 'moths' | 'smoke' | 'sparks' | 'steam' | 'beam' | 'fire'; at: V3; r?: number; h?: number; many?: number; tint?: number; to?: V3; every?: number }
 /** `lamp` hangs a lamp there. `halo` is how wide it glows in the air, in metres; lamps have one of their own accord. */
 export type Light = { at: V3; color: V3; reach: number; lamp?: boolean; halo?: number }
 export type Spot = { kind: number; team: number; at: V3; yaw: number; size: V3 }
+/** What a team shouts for a place: one or two short words, no two alike on a map. `at` is the middle of its floor, `size` half its width, its height and half its depth, as with a `Spot`.
+ *  Where several lie over each other the smallest counts (a room in a yard, a balcony over a hall). `main` ones are written on the minimap. */
+export type Call = { name: string; at: V3; size: V3; main?: boolean }
 export type Sign = { text: string; at: V3; yaw: number; w: number; h: number; color: string; style?: 'stencil' | 'hazard' | 'board' | 'paint' }
 export type GameMap = {
   id: string; name: string; place: string; sky: keyof typeof SKY_SUN
@@ -57,14 +60,19 @@ export type GameMap = {
   sun: V3; sunColor: V3; skyPower: number; haze: number; hazeFar: number; exposure: number
   /** The part worth drawing on the minimap: x0, z0, x1, z1. */
   bounds: [number, number, number, number]
+  /** The height most of the place is walked at, if that is not the ground's: what is no higher counts as floor on the minimap. */
+  deck?: number
   /** How high the water stands, if there is any, and what it is like. */
   water?: number; sea?: Sea
-  zones: string[]; sites: [string, string]
+  /** What the places are called: those of Hardpoint, the bomb sites and the two zones of Control. */
+  zones: string[]; sites: [string, string]; points?: [string, string]
   solids: Solid[]; props: Prop[]; lights: Light[]; spots: Spot[]; signs: Sign[]
+  /** Every place by the name a team calls it. `callAt` finds the one somebody stands in. */
+  calls?: Call[]
   air?: Air; grade?: Grade
   /** Stars from 0 to 1, and a thunderstorm far out. */
   stars?: number; storm?: boolean
-  ground?: Ground; zips?: Zip[]; cloths?: Cloth[]; plants?: Plants[]; decals?: Decal[]; life?: Life[]; weather?: Weather
+  ground?: Ground; cloths?: Cloth[]; plants?: Plants[]; decals?: Decal[]; life?: Life[]; weather?: Weather
   /** Same place at another hour: the id of the map whose name and minimap this one shares. */
   of?: string
 }
@@ -84,6 +92,19 @@ export function groundAt(g: Ground, x: number, z: number) {
   return { y: near ? h00 + dx * a + dz * b : h11 - dx * (1 - a) - dz * (1 - b), n: [-dx / l, g.step / l, -dz / l] as V3 }
 }
 
+/** Whether a point is in a hill, a zone or a site, by the measure of the rules. */
+export const inSpot = (s: Pick<Spot, 'at' | 'size'>, x: number, y: number, z: number) => Math.abs(x - s.at[0]) < s.size[0] && Math.abs(z - s.at[2]) < s.size[2] && y > s.at[1] - 0.6 && y < s.at[1] + s.size[1]
+/** The name of the place at a point: the smallest that holds it, or else the nearest. */
+export function callAt(calls: readonly Call[] | undefined, x: number, y: number, z: number): Call | undefined {
+  let best: Call | undefined, least = Infinity
+  for (const c of calls ?? []) {
+    const { at, size } = c, out = Math.hypot(Math.max(0, Math.abs(x - at[0]) - size[0]), Math.max(0, at[1] - 0.6 - y, y - at[1] - size[1]) * 2, Math.max(0, Math.abs(z - at[2]) - size[2]))
+    // Inside, the smaller one wins; outside, any distance counts more than any size.
+    const far = out * 1e4 + Math.sqrt(size[0] * size[2]); if (far < least) { least = far; best = c }
+  }
+  return best
+}
+
 /** Small goods that stand in the way, and those of them that are round. */
 const GOODS = /^(barrel|drum|gas|barrier|crate|case|generator|carton)$/, ROUND = /^(barrel|drum|gas)$/
 
@@ -92,7 +113,7 @@ const SLOPING: Record<string, number[][]> = { jersey: [[0.1, 1], [0.2, 0.8], [0.
 
 export class Builder {
   solids: Solid[] = []; props: Prop[] = []; lights: Light[] = []; spots: Spot[] = []; signs: Sign[] = []
-  cloths: Cloth[] = []; plants: Plants[] = []; decals: Decal[] = []; life: Life[] = []; zips: Zip[] = []; ground?: Ground
+  cloths: Cloth[] = []; plants: Plants[] = []; decals: Decal[] = []; life: Life[] = []; calls: Call[] = []; ground?: Ground
 
   box(mat: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Look = {}) {
     this.solids.push({ a: [x0, y0, z0], b: [x1, y1, z1], mat, kind: 0, flags: 0, tint: 0xffffff, soft: 0, ...look })
@@ -126,11 +147,11 @@ export class Builder {
   high(x: number, z: number) { return (this.ground && groundAt(this.ground, x, z)?.y) ?? 0 }
   /** Stops bodies and nothing else. */
   clip(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
-    return this.box('none', x0, y0, z0, x1, y1, z1, { flags: CLIP | SMOOTH, hidden: true })
+    return this.box('none', x0, y0, z0, x1, y1, z1, { flags: CLIP, hidden: true })
   }
   /** A flight of steps to look at, with a ramp to walk on. */
   stairs(mat: string, kind: 1 | 2 | 3 | 4, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Look = {}) {
-    this.ramp('none', kind, x0, y0, z0, x1, y1, z1, { hidden: true, flags: SMOOTH })
+    this.ramp('none', kind, x0, y0, z0, x1, y1, z1, { hidden: true })
     const n = Math.round((y1 - y0) / 0.2)
     for (let i = 0; i < n; i++) {
       const lo = i / n, top = y0 + ((y1 - y0) * (i + 0.5)) / n
@@ -180,7 +201,7 @@ export class Builder {
   rail(x0: number, y: number, z0: number, x1: number, z1: number, tint = 0xb58a2a) {
     const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0)
     const long = alongX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(long / 1.6))
-    this.box('none', x0 - 0.04, y, z0 - 0.04, x1 + 0.04, y + 1.05, z1 + 0.04, { flags: THIN | SMOOTH, hidden: true })
+    this.box('none', x0 - 0.04, y, z0 - 0.04, x1 + 0.04, y + 1.05, z1 + 0.04, { flags: THIN, hidden: true })
     const bar = (a: V3, b: V3) => this.box('painted', a[0], a[1], a[2], b[0], b[1], b[2], { flags: GHOST, tint, soft: 0.012 })
     for (const h of [0.52, 1.0]) bar([x0 - 0.025, y + h, z0 - 0.025], [x1 + 0.025, y + h + 0.05, z1 + 0.025])
     for (let i = 0; i <= n; i++) {
@@ -229,7 +250,7 @@ export class Builder {
     this.props.push({ name, at: [x, y, z], yaw, size })
     if (!solid || !GOODS.test(name)) return this
     // Round things are round, and what stands askew is a box turned with it: a body slides along both.
-    const { min: lo, max: hi } = PROPS[name], [w, h, d] = [0, 1, 2].map(i => (hi[i] - lo[i]) * size), mx = ((lo[0] + hi[0]) / 2) * size, mz = ((lo[2] + hi[2]) / 2) * size, c = Math.cos(yaw), n = Math.sin(yaw), px = x + mx * c + mz * n, pz = z + mz * c - mx * n, look = { hidden: true, flags: SMOOTH }
+    const { min: lo, max: hi } = PROPS[name], [w, h, d] = [0, 1, 2].map(i => (hi[i] - lo[i]) * size), mx = ((lo[0] + hi[0]) / 2) * size, mz = ((lo[2] + hi[2]) / 2) * size, c = Math.cos(yaw), n = Math.sin(yaw), px = x + mx * c + mz * n, pz = z + mz * c - mx * n, look = { hidden: true }
     if (ROUND.test(name)) return this.post('none', px, y, pz, w / 2, y + h, look)
     return this.askew('none', px, y, pz, w, y + h, d, yaw, look).sloping(name, px, y, pz, yaw, [w, h, d])
   }
@@ -238,12 +259,12 @@ export class Builder {
     const layers = SLOPING[name]
     if (!layers) return this
     const { mat } = this.solids.pop()!
-    this.askew(mat, x, y, z, w, y + h, d * 0.55, yaw, { hidden: true, flags: SMOOTH | THIN })
-    layers.forEach(([top, deep], i) => this.askew(mat, x, y + (layers[i - 1]?.[0] ?? 0) * h, z, w, y + top * h, d * deep, yaw, { hidden: true, flags: SHOT | SMOOTH }))
+    this.askew(mat, x, y, z, w, y + h, d * 0.55, yaw, { hidden: true, flags: THIN })
+    layers.forEach(([top, deep], i) => this.askew(mat, x, y + (layers[i - 1]?.[0] ?? 0) * h, z, w, y + top * h, d * deep, yaw, { hidden: true, flags: SHOT }))
     return this
   }
   /** Any prop of the tables, tilted, stretched or painted. `solid` fills it with the boxes from its table, turned with it. */
-  thing(name: string, x: number, y: number, z: number, yaw = 0, { solid, flags = SMOOTH, ...more }: Placed = {}) {
+  thing(name: string, x: number, y: number, z: number, yaw = 0, { solid, flags = 0, ...more }: Placed = {}) {
     const p: Prop = { name, at: [x, y, z], yaw, size: 1, ...more }, info = PROPS[name]
     this.props.push(p)
     if (!solid) return this
@@ -274,10 +295,11 @@ export class Builder {
   }
   decal(kind: string, x: number, y: number, z: number, yaw: number, w: number, h: number, more: Partial<Decal> = {}) { this.decals.push({ kind, at: [x, y, z], yaw, w, h, ...more }); return this }
   alive(kind: Life['kind'], x: number, y: number, z: number, more: Omit<Partial<Life>, 'kind' | 'at'> = {}) { this.life.push({ kind, at: [x, y, z], ...more }); return this }
-  zip(a: V3, b: V3) { this.zips.push({ a, b }); return this }
   light(x: number, y: number, z: number, color: V3, reach = 14, lamp = true, halo?: number) { this.lights.push({ at: [x, y, z], color, reach, lamp, halo }); return this }
   spawn(team: number, x: number, z: number, yaw: number, y = 0, kind = 1) { this.spots.push({ kind, team, at: [x, y, z], yaw, size: [0, 0, 0] }); return this }
   spot(kind: number, team: number, at: V3, size: V3 = [0, 0, 0], yaw = 0) { this.spots.push({ kind, team, at, yaw, size }); return this }
+  /** What a team calls the place from (x0, z0) to (x1, z1), `high` metres from the floor at y. */
+  call(name: string, x0: number, z0: number, x1: number, z1: number, { y = 0, high = 3, main = false } = {}) { this.calls.push({ name, at: [(x0 + x1) / 2, y, (z0 + z1) / 2], size: [(x1 - x0) / 2, high, (z1 - z0) / 2], ...(main && { main }) }); return this }
   sign(text: string, x: number, y: number, z: number, yaw: number, w: number, h: number, color = '#e8e2d0', style: Sign['style'] = 'stencil') {
     this.signs.push({ text, at: [x, y, z], yaw, w, h, color, style }); return this
   }
@@ -288,9 +310,11 @@ export type Fits = { mats: string[]; thin: number[][]; posts: number[][]; boxes:
 export function fitted(solids: Solid[], fits: Fits) {
   const all = new Map(solids.map(s => [[...s.a, ...s.b].map(v => Math.round(v * 100)).join(), s])); let lost = 0
   for (const t of fits.thin) { const s = all.get(t.join()); if (s) { s.was = s.flags; s.flags |= THIN } else lost++ }
-  for (const [rows, flags] of [[fits.posts, SMOOTH], [fits.boxes, SHOT | SMOOTH]] as const) for (const [mat, ...r] of rows) { const [x0, y0, z0, x1, y1, z1] = r.map(v => v / 100); solids.push({ a: [x0, y0, z0], b: [x1, y1, z1], mat: fits.mats[mat], kind: 0, flags, tint: 0xffffff, soft: 0, hidden: true, made: true }) }
+  for (const [rows, flags] of [[fits.posts, 0], [fits.boxes, SHOT]] as const) for (const [mat, ...r] of rows) { const [x0, y0, z0, x1, y1, z1] = r.map(v => v / 100); solids.push({ a: [x0, y0, z0], b: [x1, y1, z1], mat: fits.mats[mat], kind: 0, flags, tint: 0xffffff, soft: 0, hidden: true, made: true }) }
   return lost
 }
 /** Drawn, but the rules never hear about it. */
 export const GHOST = 256
-export const solidsOf = (m: GameMap) => m.solids.filter(s => !(s.flags & GHOST))
+/** What a bullet gets through where it is thin enough: boards, sheet metal, cloth, glass. Stone, brick, plaster and the thick steel of machines stop it. */
+const SOFT_MATS = new Set(['timber', 'planks', 'thatch', 'canvas', 'flag', 'glass', 'plastic', 'corrugated', 'container', 'metal', 'rust'])
+export const solidsOf = (m: GameMap) => m.solids.filter(s => !(s.flags & GHOST)).map(s => (SOFT_MATS.has(s.mat) && !(s.flags & (THIN | CLIP | SOFT)) ? { ...s, flags: s.flags | SOFT } : s))

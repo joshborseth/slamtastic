@@ -50,7 +50,13 @@ export function weeds(b: Builder, x0: number, z0: number, x1: number, z1: number
 }
 /** Leaves of ivy up a wall that faces `yaw`, each patch about two metres wide. */
 export function ivy(b: Builder, places: readonly (readonly [number, number, number])[], yaw: number, y = 0) {
-  for (const [x, z, size] of places) b.thing('ivy', x, y, z, yaw, { size, stretch: [1, 1, 0.55] })
+  const dx = Math.sin(yaw), dz = Math.cos(yaw)
+  for (const [x, z, size] of places) {
+    // It clings to the wall, whose face is looked for from the front. Where something stands before the wall nobody would see it.
+    const free = (t: number) => { const p = [x + dx * t, y + 1.4 * size, z + dz * t]; return !b.solids.some(s => p.every((v, i) => v > s.a[i] && v < s.b[i])) }
+    let t = 0.4; while (t > -0.4 && free(t)) t -= 0.01
+    if (Math.abs(t) < 0.4) b.thing('ivy', x + dx * t, y, z + dz * t, yaw, { size: size * 0.9 })
+  }
 }
 /** Where rain has not dried: each is [x, z, width, depth]. */
 export function puddles(b: Builder, list: readonly (readonly [number, number, number, number])[], y = 0) { for (const [x, z, w, d] of list) b.decal('puddle', x, y, z, x * 7 + z, w, d, { up: 1 }) }

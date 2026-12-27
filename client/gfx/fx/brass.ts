@@ -32,7 +32,7 @@ export class Brass {
   }
   /** `out` is the way the port throws, `go` the speed of whoever fires. */
   throw(at: V, out: V, id: number, go: V) {
-    const kind = id === 5 ? 2 : id === 1 || id === 4 ? 1 : 0, list = this.lists[kind], b = list.length >= MAX ? list.shift()! : (this.spare.pop() ?? { p: new V(), v: new V(), q: new THREE.Quaternion(), axis: new V(), turn: 0, age: 0, still: false, size: 1, rings: 0 })
+    const kind = id === 5 ? 2 : id === 1 || id === 4 || id === 8 ? 1 : 0, list = this.lists[kind], b = list.length >= MAX ? list.shift()! : (this.spare.pop() ?? { p: new V(), v: new V(), q: new THREE.Quaternion(), axis: new V(), turn: 0, age: 0, still: false, size: 1, rings: 0 })
     b.p.copy(at); b.v.copy(out).multiplyScalar(rnd(2.1, 3.3)).add(d.set(any(0.35), rnd(0.5, 1.3), any(0.35))).add(go); b.q.setFromUnitVectors(UP, d.copy(out).cross(UP).normalize()); b.axis.set(any(1), any(1) + 0.4, any(1)).normalize(); b.turn = rnd(14, 34); b.age = 0; b.still = false; b.size = id === 2 ? 1.35 : 1; b.rings = 0
     list.push(b)
   }

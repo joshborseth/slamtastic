@@ -1,6 +1,6 @@
 /** Hand-made moves for guns, hands and fingers (public/arms/moves.bin, written by tools/moves.py): read one moment of them, mix two moments. */
 import * as THREE from 'three'
-import { file } from '../../file.ts'
+import { file, once } from '../../file.ts'
 
 export const SETS = ['carbine', 'rifle', 'smg', 'smg2', 'sniper', 'pistol', 'shotgun', 'lmg', 'knife'] as const
 export type SetName = (typeof SETS)[number]
@@ -60,15 +60,12 @@ function turnIn(d: Int16Array, o: number, out: Row, q: number) {
 export type MoveSet = { moves: Record<string, Move>; at: Record<Exclude<Spot, 'knob'>, THREE.Vector3>; mag: THREE.Box3; shoulders: { R: THREE.Vector3; L: THREE.Vector3 } }
 /** The foot of a magazine, where the hand has it. */
 export const foot = (b: THREE.Box3, out = new THREE.Vector3()) => { b.getCenter(out); out.y = b.min.y; return out }
-let all: Promise<Record<SetName, MoveSet>> | null = null
-export function moveSets() {
-  return (all ??= (async () => {
-    const b = await file('/arms/moves.bin', Infinity), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), data = new Int16Array(b, 4 + n), v = (l?: number[]) => new THREE.Vector3(...(l ?? [0, 0, 0]))
-    const out = {} as Record<SetName, MoveSet>
-    for (const [name, s] of Object.entries<any>(head)) {
-      const mag = new THREE.Box3(v(s.mag?.[0]), v(s.mag?.[1]))
-      out[name as SetName] = { moves: Object.fromEntries(Object.entries<any>(s.moves).map(([k, m]) => [k, new Move(m.n, data, m.at)])), at: { grip: v(s.at.grip), fore: v(s.at.fore), well: foot(mag), bolt: v(s.at.bolt) }, mag, shoulders: { R: v(s.shoulders.R), L: v(s.shoulders.L) } }
-    }
-    return out
-  })())
-}
+export const moveSets = once(async () => {
+  const b = await file('/arms/moves.bin', Infinity), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), data = new Int16Array(b, 4 + n), v = (l?: number[]) => new THREE.Vector3(...(l ?? [0, 0, 0]))
+  const out = {} as Record<SetName, MoveSet>
+  for (const [name, s] of Object.entries<any>(head)) {
+    const mag = new THREE.Box3(v(s.mag?.[0]), v(s.mag?.[1]))
+    out[name as SetName] = { moves: Object.fromEntries(Object.entries<any>(s.moves).map(([k, m]) => [k, new Move(m.n, data, m.at)])), at: { grip: v(s.at.grip), fore: v(s.at.fore), well: foot(mag), bolt: v(s.at.bolt) }, mag, shoulders: { R: v(s.shoulders.R), L: v(s.shoulders.L) } }
+  }
+  return out
+})

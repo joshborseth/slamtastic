@@ -1,6 +1,7 @@
 /** The computer on the left wrist: a small live screen with what a soldier wants to know. Drawn again only when something on it changes. */
 import * as THREE from 'three'
 
+/** `ammo` is -1 when nobody told us. */
 export type Readout = { ammo: number; mag: number; hp: number; clock: number; yaw: number }
 const W = 148, H = 204, INK = '#ffb454', DIM = '#6b4a22', COLD = '#7fe3ff', HOT = '#ff4a32'
 export class Watch {
@@ -19,7 +20,7 @@ export class Watch {
     // Which way we look: ticks that slide by.
     g.fillStyle = DIM; for (let i = -6; i <= 6; i++) { const a = r.yaw * 6 + i, x = W / 2 + (i + Math.round(r.yaw * 6) - r.yaw * 6) * 12; if (x > 10 && x < W - 10) g.fillRect(x - 1, 42, 2, Math.round(a) % 3 ? 6 : 11) }
     g.fillStyle = INK; g.beginPath(); g.moveTo(W / 2, 54); g.lineTo(W / 2 - 5, 61); g.lineTo(W / 2 + 5, 61); g.fill()
-    text(String(r.ammo), W / 2, 134, 82, r.ammo <= r.mag * 0.2 ? HOT : INK, 'center'); const n = 16, on = r.mag ? Math.ceil((r.ammo / r.mag) * n) : 0
+    text(r.ammo < 0 ? '--' : String(r.ammo), W / 2, 134, 82, r.ammo >= 0 && r.ammo <= r.mag * 0.2 ? HOT : INK, 'center'); const n = 16, on = r.mag ? Math.ceil((r.ammo / r.mag) * n) : 0
     for (let i = 0; i < n; i++) { g.fillStyle = i < on ? INK : DIM; g.fillRect(12 + i * 7.85, 146, 5, 10) }
     // The heart.
     const low = r.hp < 38; g.strokeStyle = low ? HOT : COLD; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(12, 182)

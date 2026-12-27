@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { AIR, air, AIRY, CALM, DEEP, deep, eyes } from '../air.ts'
 import { shared } from '../materials.ts'
+import { fogs, VEIL } from '../fx/veil.ts'
 
 export const NOISE = /* glsl */ `
   float n21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
@@ -13,17 +14,17 @@ export const NOISE = /* glsl */ `
 /** `body` sets `vec3 c`. It may use vUv, vP, `gap` (metres to the world behind this pixel) and `near` (metres to the eye). */
 export function energy(uniforms: Record<string, THREE.IUniform>, head: string, body: string, layer = AIRY) {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...air, ...deep, ...eyes, uTime: shared.time, ...uniforms },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...air, ...deep, ...eyes, ...fogs, uTime: shared.time, ...uniforms },
     vertexShader: `varying vec2 vUv; varying vec3 vP, vN; varying float vCalm; ${CALM} void main() { vCalm = calm(); vUv = uv; vec4 w = modelMatrix * vec4( position, 1.0 ); vP = w.xyz; vN = normalize( mat3( modelMatrix ) * normal ); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; varying vec3 vP, vN; varying float vCalm; uniform float uTime; ${AIR} ${layer === AIRY ? DEEP : ''} ${NOISE} ${head}
+      varying vec2 vUv; varying vec3 vP, vN; varying float vCalm; uniform float uTime; ${AIR} ${layer === AIRY ? DEEP + VEIL : ''} ${NOISE} ${head}
       void main() {
         ${layer === AIRY ? 'float gap = behind() - metres( gl_FragCoord.z ); if ( gap <= 0.0 ) discard;' : 'const float gap = 9.0;'}
         float near = distance( vP, cameraPosition ); vec3 c = vec3( 0.0 );
         ${body}
         c *= vCalm;
         // It covers a little of what is behind, so its colour holds in the sun.
-        float clear = 1.0 - hazeAt( vP, cameraPosition ); gl_FragColor = vec4( c * clear, min( 0.5, dot( c, vec3( 0.16 ) ) ) * clear ); }`,
+        float clear = ( 1.0 - hazeAt( vP, cameraPosition ) )${layer === AIRY ? ' * clearTo( cameraPosition, vP )' : ''}; gl_FragColor = vec4( c * clear, min( 0.5, dot( c, vec3( 0.16 ) ) ) * clear ); }`,
   })
 }
 /** Something made of light goes on the layer of the smoke. */

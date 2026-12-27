@@ -1,16 +1,18 @@
 /** Sounds come in packs: one file with an index in front. They stay as they came until somebody wants to hear them, for unpacked they take thirty times the room.
  *  Before a match `warm` unpacks whatever must not wait a moment; the rest is unpacked when it is first asked for, which takes a few thousandths of a second.
  *  They are Ogg Opus. For a browser that cannot decode that, such as Safari before 18.4, there is a second, larger copy as AAC. */
-import { file } from '../file.ts'
+import { file, turn } from '../file.ts'
 export const RATE = 48000
-const ALWAYS = ['menu', 'game', 'hush', 'voice']
-/** One recording: how loud it is, how long, and for a loop how much of it runs on past both ends. */
-export type Take = { buffer: AudioBuffer; loud: number; secs: number; lead: number }
+/** What every match needs, wherever it is. */
+export const MATCH = ['moves', 'guns', 'hush', 'gear', 'game'] as const
+const ALWAYS: readonly string[] = ['menu', ...MATCH, 'voice', 'van', 'red', 'crew']
+/** One recording: how loud it is, how long, and for a loop how much of it runs on past both ends. `n` says which of its takes it is. */
+export type Take = { buffer: AudioBuffer; loud: number; secs: number; lead: number; n: number }
 /** Something long, in pieces of a few seconds. Each begins `lead` seconds before its time. `at` says when piece `i` begins. */
 export type Long = { loud: number; secs: number; many: number; lead: number; at(i: number): number; piece(i: number): Promise<AudioBuffer> }
 type Row = [at: number, bytes: number, loud: number, secs: number, lead?: number]
 type Cut = { loud: number; secs: number; pieces: [at: number, bytes: number][] }
-type Raw = { name: string; row: Row; from: Source; take?: Take; coming?: Promise<Take>; kept?: boolean }
+type Raw = { name: string; n: number; row: Row; from: Source; take?: Take; coming?: Promise<Take>; kept?: boolean }
 type Source = { bytes: ArrayBuffer; head: number; ahead: number }
 /** A fiftieth of a second of nothing, as Ogg Opus: who can decode this gets the packs in it. */
 const TRY = 'T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIotXIBE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdmMgbGlib3B1c09nZ1MABPgEAAAAAAAAAAAAAAIAAADbWnPVAgcGCAvmOyOrYAgIrLMOxg=='
@@ -19,7 +21,7 @@ const AHEAD = 312
 /** Before its time, for a decoder needs a moment to find its feet. */
 const LEAD = 0.12
 /** Nothing up high in these, so half the samples do. */
-const DARK = /^(tail_|die_|hurt_|effort_|cheer_|laugh_|thunder_|blastfar|jet$|ears|whizair)/
+const DARK = /^(tail_|die_|hurt_|effort_|cheer_|laugh_|thunder_|blastfar|ears|ringing)/
 /** Unpacked sounds that need not be there, kept in case they are wanted again: this many bytes. */
 const SPARE = 6e6
 /** Where the loudest moment is. */
@@ -47,11 +49,11 @@ export class Bank {
     return p
   }
   private async fetch(pack: string) {
-    const kitchen = this.kitchen(), opus = await (this.opus ??= kitchen.decodeAudioData(Uint8Array.from(atob(TRY), c => c.charCodeAt(0)).buffer).then(b => b.length > 0, () => false)), bytes = await file(`/sound/${opus ? '' : 'aac/'}${pack}.pack`), n = new DataView(bytes).getUint32(0, true), index = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n))) as Record<string, Row[] | Cut>
+    const kitchen = this.kitchen(), opus = await (this.opus ??= kitchen.decodeAudioData(Uint8Array.from(atob(TRY), c => c.charCodeAt(0)).buffer).then(b => b.length > 0, () => false)), url = `/sound/${opus ? '' : 'aac/'}${pack}.pack`, bytes = (await turn.of(url), await file(url)), n = new DataView(bytes).getUint32(0, true), index = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n))) as Record<string, Row[] | Cut>
     const from: Source = { bytes, head: 4 + n, ahead: AHEAD }
     // AAC begins with some silence, and decoders do not agree on how much of it they take away. The sound without a name is a tick whose place is known.
     if (!opus) { const [at, n, tick] = (index[''] as Row[])[0]; from.ahead = peak(await kitchen.decodeAudioData(this.slice(from, at, n))) - tick; delete index[''] }
-    for (const [name, x] of Object.entries(index)) if (Array.isArray(x)) this.all.set(name, x.map(row => ({ name, row, from }))); else this.longs.set(name, this.long(from, x))
+    for (const [name, x] of Object.entries(index)) if (Array.isArray(x)) this.all.set(name, x.map((row, n) => ({ name, n, row, from }))); else this.longs.set(name, this.long(from, x))
     this.names.set(pack, Object.keys(index))
   }
   private slice(s: Source, at: number, n: number) { return s.bytes.slice(s.head + at, s.head + at + n) }
@@ -63,12 +65,13 @@ export class Bank {
     return b
   }
   private long(from: Source, x: Cut): Long {
-    const many = x.pieces.length, all = Math.round(x.secs * RATE), at = (i: number) => Math.round((i * all) / many) / RATE
-    return { loud: x.loud, secs: x.secs, many, lead: LEAD, at, piece: i => this.cook(from, ...x.pieces[i], LEAD + at(i + 1) - at(i)) }
+    const many = x.pieces.length, all = Math.round(x.secs * RATE), at = (i: number) => Math.round((i * all) / many) / RATE, { ahead } = from
+    // A piece is megabytes, and to copy them takes up a good part of a picture in the middle of a match. So it is played as it comes, and what does not belong to it in front is passed over.
+    return ahead < 0 ? { loud: x.loud, secs: x.secs, many, lead: LEAD, at, piece: i => this.cook(from, ...x.pieces[i], LEAD + at(i + 1) - at(i)) } : { loud: x.loud, secs: x.secs, many, lead: LEAD + ahead / RATE, at, piece: i => this.kitchen().decodeAudioData(this.slice(from, ...x.pieces[i])) }
   }
   private open(r: Raw): Promise<Take> {
     const [at, n, loud, secs, lead = 0] = r.row
-    return (r.coming ??= this.cook(r.from, at, n, secs + 2 * lead, DARK.test(r.name) ? RATE / 2 : RATE).then(buffer => { r.take = { buffer, loud, secs, lead }; if (!r.kept) this.used(r); return r.take }).finally(() => { r.coming = undefined }))
+    return (r.coming ??= this.cook(r.from, at, n, secs + 2 * lead, DARK.test(r.name) ? RATE / 2 : RATE).then(buffer => { r.take = { buffer, loud, secs, lead, n: r.n }; if (!r.kept) this.used(r); return r.take }).finally(() => { r.coming = undefined }))
   }
   /** Remembers what was heard last, and lets go of what was not heard for longest. */
   private used(r: Raw) {

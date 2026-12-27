@@ -46,5 +46,5 @@
 "leafy_tall": {"from": "obj:e5afe9e2", "tris": 5300, "far": 1200, "size": 1024, "alpha": true, "wind": "plant", "double": true},
 "monstera": {"from": "obj:caa50841", "tris": 1200, "size": 1024, "alpha": true, "wind": "plant", "double": true, "scale": 0.05},
 "yucca": {"from": "obj:b708719d", "tris": 1200, "size": 1024, "alpha": true, "wind": "plant", "double": true, "scale": 0.055},
-"ivy": {"from": "obj:d8991bd2", "mats": "Material.001", "tris": 1040, "size": 1024, "alpha": true, "wind": "hang", "double": true, "scale": 0.014}
+"ivy": {"from": "file:made/ivy.glb", "origin": "keep", "tris": 99999, "size": 1024, "alpha": true}
 }

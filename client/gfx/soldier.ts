@@ -1,28 +1,28 @@
 /** A soldier: one mesh of everything they wear, moved by the rig, and a gun. */
 import * as THREE from 'three'
 import { camoOf, type Look } from '../../shared/look.ts'
-import { free } from './free.ts'
+import type { Team } from '../../shared/modes.ts'
 import { gun3D, knife3D, type Gun3D } from './guns.ts'
 import { fitKit } from './kit3d.ts'
-import { trolley } from './hands/kit.ts'
+import { legsAhead } from './hands/shins.ts'
 import { FOE, FRIEND } from './sides.ts'
 import { Badge } from './soldier/badge.ts'
-import { Fall, type Blow, type Cast } from './soldier/fall.ts'
+import { Fall, type Blow, type Cast, type Cause } from './soldier/fall.ts'
 import { camo, HITS, paint } from './soldier/paint.ts'
 import { armpits, COUNT, I, ready, rest, Rig, still } from './soldier/rig.ts'
 import { Strap } from './soldier/strap.ts'
+import { Fist } from './soldier/held.ts'
 import { dressed, gather } from './soldier/wardrobe.ts'
+import { spread } from './spread.ts'
 import { threw } from './sun.ts'
 export { still, type Doing } from './soldier/rig.ts'
-export type { Cast } from './soldier/fall.ts'
+export type { Cast, Cause } from './soldier/fall.ts'
 
 const V = THREE.Vector3, AHEAD = new V(0, 0, -1)
 /** From the left wrist to the middle of the fist. */
 const PALM = new V().subVectors(rest[I.middleL1], rest[I.handL]).multiplyScalar(0.75).add(new V(0.045, -0.045, 0))
 /** Up to which distance each of the lists of triangles is drawn. */
 const NEAR = [7, 20], BIG = new Set(['mag', 'slide', 'pump', 'kit'])
-/** Where the jets of each pack end, on the back. */
-const NOZZLES = [[0.103, 0.975, 0.255], [0.118, 1.015, 0.252], [0.135, 1.01, 0.252]]
 const unseen = () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), bodyUnseen = unseen(), gunUnseen = unseen()
 // Bodies bend, so they need their own shadow material: one shared with stiff things would be rebuilt every frame.
 const bodyDepth = new THREE.MeshDepthMaterial()
@@ -64,7 +64,7 @@ export class Soldier {
   gun: Gun3D | null = null; kit = 0
   look: Look
   private frame = new Frame(this.rig); private mesh: THREE.SkinnedMesh; private ranges: [number, number][] = []; private step = 0; private wish = ''
-  private badge = new Badge(); private hold = new THREE.Group(); private bar: ReturnType<typeof trolley> | null = null; private strap: Strap | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; /** The last hit, for as long as a picture. */ private blow: Blow | null = null; private hits = 0; private out = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1; private gone = false
+  private badge = new Badge(); private hold = new THREE.Group(); private strap: Strap | null = null; private fist: Fist | null = null; private knife: { root: THREE.Group; skin: THREE.Material } | null | undefined; private asked = 0; private reached = 0; private asks = ''; private armed = Promise.resolve(); private fall: Fall | null = null; /** The last hit, for as long as a picture. */ private blow: Blow | null = null; private hits = 0; private small: THREE.Object3D[] = []; private at = new V(); private ours = true; private side = -1; private plays?: Team; private gone = false
   /** `ghost` is the player's own soldier: seen only as a shadow. `close` is one to be looked at: never drawn rougher than they are. */
   constructor(look: Look, readonly ghost = false, readonly close = false) {
     this.look = look
@@ -81,7 +81,7 @@ export class Soldier {
   ready: Promise<void>
   wear(look: Look) {
     const key = JSON.stringify(look)
-    if (key !== this.wish) { this.wish = key; this.look = look; this.paint.wear(look, this.side); this.badge.draw(look, this.ours); this.frame.build = look.build * 2 - 1; this.ready = this.dress(look, ++this.asked) }
+    if (key !== this.wish) { this.wish = key; this.look = look; this.paint.wear(look, this.side); this.badge.draw(look, this.ours, this.plays); this.frame.build = look.build * 2 - 1; this.ready = this.dress(look, ++this.asked) }
     return this.ready
   }
   private async dress(look: Look, turn: number) {
@@ -94,10 +94,14 @@ export class Soldier {
     if (!bare) await this.put(look, turn)
     this.paint.own.uBare.value = 0
   }
+  /** What is drawn of them close by, for whoever sees their own legs. */
+  get worn() { return { shape: this.mesh.geometry, range: this.ranges[0], paint: this.paint } }
   private async put(look: Look, turn: number) {
-    const { shape, ranges, skin, tone, out } = await dressed(look)
+    const { shape, ranges, skin, tone } = await dressed(look)
+    // Films look out of everybody's eyes, and some of them slide.
+    if (spread.gentle) await spread.run(legsAhead({ shape, range: ranges[0], paint: this.paint }))
     if (turn !== this.asked) { shape.dispose(); return }
-    this.mesh.geometry.dispose(); this.mesh.geometry = shape; this.mesh.visible = true; this.ranges = ranges; this.out = out
+    this.mesh.geometry.dispose(); this.mesh.geometry = shape; this.mesh.visible = true; this.ranges = ranges
     this.paint.own.uSkin.value.setRGB(skin[0], skin[1], skin[2]); this.paint.own.uTone.value.setRGB(tone[0], tone[1], tone[2]); shape.setDrawRange(...ranges[this.step])
   }
   /** Takes this gun in hand once it is here, with these parts on it. */
@@ -117,14 +121,14 @@ export class Soldier {
     this.gun = g; this.kit = kit; this.rig.butt = new THREE.Box3().setFromObject(g.parts.body).max.z
   }
   set team(c: THREE.Color) { this.light(c, c.b > c.r) }
-  private light(c: THREE.Color, ours: boolean) { this.paint.own.uTeam.value = c; this.ours = ours; this.badge.draw(this.look, ours) }
-  /** Puts them in the colours of a side for a match, as the player has them now: 0 ours, 1 theirs. */
-  join(side: number) { this.light(side ? FOE : FRIEND, !side); this.side = side; this.paint.wear(this.look, side) }
+  private light(c: THREE.Color, ours: boolean) { this.paint.own.uTeam.value = c; this.ours = ours; this.badge.draw(this.look, ours, this.plays) }
+  /** Puts them in the colours of a side for a match, as the player has them now: 0 ours, 1 theirs. `team` is who they play for. */
+  join(side: number, team?: Team) { this.plays = team; this.light(side ? FOE : FRIEND, !side); this.side = side; this.paint.wear(this.look, side) }
   get dead() { return !!this.fall }
   /** A shot or a blade got them: `at` in the world, `way` where it was going. The body flinches and the cloth takes the blood. */
   hit(at: THREE.Vector3, way: THREE.Vector3, force = 1) {
     this.root.updateMatrixWorld(); const p = this.root.worldToLocal(at.clone())
-    if (!this.fall) this.blow = { at: at.clone(), way: way.clone(), push: 0, head: p.y > this.doing.h - 0.36 }
+    if (!this.fall) this.blow = { at: at.clone(), way: way.clone(), push: 0, cause: p.y > this.doing.h - 0.36 ? 'head' : 'shot' }
     if (!this.fall) this.rig.flinch(p, way.clone().applyQuaternion(this.root.quaternion.clone().invert()).normalize(), force)
     const g = this.mesh.geometry.attributes.position; if (!g) return
     // Which spot of the cloth that is: the nearest corner of the body as it stands now. One in seven is looked at, which leaves some two centimetres between them: a shotgun asks eight times at once.
@@ -138,11 +142,11 @@ export class Soldier {
     if (which >= 0) this.paint.own.uHits.value[this.hits++ % HITS].set(g.getX(which), g.getY(which), g.getZ(which), 0.05 + 0.03 * force + Math.random() * 0.02)
   }
   /** Lets go of the strings. `push` is where and how hard it sends the body as a whole. The hit that did it, if there was one just now, knows better where it struck, unless something blew up. */
-  die(push: THREE.Vector3, speed: THREE.Vector3, cast: Cast) {
-    this.root.updateMatrixWorld(); const hard = push.length(), b = push.y > 2 ? null : this.blow, high = this.doing.h
-    this.fall = new Fall(this.rig, this.root, speed, cast, b ? { ...b, push: hard } : { at: this.root.position.clone().setY(this.root.position.y + high * 0.7), way: push.clone().multiplyScalar(1 / (hard || 1)), push: hard, head: false }); this.blow = null
+  die(push: THREE.Vector3, speed: THREE.Vector3, cast: Cast, cause: Cause = this.blow?.cause ?? 'shot') {
+    this.root.updateMatrixWorld(); const hard = push.length(), b = cause === 'blast' ? null : this.blow, high = this.doing.h
+    this.fall = new Fall(this.rig, this.root, speed, cast, b ? { ...b, push: hard, cause } : { at: this.root.position.clone().setY(this.root.position.y + high * 0.7), way: push.clone().multiplyScalar(1 / (hard || 1)), push: hard, cause }); this.blow = null
   }
-  rise() { this.fall = null; this.paint.own.uWet.value = 0; for (const h of this.paint.own.uHits.value) h.w = 0; this.hold.visible = true; this.root.rotation.x = this.root.rotation.z = 0; this.rig.reset() }
+  rise() { this.fall = null; this.paint.own.uWet.value = 0; for (const h of this.paint.own.uHits.value) h.w = 0; this.root.rotation.x = this.root.rotation.z = 0; this.rig.reset() }
   update(dt: number, eye: THREE.Vector3) {
     const { rig, doing, gun } = this
     // The lights on their gear go out with them.
@@ -155,22 +159,21 @@ export class Soldier {
       this.at.copy(at); rig.home.copy(at); rig.yaw = this.root.rotation.y; rig.update(dt, doing, gun)
     }
     this.hold.position.copy(rig.gunAt); this.hold.quaternion.copy(rig.gunRot)
-    if (!this.fall) this.hold.visible = !doing.carry && !doing.work
     if (gun?.parts.mag && !this.fall) { const r = doing.reload, k = (a: number, b: number) => Math.min(1, Math.max(0, (r - a) / (b - a))); gun.set('mag', r < 0 ? 0 : r < 0.4 ? k(0.16, 0.26) : 1 - k(0.66, 0.74)); gun.parts.mag.visible = r < 0.27 || r > 0.62 }
     const cuts = !this.fall && !this.ghost && doing.melee >= 0 && doing.melee < 0.8
     if (cuts && this.knife === undefined) { this.knife = null; void knife3D(this.look).then(k => { if (this.gone) { k.skin.dispose(); return } this.knife = k; this.root.add(k.root) }, () => {}) }
     if (this.knife) { const k = this.knife; k.root.visible = cuts; if (cuts) { k.root.quaternion.setFromUnitVectors(AHEAD, rig.blade); k.root.position.copy(PALM).applyQuaternion(rig.rot[I.handL]).add(rig.pos[I.handL]) } }
+    const thing = this.fall || this.ghost ? null : rig.thing
+    if (thing && !this.fist) this.root.add((this.fist = new Fist()).root)
+    if (this.fist) { this.fist.show(thing); if (thing) rig.fist(thing === 'cutter' ? 'R' : 'L', thing === 'set' ? 0.03 : 0.036, this.fist.root.position, this.fist.root.quaternion) }
     const slung = !this.fall && !!gun && rig.slung > 0.3
     if (slung && !this.strap) this.root.add((this.strap = new Strap()).mesh)
     if (this.strap) { this.strap.mesh.visible = slung; if (slung) { const tie = (z: number) => new V(0, 0, z).applyQuaternion(rig.gunRot).add(rig.gunAt); this.strap.lay(rig, tie(rig.butt - 0.02), tie(gun.at.fore.z - 0.03)) } }
-    const hang = !this.fall && doing.zip > 0.5
-    if (hang && !this.bar) { this.bar = trolley(); this.bar.root.traverse(o => { o.layers.set(0); o.castShadow = true }); this.root.add(this.bar.root) }
-    if (this.bar) { this.bar.root.visible = hang; this.bar.root.position.set(-0.05, 1.925, -0.06) }
     const d = this.close ? 0 : eye.distanceTo(this.root.position), step = d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2
     if (step !== this.step && this.ranges.length) { this.step = step; this.mesh.geometry.setDrawRange(...this.ranges[step]); for (const o of this.small) o.visible = o.name !== 'shell' && step === 0 }
   }
   private spot(bone: number, p: THREE.Vector3, out: THREE.Vector3) { return out.copy(p).sub(rest[bone]).applyQuaternion(this.rig.rot[bone]).add(this.rig.pos[bone]).applyMatrix4(this.root.matrixWorld) }
-  nozzle(i: number, out: THREE.Vector3) { const [x, y, z] = NOZZLES[this.look.pack] ?? NOZZLES[0]; return this.spot(I.chest, new V(i ? -x : x, y, z + this.out), out) }
+  chest(out: THREE.Vector3) { return out.copy(this.rig.pos[I.chest]).applyMatrix4(this.root.matrixWorld) }
   hand(out: THREE.Vector3) { return this.spot(I.handR, new V().copy(rest[I.middleR1]).lerp(rest[I.handR], 0.3).add(new V(-0.05, -0.05, 0)), out) }
   private onGun(p: THREE.Vector3) { return p.applyQuaternion(this.rig.gunRot).add(this.rig.gunAt).applyMatrix4(this.root.matrixWorld) }
   muzzle(out: THREE.Vector3) { return this.onGun(out.copy(this.gun?.at.muzzle ?? out.set(0, 0.05, -0.6))) }
@@ -179,5 +182,5 @@ export class Soldier {
   /** The front glass of a scope. */
   glass(out: THREE.Vector3) { if (this.gun?.front) return this.onGun(out.copy(this.gun.front)); out.copy(this.gun?.at.eye ?? out.set(0, 0.11, 0)); out.z -= 0.32; return this.onGun(out) }
   headTop(out: THREE.Vector3) { return out.copy(this.rig.pos[I.head]).applyMatrix4(this.root.matrixWorld) }
-  dispose() { this.gone = true; this.asked++; this.reached++; this.strap?.dispose(); this.gun?.dispose(); this.knife?.skin.dispose(); if (this.bar) free(this.bar.root); this.mesh.geometry.dispose(); this.paint.dispose(); this.badge.texture.dispose(); this.frame.dispose(); this.root.removeFromParent() }
+  dispose() { this.gone = true; this.asked++; this.reached++; this.strap?.dispose(); this.fist?.dispose(); this.gun?.dispose(); this.knife?.skin.dispose(); this.mesh.geometry.dispose(); this.paint.dispose(); this.badge.texture.dispose(); this.frame.dispose(); this.root.removeFromParent() }
 }

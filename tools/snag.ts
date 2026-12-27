@@ -1,4 +1,4 @@
-/** Sends bodies about a map from everywhere one can stand, every way: running, sliding, jumping, with the jet and along walls. Says where they lose speed at something nobody sees: `bun tools/snag.ts <map> [out.json]`.
+/** Sends bodies about a map from everywhere one can stand, every way: running, sliding and jumping. Says where they lose speed at something nobody sees: `bun tools/snag.ts <map> [out.json]`.
  *  What stops a body has to be drawn, no more than a hand's breadth away. Also says how much sooner than what is drawn a body stops in general. */
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
@@ -12,7 +12,7 @@ const P = L.Player, W = L.WIDE, HAND = 0.15, WAYS = 16
 export type Snag = { n: number; at: V3; dir: [number, number]; lost: number; ways: Record<string, number>; brush: string; drawn: string }
 /** How each run goes: the keys at a step. */
 const STYLES: Record<string, (t: number) => number> = {
-  run: () => L.SPRINT, slide: t => (t < 16 ? L.SPRINT : L.CROUCH), jump: t => L.SPRINT | (t >= 8 && t < 14 ? L.JUMP : 0), jet: t => L.SPRINT | ((t >= 8 && t < 13) || (t >= 18 && t < 44) ? L.JUMP : 0),
+  run: () => L.SPRINT, slide: t => (t < 16 ? L.SPRINT : L.CROUCH), jump: t => L.SPRINT | (t >= 8 && t < 14 ? L.JUMP : 0),
 }
 
 export async function snags(core: Core, map: GameMap, every = 2) {
@@ -36,10 +36,10 @@ export async function snags(core: Core, map: GameMap, every = 2) {
         const yaw = ((w + (n % 7) / 7) / WAYS) * 6.2832, dx = -Math.sin(yaw), dz = -Math.cos(yaw)
         body.put(nav.spots[n * 3], nav.spots[n * 3 + 1] + 0.002, nav.spots[n * 3 + 2]); f[P.vx] = dx * 7; f[P.vz] = dz * 7; f[P.sprint] = 1; u[P.ground] = 1; c.runs++
         for (let t = 0; t < 46; t++) {
-          const vx = f[P.vx], vz = f[P.vz], was = Math.hypot(vx, vz), g = u[P.ground], wall = u[P.wall], from: V3 = [f[P.x], f[P.y], f[P.z]]
+          const vx = f[P.vx], vz = f[P.vz], was = Math.hypot(vx, vz), g = u[P.ground], from: V3 = [f[P.x], f[P.y], f[P.z]]
           body.step(keys(t), yaw, 1)
           const lx = vx - f[P.vx], lz = vz - f[P.vz], lost = Math.hypot(lx, lz)
-          if (was < 3 || lost < 2.2 || lx * vx + lz * vz < 0 || u[P.wall] || wall) continue
+          if (was < 3 || lost < 2.2 || lx * vx + lz * vz < 0) continue
           c.stops++
           const d: [number, number] = [lx / lost, lz / lost], p = body.at as V3
           if (shown(soup, p, f[P.height], g ? 0.42 : 0.12, d)) break

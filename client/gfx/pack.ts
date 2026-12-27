@@ -33,6 +33,13 @@ export function packed<T extends THREE.Material>(m: T, tinted = false): T {
   return m
 }
 
+/** Puts one kind of number of all corners of a shape into the heap, from corner `at` on, `wide` to each. `whole` is what stands for one there. Nearly always they come as the heap wants them, and then in one piece. */
+export function fill(to: Float32Array | Int8Array | Uint8Array | Uint16Array, at: number, wide: number, from: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, whole = 0) {
+  const data = (from as THREE.InterleavedBufferAttribute).data as THREE.InterleavedBuffer | undefined, array = data?.array ?? (from as THREE.BufferAttribute).array, { count, itemSize, normalized } = from
+  if ((data ? data.stride : itemSize) === wide && !(data && (from as THREE.InterleavedBufferAttribute).offset) && array.constructor === to.constructor && normalized === whole > 0) return to.set(array.subarray(0, count * wide) as never, at * wide)
+  for (let i = 0; i < count; i++) for (let c = 0; c < Math.min(wide, itemSize); c++) { const x = from.getComponent(i, c); to[(at + i) * wide + c] = whole ? Math.round(x * whole) : x }
+}
+
 /** Where a shape lies in the heap. */
 export type Shape = { start: number; count: number }
 /** One heap for all shapes, with the same numbers for every corner. What a shape does not have is filled in. */
@@ -49,15 +56,9 @@ export class Heap {
     const n = this.corners, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Float32Array(n * 2), uv1 = new Uint16Array(n * 2), color = new Uint8Array(n * 4).fill(255), idx = new Uint32Array(this.ends); let v = 0
     for (const [g, { start }] of this.shapes) {
       await breath()
-      const a = g.attributes, m = a.position.count
-      for (let i = 0; i < m; i++) {
-        const o = v + i; pos[o * 3] = a.position.getX(i); pos[o * 3 + 1] = a.position.getY(i); pos[o * 3 + 2] = a.position.getZ(i)
-        nor[o * 4] = Math.round(a.normal.getX(i) * 127); nor[o * 4 + 1] = Math.round(a.normal.getY(i) * 127); nor[o * 4 + 2] = Math.round(a.normal.getZ(i) * 127)
-        if (a.uv) { uv[o * 2] = a.uv.getX(i); uv[o * 2 + 1] = a.uv.getY(i) }
-        if (a.uv1) { uv1[o * 2] = Math.round(a.uv1.getX(i) * 65535); uv1[o * 2 + 1] = Math.round(a.uv1.getY(i) * 65535) }
-        if (a.color) for (let c = 0; c < a.color.itemSize; c++) color[o * 4 + c] = Math.round(a.color.getComponent(i, c) * 255)
-      }
-      if (g.index) for (let i = 0; i < g.index.count; i++) idx[start + i] = v + g.index.getX(i); else for (let i = 0; i < m; i++) idx[start + i] = v + i
+      const { position, normal, uv: u, uv1: u1, color: c } = g.attributes, m = position.count, list = g.index?.array
+      fill(pos, v, 3, position); fill(nor, v, 4, normal, 127); if (u) fill(uv, v, 2, u); if (u1) fill(uv1, v, 2, u1, 65535); if (c) fill(color, v, 4, c, 255)
+      if (list) for (let i = 0; i < list.length; i++) idx[start + i] = v + list[i]; else for (let i = 0; i < m; i++) idx[start + i] = v + i
       v += m
     }
     const { geo } = this
@@ -70,22 +71,25 @@ export class Heap {
 export type Run = { from: number; size: number; fine: number; simple: number }
 export type Draw = { shape: Shape; seen: Run; cast: Run; simple: boolean }
 
-type Located = { currentProgram?: { getUniforms(): { map: Record<string, { setValue(gl: WebGL2RenderingContext, v: number): void } | undefined> } } }
+type From = { setValue(gl: WebGL2RenderingContext, v: never, textures?: unknown): void }
+type Located = { currentProgram?: { getUniforms(): { map: Record<string, From | undefined> } } }
+const fromOf = (r: THREE.WebGLRenderer, m: THREE.Material) => (r.properties.get(m) as Located).currentProgram?.getUniforms().map.uFrom
 /** A mesh that is set up once and then draws several shapes, each from its own place in a list: `uFrom` tells the shader where. The geometry's `instanceCount` is 0, so that Three.js sets everything up and draws nothing. */
 export abstract class Runs extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> {
-  private gl!: WebGL2RenderingContext; private info!: THREE.WebGLInfo; private from!: { setValue(gl: WebGL2RenderingContext, v: number): void }
+  private gl!: WebGL2RenderingContext; private info!: THREE.WebGLInfo; private from!: From
   constructor(geo: THREE.InstancedBufferGeometry, m: THREE.Material) {
     super(geo, m); this.frustumCulled = this.matrixAutoUpdate = false; this.onBeforeShadow = told
-    this.onAfterRender = (r, _s, _c, _g, m) => this.go(r, m, false); this.onAfterShadow = (r, _o, _c, _l, _g, m) => this.go(r, m, true)
+    this.onAfterRender = (r, _s, _c, _g, m) => this.go(r, fromOf(r, m), false); this.onAfterShadow = (r, _o, _c, _l, _g, m) => this.go(r, fromOf(r, m), true)
   }
-  private go(r: THREE.WebGLRenderer, m: THREE.Material, shadow: boolean) {
-    const from = (r.properties.get(m) as Located).currentProgram?.getUniforms().map.uFrom; if (!from) return
+  /** Draws them all, once everything is set up. */
+  go(r: THREE.WebGLRenderer, from: From | undefined, shadow: boolean) {
+    if (!from) return
     this.gl = r.getContext() as WebGL2RenderingContext; this.info = r.info; this.from = from; this.runs(shadow)
   }
   /** Calls `run` for everything there is to draw. */
   protected abstract runs(shadow: boolean): void
   protected run(s: Shape, from: number, many: number) {
-    const { gl } = this; this.from.setValue(gl, from)
+    const { gl } = this; this.from.setValue(gl, from as never)
     gl.drawElementsInstanced(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, s.start * 4, many); this.info.update(s.count, gl.TRIANGLES, many)
   }
 }

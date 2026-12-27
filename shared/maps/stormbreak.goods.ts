@@ -1,6 +1,5 @@
 /** What people brought to the fort: the market, the army's gear, boats, names on boards, colours on the walls, and what stands on the horizon. */
 import { GHOST, type Prop, type V3 } from '../map.ts'
-import { SMOOTH } from '../layout.ts'
 import type { Kit } from './stormbreak.kit.ts'
 import { DECK, height, YARD } from './stormbreak.land.ts'
 import { MAST, PIER } from './stormbreak.shore.ts'
@@ -16,7 +15,7 @@ export function goods(b: Kit) {
   const at = (name: string, x: number, y: number, z: number, yaw = 0, more: More = {}) => { b.thing(name, x, y, z, yaw, more) }
   const on = (name: string, x: number, z: number, yaw = 0, more: More = {}) => at(name, x, height(x, z) - 0.02, z, yaw, more)
   /** Something one can stand behind or bump into. */
-  const stand = (name: string, x: number, z: number, yaw = 0, y = height(x, z) - 0.02, more: More = {}) => { b.thing(name, x, y, z, yaw, { baked: DARK.has(name), ...more, solid: true, flags: SMOOTH }) }
+  const stand = (name: string, x: number, z: number, yaw = 0, y = height(x, z) - 0.02, more: More = {}) => { b.thing(name, x, y, z, yaw, { baked: DARK.has(name), ...more, solid: true }) }
   /** A lantern that stands or hangs, and its light. */
   const lantern = (x: number, y: number, z: number, power = 1, reach = 7) => { at('sb_lantern', x, y, z, x * 3); b.light(x, y + 0.3, z, [3 * power, 1.7 * power, 0.75 * power], reach, false, 0.5) }
   /** The name of a place on painted boards. `yaw` is the way it faces. */
@@ -82,7 +81,7 @@ export function goods(b: Kit) {
     for (const [x, z, y] of [[-5.4, 12.35, 0], [-4.6, 12.4, 1], [3.9, 12.38, 2]] as const) stand('cask', x, z, y, Y)
     at('cask', -5, Y + 0.9, 12.36, 2.5); stand('arms_b', -13.3, 12.45, 0.03, Y); stand('arms_b', -13.25, 12.42, -0.04, Y + 0.45); at('arms_a', -11.8, Y, 12.5, 0.1); at('oil', -11.8, Y + 0.33, 12.5, 0.1); stand('sb_box_b', 8.3, 12.3, 0.04, Y); at('sb_coil', 0.2, Y, 12.3, 1); at('staves', 14.8, Y, 12.2, 0.8); at('bucket', 6.1, Y, 9.9, 0.3)
     at('gate', -9.05, Y, 12.72, N); at('gate', 2.5, Y, 12.72, N)
-    stand('chest', 2.35, -4.95, 0.05, Y); at('vase', 2.4, Y, -4.2, 0.4); at('staves', -2.3, Y, -4.9, 1.7); lantern(1.75, Y, -5.05, 1.1); lantern(-2.55, Y, -0.45, 1); lantern(2.6, Y, -0.4, 0.8); at('sb_basket', -1.9, Y, -4.95, 1)
+    stand('chest', 1.1, -0.45, Math.PI, Y); at('vase', 1.95, Y, -0.45, 0.4); at('staves', -2.3, Y, -4.9, 1.7); lantern(-0.2, Y, -5.05, 1.1); lantern(-2.55, Y, -0.45, 1); lantern(2.6, Y, -0.4, 0.8); at('sb_basket', -1.9, Y, -4.95, 1)
     stand('sb_charts', 0.8, 20.05, 0, D + 0.02); at('radio', 1.45, D + 0.8, 20.1, 0.3); stand('arms_b', -1.4, 19.3, 0.7, D + 0.02); at('sb_lamp', 0.8, 9.3, 20.98, S); b.light(0.8, 8.98, 20.45, [4.4, 2.5, 1.1], 10, false, 0.5)
   }
 
@@ -91,20 +90,18 @@ export function goods(b: Kit) {
     for (const x of [-11, -5.5, 0, 5.5]) { for (const [dx, dz, up] of [[0, 0, 0], [0.145, 0, 0], [0.07, 0.125, 0], [0.07, 0.042, 0.118]] as const) at('shot', x + 0.85 + dx, D + 0.02 + up, 8.2 + dz); at('bucket', x - 0.8, D, 8.3, x) }
     stand('cask', -13.4, 8.4, 0.3, D); stand('cask', 10.6, 13.5, 0.3, D); at('sb_coil', -7, D, 8.3, 0.4); at('sb_coil', 3.9, D, 8.4, 2); stand('arms_b', -2.9, 13.5, 0.1, D); at('ammo', -2.6, D + 0.46, 13.5, 0.3)
     on('sb_aerial', -15.2, 19.6, 1); stand('searchlight', -17.2, -11.4, 2.6, 6.2, { size: 1.15 }); stand('searchlight', 16.7, -10.4, -2.7, 6.2, { size: 1.15 }); at('sb_coil', -18.4, 6.2, -10.6, 1); at('ammo', 17.4, 6.2, -10.2, 0.3)
-    // What the ropes to ride are tied to. The posts are thin, but a shoulder feels them.
-    for (const [x, y, z, yaw, high] of [[-17.4, 9.3, 2.6, E, 2.75], [17.4, 9.3, 4.4, W, 2.75], [13.2, 9.3, 9.6, 0.32, 2.75], [-19, 5.3, -18.7, S + 0.56, 3.62]] as const) { at('sb_zippost', x, y - high, z, yaw, { stretch: [1, high / 2.75, 1] }); b.round('timber', x + Math.sin(yaw) * 0.3, y - high, z + Math.cos(yaw) * 0.3, 0.1, high + 0.15) }
   }
 
   function names() {
     name('WEST GATE', -16.02, 6.12, -3.75, W); name('WEST GATE', -20.5, 6.14, -3.75, E); name('EAST GATE', 16.02, 6.12, 2.25, E); name('EAST GATE', 20.5, 6.14, 2.25, W)
-    name('GALLERY', -1.2, 5.86, 6.9, S); name('BATTERY', -16.02, 5.2, 1.1, W); name('MARKET', 11.8, 5.35, -8.12, N); name('CHAPEL', -3.68, 5.28, -4, E, 0.9); name('CHAPEL', 1.6, 5.28, -6.08, S, 0.9); name('LIGHTHOUSE', 0.8, 9.62, 13.02, S)
+    name('ARCHES', -1.2, 5.86, 6.9, S); name('BATTERY', -16.02, 5.2, 1.1, W); name('MARKET', 11.8, 5.35, -8.12, N); name('CHAPEL', -3.68, 5.28, -4, E, 0.9); name('CHAPEL', 1.6, 5.28, -6.08, S, 0.9); name('LIGHTHOUSE', 0.8, 9.62, 13.02, S)
     name('WATER GATE', 8.5, 5.5, -8.12, N, 0.9); name('WATER GATE', 8.5, 5.5, -9.68, S, 0.9); name('BOATHOUSE', 18.42, 4.0, -16.5, E); name('BOATHOUSE', 21.6, 4.0, -13.42, N); name('NET HUT', -16.56, 4.14, -19.65, E, 0.8)
-    guide('PIER', -20.7, -9.9, 2.4); guide('WRECK', 4.6, -11.2, S + 0.25); guide('LIGHTHOUSE', 22.7, 13.4, 0.9); guide('BATTERY', -22.5, 13.1, -0.6); guide('BOATHOUSE', 22.9, -10.7, 0.2)
+    guide('PIER', -20.7, -9.9, 2.4); guide('WRECK', 4.6, -11.2, S + 0.25); guide('LIGHTHOUSE', 22.7, 13.4, 0.9); guide('BATTERY', -22.5, 13.1, -0.6); guide('BOATHOUSE', 22.9, -10.7, 0.2); guide('CAMP', -21.4, 0.9, W); guide('VILLAGE', 21.4, -2.6, E)
   }
 
   /** Banners, awnings, strings of flags, a torn sail, and posters. */
   function colours() {
-    banner(-20.4, 7.6, -6.25, E, 1.3, 2.4, 0); banner(-20.4, 7.6, -1.15, E, 1.3, 2.4, 0); banner(-16.1, 6.75, -6.6, W, 1.1, 1.65, 0); banner(-3.6, 5.6, -0.7, E, 1.1, 2.7, 0); banner(-12.6, 6.1, -8.2, N, 1.2, 2.7, 0); banner(-13.75, 6.75, 7, S, 1.1, 1.65, 0)
+    banner(-20.4, 7.6, -6.25, E, 1.3, 2.4, 0); banner(-20.4, 7.6, -1.15, E, 1.3, 2.4, 0); banner(-16.1, 6.75, -6.6, W, 1.1, 1.65, 0); banner(-3.6, 5.6, -0.7, E, 1.1, 2.7, 0); banner(-12.6, 6.1, -8.2, N, 1.2, 2.7, 0); banner(-13.75, 6.75, 6.96, S, 1.1, 1.65, 0)
     banner(20.4, 7.6, -0.3, W, 1.3, 2.4, 1); banner(20.4, 7.6, 4.85, W, 1.3, 2.4, 1); banner(16.1, 6.75, 4.65, E, 1.1, 1.65, 1); banner(3.6, 5.6, -4, W, 1.1, 2.7, 1); banner(14.4, 6.1, -8.2, N, 1.2, 2.7, 1); banner(6.35, 6.4, 7, S, 1.1, 2.6, 1)
     banner(-1.8, 5.6, -9.6, S, 1.3, 3, 0); banner(3.2, 5.6, -9.6, S, 1.3, 3, 1)
     const flags = (a: V3, to: V3, color: number, second: number) => b.cloth('flags', a[0], a[1], a[2], 0, 0.26, 0.34, color, { second, to })

@@ -6,7 +6,7 @@ import { shared } from '../../client/gfx/materials.ts'
 import { MAPS } from '../../shared/maps/index.ts'
 import { Soldier } from '../../client/gfx/soldier.ts'
 import { gun3D } from '../../client/gfx/guns.ts'
-import { FOUGHT, NOBODY, OURS, THEIRS, Zone } from '../../client/gfx/things.ts'
+import { alone, FOUGHT, Ground, near, NOBODY, OURS, THEIRS } from '../../client/gfx/things.ts'
 import { Glints } from '../../client/gfx/glint.ts'
 import { arsenal } from './arsenal.ts'
 import { handsLab } from './hands.ts'
@@ -23,7 +23,7 @@ Object.assign(w, { THREE, view, men, anyLook, plain, gun3D, shot(x: number, y: n
     m.root.updateMatrixWorld()
   },
   /** The walls of light round the map's ground number `i`, on a flat floor: 0 nobody's, 1 ours, 2 theirs, 3 fought over. */
-  zone(i = 0, who = 0) { const z = map.spots.filter(s => s.kind === 2)[i], m = new Zone(z.at, z.size, () => 1.6); for (let k = 0; k < 9; k++) m.tint([NOBODY, OURS, THEIRS, FOUGHT][who], 1); m.alone(); for (const p of men) m.near(p.root.position); view.scene.add(m.mesh); return () => m.mesh.removeFromParent() },
+  zone(i = 0, who = 0) { const z = map.spots.filter(s => s.kind === 2)[i], m = new Ground(z.at, z.size, () => 1.6, 'hill'); for (let k = 0; k < 9; k++) m.tint([NOBODY, OURS, THEIRS, FOUGHT][who], 1); alone(); for (const p of men) near(p.root.position); view.scene.add(m.mesh); return () => m.mesh.removeFromParent() },
   /** Stars in scopes: `[x, y, z, how strong]` each. */
   glint(...list: number[][]) { const g = new Glints(); view.scene.add(g.mesh); for (const [x, y, z, k] of list) g.add(new THREE.Vector3(x, y, z), k) },
   clear() { for (const m of men.splice(0)) m.root.removeFromParent() } })

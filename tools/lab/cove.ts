@@ -46,7 +46,7 @@ b.spawn(0, 0, 0, 0)
 const base: GameMap = {
   id: 'cove', name: 'Cove', place: 'Nowhere', sky: 'gold', sun: [0.62, 0.42, -0.45], sunColor: [6.6, 4.9, 3.1], skyPower: 1.25, haze: 0xb9c4c9, hazeFar: 420, exposure: 0.72,
   bounds: [-30, -26, 30, 34], water: 0, zones: ['Bay'], sites: ['A', 'B'], ground: b.ground,
-  solids: b.solids, props: b.props, lights: b.lights, spots: b.spots, signs: b.signs, cloths: b.cloths, plants: b.plants, decals: b.decals, life: b.life, zips: b.zips,
+  solids: b.solids, props: b.props, lights: b.lights, spots: b.spots, signs: b.signs, cloths: b.cloths, plants: b.plants, decals: b.decals, life: b.life,
 }
 export const cove = base
 export const coveNight: GameMap = { ...base, id: 'cove_night', of: 'cove', sun: [-0.4, 0.5, -0.6], sunColor: [0.35, 0.5, 0.9], skyPower: 0.25, haze: 0x1c2a3c, hazeFar: 260, exposure: 1.5, weather: 'rain' }

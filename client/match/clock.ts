@@ -10,6 +10,8 @@ const M = L.Match
 const LOOK = 128, MISS = 0.1, MOST = 0.05
 /** Later than this is a stall and says nothing about the next, unless so many in a row are. What comes in one lump counts as one. */
 const STALL = 0.1, MOVED = 24
+/** The picture is never so many seconds too early by itself. */
+const BACK = 0.5
 export class Clock {
   tick = 0
   /** The step in which the round began, or will. */
@@ -26,12 +28,12 @@ export class Clock {
     const l = this.sorted.subarray(0, this.offs.length); l.set(this.offs); l.sort(); this.best = l[l.length - 1]
     this.want = Math.max(l[Math.floor(l.length * MISS)], this.best - MOST) - TICK - 0.002
   }
-  /** Whether our move `seq` comes to nothing, because it belongs to a step before the round begins or after the match is over.
+  /** What comes of our move `seq`: everything (0), nothing (1), because it belongs to a step before the round begins or after the match is over, or between two rounds only what hurts nobody (2).
    *  What we do now can count already although we still hear the countdown. */
-  held(seq: number) { const s = this.last; return !!s && (s.match[M.phase] === 3 || due(s, seq) <= this.start) }
-  /** Time never runs backwards. It goes a little faster or slower until it is right, and leaps only over what nobody wants to see any more. */
+  held(seq: number) { const s = this.last, phase = s?.match[M.phase]; return s && (phase === 3 || due(s, seq) <= this.start) ? 1 : phase === 2 ? 2 : 0 }
+  /** Time does not run backwards for a line that wavers: it goes a little faster or slower until it is right. It leaps over what nobody wants to see any more, and back when the server stood still itself, as it does for a new start. */
   frame(now: number, dt: number) {
     const off = now + this.want - this.tick * TICK - dt
-    this.tick = off > 0.25 ? this.tick + (off + dt) / TICK : this.tick + (dt / TICK) * (1 + clamp(off * 3, -0.5, 0.2))
+    this.tick = off > 0.25 || off < -BACK ? this.tick + (off + dt) / TICK : this.tick + (dt / TICK) * (1 + clamp(off * 3, -0.5, 0.2))
   }
 }

@@ -3,8 +3,8 @@ import { linear, MATERIALS } from '../../../shared/mesh.ts'
 
 export type Surface = 'stone' | 'brick' | 'plaster' | 'metal' | 'wood' | 'sand' | 'dirt' | 'grass' | 'glass' | 'leaves' | 'cloth' | 'water' | 'snow'
 const NAMES: [RegExp, Surface][] = [
-  [/glass/, 'glass'], [/water|sea/, 'water'], [/snow|ice/, 'snow'], [/leaves|foliage|hedge|thatch|palm(?!_?bark)/, 'leaves'], [/cloth|canvas|tarp|sail|sack|bag|rope/, 'cloth'], [/grass|moss/, 'grass'], [/sand(?!stone)|beach/, 'sand'], [/dirt|mud|soil|gravel|path/, 'dirt'],
-  [/container|corrugated|plate|tread|painted|rust|shutter|metal|steel|iron|copper|grate/, 'metal'], [/plank|wood|log|timber|bark|crate|deck|bamboo/, 'wood'], [/brick|rooftile/, 'brick'], [/plaster|tile|stucco|peeling|whitewash/, 'plaster'],
+  [/glass/, 'glass'], [/water|sea/, 'water'], [/snow|ice|trodden/, 'snow'], [/leaves|foliage|hedge|thatch|palm(?!_?bark)/, 'leaves'], [/cloth|canvas|tarp|sail|sack|bag|rope/, 'cloth'], [/grass|moss/, 'grass'], [/sand(?!stone)|dunes|beach/, 'sand'], [/dirt|mud|soil|gravel|path/, 'dirt'],
+  [/container|corrugated|plate|tread|painted|rust|shutter|metal|steel|iron|copper|grate/, 'metal'], [/plank|wood|log|timber|bark|crate|deck|bamboo|larch|parquet/, 'wood'], [/brick|rooftile/, 'brick'], [/plaster|tile|stucco|bluewash|peeling|whitewash/, 'plaster'],
 ]
 const known = new Map<string, Surface>()
 export function surfaceOf(mat: string): Surface {

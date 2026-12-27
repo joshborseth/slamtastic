@@ -82,7 +82,7 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
         if q.kind != 1 && q.kind != 8 { continue }
         let v = dice(m.tick * 31 + s.to_u32() * 7 + m.seed) * 4.0
         if q.kind == 8 { v += 4.0 }
-        // Where one is a second later: seven metres on, often in the air.
+        // Where one is a second later: seven metres on.
         let ax = q.x - std.f32.sin(q.yaw) * 7.0
         let az = q.z - std.f32.cos(q.yaw) * 7.0
         v += if q.team == side { 26.0 } else if q.team > 1 { 8.0 } else { 0.0 }
@@ -113,11 +113,8 @@ pub fn behind(m: Match, ps: [Player], spots: [Spot], w: World, i: u64) -> u64 {
                 if sees(w, o.x + o.vx * 0.8, eye, o.z + o.vz * 0.8, q.x, q.y + 1.5, q.z) { v -= 14.0 }
                 if sees(w, o.x + o.vx * 1.8, eye, o.z + o.vz * 1.8, q.x, q.y + 1.5, q.z) { v -= 10.0 }
             }
-            // Nor where the first jump goes over the wall into his sights.
-            if d < 45.0 {
-                if sees(w, o.x, eye, o.z, ax, q.y + 3.8, az) { v -= 20.0 }
-                if sees(w, o.x, eye, o.z, q.x, q.y + 4.2, q.z) { v -= 10.0 }
-            }
+            // Nor where the first steps lead into his sights.
+            if d < 45.0 && sees(w, o.x, eye, o.z, ax, q.y + 1.6, az) { v -= 20.0 }
             // Nor right in the way of somebody who runs at it.
             let comes = (o.vx * (q.x - o.x) + o.vz * (q.z - o.z)) / hi(d, 0.1)
             if d < 45.0 && comes > 2.0 { v -= comes * 2.0 }

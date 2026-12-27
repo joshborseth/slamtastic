@@ -1,6 +1,7 @@
 /** The lasers of a match: where each one points is seen by everybody, and so is the lamp of one that points at us. */
 import * as THREE from 'three'
 import { GRIP, LASER, partOf } from '../../shared/kits.ts'
+import { EYE } from '../../shared/layout.ts'
 import type { Seen } from '../../shared/net.ts'
 import type { Game } from '../game.ts'
 import { Dots } from '../gfx/dots.ts'
@@ -9,7 +10,7 @@ import type { Other } from './people.ts'
 import { clamp, V } from './util.ts'
 
 /** How far a laser reaches, how thick a body is that stops it, how high the eye is under the top of the head. */
-const FAR = 90, BODY = 0.23, EYE = 0.14
+const FAR = 90, BODY = 0.23
 const from = new V(), way = new V(), to = new V(), none = new V()
 /** What has to be known to say whether a laser is on: the gun is up and ready. */
 type Busy = Pick<Seen, 'sprint' | 'reload' | 'melee' | 'nade' | 'swap' | 'carry'> & { work: boolean | number }

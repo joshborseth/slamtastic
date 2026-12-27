@@ -256,16 +256,13 @@ def tower(P, rnd):
     ring = lambda y, rad, high, deep, mat, col, n: [block(P, mat, (-math.pi * rad / n + .004, 0, -deep), (math.pi * rad / n - .004, high, 0), shade(col, rnd.near(.97, .1)), .022, frame((cx + rad * math.cos(t), y, cz + rad * math.sin(t)), (math.sin(t), 0, -math.cos(t))), .005, rnd, uvshift=rnd.random(2)) for t in (np.arange(n) + .5) / n * 2 * math.pi]
     ring(9.72, 4.74, .3, .34, 'sandstone', PALE, 34); ring(10.02, 4.62, .56, .3, 'ashlar', WARM, 30)
     lathe(P, 'whitewash', cx, cz, [(0, 9.98), (3.45, 9.98)], CREAM, 30)
-    # The terrace, and its broken ring of merlons.
+    # The terrace, and its ring of merlons, every second one cut low.
     lathe(P, 'flag', cx, cz, [(4.5, 10.61), (1.9, 10.61)], (1.05, 1, .92, 0), 30, uvr=3)
     for i in range(12):
-        if i == 9: continue
         t = i * math.pi / 6; high = 1.05 if i % 2 else .4; n = 3
         for k in range(n):
             u = t + (k - 1) * math.pi / 18; rows = 3 if i % 2 else 1
             for j in range(rows): block(P, 'ashlar', (-.375, high / rows * j, -.2), (.375, high / rows * (j + 1) - .005, .2), shade(WARM, rnd.near(.95, .14)), .025, frame((cx + 4.3 * math.cos(u), 10.6, cz + 4.3 * math.sin(u)), (math.sin(u), 0, -math.cos(u))), .008, rnd, uvshift=rnd.random(2))
-    # The rope's arm, at the open side.
-    beam(P, (cx, 10.4, cz - 3.4), (cx, 13.7, cz - 3.4), .24, .24, rnd, OAK); beam(P, (cx, 13.55, cz - 2.6), (cx, 13.55, cz - 4.2), .2, .22, rnd, OAK); beam(P, (cx, 12.5, cz - 3.4), (cx, 13.45, cz - 2.75), .12, .12, rnd, OAK)
     lighthouse(P, cx, cz, rnd)
 
 
@@ -339,12 +336,12 @@ def well(P, rnd):
         n = 11
         for i in range(n): t = (i + .5 * (j % 2)) / n * 2 * math.pi; block(P, 'ashlar', (-.33, 0, -.17), (.33, .235, .17), shade(WARM, rnd.near(.93, .16)), .03, frame((x + 1.02 * math.cos(t), y0 + j * .24, z + 1.02 * math.sin(t)), (math.sin(t), 0, -math.cos(t))), .01, rnd, uvshift=rnd.random(2))
     for i in range(10): t = i / 10 * 2 * math.pi; block(P, 'sandstone', (-.37, 0, -.21), (.37, .1, .2), shade(PALE, rnd.near(1, .1)), .03, frame((x + 1.02 * math.cos(t), y0 + .96, z + 1.02 * math.sin(t)), (math.sin(t), 0, -math.cos(t))), .006, rnd, uvshift=rnd.random(2))
-    lathe(P, 'glass', x, z, [(0, y0 + .5), (.86, y0 + .5)], (1, 1, 1, 0), 16)
+    lathe(P, 'glass', x, z, [(.86, y0 + .5), (0, y0 + .5)], (1, 1, 1, 0), 16)
     for s in (-1, 1): beam(P, (x + s * 1.02, y0, z), (x + s * 1.02, y0 + 3, z), .17, .17, rnd, OAK, (0, 0, 1))
     tube(P, 'timber', [(x - 1.2, y0 + 2.2, z), (x + 1.2, y0 + 2.2, z)], .1, GOLD, 10); tube(P, 'canvas', [(x + d, y0 + 2.2, z) for d in np.linspace(-.35, .35, 6)], .13, hexa(0xb08a55), 10); rope(P, (x + .1, y0 + 2.1, z), (x + .12, y0 + 1.1, z), .02, 0)
     ridge = y0 + 3.55
     for s in (-1, 1):
-        for i in range(7): t0 = -1.55 + i * 3.1 / 7; block(P, 'rooftile', (t0 + .005, -.03, 0), (t0 + 3.1 / 7 - .005, .03, 1.42), shade((1.1, 1, 1, 0), rnd.near(1, .15)), .01, np.c_[np.array([[1, 0, 0], [0, math.cos(.62), -math.sin(.62) * 1], [0, -math.sin(.62) * -1, math.cos(.62)]]).T @ np.diag([1, 1, 1]) if s > 0 else np.array([[1, 0, 0], [0, math.cos(.62), -math.sin(.62)], [0, -math.sin(.62), -math.cos(.62)]]), vec(x, ridge, z)], .004, rnd, uvshift=rnd.random(2))
+        for i in range(7): t0 = -1.55 + i * 3.1 / 7; block(P, 'rooftile', (t0 + .005, -.03, 0), (t0 + 3.1 / 7 - .005, .03, 1.42), shade((1.1, 1, 1, 0), rnd.near(1, .15)), .01, np.c_[np.array([[1, 0, 0], [0, math.cos(.62), -math.sin(.62) * 1], [0, -math.sin(.62) * -1, math.cos(.62)]]).T @ np.diag([1, 1, 1]) if s > 0 else np.array([[-1, 0, 0], [0, math.cos(.62), -math.sin(.62)], [0, -math.sin(.62), -math.cos(.62)]]), vec(x, ridge, z)], .004, rnd, uvshift=rnd.random(2))
         beam(P, (x + s * 1.02, y0 + 2.9, z - .9), (x + s * 1.02, y0 + 2.9, z + .9), .12, .12, rnd, OAK); [beam(P, (x + s * 1.02, y0 + 2.85, z + e * .9), (x + s * 1.02, ridge - .05, z), .1, .1, rnd, OAK) for e in (-1, 1)]
     beam(P, (x - 1.6, ridge, z), (x + 1.6, ridge, z), .12, .12, rnd, OAK)
 
@@ -613,24 +610,6 @@ def camptent(P, rnd):
     tube(P, 'timber', [(mx, top - .04, z0), (mx, top - .04, z1)], .045, GOLD, 8)
 
 
-@piece
-def gallows_west(P, rnd): gallow(P, find('gallows')[0], rnd)
-@piece
-def gallows_east(P, rnd): gallow(P, find('gallows')[1], rnd)
-
-
-def gallow(P, a, rnd):
-    """The timber frame a ring hangs in."""
-    x, z, top = a['x'], a['z'], a['top']
-    for s in (-1, 1):
-        f = float(ground(x, z + s * 2.3)); beam(P, (x, f - .4, z + s * 2.3), (x, top + .35, z + s * 2.3), .32, .32, rnd, OAK)
-        for e in (-1, 1): beam(P, (x + e * 1.3, float(ground(x + e * 1.3, z + s * 2.3)) - .1, z + s * 2.3), (x, f + 2.1, z + s * 2.3), .15, .15, rnd, OAK)
-        beam(P, (x, top - 1.15, z + s * 2.3), (x, top - .05, z + s * 1.15), .16, .16, rnd, OAK)
-        for y in (f + 1, f + 3.4, top - 1.3): lathe(P, 'painted', x, z + s * 2.3, [(.245, y), (.245, y + .1)], hexa(0x2f2a26), 4, math.pi / 4, math.pi * 2.25)
-        tube(P, 'painted', [(x, top - .1, z + s * .55), (x, 7.4 + 1.42, z + s * .42)], .03, hexa(0x33302c), 6); tube(P, 'painted', [(x, 7.4, z + s * 2.2), (x, 7.4, z + s * 1.5)], .03, hexa(0x33302c), 6)
-    beam(P, (x, top + .1, z - 2.9), (x, top + .1, z + 2.9), .32, .36, rnd, OAK)
-
-
 # ---- Things that stand in many places: origin on the floor, in the middle. ----
 KIT = {}
 def kit(fn): KIT[fn.__name__] = fn; return fn
@@ -676,24 +655,6 @@ def sack(P, x, y, z, l, h, w, rnd, yaw=0, col=None, seg=8, rows=6):
         g.append(ring)
     m = turn((x, y, z), yaw, rnd.near(0, .04), rnd.near(0, .05)); g = np.array(g) @ m[:, :3].T + m[:, 3]; uv = np.array([[(j / seg * (h + w) * 1.7, i / (rows - 1) * l * 1.6) for j in range(seg + 1)] for i in range(rows)]) + rnd.random(2); c = shade(hexa(0xc4a878) if col is None else col, rnd.near(1, .16)); sheet(P, 'canvas', g, uv, c, flip=True)
     e = m[:, :3] @ vec(l / 2, 0, 0); block(P, 'canvas', (l / 2 - .03, -h * .16, -w * .13), (l / 2 + .05, h * .16, w * .13), shade(c, .8), .01, m)
-
-
-def bagwall(P, long, high, rnd):
-    block(P, 'canvas', (-long / 2 + .2, 0, -.2), (long / 2 - .2, high - .2, .2), hexa(0x6a5c44), .02)  # No light between the bags.
-    y, k = .12, 0
-    while y < high - .04:
-        n = round(long / .72); off = .36 if k % 2 else 0
-        for i in range(n + (k % 2 == 0) * 0 - (k % 2 == 1) * 0):
-            x = -long / 2 + .36 + i * (long - .72) / max(1, n - 1) + (off * .5 if k % 2 else 0) - (.09 if k % 2 else 0)
-            for z in (-.17, .17) if y < high * .72 else (0,): sack(P, x, y, z + rnd.near(0, .015), .74, .235, .37 if y < high * .72 else .44, rnd, rnd.near(0, .07))
-        if k % 2: sack(P, -long / 2 + .17, y, 0, .62, .235, .34, rnd, math.pi / 2)
-        y += .205; k += 1
-
-
-@kit
-def bags_a(P, rnd): bagwall(P, 2.2, 1.05, rnd)
-@kit
-def bags_b(P, rnd): bagwall(P, 1.6, 1.05, rnd)
 
 
 @kit
@@ -812,14 +773,6 @@ def board(P, rnd):
     """A name board to hang on a wall: 1.9 by 0.5, its face at z = 0.05."""
     for y in (-.165, 0, .165): plank(P, (-.95 + rnd.near(0, .03), y, .03), (.95 + rnd.near(0, .03), y, .03), .158, .03, rnd, shade(TEAL, rnd.near(.85, .12)), 'peeling', (0, 0, 1))
     for x in (-.8, .8): block(P, 'timber', (x - .035, -.27, .0), (x + .035, .27, .02), OAK, .005); [lathe(P, 'painted', x, .05, [(.012, y), (.012, y + .01)], hexa(0x2c2622), 6) for y in (-.1, .1)]
-
-
-@kit
-def zippost(P, rnd):
-    """What a rope to ride is tied to. The rope leaves at (0, 2.75, 0) toward -z."""
-    beam(P, (0, -.3, .3), (0, 2.95, .3), .17, .17, rnd, OAK); beam(P, (0, .05, 1.0), (0, 2.1, .34), .11, .11, rnd, OAK); beam(P, (-.42, .06, .3), (.42, .06, .3), .12, .12, rnd, OAK, (0, 1, 0))
-    for y in (2.5, 2.88): lathe(P, 'painted', 0, .3, [(.13, y), (.13, y + .07)], hexa(0x2f2a26), 4, math.pi / 4, math.pi * 2.25)
-    lathe(P, 'painted', 0, .12, [(.02, 2.7), (.05, 2.72), (.05, 2.78), (.02, 2.8)], hexa(0xc8552a), 10); tube(P, 'painted', [(0, 2.75, .24), (0, 2.75, 0)], .02, hexa(0x33302c), 6); block(P, 'peeling', (-.2, 2.2, .19), (.2, 2.5, .212), hexa(0xd8a23c), .006)
 
 
 @kit

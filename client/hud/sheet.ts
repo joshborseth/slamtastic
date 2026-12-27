@@ -1,9 +1,11 @@
-/** One picture with every letter, sign and medal the HUD can show, made behind the loading screen for the size the screen has.
- *  Red is the thing itself, which takes any colour, green is the shade around it. Medals and patches stand in it as they are. */
+/** One picture with every letter and sign the HUD can show, made behind the loading screen for the size the screen has.
+ *  Red is the thing itself, which takes any colour, green is the shade around it. Patches and keys stand in it as they are. */
 import * as THREE from 'three'
 import { breath } from '../gfx/breath.ts'
 import { ARMS } from './arms.ts'
-import { badge, ICONS, MEDALS, medalArt, type Medal } from './icons.ts'
+import { PERKS } from '../../shared/gear.ts'
+import { iconArt } from '../ui/icons.ts'
+import { badge, ICONS } from './icons.ts'
 
 /** Where a piece lies in the sheet with the rim for its shade, where it goes from the pen, how far the pen moves on, and how high it is without the rim. */
 export type Piece = { x: number; y: number; w: number; h: number; dx: number; dy: number; go: number; high: number }
@@ -22,9 +24,10 @@ export class Face {
   /** How much closer two letters stand than their widths say. */
   kern(a: number, b: number) {
     const k = a * 256 + b; let v = this.pairs.get(k)
-    if (v === undefined) { this.g.font = this.font; const s = String.fromCharCode(a, b); v = this.g.measureText(s).width - this.g.measureText(s[0]).width - this.g.measureText(s[1]).width; this.pairs.set(k, v) }
+    if (v === undefined) { this.g.font = this.font; v = this.g.measureText(String.fromCharCode(a, b)).width - this.go(a) - this.go(b); this.pairs.set(k, v) }
     return v
   }
+  private go(c: number) { return this.pieces[c]?.go ?? this.g.measureText(String.fromCharCode(c)).width }
   wide(s: string) {
     let w = this.wides.get(s); if (w !== undefined) return w
     w = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); w += (this.pieces[c]?.go ?? 0) + (i ? this.kern(s.charCodeAt(i - 1), c) : 0) }
@@ -37,7 +40,7 @@ const PLAIN = /^[ -~]*$/, W = 2048, RED = '#f00', GREEN = '#0f0'
 /** Shapes say whose a place is without the colour: a shield for ours, a diamond for theirs, round for anyone's. On 24 by 24. */
 const SHAPES = { disc: 'M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24z', shield: 'M12 0l11 3.4v10.1L12 24 1 13.5V3.4z', diamond: 'M12-1.5L25.500 12 12 25.500-1.500 12z', down: 'M3 6h18l-9 12z', dart: 'M12 0L22 24 12 18.500 2 24z' } as const
 export type Shape = keyof typeof SHAPES
-export const patchPiece = (patch: number) => `patch${patch}`, medalPiece = (m: Medal) => `medal ${m}`
+export const patchPiece = (patch: number) => `patch${patch}`
 
 /** The picture of an SVG, ready to be drawn. The colours come from the page's style, which a picture of its own does not see. */
 const drawn = (svg: string, px: number) => picture(`data:image/svg+xml,${encodeURIComponent(svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" `))}`)
@@ -57,8 +60,9 @@ export class Sheet {
     const s = new Sheet(em), g = s.g, names = Object.keys(FACES) as FaceName[]
     await Promise.all(names.map(n => document.fonts.load(`${FACES[n][0]} 20px Slam`)))
     // All pictures at once, before anything is drawn.
-    const signs = Object.entries(ICONS).map(([n, d]) => [n, drawn(`<svg viewBox="0 0 24 24" style="color:${RED};--hole:#000">${d.replaceAll('var(--hole)', '#000')}</svg>`, Math.ceil(em * 2))] as const)
-    const medals = [...(Object.keys(MEDALS) as Medal[]).map(m => [medalPiece(m), medalArt(m)] as const), ...([1, 2, 3] as const).map(r => [`rank${r}`, badge(r === 3 ? 'run15' : 'attack', r)] as const)].map(([n, svg]) => [n, drawn(svg.replace(/var\(--hole\)/g, /--hole:(#\w+)/.exec(svg)?.[1] ?? '#000'), Math.ceil(em * 4.4))] as const)
+    const signs = Object.entries(ICONS).map(([n, d]) => [n as string, drawn(`<svg viewBox="0 0 24 24" style="color:${RED};--hole:#000">${d.replaceAll('var(--hole)', '#000')}</svg>`, Math.ceil(em * 2))] as [string, Promise<HTMLImageElement>])
+    PERKS.forEach((_, i) => signs.push([`perk${i}`, drawn(iconArt('perk', i).replace('<svg ', `<svg style="color:${RED}" `), Math.ceil(em * 1.9))]))
+    const medals = ([1, 2, 3] as const).map(r => [`rank${r}`, badge(r === 3 ? 'ace' : 'attack', r)] as const).map(([n, svg]) => [n, drawn(svg.replace(/var\(--hole\)/g, /--hole:(#\w+)/.exec(svg)?.[1] ?? '#000'), Math.ceil(em * 4.4))] as const)
     const arms = [...ARMS].map(([id, { url, long }]) => [id, long, picture(url)] as const)
     await Promise.all([...signs.map(x => x[1]), ...medals.map(x => x[1]), ...arms.map(x => x[2])])
     // Everything finds its place first, so the sheet is no taller than it has to be.

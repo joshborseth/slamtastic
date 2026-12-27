@@ -29,7 +29,7 @@ for (const [name, p] of Object.entries(head.parts)) {
   for (const s of steps) { flat.set(s, k); k += s.length }
   const [to, used] = MeshoptEncoder.reorderMesh(flat, true, true), sorted = new Uint8Array(used * WIDE)
   for (let i = 0; i < p.corners; i++) if (to[i] < used) sorted.set(corners.subarray(i * WIDE, i * WIDE + WIDE), to[i] * WIDE)
-  const drawn = steps.map((s, i) => { const o = new Uint32Array(s.map(v => to[v])); return o })
+  const drawn = steps.map(s => { const o = new Uint32Array(s.map(v => to[v])); return o })
   const { at: _, tris: __, most: ___, ...more } = p
   head.parts[name] = { ...more, corners: used, data: put(MeshoptEncoder.encodeVertexBuffer(sorted, used, WIDE)), tris: drawn.map(s => s.length / 3), index: drawn.map(s => put(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(s.buffer), s.length, 4))) } as never
   drawn.forEach((s, i) => { all[i] += s.length / 3 })

@@ -2,6 +2,8 @@
 
 type G = OffscreenCanvasRenderingContext2D
 const W = 960, H = 240
+/** This thread paints by itself. The graphics card is busy with a map just when everybody's cards are wanted, and would take seconds for each. */
+const pen = (c: OffscreenCanvas) => c.getContext('2d', { willReadFrequently: true })!
 const random = (n: number) => () => (n = (n * 48271) % 2147483647) / 2147483647
 /** Smooth noise, 0 to 1. */
 const noise = (seed: number) => {
@@ -15,7 +17,7 @@ const poly = (g: G, c: string, ...p: number[]) => { g.fillStyle = c; g.beginPath
 /** Every pixel its own colour, at half size and then drawn up. */
 const field = (g: G, f: (x: number, y: number) => [number, number, number]) => {
   const c = new OffscreenCanvas(W / 2, H / 2)
-  const q = c.getContext('2d')!, im = q.createImageData(c.width, c.height)
+  const q = pen(c), im = q.createImageData(c.width, c.height)
   for (let y = 0, i = 0; y < c.height; y++) for (let x = 0; x < c.width; x++, i += 4) { const v = f(x * 2, y * 2); im.data[i] = v[0]; im.data[i + 1] = v[1]; im.data[i + 2] = v[2]; im.data[i + 3] = 255 }
   q.putImageData(im, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, W, H)
 }
@@ -92,4 +94,4 @@ const ART: ((g: G) => void)[] = [
   // Medal Case
   g => { fade(g, [[0, '#4a1020'], [1, '#22060e']]); const n = random(66); for (let i = 0; i < 5200; i++) { g.fillStyle = `rgba(255,190,190,${n() * 0.05})`; g.fillRect(n() * W, n() * H, 1.4, 4) } const c = [['#1f6bd6', '#f4f1ea', '#d9232e'], ['#f7c600', '#0b0f14', '#f7c600'], ['#2ba36a', '#f4f1ea', '#2ba36a'], ['#6b4bd6', '#ffcf6b', '#6b4bd6'], ['#d9232e', '#f7c600', '#d9232e'], ['#f4f1ea', '#1f6bd6', '#f4f1ea']]; c.forEach((l, i) => { const x = 520 + (i % 3) * 132, y = 54 + Math.floor(i / 3) * 72; g.fillStyle = '#0006'; g.fillRect(x + 4, y + 6, 116, 54); [0, 1, 2, 1, 0].forEach((k, j) => { g.fillStyle = l[k] ?? l[0]; g.fillRect(x + [0, 26, 44, 72, 90][j], y, [26, 18, 28, 18, 26][j], 54) }); const f = g.createLinearGradient(0, y, 0, y + 54); f.addColorStop(0, '#ffffff40'); f.addColorStop(0.5, '#ffffff00'); f.addColorStop(1, '#00000059'); g.fillStyle = f; g.fillRect(x, y, 116, 54) }) },
 ]
-export function paintCard(i: number) { const c = new OffscreenCanvas(W, H); (ART[i] ?? ART[0])(c.getContext('2d')!); return c.convertToBlob({ type: 'image/webp', quality: 0.86 }).catch(() => c.convertToBlob({ type: 'image/png' })) }
+export function paintCard(i: number) { const c = new OffscreenCanvas(W, H); (ART[i] ?? ART[0])(pen(c)); return c.convertToBlob({ type: 'image/webp', quality: 0.86 }).catch(() => c.convertToBlob({ type: 'image/png' })) }

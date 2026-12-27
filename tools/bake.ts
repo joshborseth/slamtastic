@@ -1,14 +1,17 @@
 /**
  * Bakes the light that has bounced around in every map: a light map for whatever stands still, and probes for whatever moves.
- * `bun tools/bake.ts [map | all] [rays]`: 256 rays a texel if not said, 32 is enough for a look.
+ * `bun tools/bake.ts [map | all] [rays] [prop ...]`: 256 rays a texel if not said, 32 is enough for a look.
+ * With names of props only their patches are lit anew and the rest of the file stays: for a new shape as large as the old one, with a patch of the same size (`light` in shared/props).
  */
 import { $ } from 'bun'
 import { mkdirSync, rmSync } from 'node:fs'
 import { cpus } from 'node:os'
+import { packLight, unpackLight } from '../shared/light.ts'
 import { PLACES } from '../shared/maps/index.ts'
-import { about, buildMap, LIGHT_MARK, LIGHT_WIDTH, linear, MATERIALS, probeGrid, type Patch } from '../shared/mesh.ts'
+import { about, buildMap, LIGHT_MARK, LIGHT_WIDTH, linear, MATERIALS, probeGrid, propKey, type Patch } from '../shared/mesh.ts'
 import { skyTurn, type GameMap, type Prop, type V3 } from '../shared/map.ts'
 import { PROPS } from '../shared/props.ts'
+import { radiance } from '../shared/radiance.ts'
 import { pictures, shape, type Part } from './bake/shapes.ts'
 
 const root = new URL('..', import.meta.url).pathname
@@ -16,24 +19,15 @@ const PIC = 128
 
 /** Reads a Radiance file into a small grid of colours. The sun is cut off: it shines on its own. */
 async function readSky(name: string) {
-  const b = new Uint8Array(await Bun.file(`${root}public/sky/${name}.hdr`).arrayBuffer())
-  let i = 0
-  const line = () => { let s = ''; while (b[i] !== 10) s += String.fromCharCode(b[i++]); i++; return s }
-  while (line() !== '');
-  const [, h, , w] = line().split(' ').map(Number)
-  const W = 128, H = 64, out = new Float32Array(W * H * 3), n = new Float32Array(W * H), row = new Uint8Array(w * 4)
-  for (let y = 0; y < h; y++) {
-    i += 4
-    for (let c = 0; c < 4; c++) for (let x = 0; x < w;) {
-      let k = b[i++]
-      if (k > 128) { k -= 128; const v = b[i++]; while (k--) row[c * w + x++] = v } else while (k--) row[c * w + x++] = b[i++]
-    }
+  const W = 128, H = 64, out = new Float32Array(W * H * 3), n = new Float32Array(W * H)
+  let w = 0, h = 0
+  radiance(new Uint8Array(await Bun.file(`${root}public/sky/${name}.hdr`).arrayBuffer()), (wide, high) => { w = wide; h = high }, (y, row) => {
     for (let x = 0; x < w; x++) {
       const e = 2 ** (row[3 * w + x] - 136), t = ((y * H) / h | 0) * W + ((x * W) / w | 0)
       for (let c = 0; c < 3; c++) out[t * 3 + c] += Math.min(row[c * w + x] * e, 6)
       n[t]++
     }
-  }
+  })
   for (let t = 0; t < W * H; t++) for (let c = 0; c < 3; c++) out[t * 3 + c] /= n[t]
   return { W, H, data: out }
 }
@@ -71,7 +65,7 @@ class Scene {
   }
 }
 
-async function bake(id: string, map: GameMap, rays: number) {
+async function bake(id: string, map: GameMap, rays: number, only: string[]) {
   const t0 = performance.now(), mesh = buildMap(map), grid = probeGrid(map), scene = new Scene(), sky = await readSky(map.sky), area = LIGHT_WIDTH * mesh.height
   const WHITE: V3 = [1, 1, 1]
   for (const [name, g] of mesh.groups) {
@@ -117,10 +111,11 @@ async function bake(id: string, map: GameMap, rays: number) {
   // Where light is measured: the middle of every texel that lies on something, and which way it faces.
   const spots = new Float32Array(area * 24), texels = new Int32Array(area * 4); let many = 0
   const spot = (t: number, p: V3, n: V3, off = 0.012) => { spots.set([p[0] + n[0] * off, p[1] + n[1] * off, p[2] + n[2] * off, n[0], n[1], n[2]], many * 6); texels[many++] = t }
-  for (const p of mesh.patches) lay(p, map, shapes, spot)
+  const patches = only.length ? mesh.patches.filter(p => p.kind === 'prop' && only.includes(map.props[p.prop].name)) : mesh.patches
+  for (const p of patches) lay(p, map, shapes, spot)
 
   // A probe at every point of the grid, then one for each prop that has no patch.
-  const cells = grid.n[0] * grid.n[1] * grid.n[2], probes = new Float32Array((cells + map.props.length) * 7), owners = new Int32Array(probes.buffer)
+  const cells = grid.n[0] * grid.n[1] * grid.n[2], points = only.length ? 0 : cells + map.props.length, probes = new Float32Array((cells + map.props.length) * 7), owners = new Int32Array(probes.buffer)
   for (let i = 0; i < cells; i++) {
     const x = i % grid.n[0], y = Math.floor(i / grid.n[0]) % grid.n[1], z = Math.floor(i / grid.n[0] / grid.n[1])
     probes.set([grid.o[0] + x * grid.step[0], grid.o[1] + y * grid.step[1], grid.o[2] + z * grid.step[2], 0.1, 0.1, 0.1], i * 7); owners[i * 7 + 6] = -1
@@ -132,7 +127,7 @@ async function bake(id: string, map: GameMap, rays: number) {
   })
 
   const small = await pictures(root, scene.pics.map(p => p.name), PIC), sl = Math.hypot(...map.sun)
-  const head = new Int32Array([1, scene.count, scene.pics.length, small.length / 4, map.lights.length, many, cells + map.props.length, mesh.patches.length, sky.W, sky.H, rays, Math.max(200, rays * 3), LIGHT_WIDTH, mesh.height, 0, 0])
+  const head = new Int32Array([1, scene.count, scene.pics.length, small.length / 4, map.lights.length, many, points, patches.length, sky.W, sky.H, rays, Math.max(200, rays * 3), LIGHT_WIDTH, mesh.height, 0, 0])
   // Closed rooms never go black: whatever the eye will be set to, a little light in the colour of the sky is left.
   const up = [0, 1, 2].map(c => { let s = 0; for (let i = c; i < sky.data.length / 2; i += 3) s += sky.data[i]; return s }), top = Math.max(...up)
   const set = new Float32Array([...map.sun.map(v => v / sl), ...map.sunColor, map.skyPower, skyTurn(map), map.water ?? -1e3, ...up.map(v => (0.05 / map.exposure) * (0.5 + (0.5 * v) / top))])
@@ -140,7 +135,7 @@ async function bake(id: string, map: GameMap, rays: number) {
   const tmp = `${process.env.HOME}/.cache/slamtastic-bake`, name = `${id}-${process.pid}`, bin = `${tmp}/trace-${process.pid}`
   mkdirSync(tmp, { recursive: true })
   await $`clang -O3 -march=native -ffast-math -o ${bin} ${root}tools/bake/trace.c -lm -lpthread`
-  await Bun.write(`${tmp}/${name}.in`, new Blob([head, set, scene.data.subarray(0, scene.count * 26), pics, small, lamps, spots.subarray(0, many * 6), texels.subarray(0, many), probes, new Int32Array(mesh.patches.flatMap(p => [p.x, p.y, p.w, p.h])), sky.data]))
+  await Bun.write(`${tmp}/${name}.in`, new Blob([head, set, scene.data.subarray(0, scene.count * 26), pics, small, lamps, spots.subarray(0, many * 6), texels.subarray(0, many), probes.subarray(0, points * 7), new Int32Array(patches.flatMap(p => [p.x, p.y, p.w, p.h])), sky.data]))
   const t1 = performance.now()
   await $`${bin} ${tmp}/${name}.in ${tmp}/${name}.out ${Math.max(2, cpus().length - 2)}`
   const t2 = performance.now(), got = new Float32Array(await Bun.file(`${tmp}/${name}.out`).arrayBuffer())
@@ -151,6 +146,15 @@ async function bake(id: string, map: GameMap, rays: number) {
     const i = t * 7
     packed[t] = rgb9e5(got[i], got[i + 1], got[i + 2])
     lean[t * 4] = byte(got[i + 3]); lean[t * 4 + 1] = byte(got[i + 4]); lean[t * 4 + 2] = byte(got[i + 5]); lean[t * 4 + 3] = Math.round(Math.min(1, got[i + 6]) * 255)
+  }
+  if (only.length) {
+    const file = `${root}public/maps/${id}.light`, old = unpackLight(Bun.gunzipSync(await Bun.file(file).arrayBuffer()))!, head = new Uint32Array(old.buffer, 0, 8)
+    if (head[1] !== mesh.key || head[2] !== LIGHT_WIDTH || head[3] !== mesh.height) throw new Error(`${id}: the patches lie elsewhere than in the file, it needs a whole bake`)
+    const light = new Uint32Array(old.buffer, 32, area), way = new Uint32Array(old.buffer, 32 + area * 4, area), ways = new Uint32Array(lean.buffer)
+    // With the ring of texels around each patch.
+    for (const p of patches) for (let y = Math.max(0, p.y - 1); y < Math.min(mesh.height, p.y + p.h + 1); y++) for (let x = Math.max(0, p.x - 1); x < Math.min(LIGHT_WIDTH, p.x + p.w + 1); x++) { const t = y * LIGHT_WIDTH + x; light[t] = packed[t]; way[t] = ways[t] }
+    await Bun.write(file, Bun.gzipSync(packLight(old), { level: 9 }))
+    return console.log(`${id}: ${patches.length} patches of ${only.join(', ')}, ${many} texels, ${((performance.now() - t0) / 1000).toFixed(1)} s in all`)
   }
   const grids = got.subarray(area * 7), all = grids.slice(0, cells * 12)
   // Points of the grid that lie inside something take after their neighbours.
@@ -173,7 +177,7 @@ async function bake(id: string, map: GameMap, rays: number) {
   // Last, how much of the sky each prop sees.
   const own = (cells + map.props.length) * 12
   const start = new Uint32Array([LIGHT_MARK, mesh.key, LIGHT_WIDTH, mesh.height, ...grid.n, map.props.length])
-  const bytes = Bun.gzipSync(new Uint8Array(await new Blob([start, packed, lean, all, grids.slice(cells * 12, own), grids.slice(own + cells)]).arrayBuffer()), { level: 9 })
+  const bytes = Bun.gzipSync(packLight(new Uint8Array(await new Blob([start, packed, lean, all, grids.slice(cells * 12, own), grids.slice(own + cells), Uint32Array.from(map.props, propKey)]).arrayBuffer())), { level: 9 })
   await Bun.write(`${root}public/maps/${id}.light`, bytes)
   console.log(`${id}: ${scene.count} triangles, ${many} texels in ${LIGHT_WIDTH}x${mesh.height}, ${Math.round(bytes.length / 1024)} KB, traced in ${((t2 - t1) / 1000).toFixed(1)} s, ${((performance.now() - t0) / 1000).toFixed(1)} s in all`)
 }
@@ -237,6 +241,6 @@ function rgb9e5(r: number, g: number, b: number) {
   return ((e << 27) | (q(b) << 18) | (q(g) << 9) | q(r)) >>> 0
 }
 
-const pick = process.argv[2] && process.argv[2] !== 'all' ? [process.argv[2]] : Object.keys(PLACES), rays = Number(process.argv[3] ?? 256)
+const pick = process.argv[2] && process.argv[2] !== 'all' ? [process.argv[2]] : Object.keys(PLACES), rays = Number(process.argv[3] ?? 256), only = process.argv.slice(4)
 // Places that are not in the game live next to the page that shows them.
-for (const id of pick) await bake(id, (PLACES as Record<string, GameMap>)[id] ?? (await import(`./lab/${id}.ts`))[id], rays)
+for (const id of pick) await bake(id, (PLACES as Record<string, GameMap>)[id] ?? (await import(`./lab/${id}.ts`))[id], rays, only)

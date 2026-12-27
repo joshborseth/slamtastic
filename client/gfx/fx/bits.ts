@@ -40,10 +40,10 @@ const PLAIN: Bit = { life: 1, a: 0.1, b: 0.1, r: 1, g: 1, bl: 1, k: 1, pic: 0, m
 const WORDS = 32
 const NAMES = ['aAt', 'aGo', 'aMove', 'aSize', 'aTint', 'aPic', 'aMore', 'aLast']
 
-const VERTEX = (matter: boolean) => /* glsl */ `
+const VERTEX = (matter: boolean, held: boolean) => /* glsl */ `
   ${HEAD}
   attribute vec4 ${NAMES.join(', ')};
-  varying vec2 vUv, vUvNext, vQ; varying vec4 vTint; varying vec3 vMore; varying float vSoft, vRound; varying vec4 vHaze;
+  uniform vec4 uDeepIn; uniform vec2 uDeepTo; varying vec2 vUv, vUvNext, vQ; varying vec4 vTint; varying vec3 vMore; varying float vSoft, vRound; varying vec4 vHaze;
   ${matter ? 'flat varying int vBook; flat varying vec2 vRim; varying float vBase; varying vec3 vSun, vSunTint, vSky, vLean, vNear, vNearTint;' : 'varying float vHot; flat varying vec2 vKind;'}
   void main() {
     float t = uNow - aAt.w, part = t / aGo.w;
@@ -52,11 +52,11 @@ const VERTEX = (matter: boolean) => /* glsl */ `
     p += aLast.z * sqrt( part ) * vec3( sin( t * 2.1 + aAt.x * 9.0 ), sin( t * 1.7 + aAt.z * 7.0 ) * 0.5, cos( t * 1.9 + aAt.y * 8.0 ) );
     vec3 world = ( modelMatrix * vec4( p, 1.0 ) ).xyz, go = mat3( modelMatrix ) * v; vec4 at = viewMatrix * vec4( world, 1.0 );
     float size = mix( aSize.x, aSize.y, 1.0 - ( 1.0 - part ) * ( 1.0 - part ) * ( 1.0 - part ) ), turn = aSize.z + aSize.w * t, c = cos( turn ), s = sin( turn ); vec2 q = position.xy;
-    vec3 X, Y; int how = int( aPic.z );
+    vec3 X, Y; float pale = 1.0; int how = int( aPic.z );
     if ( how == 1 ) {
       vec3 d = mat3( viewMatrix ) * go * aPic.w, side = normalize( cross( d, at.xyz ) + vec3( 1e-6 ) ); float l = length( d );
-      // Far streaks keep at least a sliver of width.
-      float w = max( size, - at.z * 0.0011 ); d *= max( l, w ) / max( l, 1e-5 ); X = d; Y = side * w;
+      // Thinner than two pixels a streak falls between them: it stays that wide and pales instead.
+      float w = max( size, - at.z * 4.4 * uDeepIn.y / ( projectionMatrix[ 1 ][ 1 ] * uDeepTo.y ) ); pale = sqrt( size / w ); d *= max( l, w ) / max( l, 1e-5 ); X = d; Y = side * w;
     } else if ( how == 2 ) {
       vec3 d = mat3( viewMatrix ) * normalize( go + vec3( 0.0, 1e-5, 0.0 ) ); float flatness = length( d.xy ); vec2 up = d.xy / max( flatness, 0.001 );
       Y = vec3( up, 0.0 ) * size * aPic.w * mix( 0.45, 1.0, flatness ); X = vec3( up.y, - up.x, 0.0 ) * size * sign( c ); at.xyz += Y * 0.5 * flatness;
@@ -73,7 +73,7 @@ const VERTEX = (matter: boolean) => /* glsl */ `
     #endif
     gl_Position = projectionMatrix * at; vSoft = aLast.w; vRound = 0.0; vQ = position.xy * 2.0; float ease2 = calm();
     float come = aMore.x > 0.0 ? min( 1.0, part / aMore.x ) : 1.0, go1 = aMore.y > 0.0 ? min( 1.0, ( 1.0 - part ) / aMore.y ) : 1.0;
-    vTint = vec4( aTint.rgb, aTint.a * come * near );
+    vTint = vec4( aTint.rgb, aTint.a * come * near * pale ${held ? '' : '* clearTo( cameraPosition, world )'} );
     // Too close to be drawn: not a single pixel of it.
     if ( vTint.a < 0.003 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
     ${matter ? `// Soot is black while it burns and grey once it has thinned. Only the blackest smoke stays black.
@@ -190,7 +190,7 @@ export class Bits {
     this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
       // Mirrored flames show their back.
       side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: push ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor, depthTest: !push, uniforms: { ...airUniforms, ...pics }, defines: held ? { HELD: 1 } : {},
-      vertexShader: VERTEX(matter), fragmentShader: matter ? MATTER : push ? PUSH : LIGHT,
+      vertexShader: VERTEX(matter, held), fragmentShader: matter ? MATTER : push ? PUSH : LIGHT,
     }))
     this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = this.mesh.matrixWorldAutoUpdate = false; this.mesh.renderOrder = matter ? 10 : 11; this.mesh.layers.set(held ? 1 : AIRY); this.mesh.visible = false
   }

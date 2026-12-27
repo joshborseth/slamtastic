@@ -7,7 +7,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Kit, V, fbm, main  # noqa: E402
+from kit import Kit, V, fbm, lin, main  # noqa: E402
 from dock import DARK, LAMP, ORANGE, STEEL, WHITE, YELLOW, hazard  # noqa: E402
 
 NAVY, SIGNAL, CONC, OLIVE, SAND = 0x1d3a66, 0xd8431c, 0xcfcabc, 0x5d6b3a, 0xb59a68
@@ -35,9 +35,9 @@ def launch():
     k.lathe('worn', [(2.43, 43.2), (2.43, 44.8)], SIGNAL, 28)
     k.lathe('worn', [(2.4, 45), (2.75, 46.2), (2.75, 50), (2.35, 53), (1.4, 56), (0.5, 57.6), (0, 57.9)], WHITE, 28)
     k.lathe('worn', [(1.44, 55.95), (0.52, 57.65), (0, 57.95)], SIGNAL, 28)
-    # Roll marks: black quarters one can see turning.
+    # Roll marks: black quarters one can see turning. The number stands on a white one.
     for i in range(4):
-        a = i * math.pi / 2 + 0.2
+        a = i * math.pi / 2 - math.pi / 4
         k.lathe('worn', [(2.925, 18), (2.925, 23)] if i % 2 else [(2.925, 23), (2.925, 28)], DARK, 6, part=0.25, start=a)
     # Four fins.
     for i in range(4):
@@ -45,7 +45,7 @@ def launch():
             k.mesh('worn', [(2.8, 13.4, 0.14), (5.4, 12.2, 0.05), (5.4, 15.4, 0.05), (2.8, 21, 0.14), (2.8, 13.4, -0.14), (5.4, 12.2, -0.05), (5.4, 15.4, -0.05), (2.8, 21, -0.14)],
                    [(0, 1, 2, 3), (7, 6, 5, 4), (1, 5, 6, 2), (2, 6, 7, 3), (0, 4, 5, 1)], SIGNAL if i % 2 else WHITE)
     for i, c in enumerate('ALDER'):
-        k.text(c, 1.9, 0, 42 - i * 2.35, 2.42, 0, NAVY)
+        k.text(c, 1.6, 0, 42 - i * 1.9, 2.42, 0, NAVY)
     k.text('2', 3.6, 0, 26.4, 2.95, 0, SIGNAL)
     # The tower, red and white by storeys, with a floor and an arm to the rocket at each stage.
     tx, w, foot, storeys = -10.4, 5.0, 3.0, 13
@@ -75,11 +75,11 @@ def launch():
     k.rope('worn', (tx + 11, top + 1.2, 0), (0.2, 58, 0), 0, 0.06, DARK, 4, 1)
     # Tanks and pipes at its feet, two masts and strong lamps.
     for x, z, r in ((21, -2, 3.6), (21, 7, 2.6)):
-        k.lathe('worn', [(0, r * 2 + 1.6), (r * 0.7, r * 1.72 + 1.6), (r, r + 1.6), (r * 0.7, r * 0.28 + 1.6), (0, 1.6)], WHITE, 20, x=x, z=z)
+        k.lathe('worn', [(math.sin(i / 8 * math.pi) * r, r + 1.6 - math.cos(i / 8 * math.pi) * r) for i in range(9)], WHITE, 20, x=x, z=z)
         for px, pz in ring(x, z, r * 0.8, 6):
             k.tube('worn', [(px, -1, pz), (px, r + 1.6, pz)], 0.16, STEEL, 5)
         k.tube('worn', [(x, 2.2, z), (x - 6, 2.2, z), (8, 2.4, z * 0.6)], 0.3, 0xb9c2c6, 6)
-    k.lathe('worn', [(0, 19.6), (3.4, 17.6), (3.4, 12.6), (0, 11)], NAVY, 18, x=-24, z=-6)
+    k.lathe('worn', [(0, 11), (2.2, 11.5), (3.4, 12.8), (3.4, 12.8), (3.4, 17.4), (3.4, 17.4), (2.2, 19), (0, 19.6)], NAVY, 18, x=-24, z=-6)
     k.lathe('worn', [(3.43, 14.4), (3.43, 15.8)], WHITE, 18, x=-24, z=-6)
     for px, pz in ring(-24, -6, 2.8, 5):
         k.tube('worn', [(px * 1.0, -1, pz), (px, 14, pz)], 0.2, STEEL, 5)
@@ -217,7 +217,8 @@ def nets():
     for j in range(7):
         z = -D + j * D / 3
         k.tube('worn', [(x, high(x, z), z) for x in [-W + i * W / 5 for i in range(11)]], 0.01, 0x4a4a30, 3, caps=False)
-    cols = (0x5f7a34, 0x47602c, 0x7f8f45, 0x8d7a4a, 0x3a4f2a, 0x6f8a3c)
+    # The picture of canvas swallows two thirds of the light. Paint as dark as it should look leaves only the blue of the sky on it.
+    cols = [tuple(v * 3.3 for v in lin(c)) for c in (0x5f7a34, 0x47602c, 0x7f8f45, 0x8d7a4a, 0x3a4f2a, 0x6f8a3c)]
     nx, nz = 40, 26
     for i in range(nx):
         for j in range(nz):
@@ -228,7 +229,7 @@ def nets():
             a, r, t = k.rnd.uniform(0, 6.28), k.rnd.uniform(0.15, 0.27), k.rnd.uniform(-0.05, 0.05)
             u, v = (math.cos(a) * r, math.sin(a) * r), (-math.sin(a) * r * 0.6, math.cos(a) * r * 0.6)
             y = high(x, z)
-            k.mesh('canvas', [(x + u[0], y + t, z + u[1]), (x + v[0], y - 0.03, z + v[1]), (x - u[0], y - t - 0.05, z - u[1]), (x - v[0], y + 0.02, z - v[1])], [(3, 2, 1, 0)], c, 1)
+            k.mesh('canvas', [(x + u[0], y + t, z + u[1]), (x + v[0], y - 0.03, z + v[1]), (x - u[0], y - t - 0.05, z - u[1]), (x - v[0], y + 0.02, z - v[1])], [(3, 2, 1, 0), (0, 1, 2, 3)], c, 1)
     return k
 
 
@@ -278,40 +279,6 @@ def shotup():
     return k
 
 
-def rig():
-    """Where jet packs run before anybody flies them: a frame on a blast plate, a pack in chains, hoses to a console. 2.6 wide, it looks to +z."""
-    k = Kit(323)
-    k.whole = 0.75
-    k.box('tread', -1.4, 0, -1.0, 1.4, 0.05, 1.0, 0x8b9090, 0.01)
-    for s in (-1, 1):
-        for z in (-0.8, 0.8):
-            k.beam('worn', (s * 1.25, 0.03, z), (s * 0.95, 2.5, 0), 0.09, 0.09, YELLOW)
-        k.beam('worn', (s * 1.17, 0.75, -0.55), (s * 1.17, 0.75, 0.55), 0.06, 0.06, YELLOW)
-    k.beam('worn', (-1.15, 2.5, 0), (1.15, 2.5, 0), 0.13, 0.16, YELLOW)
-    k.box('worn', -0.3, 2.56, -0.02, 0.3, 2.8, 0.02, WHITE, 0.01)
-    k.text('TEST 4', 0.13, 0, 2.68, 0.021, 0, SIGNAL)
-    # The pack.
-    k.box('worn', -0.24, 1.2, -0.13, 0.24, 1.86, 0.1, 0x3a4348, 0.05)
-    k.box('worn', -0.17, 1.5, 0.1, 0.17, 1.78, 0.15, SIGNAL, 0.02)
-    for s in (-1, 1):
-        k.lathe('worn', [(0, 1.98), (0.09, 1.93), (0.12, 1.85), (0.12, 1.3), (0.09, 1.22), (0.07, 1.18), (0.13, 1.0), (0.11, 1.0), (0.05, 1.16)], WHITE, 14, x=s * 0.36)
-        k.lathe('worn', [(0.123, 1.7), (0.123, 1.62)], NAVY, 14, x=s * 0.36)
-        k.box('metal', s * 0.36 - 0.03, 1.4, 0.11, s * 0.36 + 0.03, 1.56, 0.14, 0xc8ccd0, 0.01)
-        k.chain('metal', [(s * 0.2, 1.86, 0), (s * 0.5, 2.44, 0)], 0.08, 0.012, 0xa8a49c, 1)
-        k.chain('metal', [(s * 0.36, 1.2, 0), (s * 1.1, 0.75, 0)], 0.08, 0.012, 0xa8a49c, 1)
-    # The console and what feeds it.
-    k.box('worn', 1.75, 0, -0.3, 2.35, 0.95, 0.3, 0x5d6b6e, 0.03)
-    k.mesh('worn', [(1.75, 0.95, 0.3), (2.35, 0.95, 0.3), (2.35, 1.3, -0.25), (1.75, 1.3, -0.25)], [(0, 1, 2, 3)], DARK)
-    for i, c in enumerate((0x35e06a, 0xffb02a, 0xff3a1c)):
-        k.box('lamp', 1.85 + i * 0.17, 1.08, 0.1, 1.94 + i * 0.17, 1.13, 0.16, c)
-    k.rope('worn', (1.76, 0.7, 0), (0.3, 1.3, -0.12), 0.45, 0.025, DARK, 6, 14)
-    k.rope('worn', (1.76, 0.6, 0.1), (0.36, 1.35, -0.12), 0.6, 0.02, SIGNAL, 6, 14)
-    for z in (-0.72, -0.45):
-        k.lathe('worn', [(0, 1.32), (0.07, 1.3), (0.12, 1.2), (0.12, 0.02), (0, 0.02)], 0x3f86c4 if z < -0.6 else 0x3d8a52, 12, x=2.55, z=z)
-    k.grime(0.3, 0.6)
-    return k
-
-
 def sock():
     """A windsock on its mast, 7.5 high; it blows to +x."""
     k = Kit(329)
@@ -331,6 +298,6 @@ def sock():
     return k
 
 
-MODELS = {'rg_launch': launch, 'rg_control': control, 'rg_hulk': hulk, 'rg_net': nets, 'rg_board': board, 'rg_shotup': shotup, 'rg_rig': rig, 'rg_sock': sock}
+MODELS = {'rg_launch': launch, 'rg_control': control, 'rg_hulk': hulk, 'rg_net': nets, 'rg_board': board, 'rg_shotup': shotup, 'rg_sock': sock}
 if __name__ == '__main__':
     main(MODELS)

@@ -13,7 +13,7 @@ from common import *
 CLOTH, VEST, GEAR = 1, 2, 3
 R = lambda a, b: set(range(a, b + 1))
 box = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-# Islands by number, polygons in pixels of a sheet 1932 across. `out` is painted over. Badges are centre, width, height and turn in degrees.
+# Islands by number, polygons in pixels of a sheet 1932 across. `out` is painted over. `left` is what hung on a pack that is gone: it stays in the picture, whose brightness was set with it, but nobody wears it. Badges are centre, width, height and turn in degrees.
 KITS = [
     dict(who='Military_Male_03', drop={10, 11, 16, 27, 33, 55, 56, 58, 40, 44}, skin={12, 13}, camo={3, 4, 5, 6, 7, 15, 17, 18, 41, 52}, printed={14, 22, 36, 38, 21, 19, 20, 29, 30},
          gear={0, 1, 8, 9, 25, 26, 37, 39, 53, 54, 14, 57, 28, 36, 22, 21, 38}, vest={2, 19, 20, 23, 24, 29, 30, 45, 59, 60, 31, 32, 34, 35, 42, 43, 46, 47, 48, 49, 50, 51},
@@ -21,12 +21,12 @@ KITS = [
                (GEAR, [(15, 428), (275, 420), (330, 415), (330, 450), (275, 463), (15, 465)]), (GEAR, [(15, 498), (265, 500), (335, 515), (335, 545), (260, 538), (15, 540)]),
                (GEAR, [(1600, 425), (1915, 430), (1915, 468), (1600, 465)]), (GEAR, [(1600, 520), (1700, 490), (1915, 500), (1915, 540), (1700, 535), (1600, 550)])],
          out=[[(312, 940), (436, 996), (375, 1158), (238, 1108)], [(1498, 998), (1622, 940), (1700, 1112), (1556, 1172)], box(935, 676, 1042, 736), box(1070, 1790, 1140, 1868)],
-         back=(715, 1140, 920, 1370), patch=(335, 1052, 128, 128, 22), side=(1600, 1052, 128, 128, -22), tags=[(988, 706, 112, 32, 180), (1190, 1262, 176, 50, 0)]),
+         back=(715, 1140, 920, 1370), patch=(335, 1052, 128, 128, 22), side=(1600, 1052, 128, 128, -22), tags=[(966, 706, 112, 32, 180), (1190, 1262, 176, 50, 0)]),
     dict(who='Military_Male_01', drop={10, 11, 13, 23, 26, 33, 35, 46, 47, 48}, skin=set(), camo={3, 4, 5, 6, 7, 12, 14, 15, 34, 45},
          gear={1, 2, 8, 9, 21, 22, 31, 32, 20}, vest={0, 16, 17, 18, 19, 24, 25, 36, 37, 38, 49, 50} | R(27, 30) | R(39, 44), also=[],
          out=[[(286, 1048), (412, 1072), (388, 1268), (248, 1242)], [(1532, 1072), (1662, 1046), (1712, 1240), (1572, 1272)], box(935, 676, 1042, 736), box(1070, 1790, 1140, 1868)],
-         back=(715, 1140, 920, 1370), patch=(332, 1158, 124, 124, 9), side=(1618, 1158, 124, 124, -9), tags=[(988, 706, 112, 32, 180), (1190, 1262, 176, 50, 0)]),
-    dict(who='Police_Female_01', drop={7, 19, 20}, skin=set(), camo=set(), cloth={3, 4, 5, 6, 10, 12, 39, 40, 45, 51, 34}, gear={0, 1, 8, 9, 14, 15, 22, 23, 13, 29} | {28, 30, 32, 33, 36, 37, 41, 43}, also=[],
+         back=(715, 1140, 920, 1370), patch=(332, 1158, 124, 124, 9), side=(1618, 1158, 124, 124, -9), tags=[(966, 706, 112, 32, 180), (1190, 1262, 176, 50, 0)]),
+    dict(who='Police_Female_01', drop={7, 19, 20}, left={44, 46, 47, 48, 49, 50, 52, 56}, skin=set(), camo=set(), cloth={3, 4, 5, 6, 10, 12, 39, 40, 45, 51, 34}, gear={0, 1, 8, 9, 14, 15, 22, 23, 13, 29} | {28, 30, 32, 33, 36, 37, 41, 43}, also=[],
          out=[box(838, 826, 1004, 900), box(232, 1008, 350, 1062), box(1596, 1008, 1714, 1060)],
          back=(890, 960, 1040, 1150), patch=(292, 1062, 128, 128, 0), side=(1650, 1062, 128, 128, 0), tags=[(918, 864, 160, 48, 0)]),
     dict(who='Police_Male_02', drop=set(), skin={21, 22, 38, 42, 43, 44, 45, 46, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 75, 76}, camo=set(), cloth={3, 4, 5, 8, 9, 50, 39}, gear={1, 2, 6, 7, 24, 25, 27, 29, 12, 37},
@@ -119,12 +119,13 @@ def badge(p, spot, cell):
 
 
 def back(i, rect):
-    """The packs that came with three of the uniforms left a hole. This closes it, in the shape of the fourth one's back, with a piece of the uniform's own webbing."""
+    """The packs that came with three of the uniforms left a hole. This closes it, in the shape of the fourth one's back, with a piece of the uniform's own webbing.
+    On the first two the hole goes a little higher beside each strap: there one more row lies a little deeper, so that the straps stay on top."""
     d = person(KITS[3]['who'])
     tv, tl, isle = tangle(d, 'body')
     p = part(d, tv, tl, isle, lambda uv: uv, i)
-    nx, ny = 13, 15
-    X, Y = np.meshgrid(np.linspace(-.185, .185, nx), np.linspace(.97, 1.49, ny))
+    nx, rows, ny = 13, 15, 16 if i < 2 else 15
+    X, Y = np.meshgrid(np.linspace(-.185, .185, nx), .97 + .52 / (rows - 1) * np.arange(ny))
     T = p['co'][p['tri']]
     a, b, c = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]
     det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
@@ -140,13 +141,16 @@ def back(i, rect):
     Z = Z.reshape(ny, nx)
     Z = np.nan_to_num(Z, nan=float(np.nanmin(Z)))
     Z = G(Z, .8) + .006
+    Z[rows:] -= .012
     co = np.stack([X, Y, Z], -1)
     nor = np.cross(np.gradient(co, axis=1), np.gradient(co, axis=0))
     nor /= np.linalg.norm(nor, axis=-1, keepdims=True)
     x0, y0, x1, y1 = np.array(rect) / 1932
-    s, t = np.meshgrid(np.linspace(1, 0, nx), np.linspace(1, 0, ny))
+    s, t = np.meshgrid(np.linspace(1, 0, nx), np.abs(np.linspace(1, 1 - (ny - 1) / (rows - 1), ny)))
     q = np.arange(nx * ny).reshape(ny, nx)
     tri = np.concatenate([np.stack([q[:-1, :-1], q[:-1, 1:], q[1:, 1:]], -1).reshape(-1, 3), np.stack([q[:-1, :-1], q[1:, 1:], q[1:, :-1]], -1).reshape(-1, 3)])
+    mid = np.abs(X.ravel()[tri].mean(1))
+    tri = tri[(tri < nx * rows).all(1) | (mid > .06) & (mid < .125)]
     n = nx * ny
     W = np.where(W.sum(1, keepdims=True) > 0, W, rigid(X.ravel(), 'ribs'))
     return dict(co=co.reshape(-1, 3), nor=nor.reshape(-1, 3), uv=np.stack([x0 + s * (x1 - x0), y0 + t * (y1 - y0)], -1).reshape(-1, 2), cuv=co.reshape(-1, 3)[:, :2], W=W, tri=tri, layer=np.full(n, i), kind=np.zeros(n, int), isle=np.full(n, 901), band=np.zeros(n))
@@ -259,6 +263,8 @@ if __name__ == '__main__':
         for q in range(4):
             y, x = q // 2 * 1024, q % 2 * 1024
             write(f'k{i}{q}', *(a[y:y + 1024, x:x + 1024] for a in out))
+        worn = ~np.isin(isle, list(k.get('left', set())))
+        tv, tl, isle = tv[worn], tl[worn], isle[worn]
         body = part(d, tv, tl, isle, lambda uv: uv, i, np.where(of[isle] == 9, SKIN, 0))
         body = armpits(body)
         body['band'] = band(body)

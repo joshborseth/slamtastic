@@ -40,6 +40,15 @@ export function pickSheetFormat(mode: CompressMode, kind: Kind, hasEtc: boolean,
   return { format: null, enc: 'plain', small: true }
 }
 
+/** Drivers that need no help with a fresh stack. */
+const SOUND = /direct3d|opengl|metal|apple/i
+/** Fills a fresh squeezed stack with nothing, every size whole and in one go. Before anybody may look at one, a browser blanks it, and one that draws by Vulkan (on Android, on some Linux) reads for that far beyond the end of its own blank buffer: the card gives up, and the front page stays black. What was filled whole it leaves alone. */
+function blank(gl: WebGL2RenderingContext, format: number, size: number, levels: number) {
+  const room = (l: number) => ((size >> l) / 4) ** 2 * 16 * LAYERS, nothing = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, nothing); gl.bufferData(gl.PIXEL_UNPACK_BUFFER, room(0), gl.STATIC_DRAW)
+  for (let l = 0; l < levels; l++) gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, 0, size >> l, size >> l, LAYERS, format, room(l), 0)
+  gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.deleteBuffer(nothing)
+}
+
 class Sheets {
   /** What the shader reads. They are there from the start, and fill up. */
   readonly colour = new THREE.ExternalTexture(); readonly slope = new THREE.ExternalTexture(); readonly what = new THREE.ExternalTexture()
@@ -65,6 +74,7 @@ class Sheets {
       can3dCache.set(fmt, ok)
       return ok
     }
+    const names = gl.getExtension('WEBGL_debug_renderer_info'), help = !SOUND.test(String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
     const tight = r.capabilities.getMaxAnisotropy(), more = gl.getExtension('EXT_texture_filter_anisotropic')
     let anyCompressed = false
     for (const k of ['colour', 'slope', 'what'] as const) {
@@ -73,6 +83,7 @@ class Sheets {
       const t = gl.createTexture()!, size = (k === 'what' ? WIDE / 2 : WIDE) >> +s.small, levels = Math.log2(size) - 2
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, t)
       gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, s.small ? (k === 'colour' ? gl.SRGB8_ALPHA8 : gl.RGBA8) : s.format!, size, size, LAYERS)
+      if (!s.small && help) blank(gl, s.format!, size, levels)
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       if (more) gl.texParameterf(gl.TEXTURE_2D_ARRAY, more.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, tight))
       this[k].sourceTexture = t
@@ -107,7 +118,9 @@ class Sheets {
   private *squeeze(k: Kind, p: WebGLProgram, im: Loose, layer: number, quarter: number) {
     const gl = this.gl, from = gl.createTexture(), full = k === 'what' ? TILE / 2 : TILE
     const take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
-    take(); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(im.width, im.height))) + 1, gl.RGBA8, im.width, im.height); im.put(gl); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
+    take(); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(im.width, im.height))) + 1, gl.RGBA8, im.width, im.height)
+    for (let y = 0; y < im.height; y += im.tall) { if (y) { yield; take() } im.put(gl, y) }
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
     yield; take()
     gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uTile'), 0); const at = gl.getUniformLocation(p, 'uLevel')
     for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c)
