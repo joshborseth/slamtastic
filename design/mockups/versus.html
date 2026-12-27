@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versus, field kit mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="icons.js"></script>
+<script src="brand.js"></script>
+<script src="stage.js"></script>
+<style>
+.stage { background-image: url(img/bg-lowtown.webp); background-position: center }
+/* The map in black and white, then each team's colour from its own side, split on a slant. */
+.tint { position: absolute; inset: 0; backdrop-filter: grayscale(.85) brightness(.5) contrast(1.15) }
+.half { position: absolute; inset: 0; mix-blend-mode: color; opacity: .75 }
+.half.o { background: var(--ours); clip-path: polygon(0 0, 1030px 0, 890px 100%, 0 100%) }
+.half.t { background: var(--theirs); clip-path: polygon(1030px 0, 100% 0, 100% 100%, 890px 100%) }
+.shade { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 50% 42%, transparent, rgba(4, 5, 7, .75)), linear-gradient(transparent 52%, rgba(4, 5, 7, .92) 82%) }
+.seam { position: absolute; left: 959px; top: -40px; width: 4px; height: 1160px; background: var(--accent); box-shadow: 0 0 18px var(--accent); transform: rotate(7.4deg); transform-origin: 50% 50%; -webkit-mask: linear-gradient(#000 64%, transparent 80%); mask: linear-gradient(#000 64%, transparent 80%) }
+.dots { position: absolute; width: 640px; height: 640px; top: 40px; -webkit-mask: radial-gradient(closest-side, #000, transparent); mask: radial-gradient(closest-side, #000, transparent) }
+
+/* Top: where and what */
+.where { position: absolute; left: 0; right: 0; top: 54px; display: grid; justify-items: center; gap: 14px; text-align: center; animation: rise .6s both }
+.where .giant { font-size: 150px; letter-spacing: .02em }
+.where .mode { display: flex; align-items: center; gap: 14px }
+.where .mode .chevs { width: 48px; height: 20px; background-size: 12px 16px }
+
+/* Crests with a broken-signal look: slices pulled sideways and a colour ghost. */
+.crest { position: absolute; top: 240px; width: 300px; height: 300px; animation: rise .7s .1s both }
+.crest img { position: absolute; inset: 0; width: 100%; height: 100% }
+.crest .ghost { opacity: .5; mix-blend-mode: screen }
+.crest .s1 { clip-path: inset(34% 0 52% 0); transform: translateX(-16px) }
+.crest .s2 { clip-path: inset(71% 0 19% 0); transform: translateX(12px) }
+.crest .s3 { clip-path: inset(12% 0 82% 0); transform: translateX(8px) }
+.crest.o { left: 250px } .crest.o .ghost { transform: translate(7px, 0); filter: drop-shadow(0 0 0 #ff4a33) hue-rotate(160deg) }
+.crest.t { right: 250px } .crest.t .ghost { transform: translate(-7px, 0); filter: hue-rotate(180deg) }
+.crest::after { content: ""; position: absolute; inset: -20px; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 2px, transparent 2px 5px); pointer-events: none }
+.team { position: absolute; top: 560px; width: 620px; animation: slide .6s .2s both }
+.team.o { left: 90px; text-align: left } .team.t { right: 90px; text-align: right }
+.team .giant { font-size: 120px }
+.team.o .giant { color: var(--ours); text-shadow: 0 0 40px rgba(77, 184, 255, .35) }
+.team.t .giant { color: var(--theirs); text-shadow: 0 0 40px rgba(255, 74, 51, .35) }
+.team .meta { display: flex; gap: 18px; margin-top: 14px; align-items: center }
+.team.t .meta { justify-content: flex-end }
+.team .strip { width: 140px; margin-top: 16px }
+.team.t .strip { margin-left: auto }
+
+/* VS in the middle, empty letters over the seam */
+.vs { position: absolute; left: 0; right: 0; top: 300px; text-align: center; font-size: 300px; color: transparent; -webkit-text-stroke: 3px rgba(255, 255, 255, .9); text-shadow: none; animation: rise .5s .25s both }
+.vs .label { display: block; margin-top: 26px; font-size: 12px; -webkit-text-stroke: 0; color: var(--ink-2) }
+
+/* The two lineups */
+.line { position: absolute; bottom: 120px; display: flex; gap: 10px }
+.line.o { left: 90px } .line.t { right: 90px; flex-direction: row-reverse }
+.card { position: relative; width: 186px; height: 196px; padding: 22px 16px 16px; display: grid; align-content: space-between; animation: rise .5s both }
+.card .badge { width: 62px; height: 62px }
+.card .who { display: flex; align-items: center; gap: 8px }
+.card .who img { width: 24px; height: 24px }
+.card .name { font-size: 21px; font-weight: 700 }
+.card .sr { display: flex; justify-content: space-between; align-items: center; margin-top: 8px }
+.card .sr .label { font-size: 10.5px; letter-spacing: .13em }
+.card .strip { position: absolute; left: 0; right: 0; top: 0 }
+.card .no { position: absolute; right: 14px; top: 18px; font: 900 46px/1 var(--f); font-stretch: 62%; color: rgba(255, 255, 255, .08) }
+.card.me { background: var(--ink); color: var(--on-ink) }
+.card.me::before { display: none }
+.card.me .label, .card.me .serial { color: rgba(12, 14, 17, .6) }
+.card.me .no { color: rgba(12, 14, 17, .1) }
+.card.me .you { position: absolute; left: 0; top: 0; padding: 5px 8px; background: var(--accent); color: var(--on-accent); font: 800 10px/1 var(--f); font-stretch: 125%; letter-spacing: .2em }
+.line .card:nth-child(1) { animation-delay: .3s } .line .card:nth-child(2) { animation-delay: .36s } .line .card:nth-child(3) { animation-delay: .42s } .line .card:nth-child(4) { animation-delay: .48s }
+
+/* Bottom: the countdown */
+.go { position: absolute; left: 0; right: 0; bottom: 34px; display: grid; justify-items: center; gap: 10px }
+.go .t { display: flex; align-items: baseline; gap: 14px }
+.go .t b { font: 850 44px/1 var(--f); font-stretch: 66% }
+.go .bar { width: 420px; height: 4px; background: rgba(255, 255, 255, .16) }
+.go .bar i { display: block; height: 100%; width: 64%; background: var(--accent); box-shadow: 0 0 10px var(--accent) }
+.corner-l, .corner-r { position: absolute; bottom: 40px }
+.corner-l { left: 90px } .corner-r { right: 90px }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="tint"></div>
+  <div class="half o"></div><div class="half t"></div>
+  <div class="shade"></div>
+  <div class="dots halftone" style="left:80px"></div>
+  <div class="dots halftone" style="right:80px"></div>
+  <div class="seam"></div>
+
+  <div class="where">
+    <div class="mode"><span class="chevs"></span><span class="label" style="color:var(--ink)">Search and Destroy · Ranked · Season 01</span><span class="chevs" style="transform:scaleX(-1)"></span></div>
+    <div class="giant">Lowtown</div>
+  </div>
+
+  <div class="crest o"><img src="img/crest-vanguard.svg" alt=""><img class="ghost" src="img/crest-vanguard.svg" alt=""><img class="s1" src="img/crest-vanguard.svg" alt=""><img class="s2" src="img/crest-vanguard.svg" alt=""><img class="s3" src="img/crest-vanguard.svg" alt=""></div>
+  <div class="crest t"><img src="img/crest-redline.svg" alt=""><img class="ghost" src="img/crest-redline.svg" alt=""><img class="s1" src="img/crest-redline.svg" alt=""><img class="s2" src="img/crest-redline.svg" alt=""><img class="s3" src="img/crest-redline.svg" alt=""></div>
+
+  <div class="vs giant">VS<span class="label">Round 1 of 11 · First to 6</span></div>
+
+  <div class="team o"><div class="giant">Vanguard</div><span class="strip" style="--c:var(--ours)"></span>
+    <div class="meta"><span class="label">Attack first</span><span class="serial">Avg 7,620 SR</span></div></div>
+  <div class="team t"><div class="giant">Redline</div><span class="strip" style="margin-left:auto;--c:var(--theirs)"></span>
+    <div class="meta"><span class="serial">Avg 7,710 SR</span><span class="label">Defend first</span></div></div>
+
+  <div class="line o">
+    <div class="card plate me"><span class="you">YOU</span><span class="no">01</span><img class="badge" src="img/rank-iridium.png" alt="">
+      <div><div class="who"><img src="img/patch-skull.png" alt=""><span class="name">Halloran</span></div><div class="sr"><span class="label">Iridium II</span><span class="serial num">7,840</span></div></div></div>
+    <div class="card plate"><span class="strip" style="--c:var(--ours)"></span><span class="no">02</span><img class="badge" src="img/rank-osmium.png" alt="">
+      <div><div class="who"><span class="name">Vasquez</span></div><div class="sr"><span class="label">Osmium I</span><span class="serial num">7,310</span></div></div></div>
+    <div class="card plate"><span class="strip" style="--c:var(--ours)"></span><span class="no">03</span><img class="badge" src="img/rank-iridium.png" alt="">
+      <div><div class="who"><span class="name">Teller</span></div><div class="sr"><span class="label">Iridium I</span><span class="serial num">7,980</span></div></div></div>
+    <div class="card plate"><span class="strip" style="--c:var(--ours)"></span><span class="no">04</span><img class="badge" src="img/rank-titanium.png" alt="">
+      <div><div class="who"><span class="name">Okafor</span></div><div class="sr"><span class="label">Titanium III</span><span class="serial num">7,350</span></div></div></div>
+  </div>
+  <div class="line t">
+    <div class="card plate"><span class="strip" style="--c:var(--theirs)"></span><span class="no">01</span><img class="badge" src="img/rank-slammer.png" alt="">
+      <div><div class="who"><span class="name">Bishop</span></div><div class="sr"><span class="label">Slammer</span><span class="serial num">8,420</span></div></div></div>
+    <div class="card plate"><span class="strip" style="--c:var(--theirs)"></span><span class="no">02</span><img class="badge" src="img/rank-iridium.png" alt="">
+      <div><div class="who"><span class="name">Pike</span></div><div class="sr"><span class="label">Iridium III</span><span class="serial num">7,700</span></div></div></div>
+    <div class="card plate"><span class="strip" style="--c:var(--theirs)"></span><span class="no">03</span><img class="badge" src="img/rank-osmium.png" alt="">
+      <div><div class="who"><span class="name">Lind</span></div><div class="sr"><span class="label">Osmium II</span><span class="serial num">7,260</span></div></div></div>
+    <div class="card plate"><span class="strip" style="--c:var(--theirs)"></span><span class="no">04</span><img class="badge" src="img/rank-cobalt.png" alt="">
+      <div><div class="who"><span class="name">Marrow</span></div><div class="sr"><span class="label">Cobalt I</span><span class="serial num">7,460</span></div></div></div>
+  </div>
+
+  <div class="go">
+    <div class="t"><span class="label">Match starts in</span><b class="num">0:07</b></div>
+    <div class="bar"><i></i></div>
+  </div>
+  <span class="serial corner-l">Match 48213 · US-West · 6 ms</span>
+  <span class="serial corner-r">Slamtastic · Ranked 4v4</span>
+  <div class="reg"></div>
+  <div class="grain"></div>
+</div>
+</body>
+</html>
