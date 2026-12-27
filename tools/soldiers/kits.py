@@ -1,4 +1,4 @@
-"""Step 2. The four uniforms: takes the printed camouflage out of them, marks what is cloth, vest and gear, and paints out every name and flag.
+"""Step 2. The four outfits: takes the printed camouflage out of the uniforms, marks what is cloth, vest and gear, paints out every name and flag, and hangs carriers, belts and pouches on them.
 
 uv run --with numpy,scipy,pillow python3 -I tools/soldiers/kits.py <assets folder> <scratch folder> [which]
 """
@@ -9,30 +9,37 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from scipy.ndimage import gaussian_filter as G
 from common import *
+from worn import measure, settle
 
 CLOTH, VEST, GEAR = 1, 2, 3
 R = lambda a, b: set(range(a, b + 1))
 box = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-# Islands by number, polygons in pixels of a sheet 1932 across. `out` is painted over. `left` is what hung on a pack that is gone: it stays in the picture, whose brightness was set with it, but nobody wears it. Badges are centre, width, height and turn in degrees.
-KITS = [
-    dict(who='Military_Male_03', drop={10, 11, 16, 27, 33, 55, 56, 58, 40, 44}, skin={12, 13}, camo={3, 4, 5, 6, 7, 15, 17, 18, 41, 52}, printed={14, 22, 36, 38, 21, 19, 20, 29, 30},
+# Whose clothes there are, and on which sheet. Islands by number, polygons in pixels of a sheet 1932 across. `out` is painted over. Badges are centre, width, height and turn in degrees.
+SCANS = {
+    0: dict(who='Military_Male_03', drop={10, 11, 16, 27, 33, 55, 56, 58, 40, 44}, skin={12, 13}, camo={3, 4, 5, 6, 7, 15, 17, 18, 41, 52}, printed={14, 22, 36, 38, 21, 19, 20, 29, 30},
          gear={0, 1, 8, 9, 25, 26, 37, 39, 53, 54, 14, 57, 28, 36, 22, 21, 38}, vest={2, 19, 20, 23, 24, 29, 30, 45, 59, 60, 31, 32, 34, 35, 42, 43, 46, 47, 48, 49, 50, 51},
          also=[(GEAR, [(330, 425), (420, 408), (505, 425), (528, 440), (528, 540), (480, 610), (430, 632), (345, 600), (325, 520)]), (GEAR, [(1410, 415), (1500, 405), (1600, 420), (1610, 470), (1605, 560), (1560, 625), (1500, 635), (1430, 600), (1405, 540)]),
                (GEAR, [(15, 428), (275, 420), (330, 415), (330, 450), (275, 463), (15, 465)]), (GEAR, [(15, 498), (265, 500), (335, 515), (335, 545), (260, 538), (15, 540)]),
                (GEAR, [(1600, 425), (1915, 430), (1915, 468), (1600, 465)]), (GEAR, [(1600, 520), (1700, 490), (1915, 500), (1915, 540), (1700, 535), (1600, 550)])],
          out=[[(312, 940), (436, 996), (375, 1158), (238, 1108)], [(1498, 998), (1622, 940), (1700, 1112), (1556, 1172)], box(935, 676, 1042, 736), box(1070, 1790, 1140, 1868)],
-         back=(715, 1140, 920, 1370), patch=(335, 1052, 128, 128, 22), side=(1600, 1052, 128, 128, -22), tags=[(966, 706, 112, 32, 180), (1190, 1262, 176, 50, 0)]),
-    dict(who='Military_Male_01', drop={10, 11, 13, 23, 26, 33, 35, 46, 47, 48}, skin=set(), camo={3, 4, 5, 6, 7, 12, 14, 15, 34, 45},
-         gear={1, 2, 8, 9, 21, 22, 31, 32, 20}, vest={0, 16, 17, 18, 19, 24, 25, 36, 37, 38, 49, 50} | R(27, 30) | R(39, 44), also=[],
-         out=[[(286, 1048), (412, 1072), (388, 1268), (248, 1242)], [(1532, 1072), (1662, 1046), (1712, 1240), (1572, 1272)], box(935, 676, 1042, 736), box(1070, 1790, 1140, 1868)],
-         back=(715, 1140, 920, 1370), patch=(332, 1158, 124, 124, 9), side=(1618, 1158, 124, 124, -9), tags=[(966, 706, 112, 32, 180), (1190, 1262, 176, 50, 0)]),
-    dict(who='Police_Female_01', drop={7, 19, 20}, left={44, 46, 47, 48, 49, 50, 52, 56}, skin=set(), camo=set(), cloth={3, 4, 5, 6, 10, 12, 39, 40, 45, 51, 34}, gear={0, 1, 8, 9, 14, 15, 22, 23, 13, 29} | {28, 30, 32, 33, 36, 37, 41, 43}, also=[],
-         out=[box(838, 826, 1004, 900), box(232, 1008, 350, 1062), box(1596, 1008, 1714, 1060)],
-         back=(890, 960, 1040, 1150), patch=(292, 1062, 128, 128, 0), side=(1650, 1062, 128, 128, 0), tags=[(918, 864, 160, 48, 0)]),
-    dict(who='Police_Male_02', drop=set(), skin={21, 22, 38, 42, 43, 44, 45, 46, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 75, 76}, camo=set(), cloth={3, 4, 5, 8, 9, 50, 39}, gear={1, 2, 6, 7, 24, 25, 27, 29, 12, 37},
+         patch=(335, 1052, 128, 128, 22), side=(1600, 1052, 128, 128, -22)),
+    1: dict(who='Military_Male_06', skin=set(), camo={0, 2, 3, 4, 5, 6, 14, 15, 16}, gear=R(7, 13), also=[],
+         out=[[(290, 1014), (400, 1036), (380, 1222), (250, 1196)], [(1535, 1044), (1648, 1020), (1686, 1196), (1552, 1222)], box(768, 1050, 895, 1096), box(1036, 1046, 1176, 1098), box(936, 1132, 1008, 1200)],
+         patch=(322, 1128, 118, 118, 11), side=(1605, 1128, 118, 118, -11)),
+    3: dict(who='Police_Male_02', skin={21, 22, 38, 42, 43, 44, 45, 46, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 75, 76}, camo=set(), cloth={3, 4, 5, 8, 9, 50, 39}, gear={1, 2, 6, 7, 24, 25, 27, 29, 12, 37},
          also=[(CLOTH, [(838, 180), (1102, 180), (1050, 440), (1010, 492), (905, 492), (880, 440)])],
-         out=[box(842, 498, 1086, 602), box(762, 820, 930, 906)],
-         patch=(278, 1082, 128, 128, 0), side=(1650, 1082, 128, 128, 0), tags=[(844, 862, 150, 48, 0), (964, 552, 212, 64, 180)]),
+         out=[box(842, 498, 1086, 602), box(762, 820, 930, 906)], patch=(278, 1082, 128, 128, 0), side=(1650, 1082, 128, 128, 0)),
+}
+SHIRT, LEGS, BOOTS = {2, 6, 11, 14}, {4, 5}, R(7, 10) | {12, 13}
+GLOVES, FINGERLESS, BLACK = {0, 1, 53, 54}, {1, 2} | SCANS[3]['skin'], {6, 7, 24, 25, 27, 29}
+# The four outfits: pieces of clothes by sheet, whose arms carry the badges, and what is worn over it all. A pouch is its name, where its middle goes - how far to the right and how high -, which way it looks (0 ahead, 90 to the right), and its size.
+ARMS = [('mags', -.1, 1.17, 0, 1), ('mags', 0, 1.17, 0, 1), ('mags', .1, 1.17, 0, 1)]
+OPEN = [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1)]
+KITS = [
+    dict(wear={0: {3, 4, 5, 6, 12, 13, 8, 9, 25, 26, 37, 39} | GLOVES, 1: SHIRT}, arms=0, over=['light', 'belt'], pouches=OPEN + [('util', -.2, .97, -75, .8), ('holster', .215, .92, 90, .9)]),
+    dict(wear={1: SHIRT | LEGS | BOOTS | {0, 3, 15, 16}, 0: GLOVES}, arms=1, over=['carrier', 'belt'], pouches=ARMS + [('med', -.2, .97, -80, .85), ('radio', -.19, 1.2, -62, .85), ('holster', .215, .92, 90, .9)]),
+    dict(wear={1: SHIRT | LEGS | {0, 3, 15, 16}, 3: FINGERLESS | BLACK}, arms=1, over=['carrier', 'belt', 'knee'], pouches=[('mags', -.052, 1.17, 0, 1), ('mags', .052, 1.17, 0, 1), ('util', -.14, 1.17, -18, .8), ('radio', .15, 1.19, 20, .8), ('groin', 0, 1.0, 0, .9), ('side', -.2, 1.17, -90, .95), ('side', .2, 1.17, 90, .95), ('dump', -.17, .93, -140, .7)]),
+    dict(wear={3: {3, 8, 9, 12} | FINGERLESS | BLACK, 1: SHIRT | {0, 3, 15, 16}}, arms=1, over=['light', 'belt', 'knee'], pouches=ARMS + [('dump', -.2, .9, -100, .75), ('med', .12, .97, 150, .8), ('holster', .215, .92, 90, .9)]),
 ]
 K = 2048 / 1932
 
@@ -118,42 +125,170 @@ def badge(p, spot, cell):
     return dict(co=a[:, 2:5] + nor * .0022, nor=nor, uv=np.c_[x + a[:, 0] * cw, y + a[:, 1] * ch], cuv=a[:, -2:], W=a[:, 8:8 + len(BONES)], tri=np.array(tris), layer=np.full(n, 255), kind=np.zeros(n, int), isle=np.full(n, 900))
 
 
-def back(i, rect):
-    """The packs that came with three of the uniforms left a hole. This closes it, in the shape of the fourth one's back, with a piece of the uniform's own webbing.
-    On the first two the hole goes a little higher beside each strap: there one more row lies a little deeper, so that the straps stay on top."""
-    d = person(KITS[3]['who'])
-    tv, tl, isle = tangle(d, 'body')
-    p = part(d, tv, tl, isle, lambda uv: uv, i)
-    nx, rows, ny = 13, 15, 16 if i < 2 else 15
-    X, Y = np.meshgrid(np.linspace(-.185, .185, nx), .97 + .52 / (rows - 1) * np.arange(ny))
+def tape(p, y, ahead, cell, w=.112, h=.032):
+    """A strip with a name on it, laid on whatever is furthest out there."""
+    nx, ny = 7, 3
+    sign = -1 if ahead else 1
     T = p['co'][p['tri']]
     a, b, c = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]
     det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
-    Z, W = np.full(X.size, np.nan), np.zeros((X.size, len(BONES)))
-    for n, (x, y) in enumerate(zip(X.ravel(), Y.ravel())):
-        u = ((x - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (y - a[:, 1])) / det
-        v = ((b[:, 0] - a[:, 0]) * (y - a[:, 1]) - (x - a[:, 0]) * (b[:, 1] - a[:, 1])) / det
-        k = np.flatnonzero((u >= 0) & (v >= 0) & (u + v <= 1))
-        z = T[k, 0, 2] * (1 - u[k] - v[k]) + T[k, 1, 2] * u[k] + T[k, 2, 2] * v[k]
-        if len(z):
-            t = p['tri'][k[z.argmax()]]
-            Z[n], W[n] = z.max(), p['W'][t].mean(0)
+    det = np.where(np.abs(det) < 1e-12, 1e-12, det)
+    S, U = np.meshgrid(np.linspace(0, 1, nx), np.linspace(0, 1, ny))
+    X, Y = (S - .5) * w * sign, y + (.5 - U) * h
+    Z = np.zeros(X.size)
+    for n, (x, q) in enumerate(zip(X.ravel(), Y.ravel())):
+        u = ((x - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (q - a[:, 1])) / det
+        v = ((b[:, 0] - a[:, 0]) * (q - a[:, 1]) - (x - a[:, 0]) * (b[:, 1] - a[:, 1])) / det
+        k = (u >= 0) & (v >= 0) & (u + v <= 1)
+        Z[n] = (T[k, 0, 2] * (1 - u[k] - v[k]) + T[k, 1, 2] * u[k] + T[k, 2, 2] * v[k]).max(initial=-9) if sign > 0 else (T[k, 0, 2] * (1 - u[k] - v[k]) + T[k, 1, 2] * u[k] + T[k, 2, 2] * v[k]).min(initial=9)
+    # Stiff: flat from top to bottom, bent a little from side to side.
     Z = Z.reshape(ny, nx)
-    Z = np.nan_to_num(Z, nan=float(np.nanmin(Z)))
-    Z = G(Z, .8) + .006
-    Z[rows:] -= .012
-    co = np.stack([X, Y, Z], -1)
-    nor = np.cross(np.gradient(co, axis=1), np.gradient(co, axis=0))
-    nor /= np.linalg.norm(nor, axis=-1, keepdims=True)
-    x0, y0, x1, y1 = np.array(rect) / 1932
-    s, t = np.meshgrid(np.linspace(1, 0, nx), np.abs(np.linspace(1, 1 - (ny - 1) / (rows - 1), ny)))
+    Z = G(np.where(np.abs(Z) > 1, np.median(Z), Z), 1) + sign * .004
+    co = np.stack([X, Y, Z], -1).reshape(-1, 3)
     q = np.arange(nx * ny).reshape(ny, nx)
-    tri = np.concatenate([np.stack([q[:-1, :-1], q[:-1, 1:], q[1:, 1:]], -1).reshape(-1, 3), np.stack([q[:-1, :-1], q[1:, 1:], q[1:, :-1]], -1).reshape(-1, 3)])
-    mid = np.abs(X.ravel()[tri].mean(1))
-    tri = tri[(tri < nx * rows).all(1) | (mid > .06) & (mid < .125)]
-    n = nx * ny
-    W = np.where(W.sum(1, keepdims=True) > 0, W, rigid(X.ravel(), 'ribs'))
-    return dict(co=co.reshape(-1, 3), nor=nor.reshape(-1, 3), uv=np.stack([x0 + s * (x1 - x0), y0 + t * (y1 - y0)], -1).reshape(-1, 2), cuv=co.reshape(-1, 3)[:, :2], W=W, tri=tri, layer=np.full(n, i), kind=np.zeros(n, int), isle=np.full(n, 901), band=np.zeros(n))
+    tri = np.concatenate([np.stack([q[:-1, :-1], q[1:, :-1], q[1:, 1:]], -1).reshape(-1, 3), np.stack([q[:-1, :-1], q[1:, 1:], q[:-1, 1:]], -1).reshape(-1, 3)])
+    x, y0, cw, ch = cell
+    n = len(co)
+    return dict(co=co, nor=np.tile([0, 0, float(sign)], (n, 1)), uv=np.stack([x + S.ravel() * cw, y0 + U.ravel() * ch], -1), cuv=co[:, :2], W=torso(co), tri=tri, layer=np.full(n, 255), kind=np.zeros(n, int), isle=np.full(n, 900))
+
+
+_shirt = None
+
+
+def shirt():
+    """The bare shirt: where the body is, and how it bends."""
+    global _shirt
+    if _shirt is None:
+        d = person(SCANS[1]['who'])
+        tv, tl, isle = tangle(d, 'body')
+        k = np.isin(isle, [2, 14])
+        _shirt = part(d, tv[k], tl[k], isle[k], lambda uv: uv, 1)
+        measure(_shirt['co'], _shirt['tri'])
+    return _shirt
+
+
+def torso(co, soft=.05):
+    """What hangs on the body bends with the shirt under it, but not with the arms."""
+    p = shirt()
+    W = p['W'].astype(float).copy()
+    for s_ in 'RL':
+        W[:, [B[f'{n}{s_}'] for n in ('arm', 'fore', 'hand', 'pit')]] = 0
+        W[:, B[f'clav{s_}']] *= np.clip((p['co'][:, 1] - 1.38) / .06, 0, 1)
+    d = ((co[:, None] - p['co'][None]) ** 2).sum(-1)
+    k = np.exp(-(d - d.min(1, keepdims=True)) / (2 * soft ** 2))
+    out = k @ W
+    return (out / out.sum(1, keepdims=True)).astype(np.float32)
+
+
+_worn = None
+
+
+def worn(name):
+    """A piece of the free kit, thinned out and unwrapped by armour.py, in our directions."""
+    global _worn
+    if _worn is None:
+        _worn = dict(np.load(f'{RAW}/armour_worn.npz'))
+    d = _worn
+    k = d['piece'] == [str(n) for n in d['names']].index(name)
+    shirt()
+    co, nor = settle(name, d['co'][k].reshape(-1, 3), d['nor'][k].reshape(-1, 3))
+    uv = d['uv'][k].reshape(-1, 2) * [1, -1] + [0, 1]
+    T, t = d['co'][k], d['uv'][k]
+    big = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).sum()
+    e, f = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    size = np.sqrt(big / np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]).sum())
+    row = np.c_[np.round(co * 2e5), np.round(uv * 32768), np.round(nor * 40)].astype(int)
+    _, first, inv = np.unique(row, axis=0, return_index=True, return_inverse=True)
+    n = len(first)
+    return dict(co=co[first], nor=nor[first], uv=uv[first], cuv=uv[first] * size, W=np.zeros((n, len(BONES)), np.float32), tri=inv.reshape(-1, 3), layer=np.full(n, 2), kind=np.zeros(n, int), isle=np.full(n, 800))
+
+
+def dense(p, n=60000):
+    """Points all over it."""
+    rng = np.random.default_rng(4)
+    T = p['co'][p['tri']]
+    a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    return (T[rng.choice(len(T), n, p=a / a.sum())] * rng.dirichlet((1, 1, 1), n)[..., None]).sum(1)
+
+
+def hung(name, x, y, yaw, size, on):
+    """Hangs a pouch on what is worn already: as far out as that is behind it."""
+    p = worn(name)
+    a = np.radians(yaw)
+    ahead, right = np.array([np.sin(a), 0, -np.cos(a)]), np.array([np.cos(a), 0, np.sin(a)])
+    co, nor = p['co'] * size, p['nor']
+    if name == 'side':
+        # This one was made for the left side, looking there.
+        co, nor = (np.stack([v[:, 2], v[:, 1], -v[:, 0]], -1) * [1, 1, -1] for v in (co, nor))
+        p['tri'] = p['tri'][:, ::-1]
+    # Flatter than life: they would be in the way of the rifle.
+    co[:, 2] *= .8
+    lo, hi = co.min(0), co.max(0)
+    at = (x - ahead[0] * .18) / right[0] if abs(right[0]) > .5 else 0
+    q = on - [0, y, 0]
+    side, out = q @ right, q @ ahead
+    k = (side > at + lo[0] * .7) & (side < at + hi[0] * .7) & (out > 0)
+    # Nothing hangs below the shirt.
+    low, high = max(lo[1] * .8, .885 - y), min(hi[1], .12) * .8
+    far = [np.quantile(out[k & (np.abs(q[:, 1] - h) < .03)], .92) for h in (low, high)]
+    # Leans as what is behind it does.
+    lean = np.clip(np.arctan2(far[0] - far[1], high - low), -.1, .35)
+    c, s_ = np.cos(lean), np.sin(lean)
+    tip = np.array([[1, 0, 0], [0, c, s_], [0, -s_, c]])
+    turn = tip @ np.stack([right, [0, 1, 0], -ahead])
+    co = co @ turn + right * at + ahead * ((far[0] * high - far[1] * low) / (high - low) - .003) + [0, y, 0]
+    p['co'], p['nor'] = co, nor @ turn
+    mid = (co.min(0) + co.max(0)) / 2
+    p['W'] = np.repeat(torso(mid[None]), len(co), 0)
+    if name == 'holster':
+        # Goes a third of the way with the leg.
+        p['W'] = p['W'] * .7 + rigid(co, 'legR') * .3
+    return p
+
+
+def knees():
+    """A pad on each knee, bent with it."""
+    out = []
+    for s_, k in (('R', 1), ('L', -1)):
+        p = worn('knee')
+        at = REST[B[f'shin{s_}']]
+        co = p['co'] * [k * 1.12, 1, 1.12]
+        p['co'] = co + [at[0], at[1] + .005, at[2] - .012]
+        if k < 0:
+            p['nor'], p['tri'] = p['nor'] * [-1, 1, 1], p['tri'][:, ::-1]
+        t = np.clip((p['co'][:, 1] - at[1] + .05) / .1, 0, 1)[:, None]
+        p['W'] = (rigid(co, f'leg{s_}') * t + rigid(co, f'shin{s_}') * (1 - t)).astype(np.float32)
+        out.append(p)
+    return join(*out)
+
+
+def armour(name, files):
+    """The pictures of what armour.py baked: cloth and webbing dyed like the vest, plastic and steel as they are."""
+    nor, ao, emit = (np.load(f'{RAW}/armour_{name}_{k}.npy').astype(np.float32) for k in ('normal', 'ao', 'emit'))
+    from scipy.ndimage import distance_transform_edt
+    size = nor.shape[0]
+    full = emit[..., 0] > .05
+    i = tuple(distance_transform_edt(~full, return_distances=False, return_indices=True))
+    nor, ao, stuff = nor[..., :3][i], np.clip(ao[..., 0][i], 0, 1), np.round(emit[..., 0] * 10).astype(int)[i] - 1
+    n = nor * 2 - 1
+    n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-6
+    rng = np.random.default_rng(11)
+    noise = lambda s: (lambda a: a / a.std())(G(rng.normal(size=(size, size)).astype(np.float32), s, mode='wrap'))
+    grime = noise(24) * .6 + noise(7) * .4
+    deep = np.clip(creases(n), .5, 1.35)
+    shade = np.clip(ao, .12, 1) ** .9 * deep ** .8 * (1 + grime * .05)
+    # cloth, web, pad, dark, plastic, print, steel, glass
+    bright, dyed = np.array([1.0, .7, .5, 0, .9, 1.0, 0, 0]), np.array([VEST, VEST, VEST, 0, GEAR, CLOTH, 0, 0])
+    own = np.array([(0, 0, 0)] * 3 + [(.03, .03, .031)] + [(0, 0, 0)] * 2 + [(.07, .07, .073), (.012, .014, .018)], np.float32)
+    region = dyed[stuff]
+    edge = np.clip(deep - 1.04, 0, .3)
+    colour = np.where((region > 0)[..., None], np.clip(shade * bright[stuff], 0, 2)[..., None] * .5, own[stuff] * (shade * (1 + edge * 5))[..., None])
+    rough = np.array([.86, .8, .92, .52, .6, .86, .42, .1])[stuff] + grime * .03 - edge * .25
+    mask = np.stack([region == r for r in (CLOTH, VEST, GEAR)], -1).astype(np.float32)
+    pictures = srgb(colour), n * .5 + .5, rough.astype(np.float32), mask
+    for q, f in enumerate(files):
+        y, x = q // 2 * 1024, q % 2 * 1024
+        write(f, *(a[y:y + 1024, x:x + 1024] for a in pictures))
 
 
 def halved(p, long):
@@ -225,83 +360,88 @@ def band(p):
     return out
 
 
-GEARS = {
-    # Pouches and radios by whose they are: which kits wear them, what is left out, and where on the sheet they go.
-    0: dict(who='Military_Male_03', end='equipment', tile='e0', layer=7, q=2, region=GEAR, out=[box(384, 146, 404, 204)]), 1: dict(who='Military_Male_01', end='equipment', tile='e1', layer=7, q=3, region=VEST, out=[box(396, 148, 416, 204)]),
-    2: dict(who='Police_Female_01', end='equipment', tile='e2', layer=8, q=3, region=GEAR, drop={0, 3, 8, 9} | R(11, 18) | R(20, 25) | R(31, 36), out=[box(74, 54, 134, 76)]), 3: dict(who='Police_Male_02', end='equipment', tile='e2', layer=8, q=3, region=GEAR),
-}
+def clothes(i):
+    """One scan's triangles, with what each island is made of."""
+    k = SCANS[i]
+    d = person(k['who'])
+    tv, tl, isle = tangle(d, 'body')
+    cloth, gear = k['camo'] | k.get('cloth', set()), k['gear']
+    return d, tv, tl, isle, np.array([CLOTH if j in cloth else GEAR if j in gear else 9 if j in k['skin'] else VEST for j in range(isle.max() + 1)])
+
+
+def pictures(i):
+    k = SCANS[i]
+    d, tv, tl, isle, of = clothes(i)
+    # Neither packs nor the microphones some of them wear count for how bright the rest is.
+    on = ~np.isin(isle, list(k.get('drop', set())))
+    head = d['W'][:, [B[b] for b in ('head', 'jaw')]].sum(1)
+    for j in np.unique(isle):
+        on[isle == j] &= head[tv[isle == j]].mean() < .5
+    tl, isle = tl[on], isle[on]
+    T = ((d['uv'][tl] * [1, -1] + [0, 1]) * 2048)
+    ids = np.zeros((2048, 2048), np.uint8)
+    for r in (CLOTH, VEST, GEAR, 9):
+        m = drawn(ids.shape, T[of[isle] == r], 1)
+        ids[m > 0] = r
+    ids[drawn(ids.shape, T[np.isin(isle, list(k['camo'] | k.get('printed', set())))]) > 0] += 100
+    used = ids > 0
+    skin = lin(textures(k['who'], 'body')[0])[ids == 9].mean(0) if k['skin'] else np.ones(3)
+    ids = spread(ids)
+    camo, region = ids > 100, np.where(ids % 100 == 9, 0, ids % 100).astype(np.uint8)
+    for r, p in k['also']:
+        region[drawn(ids.shape, [np.array(p) * K]) > 0] = r
+    hole = drawn(ids.shape, [np.array(p) * K for p in k['out']]) > 0
+    out = sheet(*textures(k['who'], 'body'), region, camo, used, hole)
+    for q in range(4):
+        y, x = q // 2 * 1024, q % 2 * 1024
+        write(f'k{i}{q}', *(a[y:y + 1024, x:x + 1024] for a in out))
+    np.save(f'{MADE}/skin{i}.npy', skin)
+
+
+def outfit(i):
+    k, parts = KITS[i], []
+    for s_, wear in k['wear'].items():
+        d, tv, tl, isle, of = clothes(s_)
+        on = np.isin(isle, list(wear))
+        if s_ == 1:
+            # One sleeve and its hand are cut from one piece. The hands wear gloves here.
+            on &= ~((isle == 0) & (d['uv'][tl][..., 1].mean(1) < 1 - .857))
+        tv, tl, isle = tv[on], tl[on], isle[on]
+        parts.append(part(d, tv, tl, isle, lambda uv: uv, s_, np.where(of[isle] == 9, SKIN, 0)) | {'of': s_})
+    arms = next(p for p in parts if p['of'] == k['arms'])
+    for p in parts:
+        if p['of'] == 3:
+            # These trousers are wider at the top than the shirt that hangs over them.
+            t = np.clip((p['co'][:, 1] - .82) / .06, 0, 1)[:, None] * (np.abs(p['co'][:, :1]) < .3)
+            p['co'] = p['co'] * (1 - t * [.07, 0, .07])
+        del p['of']
+    c = SCANS[k['arms']]
+    badges = [badge(arms, c['patch'], (0, 0, .5, 1)), badge(arms, c['side'], (.5, 0, .375, .75))]
+    body = armpits(join(*parts))
+    body['band'] = band(body)
+    gear = []
+    for name in k['over']:
+        p = knees() if name == 'knee' else worn(name)
+        if name != 'knee':
+            p['W'] = torso(p['co'])
+        gear.append(p)
+    on = np.concatenate([dense(p) for p in [shirt()] + gear])
+    gear += [hung(*p, on) for p in k['pouches']]
+    gear = join(*gear)
+    names = [tape(gear, 1.405 if k['over'][0] == 'light' else 1.397, True, (.5, .75, .5, .25)), tape(gear, 1.415 if k['over'][0] == 'light' else 1.37, False, (.5, .75, .5, .25))]
+    for e in [gear, *badges, *names]:
+        e['band'] = np.zeros(len(e['co']))
+    skin = np.load(f'{MADE}/skin{3 if 3 in k["wear"] else 0 if 12 in k["wear"].get(0, ()) else 1}.npy')
+    save(f'kit{i}', join(body, gear, *badges, *names), skin=skin, most=np.array(9000))
+
 
 if __name__ == '__main__':
-    only = [int(a) for a in sys.argv[3:]] or range(4)
-    for i, k in enumerate(KITS):
-        if i not in only:
-            continue
-        d = person(k['who'])
-        tv, tl, isle = tangle(d, 'body')
-        on = ~np.isin(isle, list(k['drop']))
-        # The microphones some of them wear would stick through every mask.
-        head = d['W'][:, [B[b] for b in ('head', 'jaw')]].sum(1)
-        for j in np.unique(isle):
-            on[isle == j] &= head[tv[isle == j]].mean() < .5
-        tv, tl, isle = tv[on], tl[on], isle[on]
-        # What nobody named hangs on the vest.
-        cloth, gear = k['camo'] | k.get('cloth', set()), k['gear']
-        of = np.array([CLOTH if j in cloth else GEAR if j in gear else 9 if j in k['skin'] else VEST for j in range(isle.max() + 1)])
-        T = ((d['uv'][tl] * [1, -1] + [0, 1]) * 2048)
-        ids = np.zeros((2048, 2048), np.uint8)
-        for r in (CLOTH, VEST, GEAR, 9):
-            m = drawn(ids.shape, T[of[isle] == r], 1)
-            ids[m > 0] = r
-        ids[drawn(ids.shape, T[np.isin(isle, list(k['camo'] | k.get('printed', set())))]) > 0] += 100
-        used = ids > 0
-        ids = spread(ids)
-        camo, region = ids > 100, np.where(ids % 100 == 9, 0, ids % 100).astype(np.uint8)
-        for r, p in k['also']:
-            region[drawn(ids.shape, [np.array(p) * K]) > 0] = r
-        hole = drawn(ids.shape, [np.array(p) * K for p in k['out']]) > 0
-        out = sheet(*textures(k['who'], 'body'), region, camo, used, hole)
-        for q in range(4):
-            y, x = q // 2 * 1024, q % 2 * 1024
-            write(f'k{i}{q}', *(a[y:y + 1024, x:x + 1024] for a in out))
-        worn = ~np.isin(isle, list(k.get('left', set())))
-        tv, tl, isle = tv[worn], tl[worn], isle[worn]
-        body = part(d, tv, tl, isle, lambda uv: uv, i, np.where(of[isle] == 9, SKIN, 0))
-        body = armpits(body)
-        body['band'] = band(body)
-        extra = [badge(body | {'band': None}, k['patch'], (0, 0, .5, 1)), badge(body, k['side'], (.5, 0, .375, .75))] + [badge(body, t, (.5, .75, .5, .25)) for t in k['tags']]
-        for e in extra:
-            e['band'] = np.zeros(len(e['co']))
-        g = GEARS[i]
-        dg = person(g['who'])
-        tv, tl, isle = tangle(dg, g['end'])
-        on = ~np.isin(isle, list(g.get('drop', set())))
-        if i == 1:
-            # The headphones in this set belong to the headset.
-            on &= dg['W'][tv].sum(1)[:, B['head']] < 1
-        tv, tl, isle = tv[on], tl[on], isle[on]
-        e = part(dg, tv, tl, isle, quad(g['q']), g['layer'])
-        e['band'] = np.zeros(len(e['co']))
-        all_ = join(body, e, *extra, *([back(i, k['back'])] if 'back' in k else []))
-        skin = lin(textures(k['who'], 'body')[0])[(ids == 9)].mean(0) if k['skin'] else np.ones(3)
-        save(f'kit{i}', all_, skin=skin)
-        if g['tile'] == 'e2' and i == 3:
-            continue
-        col, nor, spec = textures(g['who'], g['end'])
-        h, w = col.shape[:2]
-        tv, tl, isle = tangle(dg, g['end'])
-        T = (dg['uv'][tl] * [1, -1] + [0, 1]) * [w, h]
-        ids, camo = np.zeros((h, w), np.uint8), np.zeros((h, w), bool)
-        for j in range(isle.max() + 1):
-            m = drawn((h, w), T[isle == j]) > 0
-            bright = lin(col[m]).mean() if m.any() else 0
-            if i == 2:
-                ids[m] = 9 if j in {6, 19, 26, 27, 0, 3, 8} or j > 10 and j not in {28, 29, 30} else GEAR
-            else:
-                ids[m] = g['region'] + 100 if bright > .065 and not (dg['W'][tv[isle == j]].sum((0, 1)).argmax() == B['head']) else 9
-        used = ids > 0
-        ids = spread(ids)
-        camo, region = ids > 100, np.where(ids % 100 == 9, 0, ids % 100).astype(np.uint8)
-        out = sheet(col, nor, spec, region, camo, used, drawn((h, w), [np.array(p) / 966 * [w, h] for p in g['out']]) > 0)
-        from PIL import Image
-        fit1 = lambda a: np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32)).resize((1024, 1024), Image.LANCZOS if w > 1024 else Image.BICUBIC)) for c in range(a.shape[-1])], -1)
-        write(g['tile'], fit1(out[0]), fit1(out[1]), fit1(out[2][..., None])[..., 0], fit1(out[3]))
+    only = sys.argv[3:]
+    for i in SCANS:
+        if not only or f'k{i}' in only:
+            pictures(i)
+    if not only or 'armour' in only:
+        armour('worn', ['w0', 'w1', 'w2', 'w3'])
+    for i in range(4):
+        if not only or str(i) in only:
+            outfit(i)
