@@ -57,8 +57,6 @@ export type Frame = {
   alive: boolean; spawn: number; count: number; hp: number; streak: number; ammo: number; mag: number; reload: number; gun: number; spare: number; carry: boolean; bag: boolean; prompt: Prompt | null
   /** What is in the pouches, or null for nothing. `back` is how far Restock has brought it back, 0 to 1. `cook` is what is left of the fuse in our hand, or -1. */
   lethal: Pouch | null; tac: Pouch | null; back: number; cook: number; /** A bit for each. */ perks: number
-  /** What is left in the legs for a tactical sprint, 0 to 1, and whether one goes on. */
-  legs: number; flat: boolean
   /** Control: both zones, and how often each side may still come back. */
   zones: Zone[]; lives: [number, number] | null
   spread: number; ads: number; scope: boolean; over: boolean; sprint: number; board: Row[] | null; pad: boolean

@@ -86,12 +86,12 @@ export class Eyes {
   frame(dt: number) {
     const g = this.g, self = g.self, o = g.rules.own, f = o.f, u = o.u, cam = g.view.camera, inp = g.input, gun = self.stats, alive = self.alive, over = g.over && g.director.away
     self.soft.multiplyScalar(Math.exp(-dt * 13))
-    const x = self.at(P.x) + self.soft.x, y = self.at(P.y) + self.soft.y, z = self.at(P.z) + self.soft.z, h = self.at(P.height), ads = self.at(P.ads), run = self.at(P.sprint), sprint = Math.min(1, run), flat = run > 1 || run > 0 && f[P.burst] > 0 && f[P.sprint] >= self.was(P.sprint) ? 1 : 0, stun = clamp(f[P.stun_t] * 2), speed = Math.hypot(f[P.vx], f[P.vz]), ground = !!u[P.ground], slide = f[P.slide_t] > 0, sin = Math.sin(inp.yaw), cos = Math.cos(inp.yaw), side = f[P.vx] * cos - f[P.vz] * sin, ahead = -f[P.vx] * sin - f[P.vz] * cos, beat = this.ghost.rig.beat
+    const x = self.at(P.x) + self.soft.x, y = self.at(P.y) + self.soft.y, z = self.at(P.z) + self.soft.z, h = self.at(P.height), ads = self.at(P.ads), sprint = self.at(P.sprint), stun = clamp(f[P.stun_t] * 2), speed = Math.hypot(f[P.vx], f[P.vz]), ground = !!u[P.ground], slide = f[P.slide_t] > 0, sin = Math.sin(inp.yaw), cos = Math.cos(inp.yaw), side = f[P.vx] * cos - f[P.vz] * sin, ahead = -f[P.vx] * sin - f[P.vz] * cos, beat = this.ghost.rig.beat
     if (alive) g.news.wade(x, this.lastY, y, z, -f[P.vy])
     this.lastY = y; this.feel.climb(dt, y, ground, f[P.vy])
     if (alive && !over) {
       const feel = this.feel
-      feel.step(dt, { h, beat, speed, side, up: f[P.vy], ground, slide, ads, sprint, flat: clamp((run - 1) / (L.FLAT_OUT - 1)), stun }, g.fx.shake)
+      feel.step(dt, { h, beat, speed, side, up: f[P.vy], ground, slide, ads, sprint, flat: 0, stun }, g.fx.shake)
       feel.see(cam, x, y, z, inp.yaw + self.at(P.kick_y), inp.pitch + self.at(P.kick_p), ads, this.hands.sway.head)
       g.view.setFov(settings.fov + feel.fov, mix(1, gun[G.zoom], ease(ads))); spotOf(cam, inp.pitch + self.at(P.kick_p), inp.yaw + self.at(P.kick_y), this.way, this.aim)
       this.lens(ads)
@@ -108,7 +108,7 @@ export class Eyes {
     // The rounds count before the move is over: it goes on as it began.
     if (this.through < 0 || reload < this.through) this.dry = self.ammo === 0
     this.through = reload
-    const s: HandsState = { gun: self.gun, kit: self.kit, ads, sprint: run, flat, stun, bob: settings.bob, speed, ground, slide, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: tac ? prog(P.tac_t, needle ? L.NEEDLE : L.THROW) : prog(P.nade_t, L.THROW), item: tac ? TACTICALS[u[P.tac]] : LETHALS[u[P.lethal]], cook: this.held, swap: prog(P.swap_t, gun[G.raise]), shot: self.spent, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
+    const s: HandsState = { gun: self.gun, kit: self.kit, ads, sprint, flat: 0, stun, bob: settings.bob, speed, ground, slide, carry: !!u[P.carry], work: f[P.work], reload, empty: this.dry, melee: prog(P.melee_t, 0.62), nade: tac ? prog(P.tac_t, needle ? L.NEEDLE : L.THROW) : prog(P.nade_t, L.THROW), item: tac ? TACTICALS[u[P.tac]] : LETHALS[u[P.lethal]], cook: this.held, swap: prog(P.swap_t, gun[G.raise]), shot: self.spent, turnX: turnBy(this.lastYaw, inp.yaw), turnY: inp.pitch - this.lastPitch, low: h < 1.5 ? 1 : 0, up: f[P.vy], side, ahead, beat, wet: clamp(f[P.wet] / 1.2), mantle: prog(P.mantle_t, 0.4), cut: g.last?.match[L.Match.attack] !== g.team, team: g.team, readout: this.readout }
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch; this.told = s
     const shown = this.readout; shown.ammo = self.ammo; shown.mag = gun[G.mag]; shown.hp = f[P.hp]; shown.yaw = inp.yaw; shown.clock = g.last && g.mode !== L.M_RANGE ? Math.max(0, floats(g.last.match)[L.Match.clock]) : g.time
     if (this.changed()) void this.arm()
@@ -122,7 +122,7 @@ export class Eyes {
     const m = this.ghost, d = m.doing; m.root.visible = alive && !over
     m.root.position.set(x, y, z); m.root.rotation.y = inp.yaw
     d.forward = ahead; d.side = side; d.up = f[P.vy]; d.h = h; d.pitch = inp.pitch; d.ground = ground; d.slide = slide; d.ads = ads; d.sprint = sprint
-    d.reload = reload; d.melee = s.melee; d.nade = s.nade; d.swap = s.swap; d.carry = s.carry; d.work = f[P.work] > 0; d.flat = run > 1; d.stun = f[P.stun_t] > 0; d.cut = g.last?.match[L.Match.attack] !== g.team; d.cook = f[P.cook] > 0 && f[P.nade_t] <= 0; d.gun = self.gun; d.shot = self.shot
+    d.reload = reload; d.melee = s.melee; d.nade = s.nade; d.swap = s.swap; d.carry = s.carry; d.work = f[P.work] > 0; d.flat = false; d.stun = f[P.stun_t] > 0; d.cut = g.last?.match[L.Match.attack] !== g.team; d.cook = f[P.cook] > 0 && f[P.nade_t] <= 0; d.gun = self.gun; d.shot = self.shot
     if (m.gun?.id !== self.gun || m.kit !== self.kit) void m.arm(self.gun, undefined, self.kit)
     m.update(dt, cam.position)
     if (m.rig.steps !== this.steps) { this.steps = m.rig.steps; if (alive && ground && !slide && !over && h > 1.5) g.people.step(m.root.position, speed, { flat: f[P.sprint] > 1, hush: self.silent }) }

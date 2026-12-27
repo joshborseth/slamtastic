@@ -15,7 +15,7 @@ export abstract class Race extends Drill {
   cancels = 0; private long = 0
   protected here() { const { b } = this; this.x = b.f(0, P.x); this.y = b.f(0, P.y); this.z = b.f(0, P.z) }
   protected judge() {
-    const { x, y, z, b } = this; this.here(); for (const e of b.events) if (e.kind === L.E_CANCEL && e.a === 0 && e.v) this.cancels++
+    const { x, y, z, b } = this; this.here(); for (const e of b.events) if (e.kind === L.E_CANCEL && e.a === 0 && e.v === 2) this.cancels++
     this.long += Math.hypot(this.x - x, this.z - z); this.way(x, y, z); if (this.n > LONGEST) this.over = true
   }
   /** Metres a second over the ground, on average. */
