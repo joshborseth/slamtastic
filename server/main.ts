@@ -13,6 +13,7 @@ import { Hall } from './hall.ts'
 import { find, leave } from './keep.ts'
 import { madeFrom } from './made.ts'
 import { invite, mates, part } from './mates.ts'
+import { Oops } from './oops.ts'
 import { Person, type Wire } from './person.ts'
 import { Practice } from './practice.ts'
 import { classesOf, Store, type Account } from './store.ts'
@@ -20,7 +21,7 @@ import { Thin } from './thin.ts'
 
 const root = join(import.meta.dir, '..'), port = Number(process.env.PORT ?? 5190)
 const store = new Store(process.env.SLAM_DB ?? join(root, 'data/slam.db'))
-const wasm = await Bun.file(join(root, 'public/slam.wasm')).arrayBuffer(), compiled = await WebAssembly.compile(wasm), rules = Bun.hash(wasm).toString(36), made = await madeFrom(root), hall = new Hall(store, compiled), practice = new Practice(store.db, compiled)
+const wasm = await Bun.file(join(root, 'public/slam.wasm')).arrayBuffer(), compiled = await WebAssembly.compile(wasm), rules = Bun.hash(wasm).toString(36), made = await madeFrom(root), hall = new Hall(store, compiled), practice = new Practice(store.db, compiled), oops = new Oops(store.db)
 /** Films lie beside the accounts. `SLAM_FILMS` puts them elsewhere, and `SLAM_FILMS_MB` says how much room there is for them. */
 const films = (hall.films = new Films(process.env.SLAM_FILMS ?? (process.env.SLAM_DB === ':memory:' ? '' : join(root, 'data/films')), Number(process.env.SLAM_FILMS_MB ?? 2000) * 1e6))
 /** A clock that nobody can turn back. */
@@ -122,6 +123,8 @@ async function api(q: Request, path: string, from: string): Promise<Response> {
     if (!(await turns.take(() => store.setPassword(me.id, pass, next, token), true))) return json({ error: 'That is not your old password.' }, 401)
     right(); cutOff(me.id); return json({}, 200, [bake(q, store.mark(me.name), 365, 'slam_known')])
   }
+  // Something broke in a page. The first time it also goes where the server writes everything else.
+  if (path === '/api/oops') { if (count(tries, `oops ${from}`) <= 30 && oops.take(b, Date.now())) console.error(`A page broke: ${text(b.what).replace(/[^\P{C}]/gu, ' ')}`); return json({}) }
   if (path === '/api/run') {
     if (!me) return json({ error: 'Log in first.' }, 401)
     if (count(tries, `run ${me.id}`) > 200) return json({ error: 'Too many runs. Wait ten minutes.' }, 429)
