@@ -1,5 +1,5 @@
-/* Skins: the same screens in different looks, picked with ?skin=name.
-   Without a skin you get the "field kit" look from tokens.css.
+/* Skins: the same screens in different looks. Black Ice, at the end, is the chosen one and the default.
+   The rest are earlier trials, still there with ?skin=blackout, bone, field, ice, or kit for tokens.css alone.
    A skin sets colours, how panels are made, how the menu scene is graded, and how much decoration shows. */
 
 /* Shared by every skin: less decoration than the field kit. No corner marks, no brackets, no halftone. */
@@ -119,3 +119,87 @@
 [data-skin=ice] .list .row.big .go { border-radius: 0 6px 6px 0 }
 [data-skin=ice] .chevs { animation: none }
 [data-skin=ice] .climb .fill { background: linear-gradient(90deg, #1ec8a6, var(--accent)) }
+
+
+/* ===== Black Ice, the chosen look: Blackout's black and white world, Ice's glass and colours. =====
+   Everything is neutral black, white or grey. Mint means "chosen" or "now", blue is us, pink is them.
+   Nothing else has a colour except rank badges and player emblems, which people earn and pick. */
+[data-skin=blackice] {
+  --bg: #050506; --shade: 7 7 8;
+  --ink: #f7f8f8; --ink-2: rgba(247, 248, 248, .74); --ink-3: rgba(247, 248, 248, .52); --on-ink: #0a0a0b;
+  --accent: #3ef2c8; --on-accent: #04130f;
+  --ours: #4f8dff; --theirs: #ff4d6d; --good: #3ef2c8; --warn: #f7f8f8;
+  --line: rgba(255, 255, 255, .12); --line-hi: rgba(255, 255, 255, .3); --wash: rgba(255, 255, 255, .06); --wash-hi: rgba(255, 255, 255, .1);
+  --panel: rgba(9, 9, 10, .74); --panel-edge: linear-gradient(170deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .08) 45%);
+  --grade: grayscale(1) brightness(.5) contrast(1.3);
+  --soldier: grayscale(1) contrast(1.15) brightness(1.08);
+  --cut: 0px; --round: 6px;
+}
+[data-skin=blackice] :is(.plate, .row, .ibtn, .btn, .tag, .list .row.big .go) { clip-path: none; border-radius: var(--round) }
+[data-skin=blackice] .plate::before { clip-path: none; border-radius: inherit }
+[data-skin=blackice] .strip { box-shadow: none }
+[data-skin=blackice] .chevs { animation: none; border-radius: 2px }
+[data-skin=blackice] .tab.on::after { width: 100%; height: 2px; bottom: 22px; clip-path: none }
+
+/* Home */
+[data-skin=blackice] .word .giant { font-family: "Slam Outline"; font-weight: 400; font-stretch: normal; color: transparent; -webkit-text-stroke: 2.5px #fff;
+  background: linear-gradient(rgba(255, 255, 255, 0) 20%, rgba(62, 242, 200, .5)); -webkit-background-clip: text; background-clip: text }
+[data-skin=blackice] .word .giant::before { display: none }
+[data-skin=blackice] .row { background: rgba(255, 255, 255, .065) }
+[data-skin=blackice] .row.on { background: var(--ink); transform: none }
+[data-skin=blackice] .row.on::after { display: none }
+[data-skin=blackice] .list .row.big .go { bottom: 0; border-radius: 0 var(--round) var(--round) 0 }
+[data-skin=blackice] .dossier .hz { display: none }
+[data-skin=blackice] .seg { border-radius: 4px } [data-skin=blackice] .seg span.on { clip-path: none; border-radius: 3px }
+[data-skin=blackice] .standing .badge img { filter: none }
+[data-skin=blackice] .climb .track { clip-path: none; border-radius: 2px; overflow: hidden }
+[data-skin=blackice] .climb .fill { background: var(--accent); box-shadow: none }
+[data-skin=blackice] .form i { clip-path: none; border-radius: 3px }
+[data-skin=blackice] .form .w { background: rgba(62, 242, 200, .16); color: var(--accent) } [data-skin=blackice] .form .l { background: rgba(255, 255, 255, .07); color: var(--ink-3) }
+[data-skin=blackice] .maps figure { clip-path: none; border-radius: 3px; overflow: hidden; filter: grayscale(1) contrast(1.1) }
+[data-skin=blackice] .tag .lead { box-shadow: none } [data-skin=blackice] .tag { overflow: hidden }
+[data-skin=blackice] .tutorial .pill { clip-path: none; border-radius: 3px }
+
+/* Match HUD: see-through black, no blur (too dear to draw every frame), round corners, the clock in white. */
+[data-skin=blackice] .hud .glass { backdrop-filter: none; background: rgb(var(--shade) / .88) }
+[data-skin=blackice] .map { clip-path: none; border-radius: var(--round); box-shadow: inset 0 0 0 1px var(--line) }
+[data-skin=blackice] .map::after { background: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16) }
+[data-skin=blackice] .score { gap: 0; border-radius: var(--round); overflow: hidden; background: rgb(var(--shade) / .7) }
+[data-skin=blackice] .score .team { background: none; clip-path: none } [data-skin=blackice] .score .team .strip { height: 3px }
+[data-skin=blackice] .score .clock { background: var(--ink); color: var(--on-ink) }
+[data-skin=blackice] .score .clock * { text-shadow: none } [data-skin=blackice] .score .clock span { color: rgba(10, 10, 11, .66) }
+[data-skin=blackice] :is(.alive i, .cells i, .rounds i) { clip-path: none; border-radius: 1.5px; box-shadow: none }
+[data-skin=blackice] .obj { clip-path: none; border-radius: var(--round); overflow: hidden; background: rgb(var(--shade) / .7) }
+[data-skin=blackice] .kill { clip-path: none; border-radius: 4px; overflow: hidden; background: rgb(var(--shade) / .62) }
+[data-skin=blackice] .kill .b { color: color-mix(in srgb, var(--ours) 62%, #fff) } [data-skin=blackice] .kill .r { color: color-mix(in srgb, var(--theirs) 62%, #fff) }
+[data-skin=blackice] .kill.mine { background: var(--ink) }
+[data-skin=blackice] .kill.mine * { text-shadow: none }
+[data-skin=blackice] .kill.mine .b { color: color-mix(in srgb, var(--ours) 72%, #000) } [data-skin=blackice] .kill.mine .r { color: color-mix(in srgb, var(--theirs) 76%, #000) }
+[data-skin=blackice] .hit i { box-shadow: 0 0 2px rgba(0, 0, 0, .6) }
+[data-skin=blackice] .banner { width: 560px; border-radius: var(--round); overflow: hidden }
+[data-skin=blackice] .banner .hz { display: none } [data-skin=blackice] .banner .band { background: rgb(var(--shade) / .74) }
+[data-skin=blackice] .banner .fuse { width: 100% } [data-skin=blackice] .banner .fuse i { background: var(--accent); box-shadow: none }
+[data-skin=blackice] .site .d { border-radius: 5px } [data-skin=blackice] .site.hot .d { box-shadow: 0 2px 10px rgba(0, 0, 0, .4) }
+[data-skin=blackice] .eq div { clip-path: none; border-radius: var(--round); background: rgb(var(--shade) / .62) }
+[data-skin=blackice] .mag i { border-radius: 1px }
+
+/* Scoreboard: the match behind it goes black and white too. */
+[data-skin=blackice] .board { background: rgb(var(--shade) / .76); backdrop-filter: blur(12px) grayscale(1) }
+[data-skin=blackice] .wm { font-family: "Slam Outline"; font-weight: 400; font-stretch: normal; -webkit-text-stroke: 2px rgba(255, 255, 255, .13); background: none }
+[data-skin=blackice] .big .nums :is(.o, .t) { text-shadow: none }
+[data-skin=blackice] tr { clip-path: none }
+[data-skin=blackice] td { background: rgba(255, 255, 255, .055) } [data-skin=blackice] tr.me td { background: var(--ink) }
+[data-skin=blackice] td:first-child { border-radius: var(--round) 0 0 var(--round) } [data-skin=blackice] td:last-child { border-radius: 0 var(--round) var(--round) 0 }
+
+/* Versus: the map in black and white, each team's colour as light coming in from its own side. */
+[data-skin=blackice] .tint { backdrop-filter: grayscale(1) brightness(.5) contrast(1.25) }
+[data-skin=blackice] .half { opacity: .9 }
+[data-skin=blackice] .half.o { -webkit-mask: linear-gradient(90deg, #000, transparent 44%); mask: linear-gradient(90deg, #000, transparent 44%) }
+[data-skin=blackice] .half.t { -webkit-mask: linear-gradient(270deg, #000, transparent 44%); mask: linear-gradient(270deg, #000, transparent 44%) }
+[data-skin=blackice] .seam { width: 3px; box-shadow: none; -webkit-mask: linear-gradient(transparent 21%, #000 26% 64%, transparent 80%); mask: linear-gradient(transparent 21%, #000 26% 64%, transparent 80%) }
+[data-skin=blackice] .vs .label { display: table; margin: 18px auto 0; padding: 8px 12px; border-radius: 4px; background: rgb(var(--shade) / .85) }
+[data-skin=blackice] .vs { font-family: "Slam Outline"; font-weight: 400; font-stretch: normal }
+[data-skin=blackice] .team:is(.o, .t) .giant { text-shadow: none }
+[data-skin=blackice] .crest .ghost { display: none } [data-skin=blackice] .crest::after { display: none }
+[data-skin=blackice] .card { overflow: hidden } [data-skin=blackice] .card.me { background: var(--ink) }
+[data-skin=blackice] .go .bar i { box-shadow: none }

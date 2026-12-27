@@ -5,9 +5,9 @@ function fit() {
 }
 addEventListener('resize', fit)
 addEventListener('DOMContentLoaded', () => {
-  /* ?skin=blackout (or bone, field, ice) picks a look from skins.css. */
-  const skin = new URLSearchParams(location.search).get('skin')
-  if (skin) document.body.dataset.skin = skin
+  /* Black Ice is the look. ?skin=blackout, bone, field or ice shows an earlier trial, ?skin=kit the yellow one. */
+  document.body.dataset.skin = new URLSearchParams(location.search).get('skin') ?? 'blackice'
+  if (document.body.dataset.skin === 'kit') delete document.body.dataset.skin
   fit()
   for (const e of document.querySelectorAll('[data-icon]')) e.innerHTML = window.ICON[e.dataset.icon]
   for (const e of document.querySelectorAll('[data-wordmark]')) e.innerHTML = window.WORDMARK

@@ -1,5 +1,5 @@
 Hubot Sans and Mona Sans (GitHub), Chakra Petch (Cadson Demak) and Martian Mono (Evil Martians), all under the SIL Open Font License 1.1.
-Chakra Petch and Martian Mono are subset to Latin for the mockups. Hubot Sans and Mona Sans are the unmodified upstream files (their licences reserve the names "Hubot" and "Mona", so they are not subset). Full licence texts below.
+Chakra Petch and Martian Mono are subset to Latin for the mockups. Hubot Sans and Mona Sans are the unmodified upstream files (their licences reserve the names "Hubot" and "Mona", so they are not subset). slam-outline.woff2 is one cut made from Hubot Sans with overlapping shapes merged, renamed as its licence asks, for outlined words. Full licence texts below.
 
 ==== hubot
 Copyright 2021 The Hubot Sans Project Authors (https://github.com/github/hubot-sans), with Reserved Font Name "Hubot"
