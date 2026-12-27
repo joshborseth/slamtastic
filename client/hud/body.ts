@@ -18,7 +18,7 @@ export class Body {
   private hurts: { yaw: number; age: number; power: number }[] = []
   private hitAge = 9; private head = false; private dead = false; private vain = false; private mate = false
   private living = false; private calm = 0; private lastHp = 100; private struck = 9; private shown = 1
-  private gap = 20; private cross = 0; private legs = 0; private full = 9; private rested = 1; private gun = -1; private held = 9; private ammo = 0; private filled = 9; private few = 0
+  private gap = 20; private cross = 0; private gun = -1; private held = 9; private ammo = 0; private filled = 9; private few = 0
   start() { this.lived = 0; this.hurts = []; this.gun = -1; this.held = 0; this.hitAge = 9; this.lastHp = 100; this.shown = 1 }
   hit(head: boolean, dead: boolean) { if (this.hitAge < 0.2 && this.dead && !dead) return; this.hitAge = 0; this.head = head; this.dead = dead; this.vain = this.mate = false }
   /** It met one of ours, who feels it with friendly fire: two level bars in our own colour, nothing like the mark of a hit. */
@@ -40,7 +40,7 @@ export class Body {
     for (const h of this.hurts) h.age += dt; if (this.hurts.length && this.hurts[0].age > 2) this.hurts.shift()
     if (this.shown < 0.01) { this.hitAge = 9; this.lived = 0; return }
     if (f.scope) this.lens(d)
-    this.run(d, f, dt); this.wounds(d, f); this.frags(d, f); this.sights(d, f, dt, cross); this.middle(d, f, dt, cap); d.fade *= strong; this.life(d, f, dt); this.perks(d, f, dt); this.arms(d, f, dt)
+    this.wounds(d, f); this.frags(d, f); this.sights(d, f, dt, cross); this.middle(d, f, dt, cap); d.fade *= strong; this.life(d, f, dt); this.perks(d, f, dt); this.arms(d, f, dt)
   }
 
   private sights(d: Ink, f: Frame, dt: number, own: Cross) {
@@ -72,14 +72,6 @@ export class Body {
       const kill = g.far < 3, at = -(g.yaw - f.me.yaw) - Math.PI / 2, cos = Math.cos(at), sin = Math.sin(at), x = d.W / 2 + cos * r, y = d.H / 2 + sin * r, a = Math.min(1, (7.6 - g.far) / 0.8), beat = kill ? 1.12 + 0.12 * Math.sin(performance.now() / 45) : 1, c = kill ? ALARM : WHITE
       d.sign('disc', x, y, 2.7 * E * beat, kill ? 0x4a0a02 : NIGHT, 0.78 * a, 0); d.arc(x, y, 1.27 * E * beat, 1.4 * E * beat, 0, 4, c, a, 1.2); d.sign('frag', x, y, 1.5 * E * beat, WHITE, a, 0); d.sign('dart', x + cos * 2.05 * E * beat, y + sin * 2.05 * E * beat, 0.9 * E, c, a, 1, at + Math.PI / 2)
     }
-  }
-
-  /** What is left for a tactical sprint: a thin line below the sights, there only while it is used or comes back. A slide cancel fills it at once, and that is seen. */
-  private run(d: Ink, f: Frame, dt: number) {
-    if (f.legs > this.rested + 0.12) this.full = 0; this.rested = f.legs; this.full += dt
-    const wish = f.flat || (f.legs < 0.995 && f.sprint > 0.5) || this.full < 0.5 ? 1 : f.legs < 0.995 ? 0.45 : 0; this.legs = part(this.legs, wish * (1 - f.ads), dt, wish ? 16 : 6); if (this.legs < 0.02) return
-    const { E, px } = d, w = Math.round(8.4 * E), h = Math.max(2, Math.round(0.17 * E)), x = Math.round(d.W / 2 - w / 2), y = Math.round(d.H / 2 + 8.6 * E), flash = Math.max(0, 1 - this.full / 0.45), a = this.legs, on = w * f.legs
-    d.slab(x - px, y - px, w + 2 * px, h + 2 * px, NIGHT, 0.5 * a); d.slab(x + (w - on) / 2, y, on, h, f.legs < 0.25 && !flash ? ALARM : INK, a); if (flash > 0) d.slab(x - px, y - px, w + 2 * px, h + 2 * px, HOT, flash * a)
   }
 
   /** Health steps back while nothing is wrong. */

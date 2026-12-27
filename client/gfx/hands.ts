@@ -26,7 +26,7 @@ const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
 /** Everything that is -1 is not happening; else it runs from 0 to 1. */
 export type HandsState = {
-  gun: number; kit?: number; ads: number; /** As the rules have it: 1 is a run, FLAT_OUT a run at full tilt. */ sprint: number; /** How much we are at full tilt, or on the way there. */ flat?: number; speed: number; ground: boolean; slide: boolean; carry: boolean; work: number
+  gun: number; kit?: number; ads: number; /** As the rules have it: 1 is a run. */ sprint: number; /** How much we are at full tilt, or on the way there. */ flat?: number; speed: number; ground: boolean; slide: boolean; carry: boolean; work: number
   reload: number; empty: boolean; melee: number; nade: number; swap: number; shot: number; turnX: number; turnY: number; low: number; up: number
   /** Speed to the right and ahead, how deep in water (0 to 1), how far through pulling up onto a ledge. */
   side?: number; ahead?: number; wet?: number; mantle?: number

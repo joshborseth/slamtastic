@@ -1,7 +1,7 @@
 /** What the player chose, kept in this browser. */
 import type { SavedAuto } from './gfx/auto.ts'
 import type { Quality } from './gfx/view.ts'
-import { EITHER, HELD, ITSELF, LEAP, PRESSED, ALWAYS, type Ways } from './input/legs.ts'
+import { HELD, PRESSED, ALWAYS, type Ways } from './input/legs.ts'
 import { LAYOUTS, OWN_LAYOUT, type Buttons } from './input/layouts.ts'
 import { inHand, tidyClasses, tidyLoad, type Classes, type Load } from '../shared/classes.ts'
 import { plain, tidyCamos, tidyLook, type Look } from '../shared/look.ts'
@@ -29,7 +29,7 @@ export const defaults = {
   /** `load` is always the class in hand, and `gun` and `kit` the gun it begins with: see `hold`. */
   ...held(tidyClasses(null)),
   /** How the legs are told what to do: see input/legs.ts. */
-  slideEnd: EITHER, slideJump: LEAP, standFirst: true, tacSprint: ITSELF,
+  standFirst: true,
   /** 26 cm for a whole turn at 800 counts an inch: slow enough to hold a line, quick enough to turn around. */
   sens: 2.01, /** Which scale `sens` is shown on: 0 as it is, 1 the one that counts 0.0066 degrees, where it is 6.7. */ sensScale: 1, sensY: 1, sensAds: 1, sensMid: 1, sensFar: 1, relative: true, coef: 1.33, adsTiming: 0, dpi: 800, raw: true, invert: false, keys: KEYS, keys2: KEYS2, sprint: HELD, aimToggle: false, crouchHold: false, /** One press plants and defuses. */ useToggle: false, /** Degrees a second the view turns while a look key is held. */ keyLook: 160,
   padX: 6, padY: 5, padAds: 0.85, padMid: 0.85, padFar: 0.85, dead: 0.08, deadMove: 0.08, edge: 0.98, triggerL: 0.12, triggerR: 0.12, quickTrigger: false, curve: 2, layout: 0, buttons: {} as Buttons, flip: false, southpaw: false, /** One stick walks and turns, and only looks while one aims. */ oneStick: false, padInvert: false, assist: true, rumble: 1, padSprint: ALWAYS, padAimToggle: false, padCrouchHold: false, useFirst: false,
@@ -93,5 +93,5 @@ export const keyChanged = (a: Action) => settings.keys[a] !== KEYS[a] || setting
 export const resetKey = (a: Action) => { settings.keys[a] = KEYS[a]; settings.keys2[a] = KEYS2[a]; save() }
 export const resetKeys = () => { settings.keys = { ...KEYS }; settings.keys2 = { ...KEYS2 }; save() }
 /** Everything somebody's legs are told by, on a controller or not. */
-export const ways = (pad: boolean): Ways => ({ slideEnd: settings.slideEnd, slideJump: settings.slideJump, standFirst: settings.standFirst, tacSprint: settings.tacSprint, crouchHold: pad ? settings.padCrouchHold : settings.crouchHold, sprint: pad ? settings.padSprint : settings.sprint, pad })
+export const ways = (pad: boolean): Ways => ({ standFirst: settings.standFirst, crouchHold: pad ? settings.padCrouchHold : settings.crouchHold, sprint: pad ? settings.padSprint : settings.sprint, pad })
 export type { Look }

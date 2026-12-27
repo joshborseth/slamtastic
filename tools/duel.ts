@@ -38,7 +38,7 @@ export class Duel {
     const hands = [0, 1].map((i): Hand => {
       const o = i * W, seq = u[o + P.seq], id = ids[i]
       u.fill(0, o, o + W); u[o + P.seq] = seq; u[o + P.active] = u[o + P.alive] = u[o + P.ground] = 1; u[o + P.team] = i; u[o + P.main] = id === L.SIDEARM ? 0 : id; u[o + P.second] = L.SIDEARM; u[o + P.slot] = id === L.SIDEARM ? 1 : 0
-      f[o + P.z] = i ? -far / 2 : far / 2; f[o + P.x] = this.bell() * 0.5; f[o + P.height] = 1.8; f[o + P.hp] = 100; f[o + P.sprint] = this.rnd() < 0.5 ? L.FLAT_OUT : 0; u[o + P.ammo_a] = guns[u[o + P.main]][G.mag]; u[o + P.ammo_b] = guns[L.SIDEARM][G.mag]
+      f[o + P.z] = i ? -far / 2 : far / 2; f[o + P.x] = this.bell() * 0.5; f[o + P.height] = 1.8; f[o + P.hp] = 100; f[o + P.sprint] = this.rnd() < 0.5 ? 1 : 0; u[o + P.ammo_a] = guns[u[o + P.main]][G.mag]; u[o + P.ammo_b] = guns[L.SIDEARM][G.mag]
       return { id, aimed: aimed[i], skill: 0.85 + this.rnd() * 0.3, sway: [this.bell() * 0.07, this.bell() * 0.035], tremble: [0, 0], dir: this.rnd() < 0.5 ? 1 : -1, flip: 20 + this.rnd() * 40, pulled: -99, up: 0, open: 0, slow: 11 + this.rnd() * 6, was: [], pad: null }
     })
     // A thumb starts as far off as a hand on a mouse does.

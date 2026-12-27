@@ -39,17 +39,17 @@ test('the track leads round and back to where it began', () => {
   for (let s = 0; s < LAP; s += 0.7) for (const off of [-2, 0, 2]) { const p = trackAt(s, off), back = onTrack(p.x, p.z); expect(Math.abs(back.off - off)).toBeLessThan(0.01); expect(Math.abs(((back.s - s + LAP * 1.5) % LAP) - LAP / 2)).toBeLessThan(0.02) }
 })
 
-/** Runs along the west side of the track; `slides` say when crouch goes down and how long it is held, in steps. */
-function listen(slides: [number, number][], long: number) {
+/** Runs along the west side of the track; `slides` say when crouch goes down, how long it is held, in steps, and how many steps after that a jump comes: 2 if not said, none for -1. */
+function listen(slides: ([number, number] | [number, number, number])[], long: number) {
   const b = new Bench(core, range, { ...armed(0), perks: 0 }), said: Said[] = [], r = new Rhythm(s => { if (s) said.push(s) }); let seq = 0
   const step = (keys: number, my: number, yaw: number) => { b.play({ seq: ++seq, keys, mx: 0, my, yaw: Math.fround(yaw), pitch: 0, view: b.now - 2 }); r.step(b) }
   for (let i = 0; i < 20; i++) step(0, 0, 0); b.put(0, { x: TRACK.x0, z: 9, yaw: 0 })
-  for (let n = 0; n < long; n++) { const p = onTrack(b.f(0, P.x), b.f(0, P.z)), to = trackAt(p.s + 1.6), on = slides.some(([from, held]) => n >= from && n < from + held); step(L.SPRINT | (on ? L.CROUCH : 0), 1, angle(to.x - b.f(0, P.x), to.z - b.f(0, P.z))) }
+  for (let n = 0; n < long; n++) { const p = onTrack(b.f(0, P.x), b.f(0, P.z)), to = trackAt(p.s + 1.6), on = slides.some(([from, held]) => n >= from && n < from + held), hop = slides.some(([from, held, jump = 2]) => jump >= 0 && n >= from + held + jump && n < from + held + jump + 2); step(L.SPRINT | (on ? L.CROUCH : 0) | (hop ? L.JUMP : 0), 1, angle(to.x - b.f(0, P.x), to.z - b.f(0, P.z))) }
   return { said, r }
 }
 test('slides in rhythm are good and make a chain', () => {
   const { said, r } = listen([[40, 9], [124, 9], [208, 9], [292, 9]], 320)
-  expect(said.map(s => s.what)).toEqual(['good', 'good', 'good', 'good']); expect(r.chain).toBe(4); expect(r.mean).toBeGreaterThan(8.2)
+  expect(said.map(s => s.what)).toEqual(['good', 'good', 'good', 'good']); expect(r.chain).toBe(4); expect(r.mean).toBeGreaterThan(6.7)
 })
 test('a slide too soon after the last says by how much', () => {
   const { said, r } = listen([[40, 9], [90, 9]], 130)
@@ -59,18 +59,18 @@ test('crouch let go too late, or never', () => {
   const { said } = listen([[40, 26], [140, 50]], 200)
   expect(said.map(s => s.what)).toEqual(['held', 'out']); expect(said[0].by).toBeCloseTo(26 / 60 - L.CLEAN, 1)
 })
-test('after the legs have run empty the chain begins anew', () => {
-  const { said, r } = listen([[40, 9], [120, 9], [120 + 185, 9]], 330)
-  expect(said.map(s => s.what)).toEqual(['good', 'good', 'late']); expect(r.chain).toBe(1); expect(r.best).toBe(2)
+test('a cancel without the jump, or with one too late, breaks the chain', () => {
+  const { said, r } = listen([[40, 9], [124, 9], [208, 9, -1], [292, 9, 20]], 340)
+  expect(said.map(s => s.what)).toEqual(['good', 'good', 'hop', 'hop']); expect(r.chain).toBe(0); expect(r.best).toBe(2)
 })
 
 /** A lap with crouch held so many steps for each slide, or none. */
 function lap(held: number) {
   const r = runner('lap'), { b, drill, step } = r; let down = 0
-  while (!drill.over) { const p = onTrack(b.f(0, P.x), b.f(0, P.z)), to = trackAt(p.s + 2, -0.8); if (held && down <= 0 && b.f(0, P.slide_cd) <= 0 && Math.hypot(b.f(0, P.vx), b.f(0, P.vz)) > 7.2) down = held; step({ keys: L.SPRINT | (down-- > 0 ? L.CROUCH : 0), my: 1, yaw: angle(to.x - b.f(0, P.x), to.z - b.f(0, P.z)) }) }
+  while (!drill.over) { const p = onTrack(b.f(0, P.x), b.f(0, P.z)), to = trackAt(p.s + 2, -0.8); if (held && down <= 0 && b.f(0, P.slide_cd) <= 0 && Math.hypot(b.f(0, P.vx), b.f(0, P.vz)) > L.RUN + 0.5) down = held; step({ keys: L.SPRINT | (down-- > 0 ? L.CROUCH : 0) | (held && down <= -2 && down > -4 ? L.JUMP : 0), my: 1, yaw: angle(to.x - b.f(0, P.x), to.z - b.f(0, P.z)) }) }
   return r
 }
-test('a lap with clean slides is the fast one', () => { const a = lap(9), b = lap(0); expect(a.drill.result!).toBeLessThan(b.drill.result! - 1.5) })
+test('a lap with clean slides is the fast one', () => { const a = lap(9), b = lap(0); expect(a.drill.result!).toBeLessThan(b.drill.result! - 1) })
 
 test('every drill for the eye can be done, and its tape comes to the same', () => {
   for (const c of CARDS.filter(c => c.guns)) {

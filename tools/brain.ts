@@ -23,7 +23,7 @@ export class Brain {
   private seq = 0; private lived = false; private readonly aim: Aim
   // On the way: the next leg, what it has cost so far, and whether one is stuck.
   private leg: Leg = { x: 0, y: 0, z: 0, how: 'there', from: -1, to: -1, left: 0, eye: [0, 0, 0] }; private hard: Leg | null = null; private least = 1e9; private mark = 0; private aimed: P3 = [0, 0, 0]; private again = 0; private wall = 0
-  private hop = -1; private slide = 0; private stuck = 0; private lost = 0; private was: P3 = [0, 0, 0]; private run = 0; private strafe = 1; private flip = 0
+  private hop = -1; private slide = 0; /** Steps until the jump that finishes a slide cancel, 0 for none. */ private snap = 0; private stuck = 0; private lost = 0; private was: P3 = [0, 0, 0]; private run = 0; private strafe = 1; private flip = 0
   // In a fight: whom, since when each of them is in sight, and where to get out of it.
   private prey = -1; private since = 0; private readonly met = new Int32Array(8).fill(-9999); private readonly last = new Int32Array(8).fill(-9999); private pause = 12; private refuge: { stand: number; till: number; from: number } | null = null; private weigh = 0
   // With nobody in sight: where to look, and until when.
@@ -124,9 +124,9 @@ export class Brain {
     if (this.stuck > 60) { this.stuck = 0; this.lost = 40; this.strafe *= -1 }
     if (this.lost > 0) { this.lost--; mx = this.strafe; my = this.lost > 20 ? -1 : 0.4 }
     if (ground && !use && this.slide <= 0 && this.hop < 0) {
-      const ready = f[P.slide_cd] <= 0 && f[P.stun_t] <= 0 && speed > 6.2
-      // Out of breath: a slide that is cancelled at once has the burst back. The better they are, the sooner they see to it.
-      if (ready && this.run > 24 && f[P.burst] < 0.12 && leg.how === 'walk' && away > 1.6 && Math.random() < 0.02 + skill * skill * 0.35) this.slide = Math.random() < 0.92 ? 7 + Math.round((1 - skill) * 5) : 30
+      const ready = f[P.slide_cd] <= 0 && f[P.stun_t] <= 0 && speed > L.RUN + 0.3
+      // On a long way: slide, cancel, jump, on the beat. The better they are, the more often and the cleaner.
+      if (ready && this.run > 24 && leg.how === 'walk' && away > 1.6 && Math.random() < 0.02 + skill * skill * 0.35) { this.slide = Math.random() < 0.92 ? 7 + Math.round((1 - skill) * 5) : 30; if (this.slide < 30 && Math.random() < 0.3 + skill * 0.65) this.snap = this.slide + 1 + Math.round((1 - skill) * 6) }
       // Around the corner on a slide, gun up as it ends, or over the top of a crate.
       else if (ready && wary && this.corner(here, at, leg) && Math.random() < 0.05 + skill * 0.12) this.slide = 8
       else if (ready && fight && near > 6 && near < 20 && f[P.sprint] > 0.5 && Math.random() < 0.05 + skill * 0.12) this.slide = 8
@@ -134,11 +134,12 @@ export class Brain {
       else if (fight && near < 15 && near > 3 && f[P.tired] < 0.2 && Math.random() < 0.002 + skill * 0.006) jump()
     }
     if (this.slide > 0) { this.slide--; keys |= L.CROUCH; keys &= ~L.ADS }
+    if (this.snap > 0 && --this.snap === 0) keys |= L.JUMP
     if (this.hop >= 0) { const h = this.hop++; if (h < 6) keys |= L.JUMP; if (h > 16) this.hop = -1 }
     return this.say(s, keys, mx, my)
   }
   private say(s: Snapshot, keys: number, mx: number, my: number): Command { return { seq: ++this.seq, keys, mx, my, yaw: Math.fround(this.aim.yaw), pitch: Math.fround(this.aim.pitch), view: Math.max(0, s.tick - 3) } }
-  private born(now: number, yaw: number) { this.lived = true; this.aim.face(yaw); this.prey = -1; this.refuge = this.expect = this.throwing = null; this.met.fill(-9999); this.last.fill(-9999); this.weigh = now; this.least = 1e9; this.mark = now; this.hard = null; this.again = 0; this.hop = -1; this.slide = this.stuck = this.lost = this.run = 0 }
+  private born(now: number, yaw: number) { this.lived = true; this.aim.face(yaw); this.prey = -1; this.refuge = this.expect = this.throwing = null; this.met.fill(-9999); this.last.fill(-9999); this.weigh = now; this.least = 1e9; this.mark = now; this.hard = null; this.again = 0; this.hop = -1; this.slide = this.snap = this.stuck = this.lost = this.run = 0 }
 
   /** Whoever is in sight, in front of the eyes, for long enough to have been noticed. The nearest and weakest of them, and not another one every moment. */
   private spot(s: Snapshot, me: Seen, now: number, busy: boolean): Seen | null {
@@ -169,7 +170,7 @@ export class Brain {
     }
     if (this.throwing || carry || order.use || f[P.swap_t] > 0 || f[P.nade_t] > 0 || f[P.tac_t] > 0 || now - this.poked < 80) return
     const eye: V3 = [at[0], at[1] + f[P.height] - 0.2, at[2]], tac = u[P.tacs] ? u[P.tac] : 0
-    if (tac === L.STIM) { if (f[P.hp] < 60 && !prey || f[P.burst] < 0.05 && order.hurry && !prey) this.ready(aimAt(this.aim), L.TAC, 0, now); return }
+    if (tac === L.STIM) { if (f[P.hp] < 60 && !prey) this.ready(aimAt(this.aim), L.TAC, 0, now); return }
     if (prey && near < 14) return
     const to = order.clear, d = to ? flat(to, at) : 99, foe = to && squad.known(260).find(x => flat(x.at, to) < 5), soon = order.how !== 'run'
     if (tac === L.SMOKE && order.smoke && soon) { const d = flat(order.smoke, at); if (d > 7 && d < 27 && Math.random() < 0.12 + skill * 0.2) { const a = lob(g, eye, order.smoke, f[P.vx], f[P.vz]); if (a) { this.ready(a, L.TAC, 0, now); return } } }

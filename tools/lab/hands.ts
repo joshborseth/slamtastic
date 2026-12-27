@@ -6,7 +6,7 @@ import { HOLDS } from '../../client/gfx/hands/holds.ts'
 import type { Item } from '../../client/gfx/hands/items.ts'
 import { Soldier } from '../../client/gfx/soldier.ts'
 import { core } from '../../client/gfx/things.ts'
-import { FLAT_OUT, Gun, GunWords, NEEDLE, THROW } from '../../shared/layout.ts'
+import { Gun, GunWords, NEEDLE, THROW } from '../../shared/layout.ts'
 import { partOf, SCOPE, SIGHT } from '../../shared/kits.ts'
 import { plain, type Look } from '../../shared/look.ts'
 
@@ -26,14 +26,14 @@ export function handsLab(view: View) {
   view.handsOn = true
   /** The state at `t` seconds into a move. */
   function state(what: string, t: number, gun: number, whole: number): HandsState {
-    const s: HandsState = { ...calm, gun, readout: { ammo: 24, mag: 32, hp: 86, clock: 461 - t, yaw: 0.4 } }, k = t / whole, run = (t: number) => { s.speed = s.ahead = 8.5; s.flat = 1; s.sprint = Math.min(FLAT_OUT, t / 0.12) }
+    const s: HandsState = { ...calm, gun, readout: { ammo: 24, mag: 32, hp: 86, clock: 461 - t, yaw: 0.4 } }, k = t / whole, run = (t: number) => { s.speed = s.ahead = 6.5; s.flat = 0; s.sprint = Math.min(1, t / 0.12) }
     if (what === 'reload' || what === 'empty') { s.reload = gun === 5 ? (t / 0.5) % 1 : k <= 1 ? k : -1; s.empty = what === 'empty' }
     else if (what === 'aim') s.ads = Math.min(1, t / 0.23)
     else if (what === 'walk') s.speed = 5.3
     else if (what === 'sprint') { s.speed = 7.3; s.sprint = Math.min(1, t / 0.12) }
     else if (what === 'flat') run(t)
     // Flat out, down, and up out of it, as somebody does it who knows how.
-    else if (what === 'dash') { if (t < 0.6) run(t); else if (t < 0.76) { s.slide = true; s.low = 1; s.speed = 9.8; s.sprint = Math.max(0, FLAT_OUT - (t - 0.6) / 0.12) } else run(t - 0.76) }
+    else if (what === 'dash') { if (t < 0.6) run(t); else if (t < 0.76) { s.slide = true; s.low = 1; s.speed = 8.6; s.sprint = Math.max(0, 1 - (t - 0.6) / 0.12) } else run(t - 0.76) }
     else if (what === 'stun') s.stun = Math.max(0, Math.min(1, (whole - t) * 2))
     else if (what === 'fire') s.shot = t % GAP[gun]
     else if (what === 'aimfire') { s.ads = 1; s.shot = t % GAP[gun] }

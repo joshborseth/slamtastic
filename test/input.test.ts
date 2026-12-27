@@ -8,7 +8,7 @@ let pads: object[] = [], all: object[] = []
 class Field {}
 Object.assign(globalThis, { window: ear, document: { ...ear, pointerLockElement: null }, HTMLInputElement: Field, HTMLTextAreaElement: Field })
 Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => (all.length ? all : pads) }, configurable: true })
-const { buttonFor, cmPerTurn, Input, mouseTurn, padBinds, padTurn, pads: listed, rebind, sensFor, stick } = await import('../client/input.ts'), { Leaps, scale } = await import('../client/input/aim.ts'), { Trigger } = await import('../client/input/pads.ts'), { OWN_LAYOUT } = await import('../client/input/layouts.ts'), { AGAIN, ALWAYS, EITHER, HOP, LEAP, LET_GO, PRESSED, PUSHED, STAND, TWICE } = await import('../client/input/legs.ts'), { callOf } = await import('../client/hud/wheel.ts'), { defaults, settings, sides } = await import('../client/settings.ts')
+const { buttonFor, cmPerTurn, Input, mouseTurn, padBinds, padTurn, pads: listed, rebind, sensFor, stick } = await import('../client/input.ts'), { Leaps, scale } = await import('../client/input/aim.ts'), { Trigger } = await import('../client/input/pads.ts'), { OWN_LAYOUT } = await import('../client/input/layouts.ts'), { ALWAYS, PRESSED } = await import('../client/input/legs.ts'), { callOf } = await import('../client/hud/wheel.ts'), { defaults, settings, sides } = await import('../client/settings.ts')
 
 const input = new Input({} as HTMLElement); input.playing = input.locked = true
 const key = (type: 'keydown' | 'keyup', code: string) => heard[type].forEach(f => f({ code, preventDefault() {} })), down = (c: string) => key('keydown', c), up = (c: string) => key('keyup', c), tap = (c: string) => { down(c); const k = input.keys(true); up(c); return k }
@@ -86,25 +86,27 @@ class Runner {
 /** Steps in a slide for hands that press crouch for so many steps, and again after so many more. */
 const slide = (held: number, again = 0) => { const r = new Runner(); down('KeyW'); down('ShiftLeft'); r.go(3); down('KeyC'); let n = r.go(held); up('KeyC'); if (again) { n += r.go(again); down('KeyC'); n += r.go(2); up('KeyC') } n += r.go(50); return { n, r } }
 const WHOLE = Math.round(K.SLIDE / K.DT)
-test('a tap slides all the way, a second tap or letting go of a hold cancels, and one runs on', () => {
-  expect(slide(3).n).toBeGreaterThanOrEqual(WHOLE - 1); expect(slide(3, 9).n).toBeWithin(10, 15); expect(slide(14).n).toBeWithin(13, 17)
+test('a tap slides all the way, a second tap cancels, letting go of a hold does not, and one runs on', () => {
+  expect(slide(3).n).toBeGreaterThanOrEqual(WHOLE - 1); expect(slide(3, 9).n).toBeWithin(10, 15); expect(slide(14).n).toBeGreaterThanOrEqual(WHOLE - 1)
   for (const { r } of [slide(3), slide(3, 9), slide(14)]) expect(r.last & (K.SPRINT | K.CROUCH)).toBe(K.SPRINT)
   // Held all the way through it one stays down, for as long as crouch is held or until it is pressed again.
   const { r } = slide(48); expect(r.last & K.CROUCH).toBeTruthy(); expect(tap('KeyC') & K.CROUCH).toBe(0)
 })
-test('every other way a hand may have learnt to cancel works too', () => {
-  settings.slideEnd = LET_GO; expect(slide(2).n).toBeWithin(5, 9); expect(slide(20).n).toBeWithin(19, 23); expect(slide(1).n).toBeWithin(5, 9)
-  settings.slideEnd = AGAIN; expect(slide(20).n).toBeGreaterThanOrEqual(WHOLE - 1); expect(slide(3, 9).n).toBeWithin(10, 15)
-  // Crouch, crouch, jump: the jump is part of the cancel and does not leave the floor. Later it does.
-  settings.slideEnd = HOP; let { r } = slide(3, 6); input.keys(false); r = new Runner(); down('KeyW'); down('ShiftLeft'); r.go(2)
-  for (const c of ['KeyC', 'KeyC', 'Space']) { down(c); r.go(3); up(c); r.go(3) } expect(r.keys.some(k => k & K.JUMP)).toBe(false); expect(input.body.sliding).toBe(false); r.go(20); expect(r.last & K.SPRINT).toBeTruthy(); down('Space'); r.go(1); up('Space'); expect(r.last & K.JUMP).toBeTruthy()
-  // Crouch, jump: the jump ends the slide on the ground, or carries it into the air.
-  for (const [how, flies] of [[STAND, false], [LEAP, true]] as const) { input.keys(false); Object.assign(settings, { slideEnd: EITHER, slideJump: how }); r = new Runner(); down('KeyW'); down('ShiftLeft'); r.go(2); down('KeyC'); r.go(3); up('KeyC'); r.go(6); down('Space'); r.go(3); up('Space'); r.go(6); expect(r.keys.some(k => k & K.JUMP)).toBe(flies); expect(input.body.sliding).toBe(false) }
+test('crouch, crouch, jump: the jump goes to the rules, which finish the cancel with it, and a jump in a slide goes to them too', () => {
+  let r = new Runner(); down('KeyW'); down('ShiftLeft'); r.go(2)
+  const at: number[] = []; for (const c of ['KeyC', 'KeyC', 'Space']) { down(c); at.push(r.keys.length); r.go(3); up(c); r.go(3) }
+  expect(input.body.sliding).toBe(false); expect(r.keys[at[2]] & K.JUMP).toBeTruthy(); expect(r.keys[at[2]] & K.CROUCH).toBe(0)
+  input.keys(false); r = new Runner(); down('KeyW'); down('ShiftLeft'); r.go(2); down('KeyC'); r.go(3); up('KeyC'); r.go(6); down('Space'); r.go(3); up('Space'); r.go(6); expect(r.keys.some(k => k & K.JUMP)).toBe(true)
+  // As quick as a hand goes, before the slide can be broken off: the jump waits for the cancel, and is not a leap out of the slide.
+  input.keys(false); r = new Runner(); down('KeyW'); down('ShiftLeft'); r.go(2); const from = r.keys.length
+  for (const c of ['KeyC', 'KeyC', 'Space']) { down(c); r.go(1); up(c); r.go(1) }
+  r.go(8); const first = r.keys.findIndex((k, i) => i >= from && !!(k & K.JUMP))
+  expect(first).toBeGreaterThanOrEqual(from + Math.round(K.COMMIT / K.DT)); expect(r.keys.filter((k, i) => i > from && k & K.JUMP).length).toBe(1)
 })
 test('a press just before the floor still slides, two of them are a slide and its cancel, and right after a cancel the next one slides again', () => {
   const r = new Runner(8.5, false); down('KeyW'); down('ShiftLeft'); r.go(2); tapped('KeyC', r); r.go(6); expect(input.body.sliding).toBe(false); r.grounded = true; expect(r.go(45)).toBeGreaterThan(WHOLE - 3)
   input.keys(false); const q = new Runner(8.5, false); down('KeyW'); down('ShiftLeft'); q.go(2); tapped('KeyC', q); tapped('KeyC', q); q.grounded = true; expect(q.go(45)).toBeWithin(5, 9)
-  settings.slideEnd = LET_GO; input.keys(false); const p = new Runner(); down('KeyW'); down('ShiftLeft'); p.go(2); down('KeyC'); p.go(8); up('KeyC'); p.go(12); settings.slideEnd = EITHER; tapped('KeyC', p); expect(input.body.sliding).toBe(true); expect(p.go(60)).toBeGreaterThan(WHOLE - 6)
+  input.keys(false); const p = new Runner(); down('KeyW'); down('ShiftLeft'); p.go(2); tapped('KeyC', p); p.go(4); tapped('KeyC', p); p.go(12); tapped('KeyC', p); expect(input.body.sliding).toBe(true); expect(p.go(60)).toBeGreaterThan(WHOLE - 6)
 })
 const tapped = (c: string, r: Runner) => { down(c); r.go(2); up(c); r.go(2) }
 test('a press of crouch as a run begins, or high up in a jump, becomes the slide it was meant to be', () => {
@@ -121,12 +123,10 @@ test('below a run crouch crouches, a jump gets one up first, and landing with it
   settings.standFirst = false; tap('KeyC'); expect(tap('Space') & K.JUMP).toBeTruthy(); expect(input.keys(true) & K.CROUCH).toBe(0)
   Object.assign(input.body, { grounded: false, speed: 3 }); down('KeyC'); for (let n = 0; n < 30; n++) expect(input.keys(true) & K.CROUCH).toBeTruthy(); input.body.grounded = true; expect(input.keys(true) & K.CROUCH).toBeTruthy(); expect(input.keys(true) & K.CROUCH).toBeTruthy(); up('KeyC')
 })
-test('a tactical sprint comes by itself, with a second press, or while sprint is held', () => {
-  const easy = () => (input.keys(true) & K.EASY) !== 0, run = () => { const k = input.keys(true); return !!(k & K.SPRINT) && !(k & K.EASY) }
-  down('KeyW'); down('ShiftLeft'); expect(run()).toBe(true); up('ShiftLeft')
-  settings.tacSprint = TWICE; input.keys(false); down('ShiftLeft'); expect(easy()).toBe(true); up('ShiftLeft'); input.keys(true); down('ShiftLeft'); expect(run()).toBe(true); expect(run()).toBe(true); mouse('mousedown'); input.keys(true); mouse('mouseup'); expect(easy()).toBe(true); up('ShiftLeft')
-  settings.sprint = ALWAYS; input.keys(false); expect(easy()).toBe(true); tap('ShiftLeft'); expect(run()).toBe(true); up('KeyW'); input.keys(true); down('KeyW'); expect(easy()).toBe(true)
-  settings.tacSprint = PUSHED; input.keys(false); expect(easy()).toBe(true); down('ShiftLeft'); expect(run()).toBe(true); up('ShiftLeft'); expect(easy()).toBe(true); up('KeyW')
+test('a sprint is held, or always on, and stops for a shot', () => {
+  const run = () => !!(input.keys(true) & K.SPRINT)
+  down('KeyW'); down('ShiftLeft'); expect(run()).toBe(true); up('ShiftLeft'); expect(run()).toBe(false)
+  settings.sprint = ALWAYS; input.keys(false); expect(run()).toBe(true); up('KeyW'); expect(run()).toBe(false); down('KeyW'); expect(run()).toBe(true)
 })
 test('two keys do the same, a wheel is a key, and each gun has one of its own', () => {
   settings.keys2.melee = 'KeyX'; expect(tap('KeyX') & K.MELEE).toBeTruthy(); expect(tap('KeyV') & K.MELEE).toBeTruthy()

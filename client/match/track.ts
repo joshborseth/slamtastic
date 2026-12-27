@@ -1,6 +1,5 @@
 /** The track of the Range: a running surface with a strip of lights along its middle. The lights show our speed as we go over them, where a slide began and what became of it, and ahead of us the stretch in which the next one keeps the pace. */
 import * as THREE from 'three'
-import * as L from '../../shared/layout.ts'
 import type { Beat, Said } from '../../shared/practice/rhythm.ts'
 import { LAP, onTrack, TRACK, trackAt } from '../../shared/practice/yard.ts'
 import { shared, surface } from '../gfx/materials.ts'
@@ -8,8 +7,10 @@ import { shared, surface } from '../gfx/materials.ts'
 const CELL = 0.25, CELLS = Math.floor(LAP / CELL), STEPS = 420, WIDE = TRACK.half
 /** What lies in a cell besides the speed. */
 const MARK = { slide: 1, good: 2, early: 3, held: 4 } as const
-/** Metres a second at the foot and at the top of the graph. */
-const LOW = 5.2, HIGH = 9.6
+/** Metres a second at the foot and at the top of the graph, and of a sprint and of slides in rhythm. */
+const LOW = 4.6, HIGH = 8.6, SPRINT = 6.5, PACE = 7
+/** Seconds after the wait in which the next slide is still on the beat. */
+const WINDOW = 1.15
 
 /** The texture is that of asphalt, dark and grey: so much paler is rubber. */
 const PALE = 2.6
@@ -60,7 +61,7 @@ export class Strip {
           vec2 dot2 = abs( fract( vec2( s, off ) * 16.0 ) - 0.5 ); float led = smoothstep( 0.48, 0.3, max( dot2.x, dot2.y ) ); led = mix( led, 0.62, smoothstep( 5.0, 16.0, vFar ) );
           float v = mix( here.r, abs( next.b - here.b ) < 2.0 ? next.r : here.r, k ), high = clamp( ( v - ${LOW.toFixed(1)} ) / ${(HIGH - LOW).toFixed(1)}, 0.0, 1.0 ), up = 0.5 - off, bar = step( up, high ) * step( 0.0, up );
           vec3 light = pace( v ) * ( bar * ( 0.32 + 0.9 * smoothstep( high - 0.16, high, up ) ) + line( up - high, 0.025 ) * 2.6 ) * on;
-          light += vec3( 0.2, 0.24, 0.27 ) * ( line( up - ${((7.3 - LOW) / (HIGH - LOW)).toFixed(3)}, 0.008 ) * step( 0.5, fract( s * 1.0 ) ) + line( up - ${((8.47 - LOW) / (HIGH - LOW)).toFixed(3)}, 0.008 ) );
+          light += vec3( 0.2, 0.24, 0.27 ) * ( line( up - ${((SPRINT - LOW) / (HIGH - LOW)).toFixed(3)}, 0.008 ) * step( 0.5, fract( s * 1.0 ) ) + line( up - ${((PACE - LOW) / (HIGH - LOW)).toFixed(3)}, 0.008 ) );
           c += light * led * panel * 1.5;
           // Where a slide began, and what became of it: across the whole lane.
           float what = here.g; vec3 tint = what < 1.5 ? vec3( 0.8 ) : what < 2.5 ? vec3( 1.0, 0.72, 0.05 ) : vec3( 1.0, 0.13, 0.03 );
@@ -80,16 +81,16 @@ export class Strip {
     const cell = Math.floor(at.s / CELL) % CELLS, from = this.last < 0 || (cell - this.last + CELLS) % CELLS > 6 ? cell : (this.last + 1) % CELLS
     // A new pass wipes out what the last one wrote.
     if (cell !== this.last) for (let i = from; ; i = (i + 1) % CELLS) { this.put(i, speed, 0, now); if (i === cell) break }
-    if (said !== undefined) this.cells[cell * 4 + 1] = said === null ? MARK.slide : said.what === 'good' || said.what === 'late' ? MARK.good : said.what === 'early' ? MARK.early : MARK.held
+    if (said !== undefined) this.cells[cell * 4 + 1] = said === null ? MARK.slide : said.what === 'good' ? MARK.good : said.what === 'early' ? MARK.early : MARK.held
     this.last = cell; this.fresh = true; return true
   }
   private put(i: number, speed: number, mark: number, now: number) { const o = i * 4, c = this.cells; c[o] = speed; c[o + 1] = mark; c[o + 2] = now; c[o + 3] = 0 }
-  /** Before each picture: where we are, and how far ahead the next good slide lies. `rest` is what is left of the wait, `legs` of the run at full tilt, in seconds. */
-  frame(x: number, z: number, now: number, beat: Beat, speed: number, rest: number, legs: number, dt: number) {
+  /** Before each picture: where we are, and how far ahead the next good slide lies. `rest` is what is left of the wait, in seconds. */
+  frame(x: number, z: number, now: number, beat: Beat, speed: number, rest: number, dt: number) {
     const u = this.mesh.material.uniforms; u.uNow.value = now; if (this.fresh) { this.map.needsUpdate = true; this.fresh = false }
-    const at = onTrack(x, z), on = Math.abs(at.off) < WIDE + 0.4 && (beat === 'slide' || beat === 'rest' || beat === 'go'); u.uHere.value = at.s
+    const at = onTrack(x, z), on = Math.abs(at.off) < WIDE + 0.4 && (beat === 'slide' || beat === 'snap' || beat === 'rest' || beat === 'go'); u.uHere.value = at.s
     u.uGo.value += ((on ? 1 : 0) - u.uGo.value) * (1 - Math.exp(-dt * 10)); u.uHot.value = beat === 'go' ? 1 : 0
-    if (on) { const pace = Math.max(speed, 8.2); u.uFrom.value = rest * pace; u.uTill.value = (rest > 0 ? Math.max(rest + 0.6, L.BURST + 0.25) : legs) * pace }
+    if (on) { const pace = Math.max(speed, 7); u.uFrom.value = rest * pace; u.uTill.value = (rest + WINDOW) * pace }
   }
   wipe() { for (let i = 0; i < CELLS; i++) this.cells[i * 4 + 2] = -999; this.fresh = true; this.last = -1 }
   dispose() { this.group.removeFromParent(); this.floor.geometry.dispose(); (this.floor.material as THREE.Material).dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.map.dispose() }

@@ -96,7 +96,6 @@ pub fn hands(mut p: Player, c: Cmd, id: u32, mut ev: [Event], mut log: [u32]) ->
         p.tac_t = next
         if now && p.tac == STIM {
             p.stim_t = 1.0
-            p.burst = 1.0
             p.tired = 0.0
             p.stun_t = 0.0
             say(mut ev, mut log, at(E_STIM, id, 0, 0, p.x, p.y, p.z))
