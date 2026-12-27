@@ -38,7 +38,7 @@ export const defaults = {
   hudSize: 1, hudFade: 1, hudEdge: 0, mapTurns: true, cross: '',
   /** The mark in open sights, by its place in `DOTS` (client/gfx/gunglass.ts), and the colour of all marks. */
   dot: 0, dotColour: '#2fe6ff',
-  volume: 0.8, effects: 1, marks: 1, ambient: 1, music: 0.45, /** Which theme plays in the menus: client/sound/score.ts. */ menuMusic: 0, voice: 0.9, headphones: true, /** Steps forward, scenery back. */ competitive: true, /** Both ears the same, the announcer in words, and marks for what can be heard. */ mono: false, subtitles: false, cues: false,
+  volume: 0.8, effects: 1, marks: 1, ambient: 1, music: 0.45, voice: 0.9, headphones: true, /** Steps forward, scenery back. */ competitive: true, /** Both ears the same, the announcer in words, and marks for what can be heard. */ mono: false, subtitles: false, cues: false,
 }
 export type Settings = typeof defaults
 const SLOT = 'slamtastic'
