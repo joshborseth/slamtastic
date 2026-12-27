@@ -11,9 +11,11 @@
 <style>
 .stage { background-image: url(img/bg-home-empty.webp) }
 /* The name of what you're looking at, huge, between the room and your soldier. */
-.word { position: absolute; left: 668px; top: 300px; width: 1240px; animation: drift 14s ease-in-out infinite alternate }
-.word .giant { font-size: 330px; letter-spacing: .01em; color: transparent; -webkit-text-stroke: 2px rgba(255, 255, 255, .42);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 225, 26, .38) 100%); -webkit-background-clip: text; background-clip: text }
+.word { position: absolute; left: 656px; top: 290px; width: 1300px; animation: drift 14s ease-in-out infinite alternate }
+.word .giant { font-size: 262px; color: var(--accent); text-shadow: 0 30px 80px rgba(0, 0, 0, .35) }
+/* A hard shadow copy of the word, offset, in steel: gives it depth without blur. */
+.word .giant::before { content: attr(data-t); position: absolute; left: 10px; top: 10px; z-index: -1; color: transparent; -webkit-text-stroke: 2px rgba(255, 225, 26, .5) }
+.word .giant { position: relative }
 .word .over { display: flex; gap: 18px; align-items: center; margin: 0 0 18px 8px }
 .word .over .strip { width: 64px }
 .dim { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 64% 55%, rgba(0, 0, 0, 0), rgba(0, 0, 0, .35)) }
@@ -89,7 +91,7 @@
 .form .w { background: rgba(95, 224, 138, .2); color: var(--good) } .form .l { background: rgba(255, 74, 51, .18); color: #ff7a66 }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px }
 .stats div + div { border-left: 1px solid var(--line); padding-left: 18px }
-.stats b { display: block; font: 800 32px/1 var(--f); font-stretch: 68%; margin-top: 8px }
+.stats b { display: block; font: 800 32px/1 var(--fd); font-stretch: 75%; margin-top: 8px }
 .maps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 12px }
 .maps figure { position: relative; height: 70px; background: center / cover; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); filter: saturate(.85) }
 .maps figure::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, .85), rgba(0, 0, 0, 0) 75%) }
@@ -119,7 +121,7 @@
   <div class="dim"></div>
   <div class="word">
     <div class="over"><span class="strip"></span><span class="label" style="color:var(--ink)">Season 01 · 4v4 · Ranked</span></div>
-    <div class="giant">Ranked</div>
+    <div class="giant" data-t="Ranked">Ranked</div>
   </div>
   <img class="soldier" src="img/soldier.webp" alt="">
   <div class="scrim"></div>

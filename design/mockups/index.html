@@ -20,7 +20,7 @@ p.body { max-width: 760px; margin-bottom: 10px }
 .shot iframe { width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none }
 .shot .frame { width: 100%; aspect-ratio: 16 / 9; overflow: hidden }
 .shot .cap { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px }
-.shot .cap b { font: 700 22px/1 var(--f); font-stretch: 75%; text-transform: uppercase }
+.shot .cap b { font: 700 22px/1 var(--fd); font-stretch: 75%; text-transform: uppercase }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px }
 .sw { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden }
 .sw i { display: block; height: 64px; background: var(--c) }
@@ -57,19 +57,30 @@ ul.body a { color: var(--accent); text-underline-offset: 3px }
 
   <h2 class="title">The rules</h2>
   <ul class="body">
-    <li><b>One font family.</b> Archivo, which the game already ships. Narrow and heavy for titles and numbers, wide and spaced for small labels, normal for reading. The slanted Anybody headings go away, and with them the N and M that read as "IN" and "IM". The logo stays as it is.</li>
+    <li><b>Three fonts, three jobs.</b> Hubot Sans, narrow and heavy, for titles, giant words and numbers. Chakra Petch for labels, names, buttons and reading. Martian Mono for serials and data. Archivo and the slanted Anybody headings go away, and with them the N and M that read as "IN" and "IM". The logo stays as it is.</li>
     <li><b>Words never lean.</b> Type stays upright. Shapes may be cut on an angle (the plate corners, the pips, the seam on the versus screen), but no skewed slabs or slashes through words.</li>
     <li><b>Plates have one cut corner.</b> Top right, and bottom left on big plates. Panels are dark steel with a fine light edge, not rounded cards.</li>
     <li><b>Chevrons and hazard stripes are for action and danger.</b> Yellow chevrons mark "go" (Find match, points earned, the mode line on the versus screen). Hazard stripes mark a warning or a section heading; red ones only for the bomb.</li>
     <li><b>Instruments, not decoration.</b> Ticks show amounts you can count: the bullets in the magazine, the health cells, the climb to the next division, the compass. Serial-style small text carries the quiet details (build, region, match number).</li>
     <li><b>Team colour is light.</b> Blue and red show up as thin glowing strips and team names, never as big flat fills, except on the versus screen where each team owns half.</li>
-    <li><b>Giant type sits behind the subject.</b> The mode name on Home sits behind the soldier; the leading team's name sits under the scoreboard. It is outlined and faint so it never competes with what you read.</li>
+    <li><b>Giant type sits behind the subject.</b> The chosen mode's name sits behind the soldier on Home, solid yellow like a poster, sized so the whole word clears the side panel. The leading team's name sits under the scoreboard, outlined and faint, so it never competes with the numbers.</li>
     <li><b>A little film.</b> Fine grain and corner registration marks over menu screens, never over the match HUD except the board. Panels rise and slide in on entry; motion is off when the system asks for reduced motion.</li>
     <li><b>Yellow means "this one" or "now".</b> It marks the selection, the active tab, what's new, and points just earned. Everything else is white text on dark glass.</li>
     <li><b>The same highlight everywhere.</b> The chosen row turns white with dark text and a yellow edge, whether you use a mouse, keyboard or controller.</li>
     <li><b>Words never sit straight on the 3D scene.</b> Menu text gets a dark gradient where it sits, or a glass panel. HUD text gets a shadow, and gets a backing only when the scene behind it can be bright.</li>
     <li><b>The HUD stays in the corners.</b> Map, score and objective top left; kill feed top right; you bottom left; your gun bottom right. The middle stays clear for the crosshair, hit markers, points and big moments like a bomb plant.</li>
     <li><b>One scoreboard.</b> The Tab board and the pause menu show the same table, in the same column order, with the same team names.</li>
+  </ul>
+
+  <h2 class="title">Choosing the fonts</h2>
+  <p class="body">Call of Duty's own typeface, Hitmarker, is custom and owned by Activision, so it was never an option, and we wouldn't want to look like a copy anyway. Its idea is right, though: a narrow, geometric, military-feeling face. We set the same screen in ten open-licence pairings and kept the sharpest. Six of them are below.</p>
+  <img src="img/font-trials.jpg" alt="The same screen set in six font pairings" style="width:100%;margin:18px 0 14px;border:1px solid var(--line)">
+  <ul class="body">
+    <li><b><a href="https://github.com/github/hubot-sans">Hubot Sans</a></b> (GitHub). Mechanical and crisp, with a width range from narrow to wide and weights up to black. At its narrowest and heaviest it makes the giant words and big numbers. Its zero has a bar through it that reads as an 8 on a timer, so the digits come from its sibling <a href="https://github.com/github/mona-sans">Mona Sans</a>, which has the same shape and width. Together they are "Slam Display".</li>
+    <li><b><a href="https://github.com/m4rc1e/Chakra-Petch">Chakra Petch</a></b> (Cadson Demak). Its letters have cut corners, the same cut as our plates, so the labels belong to the panels they sit on. It stays readable at 11 to 15 pixels, which the HUD needs.</li>
+    <li><b><a href="https://github.com/evilmartians/mono">Martian Mono</a></b> (Evil Martians). Monospace for the stamped serials, match numbers and build numbers, like text on a crate.</li>
+    <li>Turned down: Archivo (what we had; clean but plain), Big Shoulders (its N has a thin diagonal that reads oddly, the same problem as Anybody's), Saira and Teko (competent but look like every esports template), Chakra Petch alone (too wide for giant words).</li>
+    <li>All of them are under the SIL Open Font License: free to ship in the game, including commercially. The licence texts are in <code>fonts/LICENSE.txt</code>.</li>
   </ul>
 
   <h2 class="title">Colours</h2>
@@ -86,11 +97,12 @@ ul.body a { color: var(--accent); text-underline-offset: 3px }
 
   <h2 class="title">Type</h2>
   <div class="spec">
-    <div><span class="label">Title, 750 narrow</span><span class="title" style="font-size:56px">Ranked play</span></div>
-    <div><span class="label">Number, 800 narrow</span><span class="title num" style="font-size:56px">24 / 32 · 7,840</span></div>
-    <div><span class="label">Label, 600 wide</span><span class="label" style="color:var(--ink)">Map pool · Season 1 · 35 playing</span></div>
-    <div><span class="label">Name, 600</span><span class="name">Halloran · Vasquez · Okafor</span></div>
-    <div><span class="label">Body, 400</span><span class="body">Hardpoint, Search and Destroy, Control and Overload on six maps. Your five placement matches decide your division.</span></div>
+    <div><span class="label">Title · Hubot Sans 850, narrow</span><span class="title" style="font-size:56px">Ranked play</span></div>
+    <div><span class="label">Number · Hubot Sans 850</span><span class="title num" style="font-size:56px">24 / 32 · 7,840</span></div>
+    <div><span class="label">Label · Chakra Petch 600, spaced</span><span class="label" style="color:var(--ink)">Map pool · Season 1 · 35 playing</span></div>
+    <div><span class="label">Name · Chakra Petch 600</span><span class="name">Halloran · Vasquez · Okafor</span></div>
+    <div><span class="label">Body · Chakra Petch 500</span><span class="body">Hardpoint, Search and Destroy, Control and Overload on six maps. Your five placement matches decide your division.</span></div>
+    <div><span class="label">Serial · Martian Mono 500</span><span class="serial" style="color:var(--ink-2);font-size:12px">SLM-04 / OPS · Match 48213 · Build 0.9</span></div>
   </div>
 
   <h2 class="title">Pieces</h2>
@@ -116,12 +128,14 @@ ul.body a { color: var(--accent); text-underline-offset: 3px }
     <li><a href="https://www.callofduty.com/blog/2024/10/call-of-duty-black-ops-6-user-interface-UI-features-ultimate-guide">Black Ops 6 user interface guide</a> and the <a href="https://www.callofduty.com/blog/2025/10/call-of-duty-black-ops-7-multiplayer-reveal">Black Ops 7 multiplayer reveal</a>. One hot accent colour on near-black, stamped "classified" details, menus that stay a list.</li>
     <li>PC Gamer on <a href="https://www.pcgamer.com/games/fps/battlefield-6s-netflix-ui-has-already-been-rejected-and-redesigned-by-players-and-im-on-board">the Battlefield 6 "Netflix UI"</a> and <a href="https://www.pcgamer.com/players-are-so-sick-of-modern-warfare-2s-ui-that-theyre-dreaming-up-alternatives">Modern Warfare II's menus</a>. Players dislike menus made of big tiles; a vertical list you can read at a glance is what they asked for. That is why Home stays a list.</li>
   </ul>
+  <p class="body">Typeface research: <a href="https://brand.callofduty.com/typography/typeface">Call of Duty's Hitmarker typeface page</a> and <a href="https://www.designweek.co.uk/issues/11-december-15-december-2023/koto-call-of-duty/">Design Week on Koto's Call of Duty brand</a>.</p>
   <p class="body">Nothing is copied from these: no fonts, logos, layouts or art from them are used. They set the bar; the field kit look is Slamtastic's own.</p>
 
   <h2 class="title">Building it in the game</h2>
   <ul class="body">
     <li>The menus are web pages (<code>client/*.css</code>, <code>client/ui</code>). The colours, type and pieces above become one stylesheet, and every page is redone with them.</li>
     <li>The match HUD isn't a web page: <code>client/hud/ink.ts</code> draws it with the game's own renderer to keep frames steady. The HUD design moves over by changing those drawing parts (<code>top.ts</code>, <code>radar.ts</code>, <code>ticker.ts</code>, <code>body.ts</code>, <code>board.ts</code>) and the letters they use, not CSS.</li>
+    <li>New fonts in the game: the files go in <code>public/font</code> in place of Archivo, Anybody and Barlow. The match HUD draws its own letters from signed-distance atlases, so those atlases are rebuilt from Hubot Sans and Chakra Petch.</li>
     <li>The giant word behind the soldier on Home is a web page trick here. In the game the soldier is 3D, so the word becomes a flat plane in the menu scene, placed between the backdrop and the soldier.</li>
     <li>The versus screen is new. It would show for a few seconds after a ranked match is found, while the map loads.</li>
     <li>Found while capturing: the minimap fills only part of its box. That gets fixed as part of the HUD work.</li>

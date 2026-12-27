@@ -2,8 +2,17 @@
    Modern COD layout (vertical lists, corners, clean HUD) with a look of our own:
    plates with a cut corner, chevrons and hazard stripes in the game's yellow, tick rulers,
    stencil-like labels with serials, light strips in the team colours, giant narrow type behind the soldier.
-   One family (Archivo, already shipped in public/font), upright. */
-@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap");
+   Three open fonts, all upright: Hubot Sans for titles and numbers (narrow and heavy, digits from Mona Sans),
+   Chakra Petch for labels, names and reading (its corners are cut like the plates),
+   Martian Mono for serials and data. All SIL Open Font License, see fonts/LICENSE.txt. */
+/* "Slam Display" is Hubot Sans with the digits of its sibling Mona Sans: Hubot's zero has a bar
+   through it that reads as an 8 on a timer. Both files are the unmodified upstream fonts. */
+@font-face { font-family: "Slam Display"; src: url(fonts/hubot-sans.ttf) format("truetype"); font-weight: 200 900; font-stretch: 75% 125%; font-display: block }
+@font-face { font-family: "Slam Display"; src: url(fonts/mona-sans.ttf) format("truetype"); font-weight: 200 900; font-stretch: 75% 125%; font-display: block; unicode-range: U+0030-0039 }
+@font-face { font-family: "Chakra Petch"; src: url(fonts/chakra-petch-500.woff2) format("woff2"); font-weight: 400 549; font-display: block }
+@font-face { font-family: "Chakra Petch"; src: url(fonts/chakra-petch-600.woff2) format("woff2"); font-weight: 550 649; font-display: block }
+@font-face { font-family: "Chakra Petch"; src: url(fonts/chakra-petch-700.woff2) format("woff2"); font-weight: 650 900; font-display: block }
+@font-face { font-family: "Martian Mono"; src: url(fonts/martian-mono.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 112.5%; font-display: block }
 
 :root {
   /* Surfaces */
@@ -30,7 +39,9 @@
   /* Shape */
   --cut: 12px;
   --r: 2px;
-  --f: "Archivo", system-ui, sans-serif;
+  --f: "Chakra Petch", system-ui, sans-serif;
+  --fd: "Slam Display", "Chakra Petch", sans-serif;
+  --fm: "Martian Mono", ui-monospace, monospace;
   --quick: .16s cubic-bezier(.2, .8, .2, 1);
 }
 
@@ -40,13 +51,13 @@ img { display: block }
 .num { font-variant-numeric: tabular-nums }
 
 /* ---- Type ---- */
-.label { font-weight: 600; font-size: 12px; line-height: 1; font-stretch: 125%; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-2) }
-.title { font-weight: 780; font-stretch: 70%; text-transform: uppercase; letter-spacing: .005em; line-height: .92 }
-.giant { font-weight: 900; font-stretch: 62%; text-transform: uppercase; line-height: .78; letter-spacing: -.01em }
-.body { font-weight: 400; font-size: 15px; line-height: 1.4; color: var(--ink-2) }
-.name { font-weight: 600; font-size: 17px; font-stretch: 92% }
+.label { font-family: var(--f); font-stretch: 100%; font-weight: 600; font-size: 12.5px; line-height: 1; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2) }
+.title { font-family: var(--fd); font-weight: 850; font-stretch: 75%; text-transform: uppercase; letter-spacing: 0; line-height: .9 }
+.giant { font-family: var(--fd); font-weight: 900; font-stretch: 75%; text-transform: uppercase; line-height: .76; letter-spacing: -.025em }
+.body { font-family: var(--f); font-weight: 500; font-size: 15px; line-height: 1.4; color: var(--ink-2) }
+.name { font-family: var(--f); font-weight: 600; font-size: 17px }
 /* A serial, like stencilled on a crate: "SLM-04 / S1 / 4V4". */
-.serial { font: 600 10px/1 var(--f); font-stretch: 125%; letter-spacing: .26em; text-transform: uppercase; color: var(--ink-3); font-variant-numeric: tabular-nums }
+.serial { font: 500 10px/1 var(--fm); font-stretch: 87.5%; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); font-variant-numeric: tabular-nums }
 
 /* ---- Plates: panels with one corner cut, top right and bottom left ---- */
 .plate { position: relative; background: var(--steel); backdrop-filter: blur(14px) saturate(1.15);
