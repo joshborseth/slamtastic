@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { hole } from '../client/gfx/gunskin.ts'
 import { FOE, FRIEND } from '../client/gfx/sides.ts'
+import { IRONS, ironShapes } from '../client/gfx/irons.ts'
 import { SIGHTS, widened } from '../client/gfx/widen.ts'
 import { Feel } from '../client/match/feel.ts'
 import { spotOf, V } from '../client/match/util.ts'
@@ -79,4 +80,18 @@ test('ten slides cancelled in a row never make anybody seasick, and whoever want
     expect(flips).toBeLessThanOrEqual(much ? 22 : 0)
   }
   settings.bob = settings.shake = 1
+})
+
+test('Iron sights line up: the top of the post, the middle of the ring and the top of the notch are on one line, and the ring is open', () => {
+  for (const [gun, i] of Object.entries(IRONS)) {
+    const { ironRear, ironFront } = ironShapes(i), at = (g: THREE.BufferGeometry) => { const p = g.attributes.position; return Array.from({ length: p.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(p, k)) }
+    // What stands in the middle of the front sight reaches the line and no higher; a bead sits on it with its middle.
+    const middle = at(ironFront).filter(v => Math.abs(v.x) < 0.0016 && Math.abs(v.z - i.front.z) < 0.003), top = Math.max(...middle.map(v => v.y))
+    expect(top - i.line, gun).toBeCloseTo(i.front.kind === 'bead' ? 0.0024 : 0, 4)
+    const rear = at(ironRear).filter(v => Math.abs(v.z - i.rear.z) < 0.0035)
+    if (i.rear.kind === 'ring') expect(Math.min(...rear.map(v => Math.hypot(v.x, v.y - i.line))), gun).toBeGreaterThan(0.003)
+    else { expect(Math.max(...rear.map(v => v.y)), gun).toBeCloseTo(i.line, 5); expect(rear.some(v => Math.abs(v.x) < 0.0015 && v.y > i.line - 0.0025), gun).toBe(false) }
+    // The rear sight is nearer to the eye than the front one.
+    expect(i.rear.z, gun).toBeGreaterThan(i.front.z + 0.1)
+  }
 })
