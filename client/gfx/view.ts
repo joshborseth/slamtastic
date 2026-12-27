@@ -8,12 +8,16 @@ import { compose, Lens, glassReady } from './lens.ts'
 import { setAnisotropy, shared } from './materials.ts'
 import { Motion, WAY } from './motion.ts'
 import { asset } from '../file.ts'
-import { byProgram, mendNumbers } from './numbers.ts'
+import { byMaterial, byProgram, mendNumbers } from './numbers.ts'
 import { Pace } from './pace.ts'
 import { compile, compiled, HELD, linked, Painter, probeTargets, Stage } from './passes.ts'
+import type { Pack } from './pack.ts'
+import { quick, type Quick } from './quick.ts'
 import { Shade } from './shade.ts'
 import { sheets } from './soldier/sheets.ts'
 import { press } from './squeeze.ts'
+import { settings } from '../settings.ts'
+import { walk } from './walk.ts'
 import type { World } from './world.ts'
 
 export type Quality = 'competitive' | 'balanced' | 'cinematic'
@@ -32,9 +36,9 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(75, 1, 0.06, 900)
   /** Sees only what the player holds, with a longer lens so it does not stretch. */
   readonly near = new THREE.PerspectiveCamera(56, 1, 0.01, 12)
-  /** What the eyes feel, each from 0 to 1. `dying` is being close to it, `gone` is being dead, `slow` is slow motion, `cine` a filmed moment, `aim` looking down the sights,
+  /** What the eyes feel, each from 0 to 1. `dying` is being close to it, `gone` is being dead, `dazed` a stun, `slow` is slow motion, `cine` a filmed moment, `aim` looking down the sights,
    *  `water` having the head under it, `drops` rain on the lens. `focus` is how many metres away things are sharp when the rest should be soft, 0 is everything. */
-  readonly look = { hurt: 0, dying: 0, flash: 0, exposure: 1, dark: 0, blur: 0, gone: 0, slow: 0, cine: 0, aim: 0, water: 0, drops: 0, focus: 0 }
+  readonly look = { hurt: 0, dying: 0, flash: 0, exposure: 1, dark: 0, blur: 0, gone: 0, dazed: 0, slow: 0, cine: 0, aim: 0, water: 0, drops: 0, focus: 0 }
   /** Set for one frame when the camera jumps to another place, so nothing smears from there to here. */
   cut = false
   /** Draws a small picture of how far heat and shock push the picture aside, red across and green up, as parts of its size. */
@@ -47,6 +51,8 @@ export class View {
   readonly renderSize = { width: 1, height: 1 }
   private fit: { maxDpr: number; maxPixels: number; sharedMemory: boolean } = { ...DEFAULT_FIT }
   readonly pace = new Pace()
+  /** Whether what is settled goes to the card the short way. */
+  readonly quick: Quick
   handsOn = true
   /** The card has thrown everything away: another program took it, it ran full, or the machine slept. Nothing is drawn until it is back, and `onBack` has to build the place anew. */
   lost = false; onLost: (() => void) | null = null; onBack: (() => void) | null = null
@@ -56,12 +62,17 @@ export class View {
   bright = 1
   /** Everyone who can be seen. Movement never smears them. */
   people: readonly THREE.Object3D[] = []
+  /** Something the camera flies along with. It is not smeared either: only the world rushes past. */
+  beside: THREE.Object3D | null = null
   private place: World | null = null
   private painter!: Painter; private stage!: Stage; private shade!: Shade; private moving!: Motion; private lens!: Lens
   private mix = compose(WAY)
   private last = 0; private sunAt = new THREE.Vector3(); private back = new THREE.Vector3(); private focus = new THREE.Vector3()
   /** Drawn before everything see-through, to take the depth of what is solid. */
   private mark = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)), new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false }))
+
+  /** Where the solid props are drawn, among all that is solid. */
+  private shelf = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }))
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false })
@@ -72,13 +83,17 @@ export class View {
     this.renderer.info.autoReset = false
     // Asked of every program, that would make the page wait for the card each time. `compiled` looks after it.
     this.renderer.debug.checkShaderErrors = false
-    this.painter = new Painter(this.renderer)
+    this.quick = quick(this.renderer); this.painter = new Painter(this.renderer)
     probeTargets(this.renderer)
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
     this.near.layers.set(1)
     press.start(this.renderer); sheets.start(this.renderer); this.pace.start(this.renderer.getContext() as WebGL2RenderingContext)
     this.mark.frustumCulled = false; this.mark.renderOrder = -1e6; this.mark.onBeforeRender = () => this.stage.takeDepth()
-    this.scene.add(this.mark)
+    this.shelf.frustumCulled = this.shelf.visible = false; this.shelf.geometry.setDrawRange(0, 0); this.shelf.onBeforeRender = (_r, _s, cam) => this.quick.many(this.place!.shelf.children as Pack[], cam, this.scene)
+    this.scene.add(this.mark, this.shelf)
+    // They throw their shadows like everybody else.
+    const { shadowMap } = this.renderer, cast = shadowMap.render
+    shadowMap.render = (lights, scene, cam) => { const own = this.shelf.visible ? this.place!.shelf : null; if (own) own.visible = true; cast.call(shadowMap, lights, scene, cam); if (own) own.visible = false }
     // Somebody who pulls at the window gets the picture stretched until they stop, and then one of the right size.
     let pulled = 0; addEventListener('resize', () => { clearTimeout(pulled); pulled = window.setTimeout(() => this.resize(), 80) })
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.onLost?.() })
@@ -127,7 +142,8 @@ export class View {
     await Promise.race([gone, Promise.all([press.settled(), glassReady()])]); if (off?.aborted) return
     this.films(); let made = new Set<THREE.Material>()
     await Promise.race([gone, Promise.all([this.compile(this.scene, off).then(m => this.compiled(made = m, off)), this.warps?.warm(this.renderer, this.camera)]).catch(() => {})])
-    if (!off?.aborted) mendNumbers(this.renderer, made)
+    if (off?.aborted) return
+    mendNumbers(this.renderer, made); this.place?.shelf.children.sort((a, b) => byMaterial((a as Pack).material, (b as Pack).material))
   }
   /** The two halves of it, for a part of the scene: what the card can begin with, and the wait until it is done. */
   compile(of: THREE.Object3D, off?: AbortSignal) { return compile(this.renderer, this.scene, this.camera, of, () => this.stage.aimAt(), off) }
@@ -138,6 +154,11 @@ export class View {
       await rest(); off.throwIfAborted()
       await linked(this.renderer, [...await this.compile({ traverse: (f: (o: THREE.Object3D) => void) => f(o) } as THREE.Object3D, off)])
     }
+  }
+  /** One whole picture that nobody sees, and what only some pictures need besides: the smear of a fast turn, the softness down the sights. A card is through with a program only when it is first used, and that must not be in the middle of a match. */
+  once() {
+    const { painter: p, stage, shade, moving, lens } = this; this.handsOn = true; this.draw(0); this.handsOn = false
+    moving.draw(p, stage, shade); lens.focus(p, stage.w, stage.h, shade.near2.texture, this.focus)
   }
   compiled(made: Iterable<THREE.Material>, off?: AbortSignal) { return compiled(this.renderer, made, off) }
   /** Draws what hangs on `of` once, shown or not, a few things at a time. The first time a shape is drawn it goes to the card, and that must not all fall into one frame. Only while nothing else is drawn. */
@@ -194,9 +215,11 @@ export class View {
   private solid() {
     this.renderer.shadowMap.needsUpdate = true
     this.stage.begin()
-    this.scene.matrixWorldAutoUpdate = true
+    const own = this.place?.shelf; if (own) { own.visible = false; this.shelf.visible = true }
+    // Once a picture, and not again for the hands and the smoke.
+    this.scene.matrixWorldAutoUpdate = false; walk(this.scene)
     this.renderer.render(this.scene, this.camera)
-    this.scene.matrixWorldAutoUpdate = false
+    if (own) { own.visible = true; this.shelf.visible = false }
   }
   private held() {
     const gl = this.renderer.getContext(), env = this.scene.background
@@ -220,14 +243,14 @@ export class View {
     u.uSize2.value.set(shade.w, shade.h); u.uPart2.value.set(shade.w / out.width, shade.h / out.height); u.uTexel2.value.set(0.5 / out.width, 0.5 / out.height)
     u.uEnds.value.set(cam.near, cam.far, near.near, near.far); u.uMoves.value = moving.on ? 1 : 0
     u.uBefore.value.copy(moving.before); u.uRays.value.copy(moving.rays); u.uOpen.value.copy(moving.open); u.uEyeTo.value = cam.matrixWorld
-    let n = 0; if (moving.on) for (const o of this.people) if (o.visible && n < 8) (u.uMen.value as THREE.Vector3[])[n++].copy(o.position)
+    let n = 0; if (moving.on) for (const o of this.beside ? [this.beside, ...this.people] : this.people) if (o.visible && n < 8) (u.uMen.value as THREE.Vector3[])[n++].copy(o.position)
     u.uMany.value = n
     this.painter.draw(this.mix, this.lens.whole, stage.w, stage.h)
   }
   private feel() {
     const u = this.lens.print.uniforms, k = this.look, cam = this.camera
-    u.uExposure.value = k.exposure; u.uHurt.value = k.hurt; u.uNearDeath.value = k.dying; u.uFlash.value = k.flash; u.uDark.value = k.dark; u.uBlur.value = k.blur
-    u.uWarp.value = this.warp; u.uWarps.value = this.warp ? 1 : 0; u.uCine.value = k.cine; u.uGone.value = k.gone; u.uSlow.value = k.slow; u.uWater.value = k.water; u.uDrops.value = Math.max(k.drops, this.place?.falls.drops ?? 0); u.uAspect.value = cam.aspect; u.uFocus.value.copy(this.focus)
+    u.uExposure.value = k.exposure; u.uHurt.value = k.hurt; u.uNearDeath.value = k.dying; u.uFlash.value = settings.dimFlashes ? Math.min(0.05, k.flash * 0.2) : k.flash; u.uDark.value = k.dark; u.uBlur.value = k.blur
+    u.uWarp.value = this.warp; u.uWarps.value = this.warp ? 1 : 0; u.uCine.value = k.cine; u.uGone.value = k.gone; u.uDazed.value = k.dazed; u.uSlow.value = k.slow; u.uWater.value = k.water; u.uDrops.value = Math.max(k.drops, this.place?.falls.drops ?? 0); u.uAspect.value = cam.aspect; u.uFocus.value.copy(this.focus)
     if (!this.place) { u.uSunAt.value.set(0, 0, 0); return }
     const dir = this.sunAt.set(...this.place.map.sun).normalize(), ahead = -dir.dot(this.back.setFromMatrixColumn(cam.matrixWorld, 2))
     dir.multiplyScalar(500).add(cam.position).project(cam)

@@ -1,5 +1,6 @@
 /** A small shooting gallery inside the settings. It turns exactly as the game does, so a slider can be felt the moment it moves. */
 import { dropLock, grab, hands, lockedElement, mouseTurn, padTurn } from '../input.ts'
+import { Leaps } from '../input/aim.ts'
 import { settings } from '../settings.ts'
 import { h } from './kit.ts'
 
@@ -30,7 +31,7 @@ export function trial(rumble: () => void, play: (name: string) => void) {
     if (!t) return
     t.hit = time; hits++; spent += Math.min(4, time - last); last = time; play('hit')
   }
-  const move = (e: MouseEvent) => { if (Math.abs(e.movementX) > 700) return; const [y, p] = mouseTurn(e.movementX, e.movementY, ads, near()); turn(y, p) }
+  const leaps = new Leaps(), move = (e: MouseEvent) => { if (leaps.absurd(e.movementX, e.movementY, performance.now())) return; const [y, p] = mouseTurn(e.movementX, e.movementY, ads, zoom, aiming); turn(y, p) }
   /** How much closer the sights bring things at this moment. */
   const near = () => 1 + (zoom - 1) * ads
   const turn = (y: number, p: number) => { yaw = Math.max(-1.4, Math.min(1.4, yaw + y)); pitch = Math.max(-0.6, Math.min(0.8, pitch + p)) }
@@ -59,7 +60,7 @@ export function trial(rumble: () => void, play: (name: string) => void) {
     /** `pad` is the controller, when that is what is tried out. */
     frame(dt: number, pad: Gamepad | null) {
       time += dt; flash = Math.max(0, flash - dt * 7)
-      if (pad) { const pull = (pad.buttons[6]?.value ?? 0) > settings.trigger, [, , sx, sy] = hands(pad.axes), [y, p] = padTurn(sx, sy, ads, near(), dt); aiming = settings.padAimToggle ? (pull && !pulled ? !aiming : aiming) : pull; pulled = pull; if (y || p) turn(y, p); if (time - last > 6) last = time }
+      if (pad) { const pull = (pad.buttons[6]?.value ?? 0) > settings.triggerL, [, , sx, sy] = hands(pad.axes), [y, p] = padTurn(sx, sy, ads, zoom, dt, 1, aiming); aiming = settings.padAimToggle ? (pull && !pulled ? !aiming : aiming) : pull; pulled = pull; if (y || p) turn(y, p); if (time - last > 6) last = time }
       ads += ((aiming ? 1 : 0) - ads) * (1 - Math.exp(-dt * 16))
       focal = (W / 2 / Math.tan((settings.fov * Math.PI) / 360)) * near()
       for (let i = 0; i < list.length; i++) if (list[i].hit >= 0 && time - list[i].hit > 0.28) list[i] = place()

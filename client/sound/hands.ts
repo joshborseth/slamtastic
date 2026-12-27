@@ -1,6 +1,7 @@
 /** What hands and guns sound like as they work, each click at the moment one sees it. */
 import type { Sound } from '../audio.ts'
 import type { HandsState } from '../gfx/hands.ts'
+import type { Item } from '../gfx/hands/items.ts'
 
 /** How far through a move (0 to 1), or how many seconds after a shot or after coming back, what is heard, and at which pitch. */
 type Beat = readonly [when: number, name: string, rate?: number]
@@ -14,14 +15,24 @@ const MOVES: Moves[] = [
   { reload: [[0.17, 'magout', 1.2], [0.645, 'magin', 1.2]], empty: [[0.1, 'magout', 1.2], [0.435, 'magin', 1.2], [0.84, 'boltfwd', 1.24]], raise: [[0.5, 'boltback', 1.24], [0.82, 'boltfwd', 1.24]], check: [[0.19, 'boltback', 1.24], [0.56, 'boltfwd', 1.24]] },
   { reload: [[0.4, 'shell']], empty: [[0.4, 'shell']], raise: [[0.45, 'pumpback'], [0.75, 'pumpfwd']], cycle: [[0.25, 'pumpback'], [0.465, 'pumpfwd']], check: [[0.38, 'pumpback'], [0.72, 'pumpfwd']] },
   { reload: [[0.085, 'boltback', 0.88], [0.27, 'coveropen'], [0.355, 'boxout'], [0.505, 'boxin'], [0.57, 'belt'], [0.69, 'covershut'], [0.915, 'boltfwd', 0.88]], empty: [[0.085, 'boltback', 0.88], [0.27, 'coveropen'], [0.355, 'boxout'], [0.505, 'boxin'], [0.57, 'belt'], [0.69, 'covershut'], [0.915, 'boltfwd', 0.88]], raise: [[0.2, 'raise', 0.9], [0.5, 'maghit', 0.85]], check: [[0.34, 'boltback', 0.88], [0.77, 'boltfwd', 0.88]] },
+  { reload: [[0.225, 'magout', 1.05], [0.655, 'magin', 1.05], [0.72, 'maghit', 1.06]], empty: [[0.18, 'magout', 1.05], [0.455, 'magin', 1.05], [0.65, 'boltback', 1.06], [0.76, 'boltfwd', 1.06]], raise: [[0.3, 'boltback', 1.06], [0.52, 'boltfwd', 1.06]], check: [[0.36, 'boltback', 1.06], [0.57, 'boltfwd', 1.06]] },
+  { reload: [[0.23, 'magout', 1.14], [0.67, 'magin', 1.14], [0.76, 'maghit', 1.15]], empty: [[0.175, 'magout', 1.14], [0.47, 'magin', 1.14], [0.69, 'boltback', 1.18], [0.78, 'boltfwd', 1.18]], raise: [[0.33, 'boltback', 1.18], [0.54, 'boltfwd', 1.18]], check: [[0.11, 'boltback', 1.18], [0.46, 'boltfwd', 1.18]] },
 ]
 /** When the magazine leaves a gun and when the next one goes in, as parts of the reload. */
 export function swapped(gun: number, empty: boolean): [number, number] {
   const list = MOVES[gun]?.[empty ? 'empty' : 'reload'] ?? [], when = (...names: string[]) => list.find(b => names.includes(b[1]))?.[0] ?? -1
   return [when('magout', 'boxout'), when('magin', 'boxin')]
 }
+/** How long after a shot its case comes out: at once, or when the bolt or the pump is pulled. */
+export const pulled = (gun: number) => MOVES[gun]?.cycle?.find(b => b[1] === 'boltpull' || b[1] === 'pumpback')?.[0] ?? 0
 /** A gun or a knife being looked at, as `hands.over` tells it. */
 type Look = { what: 'gun' | 'knife' | null; t: number; pull: number }
+/** What each thing sounds like from the first grip until it has left the hand. A frag that was held has lost its pin already. */
+const OFF: readonly Beat[] = [[0.02, 'spoon'], [0.12, 'throw']]
+const USE: Record<Item, readonly Beat[]> = { frag: [[0, 'pin'], ...OFF], semtex: [[0, 'arm'], [0.12, 'throw']], stun: [[0, 'pin', 1.25], [0.12, 'throw']], smoke: [[0, 'pin', 1.12], [0.12, 'throw']], stim: [[0.02, 'pin', 1.5], [0.43, 'stim']] }
+/** A grenade in the hand counts its own time, a little higher each time, so nobody has to look. A semtex only arms once. */
+const COOK: readonly Beat[] = [[0.07, 'pin'], [0.6, 'fuse'], [1.2, 'fuse', 1.06], [1.7, 'fuse', 1.12], [2.05, 'fuse', 1.2], [2.3, 'fuse', 1.3]]
+const ARM: readonly Beat[] = [[0.05, 'arm']], RELEASE: readonly Beat[] = [[0.12, 'throw']]
 export class HandSounds {
   private was: HandsState | null = null; private fresh = 9; private pull = -1; private spun = 0
   constructor(private s: Sound) {}
@@ -42,11 +53,11 @@ export class HandSounds {
     }
     if (w) {
       if (h.ads > 0.12 && w.ads <= 0.12) s.play('aim'); if (h.ads < 0.8 && w.ads >= 0.8) s.play('aimoff')
-      const held = (w.cook ?? -1) >= 0; if ((h.cook ?? -1) >= 0 && !held) s.play('pin')
-      if (h.nade >= 0) { if (w.nade < 0) { if (!held) s.play('pin'); s.play('spoon', { delay: held ? 0.03 : 0.1 }) } if (w.nade < 0.12 && h.nade >= 0.12) s.play('throw') }
+      const item = h.item ?? 'frag', held = (w.cook ?? -1) >= 0, what = USE[item]
+      run(item === 'semtex' ? ARM : COOK, held ? w.cook! : -1, h.cook ?? -1)
+      if (h.nade >= 0 && !(held && w.nade < 0)) run(what, w.nade, h.nade); else if (h.nade >= 0) run(item === 'semtex' ? RELEASE : OFF, w.nade, h.nade)
       if (h.melee >= 0 && w.melee < 0) { s.play('knifeout'); s.play('knifeswing', { delay: 0.03 }) }
-      if ((h.mantle ?? -1) >= 0 && (w.mantle ?? -1) < 0) s.play('mantle')
-      if (h.wall && !w.wall) s.play('wallrun')
+      if ((h.mantle ?? -1) >= 0 && (w.mantle ?? -1) < 0) s.mantle()
     }
     this.was = { ...h }
   }
@@ -54,4 +65,4 @@ export class HandSounds {
   rest() { this.was = null }
 }
 /** Somebody else loads: the same clicks, from where they stand. */
-export function reloading(s: Sound, gun: number, at: { x: number; y: number; z: number }, foe: boolean, secs: number) { for (const [t, name, rate] of MOVES[gun]?.reload ?? []) s.play(name, { at: { x: at.x, y: at.y + 1.2, z: at.z }, foe, rate, delay: t * secs }) }
+export function reloading(s: Sound, gun: number, at: { x: number; y: number; z: number }, foe: boolean, secs: number, dry = false) { for (const [t, name, rate] of MOVES[gun]?.[dry ? 'empty' : 'reload'] ?? []) s.play(name, { at: { x: at.x, y: at.y + 1.2, z: at.z }, foe, rate, delay: t * secs }) }

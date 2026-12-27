@@ -1,15 +1,23 @@
 /// What the host calls.
 namespace slam
 
-fn act(mut p: Player, c: Cmd, w: World, id: u32, still: bool, mut ev: [Event], mut log: [u32]) -> u32 {
+/// What hurts somebody. Between two rounds nobody does any of it.
+const HARM: u32 = FIRE | MELEE | NADE | TAC
+
+/// `still` is 1 for whoever has to stand: before a round, after the match and at the bomb. It is 2 between two rounds, when everybody may walk around but nobody shoots.
+fn act(mut p: Player, c: Cmd, w: World, id: u32, still: u32, mut ev: [Event], mut log: [u32]) -> u32 {
     p.yaw = c.yaw
     p.pitch = cap(c.pitch, -1.55, 1.55)
     p.seq = c.seq
     let d = c
-    if still {
+    if still == 1 {
         d.mx = 0.0
         d.my = 0.0
         d.keys = c.keys & (CROUCH | ADS | SWAP)
+    }
+    if still != 0 {
+        d.keys = d.keys & (d.keys ^ HARM)
+        p.want = p.want & (p.want ^ HARM)
     }
     move_body(mut p, d, w, id, mut ev, mut log)
     let did = hands(mut p, d, id, mut ev, mut log)
@@ -32,7 +40,7 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
     let p = ps[i]
     let burns = down(p.cook)
     // Whoever plants or defuses stands still.
-    let still = m[0].phase == 0 || m[0].phase == 3 || p.work > 0.0 && cmd[0].keys & USE != 0
+    let still: u32 = if m[0].phase == 0 || m[0].phase == 3 || p.work > 0.0 && cmd[0].keys & USE != 0 { 1 } else if m[0].phase == 2 { 2 } else { 0 }
     let did = act(mut p, cmd[0], w, who, still, mut ev, mut log)
     ps[i] = p
     if m[0].phase != 1 || cmd[0].guess == 1 { return }
@@ -42,7 +50,15 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
             recoil(mut ps[i])
         }
         2 => swing(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
-        3 => lob(ps, mut pr, i, burns, mut ev, mut log)
+        3 | 6 => {
+            // Thrown with a move that came late, it has been on its way since that move was due. So it goes off when whoever threw it sees it go off.
+            let k = lob(ps, mut pr, i, did, burns, mut ev, mut log)
+            if k < pr.len() {
+                let q = pr[k]
+                for _ in 0..cmd[0].late { glide(m[0], ps, mut q, w, k.to_u32(), mut ev, mut log) }
+                pr[k] = q
+            }
+        }
         4 => {
             let (vx, vy, vz) = toss(p)
             let_go(mut m[0], mut ps, i, vx, vy, vz, mut ev, mut log)
@@ -56,13 +72,13 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
 }
 
 /// The same command, played ahead by the page for its own player. `them` holds the bodies one could hit, one for each seat, or nothing.
-/// Whom a shot would hit is told, but nobody is hurt: that is for the server to say.
+/// Whom a shot would hit is told, but nobody is hurt: that is for the server to say. `still` is the one of `act`.
 @export("slam_predict")
 pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32, them: [Pose], mut ev: [Event], mut log: [u32]) {
     let w = open(world)
     let p = ps[0]
     if p.alive == 0 { return }
-    let did = act(mut p, cmd[0], w, who, still == 1 || p.work > 0.0 && cmd[0].keys & USE != 0, mut ev, mut log)
+    let did = act(mut p, cmd[0], w, who, if p.work > 0.0 && cmd[0].keys & USE != 0 { 1 } else { still }, mut ev, mut log)
     if did == 1 && still == 0 {
         let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
         volley(p, who.to_u64(), them, w, mut got, mut ev, mut log)
@@ -71,12 +87,13 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
             if b.n == 0 { continue }
             let e = at(E_HIT, who, j.to_u32(), b.much.to_u32(), b.x, b.y, b.z)
             e.nx = part_of(b).to_f32()
+            e.nz = if b.walls > 0 { 1.0 } else { 0.0 }
             say(mut ev, mut log, e)
         }
         recoil(mut p)
     }
-    if did == 3 && still == 0 { say(mut ev, mut log, at(E_THROW, who, 0, 0, p.x, p.y, p.z)) }
-    if did >= 4 && still == 0 {
+    if (did == 3 || did == 6) && still == 0 { say(mut ev, mut log, at(E_THROW, who, did, 0, p.x, p.y, p.z)) }
+    if (did == 4 || did == 5) && still == 0 {
         p.carry = 0
         p.swap_t = 0.35
         say(mut ev, mut log, at(E_TOSS, who, did - 4, 0, p.x, p.y, p.z))
@@ -94,9 +111,21 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
     ps[0] = p
 }
 
-/// The page's own grenade, which leaves the hand in its own step and not when the server says so. `cook` is what its fuse had left before that step.
+/// The page's own throw, which leaves the hand in its own step and not when the server says so. `did` is 3 for the lethal and 6 for the tactical,
+/// and `cook` what the fuse of a frag had left before that step.
 @export("slam_throw")
-pub fn throw_out(ps: [Player], cook: f32, mut pr: [Proj], mut ev: [Event], mut log: [u32]) { lob(ps, mut pr, 0, down(cook), mut ev, mut log) }
+pub fn throw_out(ps: [Player], did: u32, cook: f32, mut pr: [Proj], mut ev: [Event], mut log: [u32]) { let _ = lob(ps, mut pr, 0, did, down(cook), mut ev, mut log) }
+
+/// What our own throw does to ourselves where it goes off, in the step in which it does. How much it hurts is for the server to say.
+/// Returns for how many seconds it stuns us, 0 for a push, or below 0 when it does not reach us.
+@export("slam_burst")
+pub fn burst(mut ps: [Player], world: [u32], kind: u32, x: f32, y: f32, z: f32) -> f32 {
+    let p = ps[0]
+    if p.alive == 0 { return -1.0 }
+    let long = kicked(mut p, open(world), kind, x, y, z)
+    ps[0] = p
+    long
+}
 
 /// The same for the core. Returns the place it has among `pr`.
 @export("slam_toss")
@@ -115,13 +144,13 @@ pub fn pass_out(ps: [Player], who: u32, world: [u32], mut pr: [Proj]) -> u32 {
 fn away(p: Player, to: u32, vx: f32, vy: f32, vz: f32, mut pr: [Proj]) -> u32 {
     for k in 0..pr.len() {
         if pr[k].on == 1 { continue }
-        pr[k] = Proj { on: 1, by: to, t: 14.0, x: p.x, y: p.y + p.height * 0.75, z: p.z, vx, vy, vz, ball: 1 }
+        pr[k] = Proj { on: 1, by: to, t: CORE_LIES, x: p.x, y: p.y + p.height * 0.75, z: p.z, vx, vy, vz, kind: T_CORE, stuck: 0 }
         return k.to_u32()
     }
     99
 }
 
-/// One step for each of them. When its fuse has burnt down one lies still: that it bursts is for the server to say.
+/// One step for each of them. When its fuse has burnt down one lies still: what comes of it is for the server to say.
 @export("slam_roll")
 pub fn roll_out(mut pr: [Proj], world: [u32], mut ev: [Event], mut log: [u32]) {
     let w = open(world)
@@ -129,7 +158,7 @@ pub fn roll_out(mut pr: [Proj], world: [u32], mut ev: [Event], mut log: [u32]) {
         let q = pr[k]
         if q.on == 0 || q.t <= 0.0 { continue }
         let hard = roll(mut q, w)
-        if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), 0, hard.to_u32(), q.x, q.y, q.z)) }
+        if hard > 1.5 { say(mut ev, mut log, at(E_BOUNCE, k.to_u32(), q.kind, hard.to_u32(), q.x, q.y, q.z)) }
         pr[k] = q
     }
 }
@@ -143,7 +172,7 @@ pub fn tick(mut m: [Match], mut ps: [Player], mut past: [Pose], mut pr: [Proj], 
     for i in 0..SEATS {
         ps[i].fell = 0
         let p = ps[i]
-        past[row + i] = Pose { x: p.x, y: p.y, z: p.z, h: p.height }
+        past[row + i] = pose(p)
     }
 }
 
@@ -151,7 +180,7 @@ pub fn tick(mut m: [Match], mut ps: [Player], mut past: [Pose], mut pr: [Proj], 
 @export("slam_start")
 pub fn start(mut m: [Match], mut ps: [Player], mut pr: [Proj], spots: [Spot], world: [u32], mut ev: [Event], mut log: [u32]) {
     let w = open(world)
-    m[0].zone_t = ZONE_TIME
+    m[0].zone_t = HILL
     m[0].zone_team = 3
     m[0].thing_by = 99
     m[0].worker = 99
@@ -173,14 +202,14 @@ pub fn start(mut m: [Match], mut ps: [Player], mut pr: [Proj], spots: [Spot], wo
 pub fn join(m: [Match], mut ps: [Player], spots: [Spot], world: [u32], who: u32, mut ev: [Event], mut log: [u32]) {
     let w = open(world)
     let i = who.to_u64()
-    if m[0].mode == M_FUSE && m[0].phase != 0 {
+    if by_rounds(m[0].mode) && m[0].phase != 0 {
         ps[i].alive = 0
-        ps[i].spawn_t = 9999.0
-    } else { place(m[0], mut ps, spots, w, i, mut ev, mut log) }
+        ps[i].spawn_t = spawn_wait(m[0].mode, 0)
+    } else { let _ = place(m[0], mut ps, spots, w, i, mut ev, mut log) }
 }
 
 @export("slam_pack")
-pub fn pack_out(solids: [Brush], heights: [f32], ropes: [f32], area: [Area], mut out: [u32]) -> u32 { pack(solids, heights, ropes, area, mut out) }
+pub fn pack_out(solids: [Brush], heights: [f32], area: [Area], mut out: [u32]) -> u32 { pack(solids, heights, area, mut out) }
 
 @export("slam_cast")
 pub fn cast_out(world: [u32], ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32, max: f32, skip: u32, mut out: [Hit]) {
@@ -197,23 +226,39 @@ pub fn shows_out(world: [u32], x: f32, y: f32, z: f32, body: [Pose]) -> u32 { if
 pub fn fits_out(world: [u32], x: f32, y: f32, z: f32, h: f32) -> u32 { if fits(open(world), x, y, z, h) { 1 } else { 0 } }
 
 @export("slam_gun")
-pub fn gun_out(id: u32, kit: u32, mut out: [Gun]) { out[0] = fit(id, kit) }
+pub fn gun_out(id: u32, kit: u32, perks: u32, mut out: [Gun]) {
+    out[0] = fit(id, kit)
+    suit(mut out[0], perks)
+}
 
-/// Help for a stick: how much to slow the turn while the sight is on somebody, and how far to turn along with how they pass by.
-/// It is strongest where most fights are, from 8 to 26 metres, and weak at arm's length. It fades as a strong scope comes up, only knows whom the
-/// eyes at (x, y, z) can see, and never turns toward anybody: a sight that rests on someone who stands still is left alone.
-/// `them` holds x, y, z and height of each, then how far they moved since the last frame, seen from us, in metres; the last word is 1 for whoever smoke hides.
+/// How wide this player's next shot may go, in radians, and how far off the picture's middle the crosshair should stand for it.
+@export("slam_cone")
+pub fn cone_out(ps: [Player]) -> f32 { cone(ps[0], ps[0].gun()) }
+
+/// What is left of the help while the gun is thrown off by a slide or a jump of one's own, and how much of it somebody's slide takes away at its fastest.
+const HELP_LOOSE: f32 = 0.55
+const HELP_SLID: f32 = 0.6
+
+/// Help for a stick, which is slower to place and to follow with than a mouse: how much to slow the turn while the sight is on somebody, and how far to turn along with how
+/// they pass by. It is there for the fight, not for the find:
+/// It is strongest where most fights are, from 4 to 26 metres, a little more than half of that at arm's length and gone at 46. It fades as a strong scope comes up. It only knows whom the eyes at
+/// (x, y, z) can see, so not through a wall and not through smoke. Whoever is stunned has none, and whoever comes out of a slide or a jump has less until the gun has settled.
+/// Somebody who starts to slide gets away from most of it, until they slow down. And it never turns toward anybody: a sight that rests on someone who stands still is left alone.
+/// `me` is whose stick it is. `them` holds x, y, z and height of each, then how far they moved since the last frame, seen from us, in metres; the last word is how fast they
+/// slide, 0 on their feet, and less than 0 for whoever smoke hides.
 @export("slam_assist")
-pub fn assist(world: [u32], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, ads: f32, zoom: f32, busy: f32, dt: f32, them: [f32], mut out: [f32]) {
-    let w = open(world)
+pub fn assist(world: [u32], me: [Player], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, zoom: f32, busy: f32, dt: f32, them: [f32], mut out: [f32]) {
     out[0] = 1.0
     out[1] = 0.0
     out[2] = 0.0
-    let bare = 1.0 - cap((zoom - 1.8) / 2.0, 0.0, 1.0)
+    if me[0].stun_t > 0.0 { return }
+    let w = open(world)
+    let clear = (1.0 - cap((zoom - 1.8) / 2.0, 0.0, 1.0)) * (1.0 - me[0].loose * (1.0 - HELP_LOOSE))
     let best: f32 = 1.0
     for k in 0..them.len() / 8 {
         let b = k * 8
-        if them[b + 7] > 0.0 { continue }
+        let slides = them[b + 7]
+        if slides < 0.0 { continue }
         let dx = them[b] - x
         let dz = them[b + 2] - z
         let flat = hi(len2(dx, dz), 0.1)
@@ -224,12 +269,13 @@ pub fn assist(world: [u32], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, ads: f
         let off_p = std.f32.atan2(up, flat) - pitch
         let size = std.f32.atan2(0.5, flat) + 0.012 / zoom
         let miss = cap((std.f32.sqrt(off_y * off_y + off_p * off_p) / size - 0.6) / 0.9, 0.0, 1.0)
-        if miss >= best || !shows(w, x, y, z, Pose { x: them[b], y: them[b + 1], z: them[b + 2], h: them[b + 3] }) { continue }
+        if miss >= best || !shows(w, x, y, z, upright(them[b], them[b + 1], them[b + 2], them[b + 3])) { continue }
         best = miss
-        let on = (1.0 - miss * miss * (3.0 - 2.0 * miss)) * cap(0.3 + (flat - 2.0) * 0.117, 0.3, 1.0) * cap((46.0 - flat) / 20.0, 0.0, 1.0)
-        out[0] = 1.0 - on * (0.42 + ads * 0.1) * (0.35 + 0.65 * bare)
+        let far = cap(0.6 + (flat - 2.0) * 0.2, 0.6, 1.0) * cap((46.0 - flat) / 20.0, 0.0, 1.0)
+        let on = (1.0 - miss * miss * (3.0 - 2.0 * miss)) * far * (1.0 - HELP_SLID * cap((slides - RUN) / (SLIDE_SPEED - RUN), 0.0, 1.0))
+        out[0] = 1.0 - on * (0.42 + me[0].ads * 0.1) * (0.35 + 0.65 * clear)
         // Turning along works only while the player does something, and never does all of it.
-        let pull = on * busy * 0.6 * bare
+        let pull = on * busy * 0.6 * clear
         let side = (them[b + 4] * dz - them[b + 6] * dx) / (flat * flat)
         out[1] = cap(side * pull, 0.0 - 2.4 * dt, 2.4 * dt)
         out[2] = cap(them[b + 5] / flat * pull * 0.7, 0.0 - 1.2 * dt, 1.2 * dt)
@@ -239,12 +285,4 @@ pub fn assist(world: [u32], x: f32, y: f32, z: f32, yaw: f32, pitch: f32, ads: f
 fn turn(a: f32) -> f32 {
     let t = std.f32.rem_euclid(a + 3.1415927, 6.2831855)
     t - 3.1415927
-}
-
-/// New rating after a match: `won` is 1, 0.5 or 0.
-@export("slam_rate")
-pub fn rate(mine: f32, theirs: f32, won: f32, played: u32) -> f32 {
-    let hope = 1.0 / (1.0 + std.f32.pow(10.0, (theirs - mine) / 400.0))
-    let k: f32 = if played < 10 { 64.0 } else { 32.0 }
-    hi(mine + k * (won - hope), 0.0)
 }

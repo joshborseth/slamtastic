@@ -33,8 +33,9 @@ export class Machine {
   mesh(light: THREE.IUniform<THREE.Color>, layer = 0) { return whole(this.shape(), light, layer) }
 }
 const whole = (g: THREE.BufferGeometry, light: THREE.IUniform<THREE.Color>, layer: number) => { const m = new THREE.Mesh(g, paint(light)); m.layers.set(layer); m.castShadow = layer === 0; m.receiveShadow = layer === 0; return m }
-/** One that always looks the same, put together only the first time. */
-export const machine = (name: string, light: THREE.IUniform<THREE.Color>, layer: number, fill: (m: Machine) => void) => whole(kept(name, () => { const m = new Machine(); fill(m); return m.shape() }), light, layer)
+/** A shape that is always the same, put together only the first time. */
+export const shapeOf = (name: string, fill: (m: Machine) => void) => kept(name, () => { const m = new Machine(); fill(m); return m.shape() })
+export const machine = (name: string, light: THREE.IUniform<THREE.Color>, layer: number, fill: (m: Machine) => void) => whole(shapeOf(name, fill), light, layer)
 const paint = (light: THREE.IUniform<THREE.Color>) => lit(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff }), false, {
   key: 'machine', uniforms: { uLight: light },
   vertex: [['#include <common>', '#include <common>\nattribute vec3 aStuff; varying vec3 vStuff, vHere;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvStuff = aStuff; vHere = position;']],

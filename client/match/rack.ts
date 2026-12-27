@@ -8,11 +8,13 @@ import { gun3D, GUN_NAMES, type Gun3D } from '../gfx/guns.ts'
 import { fitKit, kitted } from '../gfx/kit3d.ts'
 import { lit } from '../gfx/materials.ts'
 import { kitFor, settings } from '../settings.ts'
-import type { Run } from './trainer.ts'
-import { clock } from './trainer.ts'
+import { shown } from '../../shared/practice/drill.ts'
+import { cardOf } from '../../shared/practice/list.ts'
+import { bestOf, lastDrill } from '../scores.ts'
+import type { Alone } from './alone.ts'
 
 /** The tables of the firing line: where their middles are, and how high they stand. */
-const TABLES = [-9, 9] as const, TOP = 1.05, DEEP = 1.62, BOX = { x: -0.98, z: 1.62 } as const, GAP = 1.04
+const TABLES = [-9, 9] as const, TOP = 1.05, DEEP = 1.62, BOX = { x: -0.98, z: 1.62 } as const, GAP = 0.84
 const at = new THREE.Vector3()
 type Near = { kind: 'gun'; gun: number } | { kind: 'box' }
 const DARK = 0x1b1e20, STEEL = 0x565b5f, YELLOW = 0xd9a316, RED = 0xc4200c
@@ -22,10 +24,10 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
 export class Rack {
   readonly ready: Promise<void>
   private guns: { gun: Gun3D; id: number; x: number; z: number }[] = []; private parts: THREE.BufferGeometry[] = []; private metal; private screen; private canvas; private picture: THREE.CanvasTexture; private button: THREE.Mesh; private pushed = 0; private shown = ''; private group = new THREE.Group(); private gone = false
-  constructor(private g: Game, private best: { drill: Record<string, number> }) {
+  constructor(private g: Game) {
     this.metal = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 }))
     const stands: THREE.BufferGeometry[] = []
-    const places = MAINS.map((id, i) => ({ id, x: TABLES[i < 3 ? 0 : 1] + ((i % 3) - 1) * GAP, z: DEEP }))
+    const places = MAINS.map((id, i) => ({ id, x: TABLES[i < 4 ? 0 : 1] + ((i % 4) - 1.5) * GAP, z: DEEP }))
     for (const p of places) {
       stands.push(box(0.5, 0.014, 0.16, p.x, TOP + 0.007, p.z, DARK))
       // Two forks hold it, one under the hand guard and one under the stock.
@@ -62,23 +64,23 @@ export class Rack {
     for (const s of this.guns) if (s.gun.root.visible) look(s.x, TOP + 0.2, { kind: 'gun', gun: s.id })
     return best
   }
-  private run: Run | null = null
-  frame(dt: number, run: Run | null) {
+  private run: Alone['run'] = null
+  frame(dt: number, run: Alone['run']) {
     if (!!run !== !!this.run) this.pushed = 1; this.run = run; this.pushed = Math.max(0, this.pushed - dt * 4); this.button.position.y = TOP + 0.14 - Math.sin(Math.min(1, this.pushed) * Math.PI) * 0.018
     const id = this.g.self.gun; for (const s of this.guns) { s.gun.root.visible = s.id !== id && s.id !== this.g.self.u[Player.main]; if (kitted(s.gun) !== kitFor(s.id)) void fitKit(s.gun, kitFor(s.id)) }
     this.write()
   }
-  /** The screen: what the drill is, and the time to beat. */
+  /** The screen: which drill it starts, and what there is to beat. */
   write() {
-    const run = this.run, id = this.g.self?.gun ?? 0, best = this.best.drill[id], key = `${!!run}${run?.done}${id}${best}`; if (key === this.shown) return; this.shown = key
-    const c = this.canvas.getContext('2d')!, text = (s: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left') => { c.font = font; c.fillStyle = color; c.textAlign = align; c.fillText(s, x, y) }
+    const run = this.run, id = this.g.self?.gun ?? 0, card = run?.card ?? cardOf(lastDrill())!, best = bestOf(card, id), done = run ? Math.floor(run.drill.done) : 0, many = run?.drill.many ?? 1, key = `${!!run}${done}${id}${best}${card.id}`; if (key === this.shown) return; this.shown = key
+    const c = this.canvas.getContext('2d')!, text = (s: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left', wide = 600) => { c.font = font; c.fillStyle = color; c.textAlign = align; c.fillText(s, x, y, wide) }
     c.fillStyle = '#0b1013'; c.fillRect(0, 0, 640, 384); c.fillStyle = '#ffe11a'; c.fillRect(0, 0, 640, 10); c.fillStyle = 'rgba(255,255,255,.05)'; for (let y = 14; y < 384; y += 8) c.fillRect(0, y, 640, 2)
-    text(run ? run.name.toUpperCase() : 'DRILL', 34, 104, 'italic 800 92px Slam', '#f4f1ea'); text('20 TARGETS', 606, 100, '600 38px Slam', '#9fb0ba', 'right')
-    if (run) { text(`${run.done}`, 34, 290, 'italic 800 170px Slam', '#ffe11a'); text(`OF ${run.many}`, 606, 286, 'italic 800 84px Slam', '#9fb0ba', 'right') } else {
-      text(best ? 'BEST' : 'NO TIME YET', 34, 176, '600 36px Slam', '#9fb0ba'); text(GUN_NAMES[id].toUpperCase(), 606, 176, '600 36px Slam', '#9fb0ba', 'right')
-      text(best ? clock(best) : 'PRESS TO GO', 34, best ? 300 : 278, `italic 800 ${best ? 138 : 92}px Slam`, best ? '#ffe11a' : '#f4f1ea')
+    text(card.name.toUpperCase(), 34, 104, 'italic 800 84px Slam', '#f4f1ea', 'left', 570)
+    if (run) { text(`${done}`, 34, 290, 'italic 800 170px Slam', '#ffe11a'); text(`OF ${many}`, 606, 286, 'italic 800 84px Slam', '#9fb0ba', 'right') } else {
+      text(best !== null ? 'BEST' : 'NO RESULT YET', 34, 176, '600 36px Slam', '#9fb0ba'); if (card.guns) text(GUN_NAMES[id].toUpperCase(), 606, 176, '600 36px Slam', '#9fb0ba', 'right')
+      text(best !== null ? shown(card, best) : 'PRESS TO GO', 34, best !== null ? 300 : 278, `italic 800 ${best !== null ? 130 : 92}px Slam`, best !== null ? '#ffe11a' : '#f4f1ea', 'left', 570)
     }
-    for (let i = 0; i < 20; i++) { c.fillStyle = run && i < run.done * 20 / run.many ? '#ffe11a' : 'rgba(244,241,234,.16)'; c.fillRect(34 + i * 28.8, 338, 22, 16) }
+    c.fillStyle = 'rgba(244,241,234,.16)'; c.fillRect(34, 338, 572, 14); if (run) { c.fillStyle = '#ffe11a'; c.fillRect(34, 338, 572 * Math.min(1, run.drill.done / many), 14) }
     this.picture.needsUpdate = true
   }
   dispose() { this.gone = true; this.group.removeFromParent(); for (const s of this.guns) s.gun.dispose(); for (const p of this.parts) p.dispose(); this.metal.dispose(); this.picture.dispose(); (this.screen.material as THREE.Material).dispose() }

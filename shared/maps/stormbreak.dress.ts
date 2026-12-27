@@ -2,17 +2,18 @@
 import { solidsOf, type Prop, type V3 } from '../map.ts'
 import { CLIP } from '../layout.ts'
 import type { Kit } from './stormbreak.kit.ts'
-import { DECK, height, YARD } from './stormbreak.land.ts'
+import { DECK, height, YARD, TOWER } from './stormbreak.land.ts'
 import { PIER } from './stormbreak.shore.ts'
 
 const Y = YARD, D = DECK, N = 0, E = -Math.PI / 2, S = Math.PI, W = Math.PI / 2
+/** Vines are a shade darker than their picture, which outshines whoever stands before it. */
+export const VINE = { tint: 0xecd2ee }
 /** For every 0.8 m of a palm: how far its trunk is off the root, and how thick. */
-const TRUNKS = {
+export const TRUNKS = {
   palm_a: [[0.03, 0.04, 0.22], [0.08, 0.08, 0.175], [0.18, 0.11, 0.155], [0.33, 0.115, 0.15], [0.51, 0.1, 0.145]],
   palm_b: [[0.03, 0.05, 0.2], [0.06, 0.1, 0.15], [0.12, 0.11, 0.135], [0.18, 0.07, 0.125], [0.25, 0, 0.12]],
   palm_c: [[0.05, 0.03, 0.25], [0.16, 0.06, 0.2], [0.35, 0.1, 0.175], [0.58, 0.115, 0.165], [0.86, 0.115, 0.16]],
 } as const
-const RED = 0xc23a24, BLUE = 0x2f62b0
 
 export function dress(b: Kit) {
   let seed = 7
@@ -23,11 +24,11 @@ export function dress(b: Kit) {
   const solids = solidsOf({ solids: b.solids } as never).filter(s => !(s.flags & CLIP))
   /** Whether something solid stands here, a hand above the ground. */
   const taken = (x: number, z: number, y: number, gap: number) => solids.some(s => s.b[1] > y + 0.15 && s.a[1] < y + 0.8 && x > s.a[0] - gap && x < s.b[0] + gap && z > s.a[2] - gap && z < s.b[2] + gap)
-  /** Strews plants over a patch of ground, away from walls and water. */
+  /** Strews plants over a patch of ground, away from walls and water, and not into the lighthouse. */
   const strew = (names: string[], x0: number, z0: number, x1: number, z1: number, many: number, [lo, hi]: [number, number], gap = 0.1, low = 0.9) => {
     for (let i = 0, tries = 0; i < many && tries < many * 6; tries++) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), y = height(x, z)
-      if (y < low || taken(x, z, y, gap)) continue
+      if (y < low || taken(x, z, y, gap) || Math.hypot(x - TOWER[0], z - TOWER[1]) < 4.6) continue
       at(names[Math.floor(rnd() * names.length)], x, y - 0.03, z, rnd() * 6.28, { size: lo + rnd() * (hi - lo), tilt: [near(0, 0.12), near(0, 0.12)] }); i++
     }
   }
@@ -80,7 +81,7 @@ export function dress(b: Kit) {
     ['vine_a', -14.6, 6.3, -9.72, S, 1], ['vine_a', 1.2, 6.25, -9.72, S, 1.15], ['bloom_b', 12.6, 6.25, -9.72, S, 1.4],
     ['bloom_a', -20.5, D, 0.4, W + S, 1], ['vine_a', -18.6, D, 6.6, E, 1.2], ['vine_a', 18.6, D, 8.3, W, 1.1], ['bloom_a', 20.5, D, -1.4, W, 0.9], ['vine_a', 18.6, D, -5, W, 1.2],
     ['vine_b', -3.65, 5.5, -5.6, E, 1.1], ['bloom_b', 3.65, 7.4, -5.4, W, 1.1], ['vine_b', 2.4, 5.6, 0.65, N, 1.2],
-  ] as const) at(name, x, y, z, yaw, { size })
+  ] as const) at(name, x, y, z, yaw, { size, ...name.startsWith('vine') && VINE })
 
   // ---- Green at the feet of walls and between the stones. ----
   foot([...GRASS, ...LEAVES], -15.7, -7.8, -8.6, -7.9, 0.8, [0.6, 1.1]); foot([...GRASS, ...LEAVES], -3.8, -7.9, 6.4, -7.9, 0.8, [0.6, 1.1]); foot([...GRASS, 'fern'], 10.4, -7.9, 15.8, -7.9, 0.7, [0.6, 1])

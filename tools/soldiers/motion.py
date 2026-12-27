@@ -13,8 +13,8 @@ BODY = ['hips', 'waist', 'ribs', 'chest', 'neck', 'head'] + [f'{b}{s}' for s in 
 # Loops begin with the right foot reaching out furthest, so any two can be mixed. Speeds come from the clips themselves.
 LOOPS = {'stroll': 'm_walk_neutral_03', 'stride': 'm_walk_fast_02', 'jog': 'm_run_slow_01', 'run': 'm_run_neutral_01', 'dash': 'm_run_fast_02'}
 # What is played as it was: seconds from and to, and how many frames a second are kept.
-PLAYS = {'pump': ('m_cheer_05', 0, 6.3, 15), 'arms': ('m_cheer_04', 0, 6.7, 15), 'clap': ('m_claphands_02', 0, 14, 12), 'wave': ('m_wave_02', 0, 6.2, 15), 'cool': ('m_dancing_cool', 20.8, 29, 15), 'stomp': ('m_dancing_aggressive', 8, 19.4, 15),
-         'silly': ('m_dancing_silly', 18.6, 25, 15), 'laugh': ('m_gestic_laugh_extreme', 0, 9.6, 15), 'dust': ('m_idle_dust_01', 0, 5.4, 15)}
+PLAYS = {'pump': ('m_cheer_05', 0, 6.3, 15), 'arms': ('m_cheer_04', 0, 6.7, 15), 'clap': ('m_claphands_02', 0, 14, 12), 'wave': ('m_wave_02', 0, 6.2, 15), 'stomp': ('m_dancing_aggressive', 8, 19.4, 15),
+         'laugh': ('m_gestic_laugh_extreme', 0, 9.6, 15), 'dust': ('m_idle_dust_01', 0, 5.4, 15)}
 STANCE = np.load(f'{RAW}/stance.npz')
 STANDS = dict(zip([str(b).replace('Bip01 ', '') for b in STANCE['bones']], STANCE['rest'].astype(float)))
 C = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float)

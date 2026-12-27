@@ -1,9 +1,9 @@
 /** A controller drawn as lines, with what every button does, alive while you press them. */
 import { bend, hands, padBinds, type PadButton } from '../input.ts'
+import { ORDER } from '../input/layouts.ts'
 import { ACTIONS, settings } from '../settings.ts'
 import { padKind } from './glyphs.ts'
 
-const ORDER: PadButton[] = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right']
 const HALF = 'M320 108H246C232 108 226 94 200 94C158 94 134 118 120 168C104 226 88 292 90 332C92 366 126 380 150 354C174 328 190 304 222 298H320Z'
 const NAME: Partial<Record<PadButton, string>> = { a: 'A', b: 'B', x: 'X', y: 'Y' }
 const SHAPE: Partial<Record<PadButton, string>> = { a: 'M-6-6 6 6M6-6-6 6', b: 'M-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0', x: 'M-6-6H6V6H-6Z', y: 'M0-7 7 5H-7Z' }
@@ -29,7 +29,7 @@ export function padView() {
       <path class="lead" d="M414 186V318H544"/><text class="say" x="568" y="322">${does('x')}</text><path class="lead" d="M286 158V318H96H78"/><text class="say" text-anchor="end" x="72" y="322">${does('back')}</text></svg>`
   }
   const update = (g: Gamepad | null) => {
-    const key = `${g?.id ?? ''}${settings.layout}${settings.padPing}${settings.flip}${settings.southpaw}${settings.dead}/${settings.deadMove}`
+    const key = `${g?.id ?? ''}${JSON.stringify(padBinds())}${settings.southpaw}${settings.dead}/${settings.deadMove}`
     if (key !== was) { was = key; draw(g?.id ?? '') }
     ORDER.forEach((b, i) => { const v = g?.buttons[i]?.value ?? 0; for (const e of box.querySelectorAll<SVGElement>(`[data-b="${b}"]`)) e.style.setProperty('--on', `${v}`) })
     for (const [s, i] of [['l', 0], ['r', 2]] as const) box.querySelector(`[data-s="${s}"]`)?.setAttribute('transform', `translate(${(g?.axes[i] ?? 0) * 14} ${(g?.axes[i + 1] ?? 0) * 14})`)

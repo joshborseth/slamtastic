@@ -1,9 +1,8 @@
 /** Everything one can hide behind, and where the modes happen. Heights are taken from the ground, so things stand on it. */
-import { SMOOTH } from '../layout.ts'
 import { returns } from './returns.ts'
 import type { Kit } from './stormbreak.kit.ts'
 import { DECK, height, YARD } from './stormbreak.land.ts'
-import { MAST, NEST, PIER } from './stormbreak.shore.ts'
+import { PIER } from './stormbreak.shore.ts'
 
 const Y = YARD, D = DECK
 
@@ -18,7 +17,7 @@ export function cover(b: Kit) {
     const s = SIZE[name], shaped = name === 'cannon' || name === 'sb_boat', along = (name === 'cannon' ? w > d : w < d) ? 1 : 0, [l, k] = along ? [d, w] : [w, d]
     // Guns and boats have boxes of their own; the rest are as square as they look.
     if (shaped) { const from = b.solids.length; b.thing(name, x, y - 0.02, z, yaw + along * Math.PI / 2, { stretch: [l / s[0], h / s[1], k / s[2]], baked: true, tint: look.tint, solid: true }); for (const p of b.solids.slice(from)) p.mat = mat; return }
-    if (yaw) b.turned(mat, x, y - 0.3, z, w, h + 0.3, d, yaw, SMOOTH); else b.block(mat, x - w / 2, y - 0.3, z - d / 2, x + w / 2, y + h, z + d / 2, SMOOTH)
+    if (yaw) b.turned(mat, x, y - 0.3, z, w, h + 0.3, d, yaw); else b.block(mat, x - w / 2, y - 0.3, z - d / 2, x + w / 2, y + h, z + d / 2)
     b.thing(name, x, y - 0.02, z, yaw + along * Math.PI / 2, { stretch: [l / s[0], h / s[1], k / s[2]], baked: true, tint: look.tint })
   }
   const bags = (x: number, z: number, w: number, d: number, yaw = 0, y?: number) => put(Math.max(w, d) > 1.8 ? 'sb_bags_a' : 'sb_bags_b', 'canvas', x, z, w, 1.05, d, yaw, y)
@@ -32,28 +31,34 @@ export function cover(b: Kit) {
   bags(-10.6, -6.6, 2.6, 0.7); bags(-9.6, -5.4, 0.7, 1.6)
   stack(-12.2, -1.1, 1.3, 0.2); box(-12.4, 0.3, 1.1, -0.1)
   b.round('fort', -8.2, Y - 0.4, 2.7, 1.2, 1.35); b.made('well', { x: -8.2, z: 2.7 })
-  b.box('planks', -9.6, 5.35, 1.75, -6.7, 6.7, 3.75, { kind: 3, flags: SMOOTH, hidden: true })
+  b.box('planks', -9.6, 5.35, 1.75, -6.7, 6.7, 3.75, { kind: 3, hidden: true })
   bags(-12.2, 5.2, 0.7, 2.2, 0.1)
   // Yard, middle and east half: a cart, the old tree in its ring of stone, market stalls.
   put('sb_cart', 'planks', 0.9, 4.1, 2.3, 1.1, 1.3, 0.25)
   b.round('fort', 6.2, Y - 0.4, 2.3, 1.45, 1); b.round('timber', 6.2, Y, 2.3, 0.34, 3.4); b.made('planter', { x: 6.2, z: 2.3 })
   put('sb_stall', 'planks', 13.4, -6.9, 2.6, 1.05, 0.9, 0, undefined, { tint: RED }); put('sb_stall', 'planks', 14.4, -2.7, 0.9, 1.05, 2.6, 0, undefined, { tint: TEAL }); put('sb_stall', 'planks', 8.2, -2.7, 2.6, 1.05, 0.9, 0, undefined, { tint: 0xd9962c })
   stack(11.1, -4.6, 1.2, 0.4); box(11.8, -0.7, 1.15, 0.1)
-  // Screens of boards on the wall walks, so the two walls do not look at each other all the time. Their long sides are good to run along.
+  // Crates higher than a head, so nobody looks from one gate through the other.
+  stack(-6.5, -3.7, 1.3, 0.12); stack(8.6, 1.2, 1.3, -0.08); stack(9.95, 1.35, 1.2, 0.1)
+  // Screens of boards on the wall walks, so the two walls do not look at each other all the time.
   const screen = (x: number, z: number, side: 1 | -1, tint: number) => { b.block('planks', x - 0.1, D, z - 1.3, x + 0.1, D + 2.3, z + 1.3); b.thing('sb_hoard', x, D, z, (side * Math.PI) / 2, { baked: true, tint }) }
   for (const z of [-5.4, -0.2, 5.3]) screen(-16.24, z, 1, BLUE)
   for (const z of [-6.6, -2.3, 1.3]) screen(16.24, z, -1, RED)
   // The gallery.
-  box(-9.2, 11.8, 1.2, 0.1, Y); bags(-3.7, 9.6, 0.7, 2, 0, Y); load(1.2, 12.1, 2.2, 1.5, 1.1, 0, Y); b.turned('fort', 10.4, Y, 9.6, 2.2, 0.9, 1.9, 0.4, SMOOTH); box(13.7, 9.5, 1.2, 0.3, Y)
+  // The chapel's middle: a load one can fight over, with a way round it from each of the four doors.
+  load(0.1, -2.75, 1.7, 1.1, 1, 0.12, Y)
+  box(-9.2, 11.8, 1.2, 0.1, Y); bags(-3.7, 9.6, 0.7, 2, 0, Y); load(1.2, 12.1, 2.2, 1.5, 1.1, 0, Y); b.turned('fort', 10.4, Y, 9.6, 2.2, 0.9, 1.9, 0.4); box(13.7, 9.5, 1.2, 0.3, Y)
+  // Where the vault has come down, crates on the rubble lead up to the battery.
+  stack(11.2, 11.8, 1.3, 0.08, Y)
   // The battery: four guns, and two stacks that break the long look along it.
   for (const x of [-11, -5.5, 0, 5.5]) put('cannon', 'plate', x, 9, 1, 0.95, 2.4, 0, D, { tint: 0xc4a888 })
   stack(2.7, 10, 1.2, 0.04, D); stack(2.75, 11.3, 1.2, -0.06, D); stack(-8.4, 9.2, 1.2, 0.1, D)
   bags(-8.3, 11.9, 2.2, 0.7, 0.1, D); bags(6.9, 13.6, 2.2, 0.7, -0.2, D)
   // The terraces on both sides of the lighthouse.
   bags(-13.2, 13.4, 0.7, 2.2, 0.15); load(-7.2, 15.9, 1.6, 1.25, 1.1, 0.3)
-  load(11.4, 17.9, 2.4, 1.4, 1.4, -0.1); bags(13.6, 13.2, 0.7, 2)
+  load(11.4, 17.9, 2.4, 1.4, 1.4, -0.1); box(2.7, 19.2, 1.15, 0.5, D); bags(13.6, 13.2, 0.7, 2)
   // West beach.
-  put('sb_boat', 'timber', -13.4, -12.2, 4.4, 0.95, 1.5, 0.35, height(-13.4, -12.2) - 0.02, { tint: BLUE }); rock('rock_a', -17.2, -16.7, 0.75, 0.6); rock('rock_b', -9.2, -14.6, 0.72, 0.2); box(-14.6, -10.4, 1.1, 0.2)
+  put('sb_boat', 'timber', -13.4, -12.2, 4.4, 0.95, 1.5, 0.35, height(-13.4, -12.2) - 0.02, { tint: BLUE }); rock('rock_a', -17.2, -16.7, 0.75, 0.6); rock('rock_b', -9.2, -14.6, 0.72, 0.2); box(-14.6, -10.4, 1.1, 0.2); stack(-5.4, -13.6, 1.3, 0.3)
   // A step up onto the pier on either side, so the beach has a straight way to the wreck.
   box(-24.25, -14.4, 1.1, 0.06, undefined, 0.9); box(-20.3, -12.4, 1.1, -0.08, undefined, 0.9)
   box(-8.4, -19.6, 1, 0.3, PIER); box(-19.2, -18.4, 1, 0.1, PIER)
@@ -66,8 +71,6 @@ export function cover(b: Kit) {
   // The ways out of both ends.
   bags(-23.4, -6.6, 0.7, 2.4, 0.2); box(-23.2, 0.6, 1.3, 0.3); rock('rock_a', -23.6, 12.2, 0.75, 0.5); load(-27.4, -4.6, 2.2, 1.2, 1.2, 0.1); rock('rock_a', -27, -11.2, 0.8, 0.1)
   bags(23.4, 5.2, 0.7, 2.2, -0.1); box(23, -1.4, 1.3, 0.2); rock('rock_a', 24, -9.8, 0.85, 0.4); load(27.6, 0.2, 2.2, 1.2, 1.2, -0.1); box(27.2, 13.4, 1.2, 0.3)
-  // Gallows for the two rings.
-  for (const [x, z] of [[-24.4, -3.75], [24.4, 2.25]] as const) { for (const s of [-1, 1]) b.round('timber', x, 1.8, z + s * 2.3, 0.17, 7.6); b.made('gallows', { x, z, top: 9.4 }) }
 }
 
 export function places(b: Kit) {
@@ -79,14 +82,13 @@ export function places(b: Kit) {
   // Places in between, for whoever they are safe for.
   b.spawn(2, -14.2, -20.4, yawTo(-14.4, -21.4, -14, -16), PIER + 0.02); b.spawn(2, 13.6, 20, yawTo(14.6, 19.4, 6, 12), height(13.6, 20) + 0.02); b.spawn(2, -13.4, 20.4, yawTo(-14.4, 19.8, -6, 12), height(-13.4, 20.4) + 0.02); b.spawn(2, 22.8, -16.8, yawTo(23, -15, 20, -12) - 0.4, 1.37)
   team(0, z => [-16, z * 0.6], [[-29.6, -9.6, 0], [-29.6, -6.6, 0.8], [-25.4, -12.8, -0.8], [-26.8, -15.4, 0.8]], 6)
-  team(1, z => [16, z * 0.6], [[29.4, 11.8, 0], [28.6, 15.4, 0], [28.4, 2.2, 0], [24.4, 17.4, -0.4]], 6)
+  team(1, z => [16, z * 0.6], [[29.4, 11.8, 0], [28.4, 2.2, 0], [29.6, -2.6, 0], [29.4, -6.6, 0]], 6)
   returns(b, 'stormbreak')
-  b.spot(2, 0, [0, Y, -2.7], [2.8, 2.6, 2.6]).spot(2, 0, [3, 0.35, -17.4], [3, 2.6, 2.7]).spot(2, 0, [-0.6, Y, 10.5], [4.6, 2.8, 2.2]).spot(2, 0, [0.8, D, 17.6], [3.2, 2.6, 3.2])
-  b.spot(3, 0, [0.8, D, 17.6], [1.7, 2.4, 1.7]).spot(3, 1, [22.4, 1.35, -15.7], [2.6, 2.4, 1.9])
-  b.spot(4, 0, [-24.4, 7.4, -3.75], [1.35, 0, 0]).spot(4, 1, [24.4, 7.4, 2.25], [1.35, 0, 0])
-  b.spot(5, 2, [0, Y + 1, -2.7])
+  b.spot(2, 0, [-0.4, Y, -2.7], [2.8, 2.6, 2.6]).spot(2, 0, [3, 0.35, -17.4], [3, 2.6, 2.7]).spot(2, 0, [-9.4, Y, 10.5], [4.4, 2.8, 2.2]).spot(2, 0, [10.2, Y, -4.4], [3, 2.6, 3]).spot(2, 0, [0.4, D, 17.6], [3.2, 2.6, 3.2])
+  b.spot(3, 0, [0.8, D, 17.6], [1.7, 2.4, 1.7]).spot(3, 1, [9.4, 0.3, -17], [2.3, 2.4, 2])
+  // Each can be reached through a gate and down from a terrace. The nearer a goal lies to its gate, the harder it is to score in: here both sides score as often.
+  b.spot(4, 0, [-21.4, Y, 3.2], [1.9, 2.4, 1.7]).spot(4, 1, [21.2, Y, 11.6], [1.8, 2.4, 1.6])
+  b.spot(9, 0, [0.6, D, 10.5], [3.8, 2.8, 2.2]).spot(9, 1, [13, Y, -1.2], [2.6, 2.6, 2.8])
+  // The core lies clear of the load in the middle, as far from the chapel's west door as from its east door.
+  b.spot(5, 2, [-0.55, Y + 1, -1.2])
 }
-/** Ropes to ride: lighthouse to pier, mast to battery, west wall to east gate. */
-export const ZIPS = [
-  { a: [0.8, 13.2, 13.7], b: [-19, 5.3, -18.7] }, { a: [MAST[0] + 0.8, NEST + 2.6, MAST[1] + 0.6], b: [13.2, 9.3, 9.6] }, { a: [-17.4, 9.3, 2.6], b: [17.4, 9.3, 4.4] },
-] as { a: [number, number, number]; b: [number, number, number] }[]

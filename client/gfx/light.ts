@@ -1,15 +1,17 @@
 /** Reads what tools/bake.ts wrote: the light map, the grid of probes, and a probe for every prop without a patch of its own. */
 import * as THREE from 'three'
 import type { GameMap, Prop } from '../../shared/map.ts'
-import { LIGHT_MARK, LIGHT_WIDTH, probeGrid, type Patches } from '../../shared/mesh.ts'
+import { LIGHT_MARK, LIGHT_WIDTH, probeGrid, propKey, type Patches } from '../../shared/mesh.ts'
 import type { PropInfo } from '../../shared/props.ts'
+import { asset } from '../file.ts'
 import { ask } from '../helper.ts'
 import { breath } from './breath.ts'
 
 export async function readLight(map: GameMap, mesh: Patches) {
   const grid = probeGrid(map), cells = grid.n[0] * grid.n[1] * grid.n[2]
   let light: THREE.DataTexture | null = null, lean: THREE.DataTexture | null = null, probes = new Float32Array(cells * 12), props = new Float32Array(0), skies = new Float32Array(0)
-  const packed = (await ask('light', map.id))?.buffer
+  const lit = new Map<number, number>()
+  const packed = (await ask('light', asset(`/maps/${map.id}.light`)))?.buffer
   if (packed) {
     const [mark, key, w, h, nx, ny, nz, many] = new Uint32Array(packed, 0, 8)
     if (mark === LIGHT_MARK && nx * ny * nz === cells) {
@@ -22,6 +24,7 @@ export async function readLight(map: GameMap, mesh: Patches) {
         lean = new THREE.DataTexture(new Uint8Array(packed, 32 + texels * 4, texels * 4), w, h)
         lean.magFilter = lean.minFilter = THREE.LinearFilter; lean.needsUpdate = true
         props = new Float32Array(packed, 32 + texels * 8 + cells * 48, many * 12); skies = new Float32Array(packed, 32 + texels * 8 + cells * 48 + many * 48, many)
+        new Uint32Array(packed, 32 + texels * 8 + cells * 48 + many * 52, many).forEach((k, i) => lit.set(k, i))
       }
     }
   }
@@ -48,8 +51,9 @@ export async function readLight(map: GameMap, mesh: Patches) {
     }
     return out
   }
-  const own = (i: number, p: Prop, info?: PropInfo) => props.length > i * 12 + 11 && props[i * 12] > 0 ? props.subarray(i * 12, i * 12 + 12) : near(p.at[0], p.at[1] + (info ? ((info.min[1] + info.max[1]) / 2) * p.size : 0.4), p.at[2])
+  /** A prop's own light, or the grid's where it stands when it came after the bake. */
+  const own = (p: Prop, info?: PropInfo) => { const i = (lit.get(propKey(p)) ?? -1) * 12; return props[i] > 0 ? props.subarray(i, i + 12) : near(p.at[0], p.at[1] + (info ? ((info.min[1] + info.max[1]) / 2) * p.size : 0.4), p.at[2]) }
   /** How much of the sky a prop sees, 0 to 1. */
-  const open = (i: number) => skies[i] ?? 1
+  const open = (p: Prop) => skies[lit.get(propKey(p)) ?? -1] ?? 1
   return { light, lean, probes: textures, count: grid.n, own, near, open }
 }

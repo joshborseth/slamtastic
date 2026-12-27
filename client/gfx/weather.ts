@@ -1,4 +1,4 @@
-/** Rain, snow, embers, dust and leaves, all worked out on the graphics card: every drop has a number, and from that and the time the card knows where it is.
+/** Rain, snow, frost, embers, dust and leaves, all worked out on the graphics card: every drop has a number, and from that and the time the card knows where it is.
  *  They live in a box that goes with the eye, so there are never more of them than one can see. Roofs keep them out. */
 import * as THREE from 'three'
 import type { GameMap, V3, Weather } from '../../shared/map.ts'
@@ -114,16 +114,23 @@ type Kind = { many: number; near: number; far: number; box: V3; go: string; sway
 /** Bright toward the sun, as small things in the air are. */
 const GLINT = 'float glint = inSun( p ) * ( 0.25 + 2.6 * pow( max( dot( normalize( d ), uSun ), 0.0 ), 5.0 ) );'
 const TUMBLE = 'float c1 = cos( s * 2.1 ), s1 = sin( s * 2.1 ), c2 = cos( s * 1.3 + n * 6.0 ), s2 = sin( s * 1.3 + n * 6.0 ); X = vec3( c1, s1 * s2, s1 * c2 ); Y = vec3( 0.0, c2, - s2 ); vec3 N = cross( X, Y );'
+/** Veils run low over whatever they lie on, and one that would reach the eye (on a platform, on luggage) fades: it would hide a whole man thirty metres behind it. Those on roofs stay. */
+const LOW = 'p.y = cameraPosition.y; p = struck( ( uRain * vec4( p, 1.0 ) ).xy ) + vec3( 0.0, 0.2, 0.0 );'
+const FLAT = ' float over = p.y + size * 0.1 - cameraPosition.y; a *= max( smoothstep( 0.0, - 0.6, over ), smoothstep( 2.5, 5.0, over ) ); Y = ( mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 ) ) * 0.1;'
 const KINDS: Record<string, Kind> = {
   motes: { many: 1500, near: 0.5, far: 3, box: [4.5, 3.5, 4.5], go: 'uWind * 0.12 + vec3( 0.0, - 0.02, 0.0 )', sway: [0.25, 0.5], size: ['0.0012', '0.0034'], close: 0.3, adds: true, look: `${GLINT} light = uGlow * glint * 1.7 + lightAt( p ) * 0.3; a *= 0.55 + 0.45 * sin( s * 5.0 );` },
   snow: { many: 11000, near: 0.4, far: 3.2, box: [9, 7, 9], go: 'vec3( uWind.x * 1.6, - 1.35, uWind.z * 1.6 )', sway: [0.28, 1.1], size: ['0.007', '0.017'], close: 0.4, roof: true, look: 'light = lightAt( p ) * 1.25 + uGlow * inSun( p ) * 1.1; a *= 0.92;' },
+  // Ice crystals that hang in cold still air: each flashes for a moment as it turns, most of them toward the sun.
+  glitter: { many: 2600, near: 0.5, far: 3, box: [5, 4, 5], go: 'uWind * 0.3 + vec3( 0.0, - 0.14, 0.0 )', sway: [0.2, 0.7], size: ['0.0014', '0.0042'], close: 0.3, adds: true, roof: true, look: 'float spark = pow( max( 0.0, sin( s * 9.0 + n * 50.0 ) ), 10.0 ); light = uGlow * inSun( p ) * ( 0.35 + 9.0 * spark ) * ( 0.3 + 2.2 * pow( max( dot( normalize( d ), uSun ), 0.0 ), 3.0 ) ) + lightAt( p ) * ( 0.1 + spark );' },
+  gale: { many: 12000, near: 0.35, far: 3, box: [10, 7, 10], go: 'vec3( uWind.x * 7.5, - 2.3, uWind.z * 7.5 )', sway: [0.4, 1.5], size: ['0.007', '0.017'], close: 0.45, roof: true, look: 'Y = mat3( viewMatrix ) * normalize( go - uEyeGo * 0.5 ) * 2.4; X = normalize( cross( Y, at.xyz ) + vec3( 1e-6 ) ) * 0.8; light = lightAt( p ) * 1.3 + uGlow * inSun( p ) * 0.9; a *= 0.75;' },
+  drifts: { many: 70, near: 0, far: 1, box: [46, 40, 46], go: 'uWind * 7.0', sway: [0.3, 0.6], size: ['3.0', '6.5'], close: 1.2, shape: VEIL, lies: LOW, look: 'light = vec3( 0.86, 0.93, 1.0 ) * ( lightAt( p + vec3( 0.0, 0.6, 0.0 ) ) * 1.1 + uGlow * 0.4 * inSun( p + vec3( 0.0, 1.0, 0.0 ) ) ); a *= 0.34;' + FLAT },
   embers: { many: 1500, near: 0.45, far: 2.8, box: [8, 6, 8], go: 'vec3( uWind.x * 1.8, 0.75, uWind.z * 1.8 )', sway: [0.45, 1.5], size: ['0.0025', '0.0075'], close: 0.4, adds: true, look: 'float pulse = 0.55 + 0.45 * sin( s * 6.0 + n * 20.0 ); light = mix( vec3( 8.0, 1.2, 0.08 ), vec3( 12.0, 3.4, 0.35 ), n ) * pulse * ( 1.0 - hazeAt( p, cameraPosition ) );' },
   ash: { many: 1500, near: 0.5, far: 2.6, box: [8, 6, 8], go: 'vec3( uWind.x * 1.2, - 0.3, uWind.z * 1.2 )', sway: [0.3, 0.9], size: ['0.004', '0.012'], close: 0.4, roof: true, look: `${TUMBLE} light = ( lightAt( p ) + uGlow * inSun( p ) * 0.8 ) * 0.32; a *= 0.8;` },
   sand: { many: 3500, near: 0.5, far: 2.8, box: [7, 5, 7], go: 'uWind * 7.0 + vec3( 0.0, - 0.12, 0.0 )', sway: [0.25, 1.7], size: ['0.0015', '0.0045'], close: 0.4, look: `${GLINT} light = vec3( 1.0, 0.8, 0.58 ) * ( lightAt( p ) * 0.8 + uGlow * ( glint + inSun( p ) * 0.3 ) ); a *= 0.8;` },
   leaves: { many: 420, near: 0.35, far: 2.6, box: [10, 7, 10], go: 'vec3( uWind.x * 3.4, - 0.55, uWind.z * 3.4 )', sway: [0.6, 1.4], size: ['0.022', '0.045'], close: 0.5, roof: true, shape: LEAF, look: `${TUMBLE} vec3 lit = mix( vec3( 0.30, 0.34, 0.05 ), mix( vec3( 0.62, 0.30, 0.05 ), vec3( 0.42, 0.10, 0.04 ), step( 0.66, n ) ), step( 0.4, n ) ); float face = dot( normalize( N ), mat3( viewMatrix ) * uSun ); light = lit * ( lightAt( p ) * 1.1 + uGlow * inSun( p ) * ( 1.6 * abs( face ) + 0.9 * max( dot( normalize( d ), uSun ), 0.0 ) ) );` },
-  veils: { many: 60, near: 0, far: 1, box: [46, 40, 46], go: 'uWind * 5.0', sway: [0.3, 0.6], size: ['3.0', '6.5'], close: 1.2, shape: VEIL, lies: 'p.y = cameraPosition.y; p = struck( ( uRain * vec4( p, 1.0 ) ).xy ) + vec3( 0.0, 0.35, 0.0 );', look: 'light = vec3( 1.0, 0.84, 0.64 ) * ( lightAt( p + vec3( 0.0, 0.6, 0.0 ) ) * 0.8 + uGlow * 0.55 * inSun( p + vec3( 0.0, 1.0, 0.0 ) ) ); a *= 0.3; Y = ( mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 ) ) * 0.17;' },
+  veils: { many: 60, near: 0, far: 1, box: [46, 40, 46], go: 'uWind * 5.0', sway: [0.3, 0.6], size: ['3.0', '6.5'], close: 1.2, shape: VEIL, lies: LOW, look: 'light = vec3( 1.0, 0.84, 0.64 ) * ( lightAt( p + vec3( 0.0, 0.6, 0.0 ) ) * 0.8 + uGlow * 0.55 * inSun( p + vec3( 0.0, 1.0, 0.0 ) ) ); a *= 0.3;' + FLAT },
 }
-const PARTS: Record<Weather, string[]> = { clear: ['motes'], rain: [], snow: ['snow'], embers: ['embers', 'ash', 'motes'], dust: ['sand', 'veils'], leaves: ['leaves', 'motes'] }
+const PARTS: Record<Weather, string[]> = { clear: ['motes'], rain: [], snow: ['snow'], frost: ['motes', 'glitter'], blizzard: ['gale', 'drifts'], embers: ['embers', 'ash', 'motes'], dust: ['sand', 'veils'], leaves: ['leaves', 'motes'] }
 
 export class Falls {
   readonly group = new THREE.Group()

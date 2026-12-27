@@ -5,7 +5,7 @@ import { free, retire } from '../free.ts'
 import { knife3D } from '../guns.ts'
 import { shared } from '../materials.ts'
 import { AT, row, type MoveSet } from './moves.ts'
-import { hump } from './sway.ts'
+import { hump } from './springs.ts'
 import { clamp, ramp } from '../../sums.ts'
 
 const V = THREE.Vector3, Q = THREE.Quaternion

@@ -1,6 +1,6 @@
 # Credits
 
-The maps, camouflages, effects, the grenade, the sights, muzzles, grips and laser one can put on a gun, the balaclava, the beanie, the mix, the music and the code were made for Slamtastic. The scripts in `tools/` draw the camouflages from nothing and build every sound out of recordings. Everything below comes from others, with thanks.
+The maps, camouflages, effects, the Kestrel, the Stiletto, all that is thrown, the sights, muzzles, grips and laser one can put on a gun, the balaclava, the beanie, the mix, the music and the code were made for Slamtastic. The scripts in `tools/` draw the camouflages from nothing and build every sound out of recordings. Everything below comes from others, with thanks.
 
 The Credits page of the game is made from this file by the build, so keep its shape: `##` is a tab, `###` a group, then a `Licence:` line, a `Changed by us:` line, plain lines, and one `- [Title](link) by Author` for each work. `test/credits.test.ts` checks that shape, and that every model the tools use is named here.
 
@@ -47,7 +47,7 @@ Changed by us: repainted.
 
 ### People
 
-Licence: MIT, its text is under Letters and code.
+Licence: MIT, its text is under Fonts and code.
 Changed by us: put on one skeleton, freed of names and flags, repainted.
 Faces, uniforms, a breathing mask, shades, and how people walk, run, cheer and dance.
 
@@ -87,6 +87,11 @@ Changed by us: made smaller, names painted out, some repainted.
 - [Old Dumpster](https://sketchfab.com/3d-models/5e5dbdc9bc25410792f8d25904ba674d) by thethieme
 - [Searchlight](https://sketchfab.com/3d-models/45dc771c96e44e438c1d92f70858be19) by Kuba "Volant" Wójcik
 - [Old Bronze Anchor](https://sketchfab.com/3d-models/cdd15e90d30d4b07a3ff38eaa20bf896) by Daniel Bobrowski
+- [80 American Sedan - Low poly model](https://sketchfab.com/3d-models/892b2684fb37442299bfad9222cf331c) by Daniel Zhabotinsky
+- [Old van - Low poly model](https://sketchfab.com/3d-models/09d718c9cf72401b8534d265a06a803f) by Daniel Zhabotinsky
+- [French delivery van](https://sketchfab.com/3d-models/a350a422d200485ea57778dc42139edc) by Daniel Zhabotinsky
+- [Generic Town Bus](https://sketchfab.com/3d-models/14fe03d792914d51b6c6250b393c44fd) by own.guest
+- [Soviet tram x-series](https://sketchfab.com/3d-models/dd4aeab12b4b4c3891156d7662b79cc2) by Net Med
 
 ### Plants
 
@@ -112,7 +117,7 @@ Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 Changed by us: made smaller, some recoloured or taken apart, the skies regraded.
 Skies: Evening Road 01, Citrus Orchard Road, Kloofendal 48d Partly Cloudy, Kloppenheim 06, Overcast Soil, Aristea Wreck, Farm Field.
 Things: Barrel 01, Lantern 01, ammo box, anthurium botany 01, antique ceramic vase 01, bananas, barrel 03, calathea orbifolia 01, cannon 01, cardboard box 01, cement bag, coast land rocks 03, coast rocks 01, coastal cliff 01, concrete road barrier, covered car, dead tree trunk, dead tree trunk 02, dutch ship large 01, fern 02, fire hydrant, flood lights, grass medium 02, hand truck, industrial storage cart, industrial wall lamp, island tree 01, jug 01, ladder sectioned 01, large iron gate, lateral sea marker, lifebuoy, metal jerrycan green, metal tool chest, metal toolbox, metal trash can, modular fort 01, namaqualand boulder 02, namaqualand boulder 03, namaqualand boulder 04, namaqualand boulder 05, namaqualand cliff 02, nettle plant, ocean buoy, old military compressor, old military crate, old tyre, pachira aquatica 01, planter pot clay, plastic crate 02, portable generator, portable welding cart, propane tank, sand rocks small 01, security light, shrub 02, steel frame shelves 01, stone fire pit, trashbag, treasure chest, utility box 01, vintage radio transceiver, weed plant 02, wicker basket 01, wicker basket 02, wine barrel 01, wooden barrels 01, wooden bucket 01, wooden crate 01, wooden crate 02, wooden ladder 02, wooden lantern 01, wooden military crate, wooden table 02.
-Materials: aerial rocks 02, asphalt 02, blue metal plate, brown mud leaves 01, brown planks 03, clay roof tiles 02, coast sand 01, cobblestone floor 04, cobblestone floor 08, concrete floor worn 001, concrete slab wall, concrete wall 008, container side, denim fabric, dirt floor, fabric leather 01, factory brick, forrest ground 01, grassy cobblestone, gravel floor, gravel floor 02, hangar concrete floor, hessian 380, knitted fleece, long white tiles, marble cliff 03, medieval blocks 05, metal plate, metal plate 02, monastery stone floor, painted metal shutter, painted plaster wall, red brick 03, reed roof 03, rocks ground 02, rocky terrain 02, rust coarse 01, rusty metal 02, rusty metal 04, rusty painted metal, sand 01, sandstone blocks 04, sandstone blocks 05, snow 02, weathered peeling timber, weathered planks, white rough plaster, worn corrugated iron.
+Materials: aerial rocks 02, asphalt 02, blue metal plate, blue plaster weathered, brown mud leaves 01, brown planks 03, clay roof tiles 02, coast sand 01, cobblestone floor 04, cobblestone floor 08, concrete floor worn 001, concrete slab wall, concrete wall 008, container side, denim fabric, dirt floor, fabric leather 01, factory brick, floor tiles 06, forrest ground 01, grassy cobblestone, gravel floor, gravel floor 02, hangar concrete floor, herringbone parquet, hessian 380, japanese cedar planks, japanese stone wall, knitted fleece, long white tiles, marble cliff 03, medieval blocks 05, metal plate, metal plate 02, monastery stone floor, painted metal shutter, painted plaster wall, patio tiles, red brick 03, reed roof 03, rocks ground 02, rocky terrain 02, rough plaster broken, rust coarse 01, rusty metal 02, rusty metal 04, rusty painted metal, sand 01, sandstone blocks 04, sandstone blocks 05, snow 02, snow floor, weathered peeling timber, weathered planks, white rough plaster, wood plank wall, worn corrugated iron.
 
 - [Models, materials and skies](https://polyhaven.com) by Poly Haven
 
@@ -131,7 +136,7 @@ Changed by us: a small piece, turned into our own mountains.
 Licence: [Sonniss GDC licence](https://sonniss.com/gdc-bundle-license), royalty-free in games.
 Changed by us: cut, layered and reworked into our own sounds.
 Guns, handling, footsteps, water, cloth, impacts, explosions, weather, harbours, factories and tone colours. The packs in `public/sound/` are licensed for this game only: they may not be taken out and passed on as sounds.
-By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan.
+By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Levan Nadashvili, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan, Prismo Sound.
 
 - [GDC Audio Bundles, 2015 to 2024](https://sonniss.com/gameaudiogdc) by Sonniss and the makers named above
 
@@ -165,7 +170,7 @@ A voice made on our own machine. The model itself is not part of the game.
 
 - [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad
 
-## Letters and code
+## Fonts and code
 
 ### Letters
 
@@ -175,6 +180,7 @@ Changed by us: only the signs we need, at the weights we need.
 - [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type
 - [Anybody](https://github.com/Etcetera-Type-Co/Anybody) by Tyler Finck, Etcetera Type Company
 - [Barlow Condensed](https://github.com/jpt/barlow) by Jeremy Tribby
+- [Bungee](https://github.com/djrrb/Bungee) by David Jonathan Ross, [Pacifico](https://github.com/googlefonts/Pacifico) by Vernon Adams and others, [Righteous](https://fonts.google.com/specimen/Righteous) by Astigmatic: only as shapes in the shop signs of Lowtown
 
 ### Code
 

@@ -8,6 +8,7 @@ export type KillCard = { name: string; ours: boolean; patch: number; gun: number
 export class KillShow {
   private card: KillCard | null = null; private on = false; private a = 0; private age = 0; private left = 0
   open(c: KillCard) { this.card = c; this.on = true; this.age = 0; this.left = 0 }
+  get shown() { return this.a }
   /** How long until we are back in play. */
   count(left: number) { this.left = left }
   close() { this.on = false }
@@ -18,7 +19,7 @@ export class KillShow {
     d.slab(0, (k - 1) * bar, W, bar, BLACK); d.slab(0, H - bar * k, W, bar + 1, BLACK)
     const t = (k - 1) * bar + bar / 2, b = H - bar * k + bar / 2
     d.arc(side + 0.6 * E, t, 0, 0.55 * E, 0, 4, 0xff2d1a, this.age % 1 < 0.55 ? 1 : 0.2); d.text('word', 'KILLCAM', side + 1.9 * E, t, INK, 1, 0, 0.72)
-    const pic = cap('jump'); let x = W - side; x -= d.text('body', 'Skip', x, b, SOFT, a, 1); if (pic) { const w = d.across(pic, 1.5 * E); d.own(pic, x - 0.5 * E - w / 2, b, 1.5 * E, a); x -= w + 0.5 * E } if (this.left > 0) d.text('bold', `Back in ${this.left.toFixed(1)}`, x - 9.2 * E, b, WHITE, a, 0, 1.12)
+    const pic = cap('jump'); let x = W - side; x -= d.text('body', 'Skip', x, b, SOFT, a, 1); if (pic) { const w = d.across(pic, 1.5 * E); d.own(pic, x - 0.5 * E - w / 2, b, 1.5 * E, a); x -= w + 0.5 * E } if (this.left > 0) d.text('bold', `Respawn in ${this.left.toFixed(1)}`, x - 10.8 * E, b, WHITE, a, 0, 1.12)
     // The card comes in from the left.
     const s = this.on ? ease((this.age - 0.08) / 0.28) : 1, low = c.parts ? 1.45 * E : 0, pw = 7.2 * E, h = 6.8 * E + low, name = d.wide('word', c.name, 1.04), arm = c.gun >= 0 ? `arm${c.gun}` : '', aw = arm ? d.across(arm, 1.62 * E) + 0.7 * E : 0
     let how = aw + d.wide('body', c.how); if (c.hot) how += d.wide('bold', c.hot) + 0.8 * E; for (const m of c.more) how += d.wide('body', m) + 0.8 * E

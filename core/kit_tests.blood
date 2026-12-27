@@ -7,7 +7,7 @@ fn one(place: u32, part: u32) -> u32 { part << (place * 4) }
 /// How many hits on the trunk it takes at this distance.
 fn hits(g: Gun, d: f32) -> f32 { std.f32.ceil(100.0 / (damage_at(g, d) * g.pellets.to_f32())) }
 
-test "without a kit a gun is as issued, and the pistol never takes one" {
+test "without a kit a gun is as issued, and each gun has its own" {
     for id in 0..GUNS {
         let a = gun(id)
         let b = fit(id, 0)
@@ -19,7 +19,8 @@ test "without a kit a gun is as issued, and the pistol never takes one" {
     assert p.gun().mag > gun(0).mag
     p.slot = 1
     assert p.gun().mag == gun(SIDEARM).mag && p.gun().ads == gun(SIDEARM).ads
-    assert fit(SIDEARM, 0x1111).mag == gun(SIDEARM).mag
+    p.kit_b = one(3, 1)
+    assert p.gun().mag > gun(SIDEARM).mag
 }
 
 test "sights: the reflex is up first, the others bring things closer" {
@@ -100,7 +101,7 @@ test "magazines: what is in them is what one comes back with and what a reload p
             p.kit = one(3, part.to_u32())
             dress(mut p)
             assert p.ammo_a == fit(id, p.kit).mag
-            assert p.ammo_b == gun(SIDEARM).mag
+            assert p.ammo_b == gun(SIDEARM).mag && p.nades == 1 && p.tacs == 1
             p.ammo_a = p.ammo_a - 1
             p.swap_t = 0.0
             // One round short, so also the shotgun needs one shell and no more.
@@ -147,4 +148,17 @@ test "no kit changes how many hits it takes by more than one, wherever the gun i
             assert hits(gun(id), 5.0) == hits(fit(id, one(1, muzzle.to_u32())), 5.0)
         }
     }
+}
+
+test "perks: quicker hands, quicker out of a run, steadier at the hip, and nothing else" {
+    let p = nobody()
+    let g = p.gun()
+    p.perks = PK_HANDS
+    assert p.gun().raise < g.raise * 0.7 && p.gun().out == g.out && p.gun().ads == g.ads
+    p.perks = PK_GUNG
+    assert p.gun().out < g.out * 0.7 && p.gun().raise == g.raise
+    p.perks = PK_STEADY
+    assert p.gun().hip < g.hip && p.gun().aimed == g.aimed
+    p.perks = PK_FLAK | PK_SILENT | PK_DOUBLE
+    assert p.gun().hip == g.hip && p.gun().out == g.out && p.gun().near == g.near
 }

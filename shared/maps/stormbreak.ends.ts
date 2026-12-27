@@ -1,5 +1,5 @@
 /** The two ends where teams come in: an army camp on the landing beach, and a fishing village. And what keeps everyone inside. */
-import { CLIP, SMOOTH } from '../layout.ts'
+import { CLIP } from '../layout.ts'
 import rim from './stormbreak.rim.json'
 import type { Kit } from './stormbreak.kit.ts'
 
@@ -35,15 +35,15 @@ export function ends(b: Kit) {
   camp(b); village(b)
   // The cliffs behind the fort and at both sides stop bodies right where their rock is drawn, and the sky above them does as well. In the north it is a line of floats.
   b.made('cliff', { side: 'south' })
-  for (const [x, z, long, yaw] of rim) b.askew('cliff', x / 100, -8, z / 100, long / 100, 26, 2, yaw / 1000, { hidden: true, flags: SMOOTH | CLIP })
+  for (const [x, z, long, yaw] of rim) b.askew('cliff', x / 100, -8, z / 100, long / 100, 26, 2, yaw / 1000, { hidden: true, flags: CLIP })
   b.clip(-36, -8, -25.4, 36, 26, -23.4)
-  for (const [x, z, w, d, y0, y1, yaw] of BOULDERS) b.turned('cliff', x, y0, z, w, y1 - y0, d, yaw, SMOOTH)
+  for (const [x, z, w, d, y0, y1, yaw] of BOULDERS) b.turned('cliff', x, y0, z, w, y1 - y0, d, yaw)
 }
 
 /** Vanguard's camp. */
 function camp(b: Kit) {
   // The mess tent: walk through it from end to end.
-  b.block('canvas', -29.45, 2, 4, -29.3, 4.4, 9.4, SMOOTH); b.block('canvas', -25.5, 2, 4, -25.35, 4.4, 9.4, SMOOTH)
+  b.block('canvas', -29.45, 2, 4, -29.3, 4.4, 9.4); b.block('canvas', -25.5, 2, 4, -25.35, 4.4, 9.4)
   // The roof in narrow strips: a slope is solid down to its foot, and there is room for a head under the ridge.
   for (let i = 0; i < 5; i++) { const y = 4.4 + i * 0.3; b.slope('canvas', 1, -30 + i * 0.52, y, 3.8, -29.48 + i * 0.52, y + 0.3, 9.6); b.slope('canvas', 2, -25.32 - i * 0.52, y, 3.8, -24.8 - i * 0.52, y + 0.3, 9.6) }
   b.made('tent', { x0: -30, x1: -24.8, z0: 3.8, z1: 9.6, y: 2.5, eave: 4.4, top: 5.9 })

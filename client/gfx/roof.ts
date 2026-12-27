@@ -33,14 +33,14 @@ export const WET_HEAD = /* glsl */ `
     }
     return s;
   }`
-/** `wet` becomes how much the weather gets to a spot, with a soft edge, and `lies` the way its surface faces. */
-const REACHED = /* glsl */ `
+/** `wet` becomes how much the weather gets to a spot, with an edge as soft as `blur` is wide, in metres, and `lies` the way its surface faces. */
+const GRAIN = 'fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 )', reached = (blur: string) => /* glsl */ `
     vec3 lies = inverseTransformDirection( normalize( vNormal ), viewMatrix ); lies *= gl_FrontFacing ? 1.0 : - 1.0;
-    float blur = 0.22 + 0.2 * fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), wet = 0.0; vec3 from = ( uRain * vec4( vWorld + lies * 0.1, 1.0 ) ).xyz, over = uRain[ 0 ].xyz * blur, along = uRain[ 2 ].xyz * blur;
+    float blur = ${blur}, wet = 0.0; vec3 from = ( uRain * vec4( vWorld + lies * 0.1, 1.0 ) ).xyz, over = uRain[ 0 ].xyz * blur, along = uRain[ 2 ].xyz * blur;
     for ( int i = 0; i < 4; i ++ ) wet += openAt( from + over * ( float( i & 1 ) - 0.5 ) + along * ( float( i >> 1 ) - 0.5 ) ) ? 0.25 : 0.0;`
 /** Rain makes things darker and shiny where it gets to, and stands in pools on what is level. Goes in before the light falls on a surface. */
 export const WET = /* glsl */ `
-  { ${REACHED}
+  { ${reached(`0.22 + 0.2 * ${GRAIN}`)}
     float level = smoothstep( 0.8, 0.98, lies.y );
     // Walls are only wet where water runs down them.
     float run = texture2D( uPools, vec2( ( vWorld.x + vWorld.z ) * 0.31, vWorld.y * 0.035 + 0.2 ) ).g;
@@ -56,9 +56,15 @@ export const WET = /* glsl */ `
   }`
 /** Snow lies on what faces up, thin and patchy on slopes, with a blue shade and a few glittering grains. */
 export const SNOWY = /* glsl */ `
-  { ${REACHED}
+  #ifndef LEDGE
+    #define LEDGE
+  #endif
+  {
     vec4 slow = texture2D( uPools, vWorld.xz * 0.09 ), quick = texture2D( uPools, ( vWorld.xz + vWorld.y ) * 0.71 );
-    float lay = wet * smoothstep( 0.45, 0.62, lies.y + ( slow.r - 0.5 ) * 0.5 + ( quick.g - 0.5 ) * 0.35 + normal.y * 0.05 );
+    // It blows in under a roof in tongues, not in single grains: those were black specks on dark wood.
+    ${reached(`0.16 + 0.3 * quick.b + 0.04 * ${GRAIN}`)}
+    wet = smoothstep( 0.3, 0.7, wet + ( quick.r - 0.5 ) * 0.7 * step( 0.1, wet ) * step( wet, 0.9 ) );
+    float lay = wet * smoothstep( 0.45, 0.62, lies.y + ( slow.r - 0.5 ) * 0.5 + ( quick.g - 0.5 ) * 0.35 + normal.y * 0.05 LEDGE );
     if ( lay > 0.0 ) {
       // Trodden places show through.
       lay *= 1.0 - 0.75 * smoothstep( 0.6, 0.72, slow.g + quick.r * 0.12 ) * smoothstep( 0.9, 1.0, lies.y );
@@ -85,11 +91,13 @@ export class Roof {
     // Copies need a plain material that knows where each of them stands.
     const many = packed(flat.clone()), own = new Map<Pack, THREE.Material>()
     for (const o of still) o.traverse(c => { c.layers.enable(ONCE); if (c instanceof Pack) { own.set(c, c.material); c.material = many } })
+    // Clear glass is only known to the rules, so that the sun shines through it. Snow stays outside.
+    const glass = map.solids.filter(s => s.hidden && s.mat === 'pane').map(s => { const m = new THREE.Mesh(new THREE.BoxGeometry(...s.b.map((v, i) => v - s.a[i]) as [number, number, number])); m.position.set(...s.b.map((v, i) => (v + s.a[i]) / 2) as [number, number, number]); m.layers.set(ONCE); scene.add(m); return m })
     scene.overrideMaterial = flat; scene.background = null
     renderer.setRenderTarget(pic); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, cam)
     // The same picture for the processor, which asks about the player's own head. A quarter is plenty.
     this.seen = new Uint8Array(n * n * 4); renderer.readRenderTargetPixels(pic, 0, 0, n, n, this.seen)
-    renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha); scene.overrideMaterial = over; scene.background = ground; flat.dispose(); many.dispose(); for (const [c, m] of own) c.material = m
+    renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha); scene.overrideMaterial = over; scene.background = ground; flat.dispose(); many.dispose(); for (const m of glass) { scene.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose() } for (const [c, m] of own) c.material = m
     for (const o of still) o.traverse(c => c.layers.disable(ONCE))
     const half = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
     roofs.uRain.value.copy(half).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); roofs.uRainBack.value.copy(roofs.uRain.value).invert(); roofs.uRoof.value = pic.depthTexture

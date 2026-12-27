@@ -2,6 +2,8 @@
  *  A cell is the part of the kills that went to the kit, in percent. Without `all` it is one part at a time, with it every kit a gun can carry, and only the ends of the list are printed. `FAR=3,6,9` asks about other distances.
  *  Runs the real rules. Hands tremble, lag behind and have to find the target first; whoever wins goes on to the next with what is left in the magazine. */
 import { availableParallelism } from 'node:os'
+import { GUN_NAMES } from '../shared/arsenal.ts'
+import { armed } from '../shared/classes.ts'
 import { Core, type Room } from '../shared/core.ts'
 import { kitsFor, partNames, partsFor, SLOTS, withPart } from '../shared/kits.ts'
 import * as L from '../shared/layout.ts'
@@ -10,11 +12,11 @@ import { stormbreak } from '../shared/maps/stormbreak.ts'
 import { MAINS } from '../shared/modes.ts'
 import { Sim } from '../shared/sim.ts'
 
-export const FARS = (process.env.FAR ?? '5,12,25,45').split(',').map(Number), NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler']
+export const FARS = (process.env.FAR ?? '5,12,25,45').split(',').map(Number)
 /** Steps between two pulls of the trigger; 0 holds it. */
-const PULL = [0, 0, 0, 15, 9, 0, 0], P = L.Player, G = L.Gun, W = L.PlayerWords, LONG = 60 * 12
+const PULL = [0, 0, 0, 17, 9, 0, 0, 0, 0], P = L.Player, G = L.Gun, W = L.PlayerWords, LONG = 60 * 12
 const b = new Builder().box('concrete', -80, -1, -80, 80, 0, 80).spawn(0, 0, 10, 0).spawn(1, 0, -10, 0).spot(2, 0, [0, 0, 0], [4, 3, 4]).spot(2, 0, [9, 0, 0], [4, 3, 4])
-const plain = { ...stormbreak, id: 'plain', solids: b.solids, props: [], spots: b.spots, zips: [], ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
+const plain = { ...stormbreak, id: 'plain', solids: b.solids, props: [], spots: b.spots, ground: undefined, water: undefined, bounds: [-80, -80, 80, 80] } as GameMap
 
 /** One pair of hands. */
 class Hands {
@@ -29,7 +31,7 @@ export type Side = { gun: number; kit: number; way: Way }
 export class Versus {
   readonly sim: Sim; private readonly inside: { ps: Room; m: Room }; private n = 1
   constructor(core: Core, private seed = 99) {
-    this.sim = new Sim(core, plain); this.sim.sit(0, 0, 0, false); this.sim.sit(1, 1, 0, false); this.sim.start(L.M_ZONE, 9999, 99999, 7)
+    this.sim = new Sim(core, plain); this.sim.sit(0, 0, armed(0), false); this.sim.sit(1, 1, armed(0), false); this.sim.start(L.M_ZONE, 9999, 99999, 7)
     this.inside = this.sim as unknown as { ps: Room; m: Room }
     while (this.sim.get('phase') !== 1) this.sim.tick()
   }
@@ -44,8 +46,8 @@ export class Versus {
     let won = 0, done = 0, dry = 0
     const fresh = (i: number) => {
       const o = i * W, seq = u[o + P.seq]
-      u.fill(0, o, o + W); u[o + P.seq] = seq; u[o + P.active] = u[o + P.alive] = u[o + P.ground] = 1; u[o + P.team] = i; u[o + P.main] = sides[i].gun; u[o + P.kit] = sides[i].kit
-      f[o + P.height] = 1.8; f[o + P.boost] = 1; f[o + P.wall_y] = 1000; u[o + P.ammo_a] = guns[i][G.mag]; u[o + P.ammo_b] = pistol[G.mag]; u[o + P.slot] = sides[i].way === 2 ? 1 : 0
+      u.fill(0, o, o + W); u[o + P.seq] = seq; u[o + P.active] = u[o + P.alive] = u[o + P.ground] = 1; u[o + P.team] = i; u[o + P.main] = sides[i].gun; u[o + P.second] = L.SIDEARM; u[o + P.kit] = sides[i].kit
+      f[o + P.height] = 1.8; u[o + P.ammo_a] = guns[i][G.mag]; u[o + P.ammo_b] = pistol[G.mag]; u[o + P.slot] = sides[i].way === 2 ? 1 : 0
     }
     fresh(0); fresh(1)
     while (done < kills && dry < 20) {
@@ -114,7 +116,7 @@ export function best(v: Versus, gun: number, kit: number, far: number, kills: nu
   return won.indexOf(Math.max(...won)) as Way
 }
 export const share = (v: Versus, gun: number, kit: number, far: number, kills: number, issued: Way) => v.fight({ gun, kit, way: best(v, gun, kit, far, kills / 5, issued) }, { gun, kit: 0, way: issued }, far, kills)
-export const kitName = (gun: number, kit: number) => partNames(gun, kit).join(' + ') || 'As issued'
+export const kitName = (gun: number, kit: number) => partNames(gun, kit).join(' + ') || 'No attachments'
 
 type Ask = { gun: number; kits: number[]; kills: number; ways: Way[]; seed: number }
 type Row = { gun: number; kit: number; won: number[] }
@@ -137,14 +139,14 @@ if (!Bun.isMainThread) {
   }
   const ways = await work<Way[]>(guns.map(gun => ({ gun, kits: [], kills, ways: [], seed: 99 + gun }))), asks: Ask[] = []
   guns.forEach((gun, i) => {
-    console.log(`${NAMES[gun]} as issued: ${FARS.map((far, k) => `${far} m ${WAYS[ways[i][k]]}`).join(', ')}`)
+    console.log(`${GUN_NAMES[gun]} as issued: ${FARS.map((far, k) => `${far} m ${WAYS[ways[i][k]]}`).join(', ')}`)
     const kits = all ? kitsFor(gun).slice(1) : [0, ...SLOTS.flatMap((_, s) => partsFor(gun, s).slice(1).map(p => withPart(0, s, p)))], many = all ? 6 : 1
     for (let k = 0; k < kits.length; k += many) asks.push({ gun, kits: kits.slice(k, k + many), kills, ways: ways[i], seed: 1000 + asks.length * 77 })
   })
   const rows = (await work<Row[]>(asks)).flat(), mean = (r: Row) => r.won.reduce((a, x) => a + x, 0) / r.won.length, wide = all ? 62 : 16
   for (const gun of guns) {
     const mine = rows.filter(r => r.gun === gun); if (all) mine.sort((a, b) => mean(b) - mean(a))
-    console.log(`\n${NAMES[gun].padEnd(wide)}${FARS.map(x => `${x} m`.padStart(6)).join('')}   mean${all ? `   (${mine.length} kits, ${mine.filter(r => mean(r) > 0.57).length} over 57, ${mine.filter(r => mean(r) < 0.43).length} under 43)` : ''}`)
+    console.log(`\n${GUN_NAMES[gun].padEnd(wide)}${FARS.map(x => `${x} m`.padStart(6)).join('')}   mean${all ? `   (${mine.length} kits, ${mine.filter(r => mean(r) > 0.57).length} over 57, ${mine.filter(r => mean(r) < 0.43).length} under 43)` : ''}`)
     for (const r of all && mine.length > 16 ? [...mine.slice(0, 8), ...mine.slice(-8)] : mine) console.log(kitName(gun, r.kit).padEnd(wide) + r.won.map(x => (x * 100).toFixed(0).padStart(6)).join('') + `  ${(mean(r) * 100).toFixed(1).padStart(5)}`)
   }
 }

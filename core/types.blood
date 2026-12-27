@@ -11,6 +11,8 @@ pub const PAST: u64 = 64
 /// How many steps back a shot may look at somebody who has got out of its sight since. Whoever has been behind cover for longer is safe there,
 /// however slow the line of whoever shoots.
 pub const GRACE: f32 = 10.0
+/// So far below the crown are the eyes: one sees from there, and every bullet starts there.
+pub const EYE: f32 = 0.14
 
 pub const JUMP: u32 = 1
 pub const CROUCH: u32 = 2
@@ -23,58 +25,126 @@ pub const MELEE: u32 = 128
 pub const NADE: u32 = 256
 pub const USE: u32 = 512
 pub const WAIT: u32 = 2048
+pub const TAC: u32 = 4096
+/// Run, but save the burst for later.
+pub const EASY: u32 = 8192
 
-/// From this speed on crouching is a slide, and this much of the rest between two slides may be left for that.
-pub const RUN: f32 = 5.9
-pub const SLIDE_AGAIN: f32 = 1.2
+/// From this speed on crouching is a slide.
+pub const RUN: f32 = 6.0
+/// How long a slide lasts, how much of it nobody can break off, and until when breaking it off is clean: that is what rests the legs.
+pub const SLIDE: f32 = 0.65
+pub const COMMIT: f32 = 0.1
+pub const CLEAN: f32 = 0.32
+/// How long after the start of a slide the legs are good for the next real one. Asking for it before that starts a weak one, and the wait anew.
+pub const NEXT_SLIDE: f32 = 1.25
+/// How fast one goes as a slide begins.
+pub const SLIDE_SPEED: f32 = 9.8
+/// How far `Player.sprint` goes in a sprint at full tilt. An ordinary one goes to 1.
+pub const FLAT_OUT: f32 = 1.3
+/// Seconds of sprinting at full tilt in a rested pair of legs.
+pub const BURST: f32 = 2.2
 /// How long the fuse of a grenade burns from the pull of the pin, how long the throw takes once the key is up, and how much of that is left when the hand opens.
 pub const FUSE: f32 = 2.6
 pub const THROW: f32 = 0.55
 pub const OPEN: f32 = 0.467
 
-/// Brush flags: no wall running; bullets pass; bullets, eyes and what is thrown pass, and nobody climbs it; only bodies pass.
-pub const SMOOTH: u32 = 1
+/// What one can throw: a frag burns in the hand, a semtex sticks to whatever it meets. And what goes with it: a stun, a smoke, or a stim for oneself.
+pub const NOTHING: u32 = 0
+pub const FRAG: u32 = 1
+pub const SEMTEX: u32 = 2
+pub const STUN: u32 = 1
+pub const SMOKE: u32 = 2
+pub const STIM: u32 = 3
+/// How long a semtex and a stun burn once they have left the hand, how long a smoke at most, which goes off right after it comes down, how long it stands and how wide.
+pub const SEMTEX_FUSE: f32 = 1.7
+pub const TAC_FUSE: f32 = 1.0
+pub const SMOKE_FUSE: f32 = 2.8
+pub const SMOKE_TIME: f32 = 9.0
+pub const SMOKE_WIDE: f32 = 4.2
+/// How long the needle of a stim takes, and how much of that is left when it is in.
+pub const NEEDLE: f32 = 0.6
+pub const IN: f32 = 0.25
+/// The longest a stun holds anybody.
+pub const DAZE: f32 = 2.6
+
+/// Perks, one bit each. The first four belong to the first slot, and so on.
+pub const PK_FLAK: u32 = 1
+pub const PK_MASK: u32 = 2
+pub const PK_QUICK: u32 = 4
+pub const PK_TOUGH: u32 = 8
+pub const PK_HANDS: u32 = 16
+pub const PK_GUNG: u32 = 32
+pub const PK_RESTOCK: u32 = 64
+pub const PK_STEADY: u32 = 128
+pub const PK_SILENT: u32 = 256
+pub const PK_DOUBLE: u32 = 512
+pub const PK_LIGHT: u32 = 1024
+pub const PK_AWARE: u32 = 2048
+/// Seconds until Restock brings back what was thrown.
+pub const RESTOCK: f32 = 25.0
+/// No gun at all, in the place of a second one.
+pub const NO_GUN: u32 = 99
+
+/// How long a hill lasts, how long it takes to plant and to defuse, how long the bomb burns, and how long a round of either round mode goes.
+pub const HILL: f32 = 60.0
+pub const PLANT: f32 = 5.0
+pub const DEFUSE: f32 = 7.5
+pub const BOMB: f32 = 45.0
+pub const ROUND: f32 = 90.0
+/// Control: the lives of a side for one round, the seconds one attacker alone needs for a zone, the parts it falls in, and the time the first one adds.
+pub const LIVES: u32 = 30
+pub const CAPTURE: f32 = 24.0
+pub const PARTS: f32 = 3.0
+pub const MORE_TIME: f32 = 60.0
+
+/// Brush flags: bullets pass; bullets, eyes and what is thrown pass, and nobody climbs it; only bodies pass; made of something a bullet can get through where it is thin enough.
 pub const THIN: u32 = 2
 pub const CLIP: u32 = 4
 pub const SHOT: u32 = 8
+pub const SOFT: u32 = 16
 
 /// A solid. `kind` 0 is a box, 1 to 4 are ramps that rise toward +x, -x, +z and -z, 5 is a box turned by `yaw`
 /// about the upright line through its middle, 6 an upright cylinder as wide as x. The host leaves `sin` and `cos` alone.
 @repr(C) @derive(Copy)
 pub struct Brush { x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u32, flags: u32, yaw: f32, sin: f32, cos: f32 }
 
-/// A rope to ride, from a to b or back.
-@derive(Copy)
-pub struct Rope { ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32, long: f32 }
-
 /// `guess` is 1 for a step nobody has asked for yet, which only shows how somebody goes on until their own move is here. It does nothing to anybody else.
+/// `late` is how many steps ago this move was due.
 @repr(C) @derive(Copy)
-pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, guess: u32 }
+pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, guess: u32, late: u32 }
 
-/// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `zip` is the rope being ridden
-/// plus one, `zip_near` the one in reach plus one, `zip_at` how far along it and `zip_v` how fast, less than nothing toward a.
-/// `kit` is what is on the main gun, see `fit`. `wall_y` is how high up the wall was that one ran along last. `jam_t` grows while someone is wedged between slopes too steep to stand on.
+/// `burst` is what is left of the legs for a sprint at full tilt, 0 to 1, `slid` is 1 while a slide goes on that rests them again when it is broken off in time and 2 for the moment after that in which one still glides, and `tired` what the last jumps still cost, `knees` what the last times of going down do.
+/// `kit` is what is on the main gun and `kit_b` on the second one, see `fit`. `second` is NO_GUN for whoever left it at home. `lethal` and `tac` say what they throw, `nades` and `tacs` how many are left, `nades_of` and `tacs_of` how many they came with.
+/// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `jam_t` grows while someone is wedged between slopes too steep to stand on.
 /// `jump_t` is what is left of the time in which a press of jump still pulls one up a ledge. `cook` is how long a grenade in the hand has left to burn. `fell` is 1 in the very step in which they went down, `cut` is 1 when the last blow met somebody.
-/// `jolt_p` and `jolt_y` are what is left of the flinch from a wound, on its way into the kick. `rest_t` is how long the gun stays up after a shot before one runs on.
+/// `jolt_p` and `jolt_y` are what is left of the flinch from a wound, on its way into the kick, and `sore_p` and `sore_y` what of the kick is such a flinch: that goes by itself, whatever the trigger does. `rest_t` is how long the gun stays up after a shot before one runs on.
+/// `fire_cd` is how long the gun in hand takes until its next shot, and `bolt_t` the one that was put away: a bolt is not skipped by swapping there and back.
+/// `loose` is how far a slide or a jump has thrown the gun off, 0 to 1: it makes every shot less exact.
+/// `tac_t` is what is left of a tactical on its way out of the hand, `stun_t` of a stun, `stim_t` of a stim at work, and `back_t` how long Restock has been at it.
 @repr(C) @derive(Copy)
 pub struct Player {
     x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, yaw: f32, pitch: f32
-    height: f32, ground: u32, wall: u32, wall_nx: f32, wall_nz: f32, wall_t: f32, wall_lock: f32
-    slide_t: f32, slide_cd: f32, boost: f32, coyote: f32, held: u32
-    kick_p: f32, kick_y: f32, ads: f32, sprint: f32
-    slot: u32, main: u32, ammo_a: u32, ammo_b: u32
-    fire_cd: f32, reload_t: f32, swap_t: f32, streak: u32, melee_t: f32, nades: u32, nade_t: f32
+    height: f32, ground: u32, slide_t: f32, slide_cd: f32, slid: u32, burst: f32, tired: f32, knees: f32, coyote: f32, held: u32
+    kick_p: f32, kick_y: f32, loose: f32, ads: f32, sprint: f32
+    slot: u32, main: u32, kit: u32, second: u32, kit_b: u32, perks: u32, ammo_a: u32, ammo_b: u32
+    fire_cd: f32, bolt_t: f32, reload_t: f32, swap_t: f32, streak: u32, melee_t: f32
+    lethal: u32, nades_of: u32, nades: u32, nade_t: f32, cook: f32, tac: u32, tacs_of: u32, tacs: u32, tac_t: f32
+    stun_t: f32, stim_t: f32, back_t: f32
     hp: f32, regen_t: f32, alive: u32, team: u32, active: u32, spawn_t: f32, safe_t: f32
     carry: u32, work: f32, seq: u32, hurt_by: u32
-    kills: u32, deaths: u32, assists: u32, score: u32, damage: u32, run: u32, dummy: u32, mantle_t: f32, jet: u32
-    want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32
-    zip: u32, zip_near: u32, zip_at: f32, zip_v: f32, zip_lock: f32, jam_t: f32, wall_y: f32
-    jolt_p: f32, jolt_y: f32, rest_t: f32, jump_t: f32, cook: f32, fell: u32, cut: u32
-    obj_a: u32, obj_b: u32, kit: u32
+    kills: u32, deaths: u32, assists: u32, score: u32, damage: u32, run: u32, dummy: u32, mantle_t: f32
+    want: u32, want_t: f32, wet: f32, deep_t: f32, hop_t: f32, jam_t: f32
+    jolt_p: f32, jolt_y: f32, sore_p: f32, sore_y: f32, rest_t: f32, jump_t: f32, fell: u32, cut: u32
+    obj_a: u32, obj_b: u32
 }
 
+/// How far the hind leg trails for each metre a second, how far at most, and how far a slide has the feet ahead.
+pub const STRIDE: f32 = 0.075
+pub const STRIDE_MOST: f32 = 0.45
+pub const SLIDE_LEGS: f32 = 0.6
+/// Where a body stands and how tall it is. `lx` and `lz` go from its middle to the foot that is farthest out.
 @repr(C) @derive(Copy)
-pub struct Pose { x: f32, y: f32, z: f32, h: f32 }
+pub struct Pose { x: f32, y: f32, z: f32, h: f32, lx: f32, lz: f32 }
 
 /// Something that happened. What `a`, `b` and `v` mean depends on `kind`.
 /// For a shot `v` is what it hit: the number of a solid, 60000 plus a seat, ON_GROUND or ON_NOTHING.
@@ -85,11 +155,10 @@ pub const E_SHOT: u32 = 1
 pub const E_HIT: u32 = 2
 pub const E_KILL: u32 = 3
 pub const E_JUMP: u32 = 4
-/// The jetpack lights up.
-pub const E_BOOST: u32 = 5
 pub const E_LAND: u32 = 6
 pub const E_SLIDE: u32 = 7
-pub const E_WALL: u32 = 8
+/// A slide broken off. `v` is 1 when that was clean and rested the legs.
+pub const E_CANCEL: u32 = 8
 pub const E_RELOAD: u32 = 9
 pub const E_SWAP: u32 = 10
 pub const E_MELEE: u32 = 11
@@ -111,22 +180,47 @@ pub const E_SCORE: u32 = 26
 pub const E_OVER: u32 = 27
 pub const E_HOME: u32 = 28
 pub const E_DRY: u32 = 29
-/// Onto a rope (v 1) or off it (v 0). `b` is the rope.
-pub const E_ZIP: u32 = 30
+/// A stun or a smoke goes off: `b` is which.
+pub const E_POP: u32 = 30
 /// The other pellets of a shot that has several. The first one is the E_SHOT.
 pub const E_PELLET: u32 = 31
 /// A wound held off: `b` has only just come back.
 pub const E_SAFE: u32 = 32
+/// `b` is dazed by the stun of `a`, for `v` hundredths of a second.
+pub const E_DAZE: u32 = 33
+/// A stim goes in.
+pub const E_STIM: u32 = 34
+/// Control: the attackers `a` have finished part `v` of zone `b`. The third part is the whole of it.
+pub const E_CAP: u32 = 35
+/// The semtex of `a` sticks to `b`.
+pub const E_STUCK: u32 = 36
+
+/// What brought somebody down, where that was no gun: a blow, a frag, the bomb, the way down, a semtex.
+pub const HOW_BLOW: u32 = 20
+pub const HOW_FRAG: u32 = 21
+pub const HOW_BOMB: u32 = 22
+pub const HOW_FALL: u32 = 23
+pub const HOW_SEMTEX: u32 = 24
 /// What is left of a wound for whoever carries the core.
 pub const HARDY: f32 = 0.65
 /// Added to a seat in `v` of a shot that hit someone.
 pub const ON_BODY: u32 = 60000
 
-/// A grenade in flight. `ball` is 1 for the core of a Dunk, but only on the page that threw it. `by` is then whom it goes to.
-@repr(C) @derive(Copy)
-pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, ball: u32 }
+/// What a thing in the air is.
+pub const T_FRAG: u32 = 0
+pub const T_CORE: u32 = 1
+pub const T_SEMTEX: u32 = 2
+pub const T_STUN: u32 = 3
+pub const T_SMOKE: u32 = 4
+/// Smoke that stands.
+pub const T_CLOUD: u32 = 5
 
-/// A place that matters: 1 spawn, 2 zone, 3 bomb site, 4 ring, 5 ball, 6 round spawn, 7 target, 8 a spawn further in, for Team Deathmatch only.
+/// Something thrown. The core of an Overload is only here on the page that threw it, and `by` is then whom it goes to. `stuck` is for a semtex: a seat plus one, or STONE.
+@repr(C) @derive(Copy)
+pub struct Proj { on: u32, by: u32, t: f32, x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, kind: u32, stuck: u32 }
+pub const STONE: u32 = 50
+
+/// A place that matters: 1 spawn, 2 hill, 3 bomb site, 4 goal, 5 ball, 6 round spawn, 7 target, 8 a spawn a little further on, 9 a zone of Control.
 @repr(C) @derive(Copy)
 pub struct Spot { kind: u32, team: u32, x: f32, y: f32, z: f32, yaw: f32, sx: f32, sy: f32, sz: f32, pad: u32 }
 
@@ -135,19 +229,24 @@ pub const M_FUSE: u32 = 1
 pub const M_DUNK: u32 = 2
 pub const M_RANGE: u32 = 3
 pub const M_TEAM: u32 = 4
+pub const M_CTRL: u32 = 5
 
 /// `phase` 0 is the countdown, 1 is live, 2 is between rounds and 3 is over.
-/// `holder` and `thing_by` are seat numbers or 99, `zone_team` and `winner` are 0, 1, 2 for both and 3 for nobody.
+/// `thing_by` is a seat number or 99, `zone_team` and `winner` are 0, 1, 2 for both and 3 for nobody.
+/// `ff` is 1 when bullets do not ask whose they are. In Control `cap_a` and `cap_b` are how much of each zone is taken, 0 to 1, `at_a` and `at_b` who stands in it, like `zone_team`, and `lives_a` and `lives_b` how often each side may still come back, and `took_a` and `took_b` how many parts of zones each side has taken in all its rounds.
+/// In the overtime of an Overload `cap_a` and `cap_b` are how far each side has carried the core, 0 to 1. `overtime` is 1 in overtime, and in a round that decides.
 @repr(C) @derive(Copy)
 pub struct Match {
     mode: u32, phase: u32, tick: u32, clock: f32, phase_t: f32, score_a: u32, score_b: u32, limit: u32
     round: u32, attack: u32, zone: u32, zone_t: f32, zone_team: u32, zone_acc: f32, winner: u32, seed: u32
     thing: u32, thing_by: u32, thing_x: f32, thing_y: f32, thing_z: f32
     thing_vx: f32, thing_vy: f32, thing_vz: f32, thing_t: f32, site: u32, worker: u32, overtime: u32, zone_last: u32
+    ff: u32, cap_a: f32, cap_b: f32, at_a: u32, at_b: u32, lives_a: u32, lives_b: u32, took_a: u32, took_b: u32
 }
 
 pub fn lo(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
 pub fn hi(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+pub fn least(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
 pub fn cap(x: f32, a: f32, b: f32) -> f32 { lo(hi(x, a), b) }
 pub fn down(t: f32) -> f32 { hi(t - DT, 0.0) }
 pub fn len2(x: f32, z: f32) -> f32 { std.f32.sqrt(x * x + z * z) }

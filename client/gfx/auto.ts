@@ -318,6 +318,6 @@ export class GpuTimer {
 /** Computes a sorted percentile (0..1) of a non-empty list. */
 export const quantile = (xs: readonly number[], q: number) => {
   if (!xs.length) return 0
-  const s = [...xs].sort((a, b) => a - b)
+  const s = Float64Array.from(xs).sort()
   return s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * q)))]
 }

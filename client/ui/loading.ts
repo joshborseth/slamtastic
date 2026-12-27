@@ -2,25 +2,31 @@
 import { ahead } from '../ahead.ts'
 import { asset } from '../file.ts'
 import type { GameInfo } from '../game.ts'
-import { mapOf, MODES, PLAY_MAPS, told } from '../../shared/modes.ts'
-import { playerCard } from './card.ts'
+import { mapOf, MODES, PLAY_MAPS, TEAMS, told } from '../../shared/modes.ts'
 import { h } from './kit.ts'
+import { lineup } from './lineup.ts'
+import { modeMark } from './marks.ts'
+import { scene } from './scene.ts'
+import { cut } from './pages/page.ts'
 
+/** True of every match. No keys are named, for they differ. */
 const TIPS: [string, string][] = [
-  ['Jetpack', 'Hold jump in the air to burn. It fills again on the ground.'], ['Walls', 'Run along any long wall. Jump off it and you keep your speed.'], ['Slide', 'Crouch while you sprint. A slide into a jump carries a long way.'],
-  ['Ledges', 'Hold jump against a ledge and you pull yourself up.'], ['Grenade', 'Hold it and the fuse burns in your hand. Let go to throw.'], ['Ropes', 'Zip lines work both ways, and you can fire while you ride.'], ['Aim', 'Shots go exactly where you look once you are aimed in.'],
-  ['Heads', 'A hit to the head counts for more with every gun.'], ['Sound', 'Steps carry. With headphones you hear which side they come from.'], ['Health', 'Stay out of trouble for a few seconds and you heal.'], ['Sidearm', 'Drawing the Sidekick is faster than any reload.'],
+  ['Slide cancel', 'Slide, then crouch again to stop it. Your gun is ready at once and your tactical sprint is full again.'], ['Tactical sprint', 'The fast first seconds of a sprint. Your gun takes longer to come up after it, so stop before the corner.'], ['Slide', 'A slide round a corner makes you hard to hit. Do it before the shots, not after.'],
+  ['Grenades', 'Hold a frag and the fuse burns in your hand. Let go to throw.'], ['Trade', 'Stay close enough to your teammate to kill whoever kills them.'], ['Aiming (ADS)', 'Your shots go where the sight points only once it is all the way up.'], ['Headshots', 'Every gun does more damage to the head.'],
+  ['Footsteps', 'Enemies hear you run. Walk or crouch when they are close.'], ['Health', 'It comes back after a few seconds without a hit. Break the line of sight first.'], ['Secondary', 'Switching to it is faster than any reload.'], ['Pick 10', 'Every class has ten points. An empty slot is a point for something else.'], ['Ping', 'Mark what you see. Your team sees the mark through walls.'],
 ]
 const MODE_TIPS: [string, string][][] = [
-  [['Lockdown', 'The zone moves every minute. Be on your way before it does.'], ['Lockdown', 'It counts only while your side is in there alone.']],
-  [['Fuse', 'One life a round. Listen before you round a corner.'], ['Fuse', 'A defuse takes a while. Clear the site first.']],
-  [['Dunk', 'You cannot shoot with the core. Throw it to someone who is open.'], ['Dunk', 'Fly through the ring with it for two. A throw is worth one.']],
-  [['Range', 'Targets stand up again. The walls are there to run on.']],
-  [['Team Deathmatch', 'Stay near one of your own. Two guns win against one.'], ['Team Deathmatch', 'Push too far and they come in behind you. Look at the map now and then.'], ['Team Deathmatch', 'A fall costs a point just like a bullet does.']],
+  [['Hardpoint', 'The hill moves every minute. Rotate early: two of you leave for the next one before it does.'], ['Hardpoint', 'Nobody scores while both teams stand in it.']],
+  [['Search and Destroy', 'One life each round. Listen before you turn a corner.'], ['Search and Destroy', 'Defusing takes a while. Clear the site first.']],
+  [['Overload', 'Your gun is away while you carry the core. Pass it, or let a teammate go first.'], ['Overload', 'Everyone sees where the carrier is. Go as a team.']],
+  [['Range', 'The targets stand up again. Try your classes, and practice the slide cancel.']],
+  [['Team Deathmatch', 'Stay near a teammate. Two guns beat one.'], ['Team Deathmatch', 'Push too far, and the enemy spawns behind you.']],
+  [['Control', 'Lives are shared. Trade kills when you attack, stay alive when you defend.'], ['Control', 'Two players capture a zone faster than one.']],
 ]
-const HOURS: Record<string, string> = { gold: 'Late sun', dusk: 'Sundown', noon: 'Midday', dawn: 'First light', storm: 'Storm coming in', night: 'Night', mist: 'Morning fog' }
 /** Long enough to read where you are. A screen that only flashes is worse than none. */
 const SHORTEST = 1600
+/** A little longer than it fades, and shorter than until it is hidden (front.css). */
+const FADES = 440
 /** How many seconds the work on a match takes once every file is there: first a guess, then what it took the last time. */
 let work = 6; const SLOT = 'slamtastic-work'
 try { work = Number(localStorage.getItem(SLOT)) || work } catch { /* A private window may refuse. */ }
@@ -37,12 +43,13 @@ export class Loading {
   private foot(tip: [string, string]) { return h('div', { class: 'foot' }, h('p', {}, h('b', {}, tip[0]), tip[1]), h('s', { class: 'meter' }, h('i')), h('em', {}, '')) }
   /** The match and everybody in it. */
   match(info: GameInfo) {
-    const map = mapOf(info.map), tips = [...(MODE_TIPS[info.mode] ?? []), ...TIPS], team = info.who.find(w => w.seat === info.seat)?.team ?? 0, side = (t: number) => h('div', {}, ...info.who.filter(w => w.team === t).slice(0, 4).map(w => playerCard({ name: w.name, look: w.look, team: t === team ? 0 : 1, me: w.seat === info.seat }, 'small')))
-    this.fill('', `/ui/map/${info.map}.webp`,
-      h('div', { class: 'name' }, h('div', { class: 'what' }, h('b', {}, MODES[info.mode].name), h('span', {}, told(MODES[info.mode].line, info.mode, info.limit))), h('h1', {}, map.name), h('p', { class: 'where' }, h('b', {}, (map.of ? mapOf(map.of) : map).place), HOURS[map.sky])),
-      info.kind === 'range' ? h('div') : h('div', { class: 'sides' }, side(team), side(1 - team)), this.foot(tips[Math.floor(Math.random() * tips.length)]))
+    const map = mapOf(info.map), tips = [...(MODE_TIPS[info.mode] ?? []), ...TIPS], team = info.who.find(w => w.seat === info.seat)?.team ?? 0, ranked = info.kind === 'ranked'
+    const side = (t: number) => lineup((info.teams ?? TEAMS)[t], t === team, info.who.filter(w => w.team === t).slice(0, 4).map(w => ({ name: w.name, look: w.look, gun: w.gun, sr: ranked ? w.sr ?? null : undefined, me: w.seat === info.seat })))
+    this.fill('', `/ui/map/${info.map}.webp`, info.kind === 'range' ? h('div') : h('div', { class: 'left' }, side(team)),
+      h('div', { class: 'name' }, h('div', { class: 'what' }, modeMark(info.mode), h('b', {}, MODES[info.mode].name)), h('h1', {}, cut(map.name)), h('p', { class: 'where' }, `${scene(info.map)} ${told(MODES[info.mode].line, info.mode, info.limit)}`)),
+      info.kind === 'range' ? h('div') : h('div', { class: 'right' }, side(1 - team)), this.foot(tips[Math.floor(Math.random() * tips.length)]))
     this.since = performance.now()
-    const { have, all, speed } = ahead.far(info.map), left = all - have, wait = left / speed
+    const { have, all, speed } = ahead.far(info.map), left = all - have, wait = left ? left / Math.max(1, speed) : 0
     this.road = { place: info.map, had: have, left, share: wait / (wait + work), done: 0, there: left ? 0 : this.since, clock: setInterval(() => this.tell(), 100) }
   }
   /** How much of the work is done, 0 to 1. */
@@ -55,9 +62,12 @@ export class Loading {
   /** Before we know where it goes. */
   find(mode: number) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)]
-    this.fill('', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div', { class: 'name' }, h('h1', {}, 'Finding a match'), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div', { class: 'sides' }), this.foot(tip))
+    this.fill('finding', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div'), h('div', { class: 'name' }, h('h1', {}, cut('Finding a match')), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div'), this.foot(tip))
   }
-  private fill(cls: string, pic: string, ...parts: HTMLElement[]) { this.stop(); this.turn++; this.now = this.since = 0; this.root.className = `load ${cls}`; this.root.replaceChildren(h('i', { class: 'pic', style: `--pic:url(${asset(pic)})` }), ...parts) }
+  /** The server has said something else than where it goes: there is no match for us, and the page is wanted again. */
+  none() { if (this.root.classList.contains('finding')) void this.hide() }
+  /** `cls` stands beside `load`, so it must not be one of the page's own names: a film once lay in a strip as tall as a line of the theater's list. */
+  private fill(cls: string, pic: string, ...parts: HTMLElement[]) { if (this.dead && cls !== 'stopped') return; this.stop(); this.turn++; this.now = this.since = 0; this.root.className = `load ${cls}`; this.root.replaceChildren(h('i', { class: 'pic', style: `--pic:url(${asset(pic)})` }), ...parts) }
   private stop() { clearInterval(this.road?.clock); this.road = null }
   /** Only ever goes forward, so it never seems to lose what it had. */
   bar(n: number, more = '') {
@@ -67,16 +77,23 @@ export class Loading {
     this.root.querySelector('.foot em')?.replaceChildren(h('small', {}, more), at)
   }
   /** A file did not arrive and is asked for again. */
-  waits() { if (this.up) this.root.querySelector('.foot p')?.replaceChildren(h('b', {}, 'Connection'), 'Some files do not arrive. Asking for them again.') }
+  waits() { if (this.up) this.root.querySelector('.foot p')?.replaceChildren(h('b', {}, 'Connection'), 'Some files did not arrive. Trying again.') }
+  /** There is no 3D. Until it is back nothing may take the place of the word that says so. */
+  dead = false
   /** The graphics card gave up. `again` is when starting afresh has just been tried. */
   stopped(again: boolean) {
+    this.dead = true
     const b = h('button', { type: 'button', class: 'btn first', onclick: () => location.reload() }, h('b', {}, 'Load again'))
-    this.fill('stopped', '', h('div', { class: 'name' }, h('h1', {}, again ? 'No picture' : 'One moment'), h('p', { class: 'where' }, again ? 'The graphics card stopped twice. Close other tabs and games that use it, then load the page again.' : 'The graphics card stopped answering. The picture is being built again.')), h('div', { class: 'sides' }, again ? b : ''))
+    this.fill('stopped', '', h('div'), h('div', { class: 'name' }, h('h1', {}, again ? 'No picture' : 'One moment'), h('p', { class: 'where' }, again ? 'The graphics card stopped twice. Close other tabs and games that use it, then load the page again.' : 'The graphics card stopped answering. The picture is being built again.'), again && b), h('div'))
     if (again) b.focus()
   }
-  /** Gone, and one that says where it goes only once it has been up long enough. */
-  async hide() {
+  /** Gone, and one that says where it goes only once it has been up long enough. `last` is for what still has to happen while it covers everything. */
+  async hide(last?: () => Promise<void>) {
+    if (this.dead) return
     const mine = ++this.turn, r = this.road; if (r?.done === 1) { learn((performance.now() - (r.there || this.since)) / 1000); this.bar(1) } this.stop()
-    const left = this.since ? this.since + SHORTEST - performance.now() : 0; if (left > 0) await new Promise(r => setTimeout(r, left)); if (mine === this.turn) this.root.classList.add('off')
+    const left = this.since ? this.since + SHORTEST - performance.now() : 0; if (left > 0) await new Promise(r => setTimeout(r, left)); if (last && mine === this.turn) await last(); if (mine !== this.turn) return
+    this.root.classList.add('off')
+    // Once it has faded it is emptied: everything in it would have to be hidden one by one.
+    setTimeout(() => { if (mine === this.turn) this.root.replaceChildren() }, FADES)
   }
 }

@@ -1,12 +1,13 @@
 /** The sky: a picture that drifts, the sun in it, stars, and lightning far out. Also gives the haze its colours and shiny things something to mirror. */
 import * as THREE from 'three'
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { SKY_SUN, skyTurn, type GameMap } from '../../shared/map.ts'
 import { linear } from '../../shared/mesh.ts'
 import { AIR, air } from './air.ts'
 import { breath } from './breath.ts'
 import { picture } from '../carrier.ts'
-import { file } from '../file.ts'
+import { asset } from '../file.ts'
+import { ask } from '../helper.ts'
+import { settings } from '../settings.ts'
 import { linked } from './passes.ts'
 
 export type Sky = {
@@ -33,13 +34,8 @@ function mirrors(r: THREE.WebGLRenderer) {
 
 export async function loadSky(map: GameMap, renderer: THREE.WebGLRenderer): Promise<Sky> {
   const turn = skyTurn(map), whole = ((turn % 1) + 1) % 1
-  const { pm, ready } = mirrors(renderer), [bytes, image] = await Promise.all([file(`/sky/${map.sky}.hdr`), picture(`/sky/${map.sky}.webp`, true)])
-  await breath()
-  const { width, height, data } = new HDRLoader().parse(bytes) as unknown as { width: number; height: number; data: Uint16Array }, row = width * 4, shift = Math.round(whole * width) % width * 4, turned = new Uint16Array(data.length)
-  for (let at = 0; at < data.length; at += row) { turned.set(data.subarray(at + shift, at + row), at); turned.set(data.subarray(at, at + shift), at + row - shift) }
-  // The sun is its own light, with shadows. Left in here, walls in the shade would mirror it. 0x4600 is 6 as a half float.
-  for (let i = 0; i < turned.length; i++) if (turned[i] > 0x4600) turned[i] = 0x4600
-  const hdr = new THREE.DataTexture(turned, width, height, THREE.RGBAFormat, THREE.HalfFloatType)
+  const { pm, ready } = mirrors(renderer), [light, image] = await Promise.all([ask('sky', asset(`/sky/${map.sky}.hdr`), whole), picture(`/sky/${map.sky}.webp`, true)])
+  const hdr = new THREE.DataTexture(light.data, light.width, light.height, THREE.RGBAFormat, THREE.HalfFloatType)
   hdr.colorSpace = THREE.LinearSRGBColorSpace; hdr.minFilter = hdr.magFilter = THREE.LinearFilter; hdr.flipY = true
   hdr.mapping = THREE.EquirectangularReflectionMapping
   hdr.needsUpdate = true
@@ -97,9 +93,9 @@ export async function loadSky(map: GameMap, renderer: THREE.WebGLRenderer): Prom
       if (!map.storm) return
       const dt = Math.min(0.1, Math.max(0, time - beat)); beat = time; since += dt; next -= dt
       if (next < 0) { next = 3 + Math.random() * 11; since = 0; const a = Math.random() * 6.283; seen.uBolt.value.set(Math.cos(a) * 0.995, 0.1, Math.sin(a) * 0.995, 0); sky.onBolt?.(900 + Math.random() * 3000, new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a))) }
-      // Two or three quick strokes, then the clouds glow out.
+      // Two or three quick strokes, then the clouds glow out. For eyes that flicker hurts it is one slow, weak glow.
       const s = since, stroke = (at: number, k: number) => (s > at ? Math.exp((at - s) * 22) * k : 0)
-      sky.bolt = seen.uBolt.value.w = Math.min(1.4, stroke(0, 1) + stroke(0.11, 0.6) + stroke(0.19, 1.3))
+      sky.bolt = seen.uBolt.value.w = settings.dimFlashes ? 0.3 * Math.min(1, s * 4) * Math.exp(-s * 2.5) : Math.min(1.4, stroke(0, 1) + stroke(0.11, 0.6) + stroke(0.19, 1.3))
       if (sky.bolt < 0.004) sky.bolt = seen.uBolt.value.w = 0
       air.uAirFlash.value = sky.bolt * 0.9
     },

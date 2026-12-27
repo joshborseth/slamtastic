@@ -10,6 +10,8 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
+from slopes import slopes
+
 SRC, OUT = sys.argv[1], os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'tex')
 N = 1024
 load = lambda n: np.asarray(Image.open(f'{SRC}/tex/{n}.jpg').convert('RGB').resize((N, N), Image.LANCZOS)).astype(np.float32) / 255
@@ -27,7 +29,7 @@ bloom = np.clip(1 - np.abs(hold - 0.5) * 2.2, 0, 1)[..., None] * 0.35 + 0.18
 rust = rust * (1 - bloom) + o * bloom * [0.95, 0.75, 0.6]
 rust = np.clip(rust * [1.22, 1.0, 0.86], 0, 1)
 Image.fromarray((np.dstack([rust, hold]) * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/worn_diff.webp', quality=84, method=6, exact=True)
-Image.open(f'{SRC}/tex/rusty_metal_04_nor.jpg').convert('RGB').resize((N, N), Image.LANCZOS).save(f'{OUT}/worn_nor.webp', quality=86, method=6)
+slopes(f'{OUT}/worn_nor.avif', Image.open(f'{SRC}/tex/rusty_metal_04_nor.jpg').convert('RGB').resize((N, N), Image.LANCZOS))
 rough = np.clip(0.72 + 0.25 * (1 - light) + (arm[..., 1] - arm[..., 1].mean()) * 0.4, 0, 1)
 Image.fromarray((np.dstack([arm[..., 0], rough, np.full_like(rough, 0.25)]) * 255).astype(np.uint8)).save(f'{OUT}/worn_arm.webp', quality=80, method=6)
 

@@ -37,7 +37,7 @@ def match_cues():
     out['defuse'] = [done(room(mix((beep(1174.66, 0.07), -4), (beep(880, 0.07), -4, 0.11), (beep(587.33, 0.2), -4, 0.22), (W(['UI_Mechanical_Confirm'], 0.2, 0.9, 0.001), -8, 0.3), (bell(note(0, 2), 0.9), -7, 0.44), (bell(note(7, 2), 0.9), -9, 0.52), (sw, -5, 0.4)), 0.6, -15))]
     out['score'] = [done(room(mix((hit, 0), (thump(0.8, 130, 38, 0.09, 0.8), 0), (horn(note(0, 0), 1.1), -5), (horn(note(7, 0), 1.1), -7), (horn(note(3, 1), 1.1), -8), (bell(note(0, 2), 1.2, 1.1), -9, 0.02), (bell(note(7, 2), 1.2, 1.1), -11, 0.09), (bit(norm(wide(smash)), 2), -9)), 0.9, -13))]
     out['toss'] = [done(mix((bit(norm(mono(titan)), 0.8), 0), (norm(mono(W(['HighSwings15'], 0, 0.42))), -5, 0.02)))]
-    out['ring'] = [done(room(mix((steelbar(note(0, 1), 1.4, 1.2), 0), (hit, -3), (norm(wide(titan)), -7)), 0.9, -14))]
+    out['goal'] = [done(room(mix((steelbar(note(0, 1), 1.4, 1.2), 0), (hit, -3), (norm(wide(titan)), -7)), 0.9, -14))]
     # Coming back, being found, going down.
     up = rev(W(['Titan D'], 0.25, 0.9, 0.002, 0.8)); out['spawn'] = [done(room(mix((fade(norm(up), 0, 0.12), -3), (sw, -5, 0.55), (bell(note(7, 1), 0.7, 0.6), -10, 0.6), (thump(0.3, 100, 56, 0.05, 0.3), -5, 0.6)), 0.5, -17))]
     out['found'] = [done(room(mix((hit, -2), (horn(note(0, 0), 0.45, 0.008), -5), (horn(note(7, 0), 0.45, 0.008), -4, 0.18), (horn(note(12, 0), 0.9, 0.008), -3, 0.36), (bell(note(0, 2), 1.1), -9, 0.36), (norm(wide(boom)), -4, 0.36)), 0.8, -13))]

@@ -447,6 +447,9 @@ def jersey():
             k.mesh('concrete', q, [tuple(range(len(q)))[::-1] if s > 0 else tuple(range(len(q)))], TINT)
     for x in (-0.7, 0.7):
         k.tube('worn', [(x - 0.1, 1.18, 0), (x - 0.1, 1.3, 0), (x + 0.1, 1.3, 0), (x + 0.1, 1.18, 0)], 0.014, 0x7a4a2c, 5, 0.2)
+    # Years on a road: grey, and dark where wheels throw dirt at it.
+    k.grime(0.8, 0.4)
+    k.shade(lambda p, c: (c[0] * 0.7, c[1] * 0.67, c[2] * 0.61, c[3]))
     return k
 
 

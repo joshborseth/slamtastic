@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import { FIGHT, INK, NIGHT, OURS, OUR_NAME, SOFT, THEIRS, THEIR_NAME, WHITE, type Ink } from './ink.ts'
 import { ease, part } from './say.ts'
+import { signOf } from './wheel.ts'
 import { toneOf } from './top.ts'
 import type { Frame, Marker, Ping, Tag } from './types.ts'
 
@@ -27,7 +28,7 @@ export class Marks {
     // Under the sights a sign must never hide who stands there, and whoever stands in the place needs no sign to it.
     const mid = Math.hypot((x * W) / H, Math.max(y - (foot * 2) / H, Math.min(0, y))), wish = m.here || (m.far < 3 && !edge) ? 0 : f.scope ? 0.25 : mid < 0.16 ? (f.ads > 0.6 ? 0.1 : 0.26) : f.ads > 0.6 ? 0.5 : 1, a = part(this.seen.get(m.id) ?? 0, wish, dt, 14); this.seen.set(m.id, a); if (a < 0.02) return
     const c = toneOf(m.tone)
-    if (ring) { const r = size * 0.63; d.arc(px, py, r - 0.1 * E, r + 0.1 * E, 0, 4, NIGHT, 0.5 * a, 1.2); const half = Math.PI * Math.min(1, m.part!); if (half > 0.01) d.arc(px, py, r - 0.1 * E, r + 0.1 * E, half - Math.PI / 2, half, c, a, 1.2) }
+    if (ring) { const r = size * 0.63; d.arc(px, py, r - 0.1 * E, r + 0.1 * E, 0, 4, NIGHT, 0.5 * a, 1.2); const n = m.pieces ?? 1, gap = n > 1 ? 0.09 : 0, whole = Math.PI / n; for (let i = 0; i < n; i++) { const half = (whole - gap) * Math.max(0, Math.min(1, m.part! * n - i)); if (half > 0.01) d.arc(px, py, r - 0.1 * E, r + 0.1 * E, half + gap + 2 * whole * i - Math.PI / 2, half, c, a, 1.2) } }
     const s = size * (ring ? 0.88 : 1), ink = m.tone === 'open' ? INK : m.tone === 'ours' ? 0x04121d : m.tone === 'theirs' ? 0x1d0503 : 0x1a0f00
     if (m.tone === 'open') { d.sign('disc', px, py, s, NIGHT, 0.75 * a, 0); if (!ring) d.arc(px, py, s * 0.44, s * 0.47, 0, 4, INK, a, 1.2) } else d.sign(m.tone === 'ours' ? 'shield' : m.tone === 'theirs' ? 'diamond' : 'disc', px, py, m.tone === 'theirs' ? s * 1.16 : s, c, a, 0.7)
     const up = m.tone === 'ours' ? -0.03 * s : 0; if (m.letter) d.text('lead', m.letter, px, py + up, ink, a, 0.5, 1.02, m.tone === 'open' ? 0.85 : 0); else d.sign(m.icon, px, py + up, s * (m.tone === 'theirs' ? 0.52 : 0.6), ink, a, m.tone === 'open' ? 0.85 : 0)
@@ -35,7 +36,7 @@ export class Marks {
     let ty = py + words; if (!edge) { d.text('bold', m.label, px, ty, WHITE, a, 0.5, 0.94); ty += 1.16 * E } d.text('tiny', this.far(m.far), px, ty, SOFT, a, 0.5)
   }
   /** A teammate's spot or danger ping. Stays clear of the 3.4-step centre and shows who placed it when looked at. */
-  private ping(d: Ink, p: Ping, f: Frame, dt: number) {
+  ping(d: Ink, p: Ping, f: Pick<Frame, 'camera' | 'scope' | 'ads' | 'target'>, dt: number) {
     const { E, W, H } = d, cx = W / 2, cy = H / 2; v.copy(p.at).project(f.camera)
     let x = v.x, y = v.y, edge = false
     if (v.z > 1 || Math.abs(x) > 0.93 || Math.abs(y) > 0.8) { if (v.z > 1) { x = -x; y = -Math.abs(y) - 0.4 } const k = Math.max(Math.abs(x) / 0.93, Math.abs(y) / (y > 0 ? 0.62 : 0.6), 1e-3); if (v.z > 1 || k > 1) { x /= k; y /= k; edge = true } }
@@ -50,7 +51,10 @@ export class Marks {
         const span = p.danger ? 0.35 : 0.45, k = (p.age % span) / span, r = (0.7 + 1.9 * ease(k)) * E
         if (dist - r > 3.4 * E) d.arc(px, py, r - 0.09 * E, r + 0.09 * E, 0, 4, c, (1 - k) * end)
       }
-      if (p.danger) {
+      if (p.call) {
+        d.sign(p.danger ? 'diamond' : 'disc', px, py, size * (p.danger ? 1.15 : 1.05), c, iconA, 0.8); d.sign(signOf(p), px, py, size * 0.66, p.danger ? 0x1d0503 : 0x04121d, iconA, 0)
+        if (!edge && p.age < 3) d.text('bold', p.text, px, py + size * 0.95, p.danger ? THEIR_NAME : WHITE, iconA * Math.min(1, (3 - p.age) / 0.4), 0.5)
+      } else if (p.danger) {
         d.sign('diamond', px, py - (edge ? 0 : 0.1 * size), size * 1.05, c, iconA, 0.8)
         d.sign('fight', px, py - (edge ? 0 : 0.1 * size), size * 0.52, 0x1d0503, iconA, 0)
         if (!edge) d.sign('down', px, py + 0.66 * size, size * 0.42, c, iconA, 0.85)
@@ -71,14 +75,14 @@ export class Marks {
       const ny = below ? Math.max(py + size * 0.95 + 0.5 * E, cy + clear * E) : Math.min(py - size * 0.85 - 1.65 * E, cy - (f.target ? clear + 2.45 : clear + 1.05) * E)
       const na = la * end * (f.scope ? 0.5 : 1)
       if (nearMid) {
-        const nw = d.wide('bold', p.name, 0.9), ix = tx - nw / 2 - 0.95 * E
+        const nw = d.wide('bold', p.text || p.name, 0.9), ix = tx - nw / 2 - 0.95 * E
         if (p.danger) { d.sign('diamond', ix, ny, 1.15 * E, c, na, 0.8); d.sign('fight', ix, ny, 0.56 * E, 0x1d0503, na, 0) }
         else d.sign('ping', ix, ny, 1.2 * E, c, na, 0.9)
       }
-      d.text('bold', p.name, tx, ny, p.danger ? THEIR_NAME : OUR_NAME, na, 0.5, 0.9)
+      d.text('bold', p.text || p.name, tx, ny, p.danger ? THEIR_NAME : OUR_NAME, na, 0.5, 0.9)
       d.text('tiny', this.far(p.far), tx, ny + 1.05 * E, SOFT, na, 0.5)
     } else if (iconA >= 0.02) {
-      const dy = py + size * 0.9 + 0.35 * E
+      const dy = py + size * 0.9 + (p.call && p.age < 3 ? 1.6 : 0.35) * E
       if (Math.hypot(tx - cx, dy - cy) > 3.8 * E) d.text('tiny', this.far(p.far), tx, dy, SOFT, iconA * 0.9, 0.5)
     }
   }

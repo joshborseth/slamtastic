@@ -1,6 +1,5 @@
 /** What the fort is made of: every call leaves simple solids for the rules, and one line of `art` from which tools/props/stormbreak.py builds the stone and timber one sees. */
 import { Builder, type V3 } from '../map.ts'
-import { SMOOTH } from '../layout.ts'
 
 /** An opening in a wall: from a0 to a1 along it, from y0 to y1. `arch` is how much of its height is curved. */
 export type Hole = { a0: number; a1: number; y0: number; y1: number; arch?: number }
@@ -10,21 +9,23 @@ export const BARE = false
 
 export class Kit extends Builder {
   art: Art[] = []
+  /** `bare` draws the plain solids, for a map whose art does not stand yet. */
+  constructor(readonly bare = BARE) { super() }
   /** A box the rules see. `mat` says what it sounds like. */
   block(mat: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, flags = 0, tint = 0xffffff) {
-    return this.box(mat, x0, y0, z0, x1, y1, z1, { flags, hidden: !BARE, tint })
+    return this.box(mat, x0, y0, z0, x1, y1, z1, { flags, hidden: !this.bare, tint })
   }
   /** A box turned by `yaw` about its middle. */
   turned(mat: string, x: number, y0: number, z: number, w: number, h: number, d: number, yaw: number, flags = 0, tint = 0xffffff) {
-    return this.box(mat, x - w / 2, y0, z - d / 2, x + w / 2, y0 + h, z + d / 2, { kind: 5, yaw, flags, hidden: !BARE, tint })
+    return this.box(mat, x - w / 2, y0, z - d / 2, x + w / 2, y0 + h, z + d / 2, { kind: 5, yaw, flags, hidden: !this.bare, tint })
   }
   /** An upright cylinder. */
-  round(mat: string, x: number, y0: number, z: number, r: number, h: number, flags = SMOOTH, tint = 0xffffff) {
-    return this.box(mat, x - r, y0, z - r, x + r, y0 + h, z + r, { kind: 6, flags, hidden: !BARE, tint })
+  round(mat: string, x: number, y0: number, z: number, r: number, h: number, flags = 0, tint = 0xffffff) {
+    return this.box(mat, x - r, y0, z - r, x + r, y0 + h, z + r, { kind: 6, flags, hidden: !this.bare, tint })
   }
   /** A slope to walk on. */
   slope(mat: string, kind: 1 | 2 | 3 | 4, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, tint = 0xffffff) {
-    return this.box(mat, x0, y0, z0, x1, y1, z1, { kind, flags: SMOOTH, hidden: !BARE, tint })
+    return this.box(mat, x0, y0, z0, x1, y1, z1, { kind, hidden: !this.bare, tint })
   }
   /** A wall along x or z, `p0` to `p1` thick, with holes. The corners over an arch are filled in steps that follow its curve. */
   wall(mat: string, along: 'x' | 'z', p0: number, p1: number, a0: number, a1: number, y0: number, y1: number, holes: Hole[] = [], look: { style?: string; flags?: number; tint?: number } = {}) {
@@ -46,7 +47,7 @@ export class Kit extends Builder {
   }
   /** A broad parapet with gaps, along x or z, on a deck at y. `out` is the side it guards: its outer face stands there. */
   parapet(along: 'x' | 'z', p0: number, p1: number, a0: number, a1: number, y: number, low: number, high: number, gaps: [number, number][] = []) {
-    const put = (b0: number, b1: number, h: number) => along === 'x' ? this.block('fort', b0, y, p0, b1, y + h, p1, SMOOTH) : this.block('fort', p0, y, b0, p1, y + h, b1, SMOOTH)
+    const put = (b0: number, b1: number, h: number) => along === 'x' ? this.block('fort', b0, y, p0, b1, y + h, p1) : this.block('fort', p0, y, b0, p1, y + h, b1)
     let at = a0
     for (const [g0, g1] of gaps) { if (g0 > at) put(at, g0, high); if (low > 0) put(g0, g1, low); at = g1 }
     if (a1 > at) put(at, a1, high)
@@ -63,7 +64,7 @@ export class Kit extends Builder {
   made(t: string, more: Record<string, unknown> = {}) { this.art.push({ t, ...more }); return this }
   /** A floor of stone or planks, solid from y0 to y1. */
   floor(mat: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, style = 'slab') {
-    this.block(mat, x0, y0, z0, x1, y1, z1, SMOOTH)
+    this.block(mat, x0, y0, z0, x1, y1, z1)
     this.art.push({ t: 'floor', mat, x0, y0, z0, x1, y1, z1, style })
     return this
   }

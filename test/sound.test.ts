@@ -2,7 +2,9 @@
 import { afterAll, expect, test } from 'bun:test'
 import { readdirSync } from 'node:fs'
 import { Player } from '../client/sound/long.ts'
+import { GUN_SOUND } from '../client/sound/mix.ts'
 import { Bank, type Take } from '../client/sound/pack.ts'
+import { GUNS } from '../shared/layout.ts'
 
 type Row = [number, number, number, number, number?]
 type Cut = { loud: number; secs: number; pieces: [number, number][] }
@@ -27,16 +29,23 @@ test('every pack is there twice, with the same sounds in it', async () => {
   }
 })
 
+test('every gun is heard in the hand, near by, from afar and through a suppressor', async () => {
+  const guns = (await open('guns.pack')).index, hush = (await open('hush.pack')).index; expect(GUN_SOUND.length).toBe(GUNS)
+  expect(GUN_SOUND.flatMap(n => [n, `${n}_near`, `${n}_far`].filter(k => !guns[k]).concat(hush[`${n}_hush`] ? [] : `${n}_hush`))).toEqual([])
+})
+
 const was = { fetch: globalThis.fetch, Off: globalThis.OfflineAudioContext }
 afterAll(() => { globalThis.fetch = was.fetch; globalThis.OfflineAudioContext = was.Off })
 /** A browser whose decoder leaves `front` samples before a sound (or eats some of it), and a server with one pack: a shot, and a loop that counts up. */
 function browser(opus: boolean, front: number) {
-  const asked: string[] = [], shot = [1, 0.5, 0.25, ...Array(4797).fill(0.1)], loop = Array.from({ length: 480 * 3 }, (_, i) => (i % 480) / 480), tick = Array.from({ length: 8192 }, (_, i) => (i === 4096 ? 1 : 0))
+  const asked: string[] = [], shot = [1, 0.5, 0.25, ...Array(4797).fill(0.1)], loop = Array.from({ length: 480 * 3 }, (_, i) => (i % 480) / 480), tick = Array.from({ length: 8192 }, (_, i) => (i === 4096 ? 1 : 0)), sea = Array.from({ length: 5760 + 960 }, (_, i) => i / 6720)
   const buffer = (x: Float32Array) => ({ length: x.length, numberOfChannels: 1, getChannelData: () => x, copyToChannel: (y: Float32Array, _: number, at = 0) => x.set(y.subarray(0, x.length - at), at) })
   globalThis.fetch = (async (url: string) => {
+    // What else the page brings may come late, on a busy machine right into this test: it gets no sound for an answer.
+    if (!url.startsWith('/sound/')) return was.fetch(url)
     asked.push(url)
-    const all = { ...(url.includes('aac') ? { '': tick } : {}), shot, loop }, index: Record<string, unknown> = {}; let at = 0
-    const body = Object.entries(all).map(([k, x]) => { index[k] = [k === '' ? [at, x.length * 4, 4096] : k === 'loop' ? [at, x.length * 4, -20, 0.01, 0.01] : [at, x.length * 4, -20, 0.1]]; at += x.length * 4; return Float32Array.from(x) })
+    const all = { ...(url.includes('aac') ? { '': tick } : {}), shot, loop, sea }, index: Record<string, unknown> = {}; let at = 0
+    const body = Object.entries(all).map(([k, x]) => { index[k] = k === 'sea' ? { loud: -20, secs: 0.02, pieces: [[at, x.length * 4]] } : [k === '' ? [at, x.length * 4, 4096] : k === 'loop' ? [at, x.length * 4, -20, 0.01, 0.01] : [at, x.length * 4, -20, 0.1]]; at += x.length * 4; return Float32Array.from(x) })
     const head = new TextEncoder().encode(JSON.stringify(index)), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, head.length, true)
     return new Response(new Blob([n, head, ...body]))
   }) as unknown as typeof fetch
@@ -60,6 +69,14 @@ test('one that does not gets AAC, cut to the sample, and its loops close', async
     const l = await b.next('loop')!, x = l.buffer.getChannelData(0), at = l.lead * 48000; expect(l.buffer.length).toBe(1440)
     for (let i = 0; i < 480; i++) expect(x[at + i]).toBeCloseTo(i / 480, 5)
     expect(x[at + 480]).toBe(x[at])
+  }
+})
+test('a long piece is played as it comes out of the file, from its first own sample on, and never copied', async () => {
+  for (const [opus, front] of [[true, 312], [false, 1024], [false, -40]] as const) {
+    browser(opus, front); let copied = 0; const b = new Bank(), make = OfflineAudioContext.prototype.createBuffer; OfflineAudioContext.prototype.createBuffer = function (...a) { copied++; return make.apply(this, a) }
+    await b.load('game'); const sea = b.piecewise('sea')!, x = (await sea.piece(0)).getChannelData(0), at = Math.round(sea.lead * 48000)
+    // An eighth of a second before its time, for the decoder: 5760 samples.
+    expect(sea.lead * 48000).toBeCloseTo(at, 6); for (let i = 0; i < 900; i += 100) expect(x[at + i]).toBeCloseTo((5760 + i) / 6720, 5); expect(copied).toBe(front < 0 ? 1 : 0)
   }
 })
 test('what a match cannot wait for is unpacked before it, and let go of after', async () => {

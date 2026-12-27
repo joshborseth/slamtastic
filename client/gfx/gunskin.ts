@@ -1,6 +1,7 @@
 /** What guns are made of: steel, polymer and paint out of each gun's own sheet, with the camouflages laid over the painted parts.
  *  One shader draws every camouflage, so picking another never compiles anything. */
 import * as THREE from 'three'
+import { once } from '../file.ts'
 import type { Look } from '../../shared/look.ts'
 import { GUN_CAMOS } from '../../shared/look.ts'
 import { lit } from './materials.ts'
@@ -41,6 +42,15 @@ const CAMOS: Record<string, Camo> = {
   Storm: { way: 'deep', size: 0.42, coat: 0.3, wear: 0.15, move: [0.012, 0.9, 1, 6], glow: [0xaed2ff, 0x7f6bff] },
   Kintsugi: { way: 'still', size: 0.32, coat: 0.5, bump: 0.6, wear: 0.6, under: 0xffc868 },
   Riot: { way: 'still', size: 0.36, coat: 0.35, bump: 0.15, wear: 0.8 },
+  'Cast Iron': { way: 'still', size: 0.2, bump: 1.1, wear: 0.9 },
+  'Cold Steel': { way: 'still', size: 0.17, bump: 0.6, wear: 0.3 },
+  'Cobalt Bloom': { way: 'still', size: 0.3, coat: 0.6, bump: 0.3, wear: 0.3 },
+  'Titanium Scale': { way: 'still', size: 0.24, bump: 0.9, wear: 0.25 },
+  Osmium: { way: 'glow', size: 0.28, coat: 0.25, bump: 0.9, wear: 0.1, move: [0.7, 8, 2, 4.5], glow: [0x7a3cff, 0xd09cff] },
+  Iridium: { way: 'glow', size: 0.32, coat: 0.3, bump: 0.6, wear: 0.1, move: [1.5, 13, 3, 3.2], glow: [0x12e6b8, 0x9dfff0] },
+  Slammer: { way: 'still', size: 0.34, coat: 0.6, bump: 0.15, wear: 0.5 },
+  Laurel: { way: 'still', size: 0.22, coat: 0.5, bump: 0.6, wear: 0.5, under: 0xffc868 },
+  Confetti: { way: 'still', size: 0.24, coat: 0.55, bump: 0.5, wear: 0.3 },
 }
 
 /** Whether a camouflage moves by itself. */
@@ -49,9 +59,9 @@ export const alive = (i: number) => !!CAMOS[GUN_CAMOS[i]]?.move
 /** A picture squeezed on the card, once it is there. */
 export async function picture(path: string, kind: Kind, repeat = false) { const t = press.take(path, kind, { repeat, flip: false }); await press.here(t); return t }
 const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 0]), 1, 1); flat.needsUpdate = true
-let fine: Promise<THREE.Texture> | null = null
+const fine = once(() => picture('/guns/camo/fine.webp', 'data', true))
 const patterns = new Map<string, Promise<[THREE.Texture, THREE.Texture]>>(), worn = new Map<string, number>()
-/** So many patterns nobody wears stay on the card: the locker shows all twenty, a match needs a few. */
+/** So many patterns nobody wears stay on the card: the locker shows them all, a match needs a few. */
 const SPARE = 3
 function release(name: string) {
   worn.set(name, worn.get(name)! - 1)
@@ -163,7 +173,7 @@ export const THROUGH = 'if ( uHole.w > 0.0 && vViewPosition.z > uHole.z + 0.006 
 /** The skin of one gun. `close` is for the player's own hands: it adds the lacquer coat, `fade` melts it away when the eye gets inside. */
 export async function gunskin(s: Sheets, look: Pick<Look, 'gun' | 'gunCamo'>, close: boolean) {
   const name = GUN_CAMOS[look.gunCamo] ?? 'Plain', c = CAMOS[name]
-  const [grain, [pat, patN]] = await Promise.all([(fine ??= picture('/guns/camo/fine.webp', 'data', true)), c ? pattern(name) : ([flat, flat] as const)])
+  const [grain, [pat, patN]] = await Promise.all([fine(), c ? pattern(name) : ([flat, flat] as const)])
   const more = { map: s.base, normalMap: s.nor, aoMap: s.arm, roughness: 1, metalness: 1, color: new THREE.Color(look.gun) }
   const m = close ? new THREE.MeshPhysicalMaterial({ ...more, clearcoat: 1, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial(more)
   const g = c?.glow ?? [0xffffff, 0xffffff]

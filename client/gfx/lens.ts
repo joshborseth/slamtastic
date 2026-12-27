@@ -1,5 +1,6 @@
 /** The end of the picture's way: glow around bright things, eyes that get used to the light, the film, what being hurt or under water does, and clean edges. */
 import * as THREE from 'three'
+import { once } from '../file.ts'
 import { ask } from '../helper.ts'
 import type { Sheet } from '../helper/glass.ts'
 import { FILM, noFilm } from './film.ts'
@@ -108,7 +109,7 @@ const soften = () => pass(/* glsl */ `uniform sampler2D uTex; uniform highp samp
 const EVEN = [0.36, 1.9, 0.29, 0.45] as const
 const print = () => new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
-  uniforms: { uTex: none(), uGlow: none(), uEye: none(), uSoft: none(), uDirt: none(), uDeep: none(), uNear2: none(), uFilm: { value: null as THREE.Data3DTexture | null }, uPart: v2(), uTexel: v2(), uPartG: v2(), uTexelG: v2(), uPart2: v2(), uTexel2: v2(), uSize2: v2(), uSunAt: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFocus: { value: new THREE.Vector3() }, uExposure: num(1), uAspect: num(1), uTime: num(), uAdapt: num(1), uHurt: num(), uNearDeath: num(), uFlash: num(), uDark: num(), uWater: num(), uGone: num(), uSlow: num(), uCine: num(), uBlur: num(), uDrops: num(), uWarp: none(), uBlood: none(), uRain: none(), uWarps: num(), uAround: none(), uPartA: v2(), uEven: { value: new THREE.Vector4(...EVEN) } },
+  uniforms: { uTex: none(), uGlow: none(), uEye: none(), uSoft: none(), uDirt: none(), uDeep: none(), uNear2: none(), uFilm: { value: null as THREE.Data3DTexture | null }, uPart: v2(), uTexel: v2(), uPartG: v2(), uTexelG: v2(), uPart2: v2(), uTexel2: v2(), uSize2: v2(), uSunAt: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFocus: { value: new THREE.Vector3() }, uExposure: num(1), uAspect: num(1), uTime: num(), uAdapt: num(1), uHurt: num(), uNearDeath: num(), uFlash: num(), uDark: num(), uWater: num(), uDazed: { value: 0 }, uGone: num(), uSlow: num(), uCine: num(), uBlur: num(), uDrops: num(), uWarp: none(), uBlood: none(), uRain: none(), uWarps: num(), uAround: none(), uPartA: v2(), uEven: { value: new THREE.Vector4(...EVEN) } },
   vertexShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uEye; uniform highp sampler2D uDeep; uniform vec3 uSunAt; uniform vec2 uPart; uniform float uExposure, uAdapt, uAspect;
     void main() {
       ${OVER}
@@ -122,7 +123,7 @@ const print = () => new THREE.ShaderMaterial({
       vSun *= uSunAt.z;
     }`,
   fragmentShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uTex, uGlow, uSoft, uDirt, uWarp, uBlood, uRain, uAround; uniform highp sampler2D uNear2; uniform vec2 uPartA; uniform vec4 uEven; uniform vec2 uPart, uTexel, uPartG, uTexelG, uPart2, uTexel2, uSize2; uniform vec3 uSunAt, uSunC, uFocus;
-    uniform float uAspect, uTime, uHurt, uNearDeath, uFlash, uDark, uWater, uGone, uSlow, uCine, uBlur, uDrops, uWarps;
+    uniform float uAspect, uTime, uHurt, uDazed, uNearDeath, uFlash, uDark, uWater, uGone, uSlow, uCine, uBlur, uDrops, uWarps;
     ${FILM} ${WHOLE}
     float rimAt( vec2 p ) { p *= p; p *= p * p; return pow( max( p.x + p.y, 1e-8 ), 0.16667 ); }
     vec3 pic( vec2 p ) { return textureLod( uTex, clamp( p * uPart, uTexel * 0.5, uPart - uTexel * 0.5 ), 0.0 ).rgb; }
@@ -142,6 +143,8 @@ const print = () => new THREE.ShaderMaterial({
         }
       }
       vec3 c = pic( uv );
+      // Stunned, one sees everything twice: the two pictures drift about each other until the eyes find together again.
+      if ( uDazed > 0.0 ) { vec2 q = vec2( sin( uTime * 1.9 ), 0.6 * cos( uTime * 1.4 ) + 0.25 ) * 0.017 * uDazed; c = mix( pic( uv - q * 0.4 ), pic( uv + q ), 0.46 ); c *= 1.0 - 0.5 * uDazed * edge; }
       // Colours part at the rim only while something is wrong.
       float split = ( ( uHurt * 0.0035 + uNearDeath * 0.003 ) * smoothstep( 0.35, 0.8, edge ) + uSlow * 0.0022 + uFlash * 0.004 + uWater * 0.002 ) * edge * 3.0;
       if ( split > 0.0002 ) { c.r = pic( uv + o * split ).r; c.b = pic( uv - o * split ).b; }
@@ -227,8 +230,8 @@ const edges = () => pass(/* glsl */ `uniform sampler2D uTex; uniform vec2 uTexel
   }`, { uTex: none(), uTexel: v2(), uPart: v2(), uSharp: num(0.1), uGrain: num(), uTime: num(), uBright: num(1) })
 
 /** What sticks to it: painted once, by the helper, and the same however large the picture is. */
-const glass = { uDirt: none(), uBlood: none(), uRain: none() }; let painted: Promise<void> | null = null
-export const glassReady = () => (painted ??= ask('glass').then(g => {
+const glass = { uDirt: none(), uBlood: none(), uRain: none() }
+export const glassReady = once(() => ask('glass').then(g => {
   const put = ({ d, w, h }: Sheet, flipY: boolean) => { const t = new THREE.DataTexture(d, w, h); t.minFilter = t.magFilter = THREE.LinearFilter; t.flipY = flipY; t.needsUpdate = true; return t }
   glass.uDirt.value = put(g.dirt, true); glass.uBlood.value = put(g.blood, true); glass.uRain.value = put(g.drops, false)
 }))

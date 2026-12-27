@@ -6,7 +6,7 @@ import { LIGHT_WIDTH, linear, MATERIALS, type Patches } from '../../shared/mesh.
 import { PROPS, type PropInfo } from '../../shared/props.ts'
 import { breath } from './breath.ts'
 import { keep } from './free.ts'
-import { grained, lit, surface, texture, type From } from './materials.ts'
+import { grained, lit, surface, texture, TINTED, used, type From } from './materials.ts'
 import { Copies, Heap, Pack, packed, type Run } from './pack.ts'
 import { outside, type cover } from './roof.ts'
 import { eye, sees } from './sight.ts'
@@ -62,8 +62,8 @@ function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }:
   if (k.light) { m.emissive.setRGB(...(k.light as [number, number, number])); m.emissiveMap = pic(k.glow, true) }
   if (k.alpha) { m.alphaTest = 0.4; m.alphaToCoverage = true }
   // Some plants have every leaf cut out as a shape. Theirs are leaves all the same.
-  const leaf = !!k.alpha || (!!wind && /leaf|leaves/i.test(p.name)), [stone, size] = grain?.split(':') ?? [], coat = stone ? grained(stone, size === 'far') : undefined, bend = sway(wind, leaf, light ? [['vLightMapUv = ( lightMapTransform * vec3( LIGHTMAP_UV, 1 ) ).xy;', 'vLightMapUv = aPatch.xy + LIGHTMAP_UV * aPatch.zw;']] : [])
-  lit(m, from, { key: `prop${wind ?? ''}${leaf ? 'leaf' : ''}${light ? 'mapped' : ''}${coat?.key ?? ''}`, vertex: bend.vertex, fragment: [...bend.fragment, ...(coat?.fragment ?? [])], uniforms: { ...bend.uniforms, ...coat?.uniforms } })
+  const leaf = !!k.alpha || (!!wind && /leaf|leaves/i.test(p.name)), [stone, size] = grain?.split(':') ?? [], coat = stone ? grained(stone, size === 'far') : many && p.name === 'plain' ? used() : undefined, bend = sway(wind, leaf, light ? [['vLightMapUv = ( lightMapTransform * vec3( LIGHTMAP_UV, 1 ) ).xy;', 'vLightMapUv = aPatch.xy + LIGHTMAP_UV * aPatch.zw;']] : [])
+  lit(m, from, { key: `prop${painted ? 'painted' : ''}${wind ?? ''}${leaf ? 'leaf' : ''}${light ? 'mapped' : ''}${coat?.key ?? ''}`, vertex: [...bend.vertex, ...(coat?.vertex ?? []), ...(painted ? [TINTED] : [])], fragment: [...bend.fragment, ...(coat?.fragment ?? [])], uniforms: { ...bend.uniforms, ...coat?.uniforms } })
   if (many) packed(m, dyed)
   skins.set(key, m)
   return m
@@ -89,6 +89,8 @@ const SPECK = 0.0008
 
 export class Props {
   readonly group = new THREE.Group()
+  /** Everything solid, by what it is made of: the view draws it by itself. */
+  readonly shelf = new THREE.Group()
   /** Meshes whose shadows never change. */
   readonly still: THREE.Mesh[] = []
   private kinds: Kind[] = []; private copies!: Copies; private heap = new Heap()
@@ -102,7 +104,7 @@ export class Props {
   private o = new THREE.Object3D(); private off = new THREE.Vector3()
 
   /** `probe` gives twelve numbers of light for a prop without a patch: for each colour the mean and which way it leans. `open` says how much of the sky it sees. */
-  constructor(private map: GameMap, private mesh: Patches, private light: THREE.Texture | null, private probe: (index: number, p: Prop, info?: PropInfo) => ArrayLike<number>, private open: (index: number) => number) {}
+  constructor(private map: GameMap, private mesh: Patches, private light: THREE.Texture | null, private probe: (p: Prop, info?: PropInfo) => ArrayLike<number>, private open: (p: Prop) => number) {}
 
   /** The shapes of everything that stands in a place. */
   static fetch(map: GameMap) { return Promise.all([...new Set(map.props.map(p => p.name))].map(shape)) }
@@ -156,7 +158,7 @@ export class Props {
         if (!pack) {
           packs.set(key, (pack = new Pack(this.heap, m))); pack.customDepthMaterial = swayDepth(info?.wind, p.look.alpha ? m.map : null)
           if (!live) this.still.push(pack); else if (moves && !told++) pack.onBeforeShadow = () => this.tell()
-          this.group.add(pack); if (light) this.trash.push(m)
+          const to = m.transparent ? this.group : this.shelf; to.add(pack); if (light) this.trash.push(m)
         }
         pack.draws.push(draw)
         // What is big enough to hide something is there before anything is painted.
@@ -166,16 +168,16 @@ export class Props {
         ahead.draws.push(draw)
       }
     }
-    this.packs = [...packs.values()]; await this.heap.close(); this.copies = new Copies(many, listed); this.trash.push(this.heap.geo, this.copies)
+    this.group.add(this.shelf); this.packs = [...packs.values()]; await this.heap.close(); this.copies = new Copies(many, listed); this.trash.push(this.heap.geo, this.copies)
     for (const [n, { which, src, mapped }] of all.entries()) { which.forEach((i, k) => this.write(this.kinds[n], this.kinds[n].first + k, i, src, !!mapped)); await breath() }
     off.throwIfAborted()
   }
   /** Writes down where a copy stands and how it is lit. */
   private write(k: Kind, at: number, i: number, src: Shape, mapped: boolean) {
     const p = this.map.props[i], { copies } = this, m = this.place(p), box = new THREE.Box3(), ball = new THREE.Sphere(), [r, g, b] = linear(p.tint ?? 0xffffff)
-    copies.place(at, m); copies.put(at, 3, [r, g, b, mapped ? 0 : this.open(i)])
+    copies.place(at, m); copies.put(at, 3, [r, g, b, mapped ? 0 : this.open(p)])
     if (mapped) { const w = this.mesh.props.get(i)!; copies.put(at, 4, [(w.x + 0.5) / LIGHT_WIDTH, (w.y + 0.5) / this.mesh.height, (w.w - 1) / LIGHT_WIDTH, (w.h - 1) / this.mesh.height]) }
-    else copies.put(at, 5, this.probe(i, p, k.info))
+    else copies.put(at, 5, this.probe(p, k.info))
     for (const s of [...src.near, ...src.far]) box.union(s.geo.boundingBox!)
     box.getBoundingSphere(ball); if (p.move) this.balls[at] = ball.clone(); const long = ball.center.length(), size = p.size * Math.max(1, ...(p.stretch ?? [])); ball.applyMatrix4(m)
     // Room for what the wind and its own way do to it.

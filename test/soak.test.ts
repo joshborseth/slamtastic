@@ -11,6 +11,7 @@ import { swayDepth } from '../client/gfx/wind.ts'
 import { samples } from '../client/gfx/world.ts'
 import { Player } from '../client/sound/long.ts'
 import { Bank } from '../client/sound/pack.ts'
+import { slopes } from '../shared/mesh.ts'
 
 type EdgeNode = {
   id: number
@@ -141,8 +142,14 @@ test('Player disconnects gain and piece nodes on natural end and early stop', as
   expect(reachable()).toBe(base)
 })
 
-test('Sound disconnects UI/hitmarker (told), hum, and announcer nodes once ended', async () => {
-  const { ctx, sources, reachable } = makeAudioGraph()
+test('a long sound whose pieces cannot be unpacked waits for the next one instead of asking for all of them at once', async () => {
+  const { ctx } = makeAudioGraph(); let asked = 0
+  const broken = { loud: -16, secs: 4, many: 2, lead: 0.1, at: (i: number) => i * 2, piece: async () => { if (++asked > 50) p.stop(0); throw new Error('no') } }, p = new Player(ctx, broken as never, ctx.destination, true, 0, 1)
+  await Bun.sleep(30); p.stop(0); expect(asked).toBe(2)
+})
+
+/** The game's sound on a card that is only written down. */
+async function silent(ctx: AudioContext) {
   globalThis.addEventListener = (() => {}) as unknown as typeof addEventListener
   globalThis.document = { hidden: false, addEventListener() {} } as unknown as Document
   globalThis.window = { setTimeout: globalThis.setTimeout.bind(globalThis) } as unknown as Window & typeof globalThis
@@ -153,7 +160,12 @@ test('Sound disconnects UI/hitmarker (told), hum, and announcer nodes once ended
   }) as unknown as typeof fetch
 
   const { Sound } = await import('../client/audio.ts')
-  const sound = new Sound()
+  return new Sound()
+}
+
+test('Sound disconnects UI/hitmarker (told), hum, and announcer nodes once ended', async () => {
+  const { ctx, sources, reachable } = makeAudioGraph()
+  const sound = await silent(ctx)
 
   // Before AudioContext starts, repeated say() calls must not accumulate entries.
   for (let i = 0; i < 30; i++) sound.say(`line_${i}`)
@@ -177,7 +189,7 @@ test('Sound disconnects UI/hitmarker (told), hum, and announcer nodes once ended
 
   // 6 hums started and stopped.
   for (let i = 0; i < 6; i++) {
-    const h = sound.hum('jet')
+    const h = sound.hum('furnace')
     h.set(1, { x: 0, y: 0, z: 0 })
     h.stop()
   }
@@ -190,6 +202,29 @@ test('Sound disconnects UI/hitmarker (told), hum, and announcer nodes once ended
   expect(sources.length).toBeGreaterThanOrEqual(25)
   for (const s of sources) s.onended?.()
   expect(reachable()).toBe(base)
+})
+
+test('the first shot after a pause is not faded out in place of the ringing before it, which is over', async () => {
+  const { ctx, sources } = makeAudioGraph(), faded = new Set<unknown>(), plain = ctx.createGain
+  ctx.createGain = () => { const n = plain(); n.gain.setTargetAtTime = (to: number) => { if (!to) faded.add(n) }; n.gain.setValueAtTime = () => { faded.delete(n) }; return n }
+  const sound = await silent(ctx); sound.start(); Object.assign((sound as unknown as { bank: object }).bank, { has: () => true, next: () => ({ buffer: { duration: 0.25 }, loud: -16, secs: 0.25, lead: 0 }) })
+  const shoot = () => { const from = sources.length; sound.shot(0); return sources[from] as unknown as { out: Set<unknown>; onended(): void } }, silenced = (s: { out: Set<unknown> }) => [...s.out].some(n => faded.has(n))
+  // Shots in a row: the ringing of the last one makes way, no shot does.
+  shoot(); ctx.currentTime += 0.1; const ringing = sources.at(-1) as never, second = shoot(); expect([silenced(ringing), silenced(second)]).toEqual([true, false])
+  // A second later all of that is over, and what it was played through is free for something else.
+  ctx.currentTime += 1; for (const s of sources) s.onended?.()
+  expect(silenced(shoot())).toBe(false)
+})
+
+test('while the match is gone through behind the loading screen nothing is heard, and nothing of it goes on afterwards', async () => {
+  const { ctx, sources, reachable } = makeAudioGraph(), bent: string[] = [], filter = ctx.createBiquadFilter, plain = ctx.createGain
+  ctx.createBiquadFilter = () => { const n = Object.assign(filter(), { gain: { value: 0 } }); n.frequency.setValueAtTime = n.frequency.exponentialRampToValueAtTime = n.frequency.setTargetAtTime = () => { bent.push('dull') }; return n }
+  ctx.createGain = () => { const n = plain(); n.gain.setTargetAtTime = n.gain.setValueAtTime = () => { bent.push('gain') }; return n }
+  const sound = await silent(ctx), at = { x: 1, y: 0, z: 1 }; sound.start(); Object.assign((sound as unknown as { bank: object }).bank, { has: () => true, next: () => ({ buffer: { duration: 0.25 }, loud: -16, secs: 0.25, lead: 0 }) })
+  const hum = sound.hum('furnace'), all = () => { sound.shot(0); sound.shot(0, { at, foe: true }); sound.step('stone', { at, foe: true }); sound.blast(at, true); sound.pop(at); sound.daze(1); sound.stun(2); sound.fall('stone', at); sound.play('hit'); hum.set(1, at) }, base = reachable()
+  bent.length = 0; sound.quiet = true; all(); expect([sources.length, reachable(), bent]).toEqual([0, base, []])
+  // The same things out loud.
+  sound.quiet = false; all(); expect(sources.length).toBeGreaterThan(8); expect(bent).toContain('dull'); expect(bent).toContain('gain'); hum.stop(); sound.stun(0)
 })
 
 test('Bank.keep drops evicted packs from spare and bags', async () => {
@@ -327,7 +362,7 @@ test('press removes disposed clones and materials.sweep drops unused map /tex/ w
   const keepTex = texture('/tex/soak_keep_diff.webp', true, true, { keep: true })
   const clouds = texture('/tex/clouds.webp')
   const noise = texture('/tex/noise.webp')
-  const clothNor = texture('/tex/cloth_nor.webp')
+  const clothNor = texture(slopes('cloth'))
   const camoTex = texture('/tex/camo/woodland.webp')
   expect(pics.has(mapTex)).toBe(true)
   expect(pics.has(propTex)).toBe(true)
@@ -466,4 +501,10 @@ test('world.samples and Props.samples dispose temporary geometry and light textu
     THREE.BufferGeometry.prototype.dispose = origGeoDispose
     THREE.DataTexture.prototype.dispose = origTexDispose
   }
+})
+test('a gun that was being put together when the card lost everything is finished all the same', async () => {
+  let steps = 0; const job = () => (function* () { for (let i = 0; i < 5; i++) { steps++; yield } })(), was = spread.gentle
+  spread.gentle = true; const half = spread.whole(job()); spread.drop(); await half; expect(steps).toBe(5)
+  // Behind a loading screen nobody waits for a picture between two steps.
+  spread.gentle = false; const all = spread.whole(job()); expect(steps).toBe(10); await all; spread.gentle = was
 })

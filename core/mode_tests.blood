@@ -1,0 +1,380 @@
+/// The rules of the ranked modes to the letter: what counts, what does not, and what happens when two things come together.
+namespace slam
+
+fn hills() -> Vec<Spot> {
+    [
+        spot_of(1, 0, -40.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), spot_of(1, 1, 40.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0), spot_of(2, 0, 0.0, 0.0, 20.0, 0.0, 4.0, 3.0, 4.0), spot_of(2, 0, 0.0, 0.0, -20.0, 0.0, 4.0, 3.0, 4.0)
+    ]
+}
+/// One of each side, both out of the way.
+fn one_each(mode: u32) -> (Match, Vec<Player>, Vec<Proj>) {
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    for i in 0..2 {
+        ps[i].active = 1
+        ps[i].team = i.to_u32()
+        ps[i].x = 30.0
+    }
+    let m = match_of(mode)
+    m.clock = 300.0
+    (m, ps, [nothing()])
+}
+
+test "Hardpoint: a point for each whole second alone, nothing while both are in it, and whoever takes it over starts a second of their own" {
+    let (m, ps, pr) = one_each(M_ZONE)
+    ps[0].x = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 60, 0)
+    assert m.score_a == 1
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 50, 0)
+    // The other one steps in: contested, for ten seconds, and what we had of a second waits for us.
+    ps[1].x = 1.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 600, 0)
+    assert m.score_a == 1 && m.score_b == 0 && m.zone_team == 2
+    ps[1].x = 30.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 12, 0)
+    assert m.score_a == 2
+    // The next second is nearly full when the others have it alone: they get nothing of it.
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 55, 0)
+    ps[0].x = 30.0
+    ps[1].x = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 50, 0)
+    assert m.score_a == 2 && m.score_b == 0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 11, 0)
+    assert m.score_b == 1
+}
+
+test "Hardpoint: a kill at the hill is worth more, and one of ours taken down there costs as much as anywhere" {
+    for (of, worth) in [(1u64, 225u32), (2, 50)] {
+        let (m, ps, _) = one_each(M_ZONE)
+        ps[2].active = 1
+        ps[0].x = 0.0
+        ps[0].score = 100
+        let ev: Vec<Event> = [none() for _ in 0..32]
+        let log: Vec<u32> = [0]
+        hurt(mut m, mut ps, 0, of, 200.0, 0, 1, 30.0, 1.0, 0.0, mut ev, mut log)
+        m.zone_last = 0
+        hill_points(mut m, mut ps, hills(), mut ev, mut log)
+        assert ps[0].score == worth
+    }
+}
+
+test "Hardpoint: a hill is worth sixty points to the last second of it, then comes the next one in the same order" {
+    let (m, ps, pr) = one_each(M_ZONE)
+    m.zone_t = HILL
+    ps[0].x = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 3599, 0)
+    assert m.zone == 0 && m.score_a == 59
+    assert go_on(mut m, mut ps, mut pr, hills(), 1, E_ZONE) == 1
+    assert m.zone == 1 && m.score_a == 60 && m.zone_team == 3
+    // Nobody holds what they stood in before: the new one is empty.
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 120, 0)
+    assert m.score_a == 60
+    for n in [2u32, 0, 1] {
+        assert go_on(mut m, mut ps, mut pr, hills(), 3600, E_ZONE) == 1
+        assert m.zone == n
+        m.zone_t = HILL
+    }
+}
+
+test "Hardpoint: five minutes count only while nobody has the hill alone, and then the one ahead wins" {
+    let (m, ps, pr) = one_each(M_ZONE)
+    m.clock = 1.0
+    m.score_b = 40
+    m.score_a = 39
+    ps[0].x = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 55, 0)
+    assert m.clock == 1.0 && m.phase == 1
+    ps[0].x = 30.0
+    let _ = go_on(mut m, mut ps, mut pr, hills(), 62, 0)
+    assert m.phase == 3 && m.winner == 1
+}
+
+fn bomb_spots() -> Vec<Spot> {
+    [
+        spot_of(6, 0, -30.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), spot_of(6, 1, 30.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        spot_of(3, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0), spot_of(3, 1, 0.0, 0.0, 20.0, 0.0, 4.0, 3.0, 4.0)
+    ]
+}
+/// Player 0 stands on the first site with the bomb, player 1 waits.
+fn round_on() -> (Match, Vec<Player>, Vec<Proj>) {
+    let (m, ps, pr) = one_each(M_FUSE)
+    m.limit = 6
+    m.clock = ROUND
+    m.thing = 1
+    m.thing_by = 0
+    ps[0].x = 0.0
+    (m, ps, pr)
+}
+/// Player `i` keeps the button down for `n` steps.
+fn use_for(mut m: Match, mut ps: [Player], mut pr: [Proj], i: u64, n: u64) {
+    let w = flat_floor()
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    keys[i] = USE
+    for _ in 0..n {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, bomb_spots(), open(w), mut ev, mut log)
+    }
+}
+
+test "Search and Destroy: five seconds to plant, seven and a half to defuse, and letting go begins anew" {
+    let (m, ps, pr) = round_on()
+    use_for(mut m, mut ps, mut pr, 0, 290)
+    assert m.thing == 1 && m.worker == 0
+    let _ = go_on(mut m, mut ps, mut pr, bomb_spots(), 1, 0)
+    use_for(mut m, mut ps, mut pr, 0, 290)
+    assert m.thing == 1
+    use_for(mut m, mut ps, mut pr, 0, 11)
+    assert m.thing == 3 && m.site == 0 && std.f32.abs(m.thing_t - BOMB) < 0.1
+    ps[0].x = -20.0
+    ps[1].x = 0.5
+    use_for(mut m, mut ps, mut pr, 1, 440)
+    assert m.phase == 1
+    use_for(mut m, mut ps, mut pr, 1, 12)
+    assert m.phase == 2 && m.score_b == 1 && m.thing == 4
+}
+
+test "Search and Destroy: the clock ends a round only while no bomb lies, and the bomb burns for 45 seconds" {
+    let (m, ps, pr) = round_on()
+    m.clock = 0.1
+    let _ = go_on(mut m, mut ps, mut pr, bomb_spots(), 8, 0)
+    assert m.phase == 2 && m.score_b == 1
+    let (n, qs, qr) = round_on()
+    n.clock = 5.5
+    use_for(mut n, mut qs, mut qr, 0, 301)
+    qs[0].x = -30.0
+    let _ = go_on(mut n, mut qs, mut qr, bomb_spots(), 2600, 0)
+    assert n.phase == 1 && n.thing == 3
+    assert go_on(mut n, mut qs, mut qr, bomb_spots(), 110, E_BOOM) == 1
+    assert n.phase == 2 && n.score_a == 1
+}
+
+test "Search and Destroy: the last two fall together: with a planted bomb the attackers have won, without one the defenders" {
+    for planted in 0..2 {
+        let (m, ps, pr) = round_on()
+        if planted == 1 {
+            m.thing = 3
+            m.thing_t = 20.0
+        } else { m.thing = 2 }
+        ps[0].alive = 0
+        ps[1].alive = 0
+        let _ = go_on(mut m, mut ps, mut pr, bomb_spots(), 1, 0)
+        assert m.phase == 2 && m.score_a == planted.to_u32() && m.score_b == 1 - planted.to_u32()
+    }
+    // A planted bomb goes on without anybody to guard it.
+    let (m, ps, pr) = round_on()
+    m.thing = 3
+    m.thing_t = 20.0
+    ps[0].alive = 0
+    let _ = go_on(mut m, mut ps, mut pr, bomb_spots(), 60, 0)
+    assert m.phase == 1
+}
+
+test "Search and Destroy: the sides change every round, and at five each the last one decides" {
+    let (m, ps, pr) = round_on()
+    let side = m.attack
+    for n in 0u32..11 {
+        assert m.attack == (side + n) % 2 && m.overtime == (if n == 10 { 1 } else { 0 })
+        // Rounds go to one and the other in turn.
+        ps[(n % 2).to_u64()].alive = 0
+        m.thing = 2
+        let _ = go_on(mut m, mut ps, mut pr, bomb_spots(), 1, 0)
+        assert m.phase == 2 && m.score_a + m.score_b == n + 1
+        let _ = go_on(mut m, mut ps, mut pr, bomb_spots(), 560, 0)
+    }
+    assert m.phase == 3 && m.score_b == 6 && m.winner == 1
+}
+
+test "Control: a kill at a zone is worth more, once, also from one zone into the other, and nothing more at a zone that has fallen" {
+    // Where the one stands and where the other falls, how much of the second zone is taken, what it is worth, and whether it was a defence.
+    for (from, to, taken, worth, held) in [(-10.0f32, 10.0f32, 0.5f32, 125u32, 1u32), (-10.0, 40.0, 0.5, 125, 0), (40.0, 10.0, 0.5, 125, 1), (40.0, 10.0, 1.0, 100, 0), (40.0, 40.0, 0.5, 100, 0)] {
+        let (m, ps, _) = one_each(M_CTRL)
+        m.attack = 1
+        m.cap_b = taken
+        ps[0].x = 0.0
+        ps[0].z = from
+        ps[1].x = 0.0
+        ps[1].z = to
+        let ev: Vec<Event> = [none() for _ in 0..32]
+        let log: Vec<u32> = [0]
+        hurt(mut m, mut ps, 0, 1, 200.0, 0, 1, 0.0, 1.0, to, mut ev, mut log)
+        control_rules(mut m, mut ps, control_spots(), mut ev, mut log)
+        assert ps[0].score == worth && ps[0].obj_b == held
+    }
+}
+
+test "Control: do the last ones of both sides fall together, the defenders have held" {
+    for attack in 0u32..2 {
+        let (m, ps) = control()
+        let pr: Vec<Proj> = [nothing()]
+        m.attack = attack
+        m.lives_a = 0
+        m.lives_b = 0
+        for i in 0..4 { ps[i].alive = 0 }
+        let _ = go_on(mut m, mut ps, mut pr, control_spots(), 1, 0)
+        assert m.phase == 2 && m.score_a == attack && m.score_b == 1 - attack
+    }
+}
+
+test "Control: at two each whoever has taken more parts of zones attacks once more" {
+    for more in 0u32..3 {
+        let (m, ps) = control()
+        let pr: Vec<Proj> = [nothing()]
+        m.score_a = 2
+        m.score_b = 1
+        m.round = 3
+        m.attack = 1
+        m.took_a = if more == 0 { 5 } else { 2 }
+        m.took_b = if more == 1 { 5 } else { 2 }
+        let ev: Vec<Event> = [none()]
+        let log: Vec<u32> = [0]
+        round_won(mut m, 1, 1, mut ev, mut log)
+        let _ = go_on(mut m, mut ps, mut pr, control_spots(), 400, 0)
+        // Level in that too: the sides change as always.
+        assert m.round == 4 && m.overtime == 1 && m.attack == (if more == 1 { 1 } else { 0 })
+    }
+    // A part counts for whoever takes it.
+    let (m, ps) = control()
+    let pr: Vec<Proj> = [nothing()]
+    let _ = go_on(mut m, mut ps, mut pr, control_spots(), 700, 0)
+    assert m.took_a == held_part(m.cap_a) && m.took_a > 0 && m.took_b == 0
+}
+
+fn goals() -> Vec<Spot> {
+    [
+        spot_of(1, 0, -45.0, 0.0, 30.0, 0.0, 1.0, 1.0, 1.0), spot_of(1, 1, 45.0, 0.0, 30.0, 0.0, 1.0, 1.0, 1.0)
+        spot_of(4, 0, -20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0), spot_of(4, 1, 20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0), spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    ]
+}
+/// Player 0 has the core and stands at `x`.
+fn run_on(x: f32) -> (Match, Vec<Player>, Vec<Proj>) {
+    let (m, ps, pr) = one_each(M_DUNK)
+    m.limit = 8
+    m.thing = 1
+    m.thing_by = 0
+    ps[0].x = x
+    ps[0].carry = 1
+    ps[1].z = -30.0
+    (m, ps, pr)
+}
+
+test "Overload: whoever falls with the core leaves it there for anybody, and after ten seconds it goes home" {
+    let (m, ps, pr) = run_on(10.0)
+    let ev: Vec<Event> = [none() for _ in 0..8]
+    let log: Vec<u32> = [0]
+    hurt(mut m, mut ps, 1, 0, 200.0, 0, 1, 10.0, 1.0, 0.0, mut ev, mut log)
+    ps[0].spawn_t = 99.0
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 60, 0)
+    assert m.thing == 2 && std.f32.abs(m.thing_x - 10.0) < 2.5 && ps[0].carry == 0
+    let saved = m
+    ps[1].x = m.thing_x
+    ps[1].z = m.thing_z
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 1, 0)
+    assert m.thing == 1 && m.thing_by == 1 && ps[1].carry == 1
+    // Nobody comes for it.
+    m = saved
+    ps[1].carry = 0
+    ps[1].x = 30.0
+    ps[1].z = -30.0
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 530, 0)
+    assert m.thing == 2
+    assert go_on(mut m, mut ps, mut pr, goals(), 20, E_HOME) == 1
+    assert m.thing == 0 && m.thing_x == 0.0
+}
+
+test "Overload: somebody on the way with the core may finish their run when the time is up, unless their side is ahead or it takes them ten seconds" {
+    let (m, ps, pr) = run_on(10.0)
+    m.clock = 0.05
+    m.score_b = 1
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 120, 0)
+    assert m.phase == 1 && m.clock == 0.0 && m.overtime == 0
+    ps[0].x = 20.0
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 1, 0)
+    // In at the last moment: level, and on into overtime.
+    assert m.score_a == 1
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 2, 0)
+    assert m.overtime == 1 && m.clock > 119.0 && m.thing == 0
+    let (n, qs, qr) = run_on(10.0)
+    n.clock = 0.05
+    n.score_b = 1
+    let _ = go_on(mut n, mut qs, mut qr, goals(), 615, 0)
+    assert n.phase == 3 && n.winner == 1
+    let (a, rs, rr) = run_on(10.0)
+    a.clock = 0.05
+    a.score_a = 1
+    let _ = go_on(mut a, mut rs, mut rr, goals(), 5, 0)
+    assert a.phase == 3 && a.winner == 0
+}
+
+test "Overload: the next goal wins in overtime, and without one the side that has carried the core farther" {
+    let (m, ps, pr) = run_on(10.0)
+    m.overtime = 1
+    m.clock = 120.0
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 3, 0)
+    assert std.f32.abs(m.cap_a - 0.5) < 0.05 && m.cap_b == 0.0
+    // The other one gets less far.
+    ps[0].carry = 0
+    ps[0].x = -40.0
+    ps[1].carry = 1
+    m.thing_by = 1
+    ps[1].x = -6.0
+    ps[1].z = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 3, 0)
+    assert std.f32.abs(m.cap_b - 0.3) < 0.05
+    ps[1].carry = 0
+    ps[1].x = 40.0
+    m.clock = 0.05
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 5, 0)
+    assert m.phase == 3 && m.winner == 0
+    let (n, qs, qr) = run_on(20.0)
+    n.overtime = 1
+    let _ = go_on(mut n, mut qs, mut qr, goals(), 1, 0)
+    assert n.phase == 3 && n.winner == 0 && n.score_a == 1
+}
+
+test "An overtime that ends level goes on until somebody scores, and is a draw only when nobody has played for five minutes" {
+    for mode in [M_ZONE, M_DUNK, M_TEAM] {
+        for side in 0u64..2 {
+            let (m, ps, pr) = one_each(mode)
+            let spots = if mode == M_ZONE { hills() } else { goals() }
+            m.overtime = 1
+            m.clock = 0.05
+            m.score_a = 20
+            m.score_b = 20
+            m.limit = if mode == M_ZONE { 30 } else { 21 }
+            let _ = go_on(mut m, mut ps, mut pr, spots, 600, 0)
+            assert m.phase == 1 && m.clock == 0.0
+            if mode == M_ZONE {
+                ps[side].x = 0.0
+                ps[side].z = spots[find(spots, 2, m.zone)].z
+            } else if mode == M_DUNK {
+                m.thing = 1
+                m.thing_by = side.to_u32()
+                ps[side].carry = 1
+                ps[side].x = if side == 0 { 2.0 } else { -2.0 }
+            } else { fell(mut m, 1 - side.to_u32()) }
+            let _ = go_on(mut m, mut ps, mut pr, spots, 700, 0)
+            assert m.phase == 3 && m.winner == side.to_u32()
+        }
+        let (n, qs, qr) = one_each(mode)
+        n.overtime = 1
+        n.clock = 0.05
+        n.limit = 30
+        let _ = go_on(mut n, mut qs, mut qr, if mode == M_ZONE { hills() } else { goals() }, 60 * 299, 0)
+        assert n.phase == 1
+        let _ = go_on(mut n, mut qs, mut qr, if mode == M_ZONE { hills() } else { goals() }, 120, 0)
+        assert n.phase == 3 && n.winner == 2
+    }
+}
+
+test "Whoever drowns with a stim still working is dead, and not healed for a moment more" {
+    let (m, ps, pr) = one_each(M_TEAM)
+    ps[0].deep_t = 2.0
+    ps[0].stim_t = 0.5
+    ps[1].stim_t = 0.5
+    ps[1].hp = 50.0
+    let _ = go_on(mut m, mut ps, mut pr, goals(), 1, 0)
+    assert ps[0].alive == 0 && ps[0].hp == 0.0
+    assert ps[1].alive == 1 && ps[1].hp > 50.0
+}

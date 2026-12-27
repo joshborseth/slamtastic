@@ -1,7 +1,10 @@
 /** What tools/props.py found out about each prop: how big it is, and which boxes would fill it. Every track of maps has its own table. */
 import common from './props/common.json'
 import front from './props/front.json'
+import halden from './props/halden.json'
 import island from './props/island.json'
+import lowtown from './props/lowtown.json'
+import medina from './props/medina.json'
 import range from './props/range.json'
 import yards from './props/yards.json'
 
@@ -20,4 +23,4 @@ export type PropInfo = {
   /** x0, y0, z0, x1, y1, z1 of a few boxes that fill it. */
   boxes: number[][]
 }
-export const PROPS = { ...common, ...front, ...island, ...range, ...yards } as unknown as Record<string, PropInfo>
+export const PROPS = { ...common, ...front, ...halden, ...island, ...lowtown, ...medina, ...range, ...yards } as unknown as Record<string, PropInfo>

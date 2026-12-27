@@ -1,72 +1,19 @@
 /** Banners, awnings, sails and strings of flags. All of a map in one mesh, painted into one sheet, moved by the wind while drawing. */
 import * as THREE from 'three'
 import type { Cloth, GameMap } from '../../shared/map.ts'
-import { EMBLEMS, paint, type EmblemId } from '../ui/emblems.ts'
-import { lit, painted, shared, texture } from './materials.ts'
+import { slopes } from '../../shared/mesh.ts'
+import { ask } from '../helper.ts'
+import type { Painting } from '../helper/cloths.ts'
+import { lit, shared, texture } from './materials.ts'
 import { breath } from './breath.ts'
+import { press } from './squeeze.ts'
 import { told } from './sun.ts'
 import { WIND, wind } from './wind.ts'
-import { dice } from '../sums.ts'
 
 type V = THREE.Vector3
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
 
 const WIDTH = 2048, FINE = 230
-/** One painted cloth on the sheet: where it lies, in pixels. */
-type Spot = { x: number; y: number; w: number; h: number }
-
-/** Weather: sun has bleached the top, dirt has gathered below, and rain has run down. */
-function wear(g: CanvasRenderingContext2D, w: number, h: number, rnd: () => number) {
-  g.globalCompositeOperation = 'source-atop'
-  const fade = g.createLinearGradient(0, 0, 0, h)
-  fade.addColorStop(0, 'rgba(255,240,210,.16)'); fade.addColorStop(0.35, 'rgba(255,240,210,0)'); fade.addColorStop(0.7, 'rgba(40,26,12,0)'); fade.addColorStop(1, 'rgba(40,26,12,.42)')
-  g.fillStyle = fade; g.fillRect(0, 0, w, h)
-  for (let i = 0; i < 26; i++) { const r = (0.05 + rnd() * 0.2) * w, x = rnd() * w, y = rnd() * h, s = g.createRadialGradient(x, y, 0, x, y, r), dark = rnd() < 0.7; s.addColorStop(0, dark ? 'rgba(50,34,18,.16)' : 'rgba(255,236,200,.1)'); s.addColorStop(1, 'rgba(50,34,18,0)'); g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2) }
-  for (let i = 0; i < 22; i++) { const x = rnd() * w, y = rnd() * h * 0.6, l = (0.15 + rnd() * 0.5) * h, s = g.createLinearGradient(0, y, 0, y + l); s.addColorStop(0, 'rgba(40,28,16,.2)'); s.addColorStop(1, 'rgba(40,28,16,0)'); g.fillStyle = s; g.fillRect(x, y, 1 + rnd() * 5, l) }
-  g.globalCompositeOperation = 'source-over'
-}
-/** Tears the lower edge into strips, and moth holes above it. */
-function tear(g: CanvasRenderingContext2D, w: number, h: number, rnd: () => number, deep: number) {
-  g.globalCompositeOperation = 'destination-out'; g.fillStyle = g.strokeStyle = '#000'
-  g.beginPath(); g.moveTo(-2, h + 2); g.lineTo(-2, h * (1 - deep * rnd() * 0.5))
-  for (let x = 0; x < w;) {
-    const strip = w * (0.03 + rnd() * 0.09), y = h * (1 - deep * (0.08 + rnd() ** 2 * 0.55))
-    g.lineTo(x + strip * 0.25, y); g.lineTo(x + strip * 0.6, y + h * deep * (rnd() - 0.4) * 0.08); x += strip
-    if (rnd() < 0.6) { const up = h * (1 - deep * (0.4 + rnd() * 0.9)); g.lineTo(x - 1, y); g.lineTo(x + w * 0.004, up); g.lineTo(x + w * 0.012, y) }
-  }
-  g.lineTo(w + 2, h + 2); g.fill()
-  for (let i = 0; i < 9; i++) { const x = rnd() * w, y = h * (0.45 + rnd() * 0.5), r = w * (0.004 + rnd() ** 3 * 0.035); g.beginPath(); for (let a = 0; a < 7; a++) { const q = (a / 7) * Math.PI * 2, d = r * (0.6 + rnd() * 0.7); g.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d * 1.6) } g.fill() }
-  g.globalCompositeOperation = 'source-over'
-}
-function draw(g: CanvasRenderingContext2D, c: Cloth, w: number, h: number, seed: number) {
-  const rnd = dice(seed), second = c.second ?? 0xe8dcc0, first = hex(c.color), other = hex(second), m = w / c.w
-  g.fillStyle = first; g.fillRect(0, 0, w, h)
-  if (c.kind === 'banner') {
-    const rim = Math.min(w, h) * 0.045
-    g.fillStyle = other; g.fillRect(rim * 1.6, 0, rim * 0.7, h); g.fillRect(w - rim * 2.3, 0, rim * 0.7, h)
-    // Below the emblem two chevrons point down.
-    const top = h * 0.66, step = w * 0.13
-    for (let i = 0; i < 2; i++) { const y = top + i * step * 1.7; g.beginPath(); g.moveTo(rim * 3.2, y); g.lineTo(w / 2, y + w * 0.22); g.lineTo(w - rim * 3.2, y); g.lineTo(w - rim * 3.2, y + step); g.lineTo(w / 2, y + w * 0.22 + step); g.lineTo(rim * 3.2, y + step); g.fill() }
-    if (c.emblem && c.emblem in EMBLEMS) { const s = Math.min(w * 0.74, h * 0.5); paint(g, c.emblem as EmblemId, (w - s) / 2, h * 0.34 - s / 2, s, undefined, 4) }
-    g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 0, w, h * 0.018)
-  } else if (c.kind === 'awning') {
-    const n = Math.max(3, Math.round(c.w / 0.34)) | 1
-    g.fillStyle = other; for (let i = 0; i < n; i += 2) g.fillRect((i / n) * w, 0, w / n + 1, h)
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, h * 0.88 - 2, w, 4)
-  } else {
-    // Strips of canvas sewn together, with a patch or two.
-    g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = Math.max(1.5, m * 0.012)
-    const n = Math.max(2, Math.round(c.w / 0.7)); for (let i = 1; i < n; i++) { g.beginPath(); g.moveTo((i / n) * w, 0); g.lineTo((i / n) * w, h); g.stroke() }
-    for (let i = 0; i < 3; i++) { const s = m * (0.2 + rnd() * 0.3), x = rnd() * (w - s), y = rnd() * (h - s); g.fillStyle = i % 2 ? other : 'rgba(255,245,220,.35)'; g.fillRect(x, y, s, s * 0.8); g.setLineDash([m * 0.02, m * 0.015]); g.strokeRect(x + 3, y + 3, s - 6, s * 0.8 - 6); g.setLineDash([]) }
-    if (c.emblem && c.emblem in EMBLEMS) { const s = Math.min(w, h) * 0.55; paint(g, c.emblem as EmblemId, (w - s) / 2, h * 0.45 - s / 2, s, undefined, 4) }
-  }
-  wear(g, w, h, rnd)
-  if (c.kind === 'banner') tear(g, w, h, rnd, 0.16)
-  if (c.kind === 'sail') tear(g, w, h, rnd, 0.05)
-  if (c.kind === 'awning') { g.globalCompositeOperation = 'destination-out'; const n = Math.max(6, Math.round(c.w / 0.17)), r = w / n / 2; g.beginPath(); for (let i = 0; i < n; i++) { g.rect(i * r * 2, h - r, r * 2, r + 2); g.moveTo(i * r * 2 + r * 2, h - r); g.arc(i * r * 2 + r, h - r, r, 0, Math.PI, false) } g.fill('evenodd'); g.globalCompositeOperation = 'source-over' }
-}
-
 const MOVE = /* glsl */ `
   ${WIND}
   attribute vec4 aCloth; attribute vec3 aAcross; attribute vec2 aSpan;
@@ -81,12 +28,12 @@ const MOVE = /* glsl */ `
 
 const filled = (map: GameMap, p: number[]) => map.solids.some(s => p.every((v, i) => v > s.a[i] && v < s.b[i]))
 
-/** `out` makes something that knows the weather. */
-export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
+/** The shape of every cloth of a map. The helper begins to paint them. */
+export function hang(map: GameMap) {
   const list = map.cloths ?? []
   if (!list.length) return null
   // The sheet: one painting for each kind of cloth, however often it hangs.
-  const paints = new Map<string, Spot & { c: Cloth; seed: number }>()
+  const paints = new Map<string, Painting>()
   let x = 0, y = 0, row = 0
   const place = (key: string, c: Cloth, w: number, h: number) => {
     let s = paints.get(key); if (s) return s
@@ -97,7 +44,7 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
   }
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], span: number[] = [], across: number[] = [], move: number[] = [], idx: number[] = []
   /** A piece of cloth: `f(a, b)` is its shape from 0 to 1 across and down, and `free` how loose it is there. */
-  const sheet = (s: Spot, nx: number, ny: number, w: number, h: number, phase: number, push: number, ripple: number, f: (a: number, b: number) => V, free: (a: number, b: number) => number, part = [0, 0, 1, 1]) => {
+  const sheet = (s: Painting, nx: number, ny: number, w: number, h: number, phase: number, push: number, ripple: number, f: (a: number, b: number) => V, free: (a: number, b: number) => number, part = [0, 0, 1, 1]) => {
     const first = pos.length / 3, e = 0.01
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
       const a = i / nx, b = j / ny, p = f(a, b), t = f(Math.min(1, a + e), b).sub(f(Math.max(0, a - e), b)).normalize(), d = f(a, Math.min(1, b + e)).sub(f(a, Math.max(0, b - e))).normalize(), n = d.clone().cross(t).normalize()
@@ -145,12 +92,14 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
       }
     }
   })
-  await breath(); const high = 2 ** Math.ceil(Math.log2(y + row)), board = document.createElement('canvas'); board.width = WIDTH; board.height = high
-  // All on the processor: fetching each picture back from the card would make the page wait for it.
-  const g = board.getContext('2d', { willReadFrequently: true })!
-  for (const s of paints.values()) { await breath(); const one = document.createElement('canvas'); one.width = s.w; one.height = s.h; draw(one.getContext('2d', { willReadFrequently: true })!, s.c, s.w, s.h, s.seed); g.drawImage(one, s.x, s.y) }
-  await breath(); const map1 = painted(board); await breath()
-  const weave = texture('/tex/canvas_nor.webp', false, true, { slope: true }).clone(); weave.channel = 2
+  const high = Math.ceil((y + row) / 16) * 16, picture = ask('cloths', [...paints.values()], WIDTH, high); picture.catch(() => {})
+  return { pos, nor, uv, span, across, move, idx, reach, high, picture }
+}
+/** `out` makes something that knows the weather. */
+export async function cloths(hung: ReturnType<typeof hang>, out: <T>(make: () => T) => T) {
+  if (!hung) return null
+  const { pos, nor, uv, span, across, move, idx, reach, high } = hung, { d, w, h } = await hung.picture, map1 = press.painted(w, h, d); await breath()
+  const weave = texture(slopes('canvas'), false, true, { slope: true }).clone(); weave.channel = 2; weave.repeat.set(1, 1)
   const geo = new THREE.BufferGeometry(), put = (n: string, a: number[], size: number) => geo.setAttribute(n, new THREE.Float32BufferAttribute(a, size))
   put('position', pos, 3); put('normal', nor, 3); put('uv', uv.map((u, i) => u / (i % 2 ? high : WIDTH)), 2); put('uv2', span.map(s => s * 2.2), 2); put('aSpan', span, 2); put('aAcross', across, 3); put('aCloth', move, 4); geo.setIndex(idx)
   const uniforms = { uWind: wind, uTime: shared.time }
@@ -179,5 +128,5 @@ export async function cloths(map: GameMap, out: <T>(make: () => T) => T) {
   const mesh = new THREE.Mesh(geo, m)
   mesh.customDepthMaterial = depth; mesh.onBeforeShadow = told; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.cloth = mesh.userData.moves = true
   geo.computeBoundingSphere(); geo.boundingSphere!.radius += 1
-  return { mesh, reach, dispose() { geo.dispose(); m.dispose(); depth.dispose(); map1.dispose(); weave.dispose() } }
+  return { mesh, reach, dispose() { geo.dispose(); m.dispose(); depth.dispose(); press.drop(map1); weave.dispose() } }
 }

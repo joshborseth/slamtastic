@@ -8,6 +8,7 @@ import { Beams } from './beams.ts'
 import { Bits } from './bits.ts'
 import { Brass } from './brass.ts'
 import { Chips } from './chips.ts'
+import { Clouds } from './clouds.ts'
 import { Flares } from './flares.ts'
 import { Marks } from './marks.ts'
 import { pictures } from './pictures.ts'
@@ -20,8 +21,8 @@ export const any = (n: number) => (Math.random() - 0.5) * 2 * n
 export const pick = (first: number, many: number) => first + Math.floor(Math.random() * many)
 
 /** First cells of the sheets, by what they show. */
-export const BLAST = 0, PUFF = [100, 132] as const, JETS = [164, 196] as const, WISP = 228, FLAME = 260, SPIKES = [292, 308] as const, KICK = 324, BURST = 400, SPRAY = 416, CROWN = 432, DROP = 448, THREAD = 454, DROPS = 460
-export const SIDE = 0, WIDE = 4, BIG = 6, FRONT = 8, SOFT = 12, GLINT = 13, LINE = 14, SHOCK = 15, SPARK = 16, EVEN = 17, RING = 18, DASHES = 19, SHARD = 20, ARC = 21, EMBER = 23, LICK = 24, PACK = 26, SPECK = 27, HEX = 28, RAYS = 29, STAR = 30, DISC = 31
+export const BLAST = 0, PUFF = [100, 132] as const, JETS = [164, 196] as const, WISP = 228, FLAME = 260, SPIKES = [292, 308] as const, KICK = 324, BURST = 400, SPRAY = 416, CROWN = 432, DROP = 448, THREAD = 454
+export const SIDE = 0, WIDE = 4, BIG = 6, FRONT = 8, SOFT = 12, GLINT = 13, LINE = 14, SHOCK = 15, SPARK = 16, EVEN = 17, RING = 18, SHARD = 20, ARC = 21, EMBER = 23, SPECK = 27, RAYS = 29, STAR = 30
 
 const CELL = 0.7, DOWN = new V(0, -1, 0), from = new V(), hit = new V(), grip = new THREE.Matrix4()
 export class Kit {
@@ -29,6 +30,7 @@ export class Kit {
   readonly smoke = new Bits(1600, 'matter', pictures().matter, p => this.sun(p)); readonly glow = new Bits(1600, 'light', pictures().light)
   /** The same for what happens at the end of our own gun. Its place is counted from the muzzle, with the barrel along -z. */
   readonly nearSmoke = new Bits(64, 'matter', pictures().matter, () => this.sun(this.eye.position), true); readonly nearGlow = new Bits(128, 'light', pictures().light, null, true)
+  readonly clouds: Clouds
   readonly beams = new Beams(); readonly chips = new Chips(500, p => this.sun(p)); readonly holes: Marks; readonly stains: Marks; readonly brass: Brass; readonly flares = new Flares(); readonly warps = new Warps()
   /** Our gun, if it can be seen. */
   gun: { root: THREE.Object3D; muzzle: V } | null = null
@@ -37,9 +39,9 @@ export class Kit {
   private waits: { at: number; run: () => void }[] = []
 
   constructor(readonly cast: Cast, readonly eye: THREE.Camera) {
-    this.holes = new Marks(cast, 200, 1); this.stains = new Marks(cast, 80, 6); this.brass = new Brass(cast, eye)
+    this.holes = new Marks(cast, 200, 1); this.stains = new Marks(cast, 80, 6); this.brass = new Brass(cast, eye); this.clouds = new Clouds(cast)
     for (const b of [this.nearSmoke, this.nearGlow]) b.mesh.onBeforeRender = () => { if (this.gun) b.mesh.matrixWorld.multiplyMatrices(this.gun.root.matrixWorld, grip.makeTranslation(this.gun.muzzle)) }
-    this.group.add(this.chips.mesh, this.holes.mesh, this.stains.mesh, this.beams.mesh, this.smoke.mesh, this.glow.mesh, this.nearSmoke.mesh, this.nearGlow.mesh, this.brass.group)
+    this.group.add(this.chips.mesh, this.holes.mesh, this.stains.mesh, this.clouds.mesh, this.beams.mesh, this.smoke.mesh, this.glow.mesh, this.nearSmoke.mesh, this.nearGlow.mesh, this.brass.group)
   }
   /** 1 where the sun shines, next to nothing in the shade. Asked for once for every bit of the place, and remembered: neither walls nor the sun move. */
   sun(p: V) {
@@ -60,14 +62,14 @@ export class Kit {
   jolt(at: V, much: number) { this.shake = Math.max(this.shake, Math.min(1, much / Math.max(1, this.eye.position.distanceTo(at)))) }
 
   /** Empties the air. */
-  cut() { this.waits.length = 0; this.shake = 0; for (const x of [this.smoke, this.glow, this.nearSmoke, this.nearGlow, this.beams, this.chips, this.flares, this.warps.bits]) x.clear() }
+  cut() { this.waits.length = 0; this.shake = 0; for (const x of [this.smoke, this.glow, this.nearSmoke, this.nearGlow, this.beams, this.chips, this.flares, this.warps.bits]) x.clear(); this.clouds.clear() }
   clear() { this.cut(); this.holes.clear(); this.stains.clear(); this.brass.clear() }
   update(dt: number) {
     for (let i = this.waits.length - 1; i >= 0; i--) if (this.waits[i].at <= spawn.now) this.waits.splice(i, 1)[0].run()
-    this.brass.update(dt); this.flares.update(dt, this.eye.position); this.shake *= Math.exp(-dt * 5)
+    this.brass.update(dt); this.clouds.update(dt); this.flares.update(dt, this.eye.position); this.shake *= Math.exp(-dt * 5)
     clock.uNow.value = spawn.now; clock.uWind.value.set(wind.value.x, 0, wind.value.y).multiplyScalar(wind.value.z * 0.55)
     for (const x of [this.smoke, this.glow, this.nearSmoke, this.nearGlow, this.beams, this.chips, this.holes, this.stains, this.warps.bits]) x.update()
     spawn.now += dt
   }
-  dispose() { this.clear(); for (const x of [this.smoke, this.glow, this.nearSmoke, this.nearGlow, this.beams, this.chips, this.warps.bits]) { x.mesh.geometry.dispose(); (x.mesh.material as THREE.Material).dispose() } this.holes.dispose(); this.stains.dispose(); this.brass.dispose(); this.warps.dispose() }
+  dispose() { this.clear(); for (const x of [this.smoke, this.glow, this.nearSmoke, this.nearGlow, this.beams, this.chips, this.warps.bits]) { x.mesh.geometry.dispose(); (x.mesh.material as THREE.Material).dispose() } this.holes.dispose(); this.stains.dispose(); this.brass.dispose(); this.clouds.dispose(); this.warps.dispose() }
 }

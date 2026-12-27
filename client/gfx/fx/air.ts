@@ -3,18 +3,20 @@ import * as THREE from 'three'
 import { AIR, air, CALM, deep, eyes } from '../air.ts'
 import { FLARES_HEAD, uniforms } from '../materials.ts'
 import { common } from '../numbers.ts'
+import { fogs, VEIL } from './veil.ts'
 
 /** When whatever is born now was born: the time of the next picture. */
 export const spawn = { now: 0 }
 /** The time of the picture, which runs slower in slow motion, and the wind. */
 export const clock = common({ uNow: { value: 0 }, uWind: { value: new THREE.Vector3(0.5, 0, 0.25) } })
-export const airUniforms = { ...uniforms, ...air, ...deep, ...eyes, ...clock }
+export const airUniforms = { ...uniforms, ...air, ...deep, ...eyes, ...clock, ...fogs }
 
 export const HEAD = /* glsl */ `
   uniform highp sampler3D uP0, uP1, uP2; uniform vec3 uOrigin, uStep, uCount, uSun, uGlow, uWind; uniform float uNow;
   ${FLARES_HEAD}
   ${AIR}
   ${CALM}
+  ${VEIL}
   // Light from the baked probes: the mean, and which way it leans.
   void skyAt( vec3 p, out vec3 mean, out vec3 lean ) {
     vec3 at = ( ( p - uOrigin ) / uStep + 0.5 ) / uCount; vec4 r = textureLod( uP0, at, 0.0 ), g = textureLod( uP1, at, 0.0 ), b = textureLod( uP2, at, 0.0 );

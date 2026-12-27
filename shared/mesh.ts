@@ -19,17 +19,25 @@ export const MATERIALS: Record<string, { tile: number; albedo: V3; gain?: number
   lamp: { tile: 1, albedo: [0.5, 0.5, 0.5], emit: [5, 5, 5] }, metal: { tile: 2, albedo: [0.6, 0.6, 0.6] }, molten: { tile: 2, albedo: [0.5, 0.2, 0.05], emit: [15, 8, 3] },
   // The yards: glazed tiles, heaps of ore and coal, concrete cast between boards.
   tiles: { tile: 1.6, albedo: [0.62, 0.58, 0.49], gain: 1 }, ore: { tile: 5, albedo: [0.36, 0.36, 0.36] }, slabwall: { tile: 3, albedo: [0.36, 0.36, 0.36] },
+  // Halden: grey stone, larch, round logs, chequered tiles, parquet.
+  granite: { tile: 2.6, albedo: [0.278, 0.296, 0.319] }, larch: { tile: 2, albedo: [0.331, 0.135, 0.058] }, logs: { tile: 2, albedo: [0.36, 0.36, 0.36] }, checker: { tile: 3.2, albedo: [0.41, 0.406, 0.394] }, parquet: { tile: 2, albedo: [0.366, 0.202, 0.079] },
+  // Medina: lime plaster flaking off clay walls, blue wash, square clay tiles, small star tiles.
+  stucco: { tile: 3.2, albedo: [0.615, 0.422, 0.226], gain: 1 }, bluewash: { tile: 3, albedo: [0.161, 0.348, 0.459] }, patio: { tile: 1.9, albedo: [0.488, 0.229, 0.104] }, zellij: { tile: 1.5, albedo: [0.396, 0.375, 0.335] },
   // Ground: layers of uneven ground, and good on solids too.
   sand: { tile: 3.2, albedo: [0.66, 0.44, 0.2], ground: true }, dunes: { tile: 3.6, albedo: [0.72, 0.51, 0.24], ground: true }, grass: { tile: 2.6, albedo: [0.22, 0.24, 0.062], ground: true },
   turf: { tile: 4, albedo: [0.18, 0.22, 0.05], ground: true }, dirt: { tile: 3, albedo: [0.39, 0.2, 0.086], ground: true }, mud: { tile: 3, albedo: [0.167, 0.088, 0.046], ground: true },
   cobbles: { tile: 2.4, albedo: [0.35, 0.3, 0.25], ground: true }, flags: { tile: 3, albedo: [0.366, 0.255, 0.178], ground: true }, gravel: { tile: 2.2, albedo: [0.41, 0.32, 0.21], ground: true },
-  rocks: { tile: 5, albedo: [0.28, 0.22, 0.13], ground: true }, snow: { tile: 3.4, albedo: [0.74, 0.77, 0.82], ground: true }, ash: { tile: 4, albedo: [0.15, 0.13, 0.08], ground: true },
+  rocks: { tile: 5, albedo: [0.28, 0.22, 0.13], ground: true }, snow: { tile: 3.4, albedo: [0.74, 0.77, 0.82], ground: true }, ash: { tile: 4, albedo: [0.15, 0.13, 0.08], ground: true }, trodden: { tile: 2.6, albedo: [0.577, 0.619, 0.672], ground: true },
 }
 /** What is known about a material. Names that only say what something sounds like are drawn as concrete. */
 export const about = (name: string) => MATERIALS[name] ?? MATERIALS.concrete
+/** The picture of which way each spot of a surface leans. WebP would keep that only half as fine. */
+export const slopes = (name: string) => `/tex/${name}_nor.avif`
 export const LIGHT_WIDTH = 2048
 /** The first word of a .light file: another shape of the file gets another word. */
-export const LIGHT_MARK = 0x334d4c53
+export const LIGHT_MARK = 0x354d4c53
+/** What the light of a prop is found by: what it is and where it stands. Its number would not do, as every prop put in or taken out moves those after it, and they would wear their neighbour's light. */
+export const propKey = (p: Prop) => sum([...[...p.name].map(c => c.charCodeAt(0)), ...p.at, p.yaw, p.size])
 const DENSITY = 7
 
 /** A patch of the light map. `kind` says what it lies on: a flat face, the side of a cylinder, the ground or a prop. */
@@ -112,7 +120,6 @@ function covered(f: Face, find: Finder, ground?: Ground) {
     else if ([[0.03, 0.03], [0.97, 0.03], [0.5, 0.5], [0.03, 0.97], [0.97, 0.97]].every(([a, b]) => (groundAt(ground, f.o[0] + f.w * a, f.o[2] + f.h * b)?.y ?? -99) > f.o[1] - 0.01)) return true
   }
   if (f.s.kind > 4) return false
-  const far = add(add(f.o, f.u, f.w), f.v, f.h)
   const lo: V3 = [0, 0, 0], hi: V3 = [0, 0, 0], end = add(add(f.o, f.u, f.w), f.v, f.h)
   for (let i = 0; i < 3; i++) { lo[i] = Math.min(f.o[i], end[i]) - 0.02; hi[i] = Math.max(f.o[i], end[i]) + 0.02 }
   const near = find(lo, hi, f.s)
@@ -134,6 +141,26 @@ function covered(f: Face, find: Finder, ground?: Ground) {
     for (let i = i0; i < i1; i++) for (let k = k0; k < k1; k++) if (!seen[i * nc + k]) { seen[i * nc + k] = 1; if (!--left) return true }
   }
   return false
+}
+
+type Swell = Map<Solid, { a: V3; b: V3 }>
+/** Two walls in one plane with different paint flicker against each other as one walks. The later one, and trim before any wall, is drawn a few millimetres thicker on that side. Only the picture knows: neither the light nor the rules do. */
+function apart(shown: Solid[], find: Finder): Swell {
+  const out: Swell = new Map(), rank = new Map(shown.map((s, i) => [s, i + (s.flags & GHOST ? shown.length : 0)])), PLANE = 0.0025, STEP = 0.005
+  for (const s of [...shown].sort((p, q) => rank.get(p)! - rank.get(q)!)) {
+    const near = s.kind === 0 ? find([s.a[0] - 0.02, s.a[1] - 0.02, s.a[2] - 0.02], [s.b[0] + 0.02, s.b[1] + 0.02, s.b[2] + 0.02], s) : []
+    for (const t of near) if ((t.mat !== s.mat || t.tint !== s.tint) && rank.get(t)! < rank.get(s)!) for (let i = 0; i < 3; i++) {
+      const u = (i + 1) % 3, v = (i + 2) % 3, u0 = Math.max(s.a[u], t.a[u]), v0 = Math.max(s.a[v], t.a[v]), wide = Math.min(s.b[u], t.b[u]) - u0, tall = Math.min(s.b[v], t.b[v]) - v0
+      if (wide < 0.008 || tall < 0.008) continue
+      for (const side of ['a', 'b'] as const) if (Math.abs(s[side][i] - t[side][i]) < PLANE) {
+        // Most such places are shut away behind a third block.
+        const p: V3 = [0, 0, 0]; p[i] = s[side][i] + (side === 'a' ? -0.012 : 0.012)
+        if (![[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].some(([x, y]) => { p[u] = u0 + wide * x; p[v] = v0 + tall * y; return !near.some(o => o !== t && holds(o, p)) })) continue
+        const mine = out.get(s) ?? { a: [0, 0, 0], b: [0, 0, 0] }; mine[side][i] = Math.max(mine[side][i], Math.min(2 * STEP, (out.get(t)?.[side][i] ?? 0) + STEP)); out.set(s, mine)
+      }
+    }
+  }
+  return out
 }
 
 const sizeOf = (p: Prop) => p.size * (p.stretch ? Math.cbrt(p.stretch[0] * p.stretch[1] * p.stretch[2]) : 1)
@@ -182,37 +209,38 @@ export function buildMap(map: GameMap): MapMesh {
   }
   const height = Math.ceil((y + row) / 4) * 4
 
-  const groups = new Map<string, Group>()
+  const groups = new Map<string, Group>(), thicker = apart(shown.map(([s]) => s), find)
   for (const f of faces) {
     let g = groups.get(f.s.mat)
     if (!g) groups.set(f.s.mat, (g = { pos: [], nor: [], uv: [], uv2: [], col: [], face: [], idx: [] }))
     if (f.round) barrel(g, f, height)
-    else emit(g, f, height)
+    else emit(g, f, height, thicker.get(f.s))
   }
   return { groups, patches, height, ground, props, key: keyOf(patches, map) }
 }
 
 /** One number out of everything that decides where light goes. */
 function keyOf(patches: Patch[], map: GameMap) {
-  let h = 0x811c9dc5
-  const eat = (v: number) => { h = Math.imul(h ^ (Math.round(v * 50) | 0), 0x01000193) }
+  const all: number[] = []
+  const eat = (v: number) => all.push(v)
   for (const p of patches) {
     eat(p.x); eat(p.y); eat(p.w); eat(p.h)
     if (p.kind === 'flat') { p.o.forEach(eat); p.n.forEach(eat) }
     if (p.kind === 'prop') { const q = map.props[p.prop]; q.at.forEach(eat); eat(q.yaw); eat(q.size) }
   }
-  return h >>> 0
+  return sum(all)
 }
+function sum(all: number[]) { let h = 0x811c9dc5; for (const v of all) h = Math.imul(h ^ (Math.round(v * 50) | 0), 0x01000193); return h >>> 0 }
 
 const wearOf = (f: Face) => 0.93 + 0.14 * Math.abs((Math.sin(f.index * 12.9898) * 43758.5453) % 1)
 
-function emit(g: Group, f: Face, height: number) {
+function emit(g: Group, f: Face, height: number, more?: { a: V3; b: V3 }) {
   const tile = about(f.s.mat).tile, p = f.patch!, turn = spun(f.s)
   const c = linear(f.s.tint), wear = wearOf(f)
   const soft = f.s.kind === 0 || f.s.kind === 5 ? Math.min(f.s.soft, f.w / 3, f.h / 3) : 0
   const flat = Math.abs(f.n[1]) > 0.5
   const put = (a: number, b: number, sink: number, n: V3) => {
-    const q = add(add(add(f.o, f.u, a), f.v, b), f.n, -sink), r = turn ? turn.at(q) : q, m = turn ? turn.dir(n) : n
+    const q = add(add(add(f.o, f.u, a), f.v, b), f.n, -sink), r = turn ? turn.at(q) : more ? q.map((c, i) => { const t = (c - f.s.a[i]) / (f.s.b[i] - f.s.a[i]); return c + more.b[i] * t - more.a[i] * (1 - t) }) : q, m = turn ? turn.dir(n) : n
     g.pos.push(r[0], r[1], r[2]); g.nor.push(m[0], m[1], m[2])
     if (flat) g.uv.push((f.n[2] ? q[0] : f.n[0] ? q[2] : q[0]) / tile, (f.n[0] ? q[0] : q[2]) / tile)
     else g.uv.push((f.n[0] ? q[2] * -f.n[0] : q[0] * f.n[2]) / tile, q[1] / tile)

@@ -69,26 +69,6 @@
   "origin": "keep",
   "light": 5
  },
- "rg_runwall": {
-  "from": "file:made/rg_runwall.glb",
-  "tris": 99999,
-  "origin": "keep",
-  "light": 5,
-  "far": 600,
-  "near": 30
- },
- "rg_silo": {
-  "from": "file:made/rg_silo.glb",
-  "tris": 99999,
-  "origin": "keep",
-  "light": 5
- },
- "rg_crib": {
-  "from": "file:made/rg_crib.glb",
-  "tris": 99999,
-  "origin": "keep",
-  "light": 7
- },
  "rg_marker": {
   "from": "file:made/rg_marker.glb",
   "tris": 99999,
@@ -115,6 +95,5 @@
  "rg_net": {"from": "kit:rg_net", "tris": 99999, "origin": "keep", "double": true},
  "rg_board": {"from": "kit:rg_board", "tris": 99999, "origin": "keep"},
  "rg_shotup": {"from": "kit:rg_shotup", "tris": 99999, "origin": "keep"},
- "rg_rig": {"from": "kit:rg_rig", "tris": 99999, "origin": "keep"},
  "rg_sock": {"from": "kit:rg_sock", "tris": 99999, "origin": "keep"}
 }

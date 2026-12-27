@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from arsenal import OUT, WORK, Soup, disc, seen, write  # noqa: E402
 
-BLACK, PAINT, STEEL, DARK, RUBBER, TAN, LENS, PLASTIC = range(8)
+BLACK, PAINT, STEEL, DARK, RUBBER, TAN, LENS, PLASTIC, WOOD, BRASS = range(10)
 # Everything is made twice: once for the player's own hands and once, plainer, for everybody else's.
 ROUGH = False
 # How fine each part is painted against the others: what is close to the eye gets more.
@@ -26,8 +26,8 @@ WEIGHT = dict(reflex=1.5, holo=1.25, scope=1.15, short=.8, suppressor=.75, compe
 
 def thing(verts, faces, kind, smooth=False):
     me = bpy.data.meshes.new('x'); me.from_pydata([tuple(float(c) for c in v) for v in verts], [], [tuple(int(i) for i in f) for f in faces])
-    for k in range(8):
-        me.materials.append(KINDS[k])
+    for m in KINDS:
+        me.materials.append(m)
     me.polygons.foreach_set('material_index', [kind] * len(me.polygons)); me.polygons.foreach_set('use_smooth', [smooth] * len(me.polygons))
     o = bpy.data.objects.new('x', me); bpy.context.scene.collection.objects.link(o)
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
@@ -42,11 +42,11 @@ def round_box(w, l, r, n=3):
     return out
 
 
-def loft(rings, kind, smooth=False, ends=True):
-    """Skin over outlines with the same number of corners."""
-    n = len(rings[0]); v = [p for r in rings for p in r]; f = []
-    for i in range(len(rings) - 1):
-        f += [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for k in range(n)]
+def loft(rings, kind, smooth=False, ends=True, loop=False):
+    """Skin over outlines with the same number of corners. In a `loop` the last one is joined to the first."""
+    n = len(rings[0]); v = [p for r in rings for p in r]; f = []; m = len(rings)
+    for i in range(m if loop else m - 1):
+        j = (i + 1) % m; f += [(i * n + k, i * n + (k + 1) % n, j * n + (k + 1) % n, j * n + k) for k in range(n)]
     if ends:
         f += [tuple(range(n))[::-1], tuple(range((len(rings) - 1) * n, len(rings) * n))]
     return thing(v, f, kind, smooth)
@@ -77,14 +77,14 @@ def plain(profile):
     return out + [profile[-1]]
 
 
-def turned(profile, kind, n=28, axis='y', at=(0, 0, 0), smooth=True, open_=False):
+def turned(profile, kind, n=28, axis='y', at=(0, 0, 0), smooth=True, open_=False, loop=False):
     """A profile of (along, radius) spun about an axis through `at`. A radius of 0 at an end closes it."""
     put = dict(x=lambda a, u, v: (a, u, v), y=lambda a, u, v: (u, a, v), z=lambda a, u, v: (u, v, a))[axis]; rings = []; n = max(6, n // 3) if ROUGH and n > 8 else n
     if ROUGH:
         profile = plain(profile)
     for a, r in profile:
         rings.append([tuple(p + q for p, q in zip(at, put(a, max(r, 1e-4) * math.cos(2 * math.pi * k / n), max(r, 1e-4) * math.sin(2 * math.pi * k / n)))) for k in range(n)])
-    return loft(rings, kind, smooth, not open_)
+    return loft(rings, kind, smooth, not open_ and not loop, loop)
 
 
 def cut(o, *tools, how='DIFFERENCE'):
@@ -118,6 +118,13 @@ def clamp(l, y=0, w=26, left=True):
     return out
 
 
+def narrow(o, y0, y1, half0, half1):
+    """Draws the sides of a shape in toward one end: at `y0` it is `half0` wide to each side, from `y1` on `half1` as it was."""
+    for v in o.data.vertices:
+        if v.co.y < y1:
+            v.co.x *= half0 / half1 + (1 - half0 / half1) * max(0, (v.co.y - y0) / (y1 - y0))
+
+
 def frame(w, h, wall, top, r, cz, y0, y1, kind=BLACK, flare=0, down=0):
     """A window: its opening, the walls round it. The opening grows by `flare` toward the front, so the walls stay thin to the eye."""
     n = 5; outer = [(u, v + cz + (top - wall) / 2) for u, v in round_box(w + wall * 2, h + wall + top, r + wall, n)]
@@ -142,41 +149,41 @@ def pane(c, r, way):
 
 # ---- the parts. Each gives its shapes, its glass by name, and its marks.
 def reflex():
-    hc = 33; o = clamp(38, -2)
-    # A thin tray on a narrow neck: what is right before the eye hides as little as it can.
-    body = solid([(-22, 13.6), (-23, 15.2), (-23, 17.2), (-21, 19.4), (17, 19.4), (17, 12.4), (-14, 12.4)], 'x', -14.2, 14.2, BLACK, .9)
-    cut(body, box((-10.4, 10.4), (-19.5, 3), (16.6, 24), DARK, .8))
-    neck = solid([(-13, 5.6), (-9, 13), (13, 13), (16, 5.6)], 'x', -7.6, 7.6, BLACK, .8)
-    o += [body, neck, frame(29.5, 23, 1.9, 2.3, 7.5, hc, 6, 16, down=2.5)]
-    # Cheeks run down from the window to the back and keep it from being knocked off.
+    hc = 33; o = clamp(34, 0)
+    # A thin tray on a narrow neck. It ends well before the eye and gets narrower that way: whatever is nearer than the window looks larger than it.
+    body = solid([(-16, 12.6), (-17, 14), (-17, 15.4), (-15, 16.8), (17, 18.4), (17, 12), (-10, 12)], 'x', -12.6, 12.6, BLACK, .9)
+    cut(body, box((-9, 9), (-13.5, 3), (15, 24), DARK, .8)); narrow(body, -18, 4, 9.6, 12.6)
+    neck = solid([(-9, 5.6), (-6, 12.6), (13, 12.6), (16, 5.6)], 'x', -7, 7, BLACK, .8)
+    o += [body, neck, frame(32, 24.5, 1.55, 1.9, 7.5, hc, 6, 16, down=2.4)]
+    # Short cheeks behind the window keep it from being knocked off.
     for s in (-1, 1):
-        o.append(solid([(-22.5, 17), (-22.5, 21.6), (-18, 23), (7.5, 38.5), (7.5, 17)], 'x', s * 14.8, s * 16.7, BLACK, .4))
-        o += screw((s * 16.6, -17.5, 19.4), 'x' if s > 0 else '-x', 1.7, .5)
+        o.append(solid([(-9, 16), (-9, 18.4), (-5, 20), (7.5, 36), (7.5, 16)], 'x', s * 15.4, s * 17, BLACK, .4)); o.append(solid([(-6, 13.4), (-6, 17.4), (12, 17.4), (12, 13.4)], 'x', s * 12, s * 16.4, BLACK, .5))
+        o += screw((s * 16.9, -4.2, 17.4), 'x' if s > 0 else '-x', 1.5, .4)
     # The lamp that throws the dot forward, and the two keys for its strength.
-    o += [box((-3.4, 3.4), (-14, -8.5), (16.4, 19.2), PLASTIC, .7), turned([(-8.6, 1.5), (-8.2, 1.2), (-8.4, 0)], LENS, 10, 'y', (0, 0, 17.9))]
-    o += [box((-9.4, -5.6), (-18.6, -14.4), (16.4, 18), RUBBER, .5, 1), box((5.6, 9.4), (-18.6, -14.4), (16.4, 18), RUBBER, .5, 1)]
-    o.append(turned([(7.4, 3.3), (10.2, 3.3), (11, 2.6), (11, 0)], BLACK, 16, 'x', (0, 2, 9.2)))
-    return o, dict(lens=glass(29.5, 23, 7.5, hc, 11)), dict(eye=(0, -18, hc))
+    o += [box((-3, 3), (-11, -6), (14.6, 17), PLASTIC, .7), turned([(-6.1, 1.3), (-5.7, 1), (-5.9, 0)], LENS, 10, 'y', (0, 0, 15.9))]
+    o += [box((-8, -4.8), (-13, -9.4), (14.6, 15.8), RUBBER, .5, 1), box((4.8, 8), (-13, -9.4), (14.6, 15.8), RUBBER, .5, 1)]
+    o.append(turned([(6.8, 3.1), (9.6, 3.1), (10.4, 2.4), (10.4, 0)], BLACK, 16, 'x', (0, 3, 9)))
+    return o, dict(lens=glass(32, 24.5, 7.5, hc, 11)), dict(eye=(0, -18, hc))
 
 
 def holo():
-    hc = 38; o = clamp(62, -8, 28)
-    body = solid([(-46, 6), (-46, 17.5), (-41, 21.5), (12, 22.6), (44, 22.6), (48, 19), (48, 6)], 'x', -17.2, 17.2, BLACK, 1.2)
-    cut(body, box((-12.2, 12.2), (-44.5, 6), (19.8, 30), DARK, .5), box((-30, -15.6), (-30, 2), (9, 16.5), DARK, .5), box((15.6, 30), (-30, 2), (9, 16.5), DARK, .5))
-    o += [body, frame(33, 25.5, 2.3, 2.6, 4.5, hc, 11, 39, flare=7, down=3.4)]
-    # Guards beside the hood, bolted on.
+    hc = 38; o = clamp(56, 4, 28)
+    # Low and narrow at the back, for the same reason. What gives it its shape from the side lies in front of the window.
+    body = solid([(-30, 6), (-30, 10.4), (-26, 13), (-6, 18.6), (10, 21), (44, 21), (48, 18), (48, 6)], 'x', -17.2, 17.2, BLACK, 1.2)
+    cut(body, box((-9.5, 9.5), (-20, 7), (17, 30), DARK, .5), box((-30, -15.4), (13, 38), (9, 16), DARK, .5), box((15.4, 30), (13, 38), (9, 16), DARK, .5)); narrow(body, -31, 12, 10.5, 17.2)
+    o += [body, frame(35.5, 27, 1.8, 2.1, 4.5, hc, 11, 39, flare=7, down=3)]
+    # A foot on each side of the hood, bolted on: lower than the window, or it would stand in it.
     for s in (-1, 1):
-        g = solid([(4, 12), (4, 24), (13, 40), (17, 43), (33, 43), (37, 39), (42, 20), (42, 12)], 'x', s * 18.9, s * 21.8, BLACK, .5)
-        cut(g, solid([(15, 27), (19, 37.5), (30, 37.5), (33, 27)], 'x', s * 10, s * 30, DARK)); o.append(g)
-        for y, z in ((9, 16), (37, 16)):
-            o += screw((s * 21.7, y, z), 'x' if s > 0 else '-x', 2.2, .7)
+        o.append(solid([(12, 12), (12, 18.6), (15, 20.6), (35, 20.6), (38, 18.6), (38, 12)], 'x', s * 16.4, s * 19.2, BLACK, .5))
+        for y in (17, 33):
+            o += screw((s * 19.1, y, 16.4), 'x' if s > 0 else '-x', 2, .5)
     # The battery lies across, in front. Keys at the back, a lever on the left.
     o.append(turned([(-19.4, 0), (-19.4, 6.6), (-18.6, 7.4), (-15, 7.4), (15, 7.4), (18.6, 7.4), (19.4, 6.6), (19.4, 0)], BLACK, 20, 'x', (0, 50.5, 12.6)))
-    for x in (-8.2, 0, 8.2):
-        o.append(box((x - 3, x + 3), (-48.2, -45), (9.6, 15.4), RUBBER, .7, 1.4))
-    o.append(tilt(box((-21.4, -17.6), (-28, 10), (1.2, 5.6), STEEL, .8, 1.6), z=-2, about=(-19, 8, 0)))
-    o += [box((-3.6, 3.6), (-24, -16), (19.4, 21.4), PLASTIC, .7), turned([(-15.9, 1.4), (-15.7, 1.1), (-15.9, 0)], LENS, 10, 'y', (0, 0, 20.6))]
-    return o, dict(lens=glass(33.4, 25.9, 4.6, hc, 14.5)), dict(eye=(0, -20, hc))
+    for x in (-6, 0, 6):
+        o.append(box((x - 2.2, x + 2.2), (-31.6, -29), (7, 10), RUBBER, .5, 1))
+    o.append(tilt(box((-20.6, -17), (-10, 22), (1.2, 5.2), STEEL, .8, 1.6), z=-2, about=(-19, 16, 0)))
+    o += [box((-3.2, 3.2), (-12, -5), (16.4, 19), PLASTIC, .7), turned([(-5.1, 1.3), (-4.9, 1), (-5.1, 0)], LENS, 10, 'y', (0, 0, 17.9))]
+    return o, dict(lens=glass(35.9, 27.4, 4.6, hc, 14.5)), dict(eye=(0, -20, hc))
 
 
 def scope():
@@ -318,42 +325,59 @@ def soup(o):
     return Soup(co.reshape(-1, 3)[v].reshape(-1, 3, 3), nor.reshape(-1, 3)[lp].reshape(-1, 3, 3), uv.reshape(-1, 2)[lp].reshape(-1, 3, 2), mi, np.zeros(n, int))
 
 
-def unseen_off(o):
+def unseen_off(o, **how):
     """Takes off what nobody can see: the insides where two shapes meet."""
-    ok = seen(soup(o), 48); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[f for f, k in zip(list(bm.faces), ok) if not k], context='FACES'); bm.to_mesh(o.data); bm.free()
+    ok = seen(soup(o), 48, **how); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[f for f, k in zip(list(bm.faces), ok) if not k], context='FACES'); bm.to_mesh(o.data); bm.free()
 
 
-def everything(name, size):
-    """All parts on one sheet, with the shade in their corners and their edges made rounder than the shapes have them."""
+def begin():
+    """An empty scene, and a name for each thing a face can be made of."""
     global KINDS
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    KINDS = [bpy.data.materials.new(f'k{i}') for i in range(8)]
-    parts, more, marks = {}, {}, {}
-    for part, f in MAKE.items():
-        shapes, glasses, at = f(); o = join(part, shapes); full = len(o.data.polygons); unseen_off(o); parts[part] = o
-        more.update({f'{part}.{k}': g for k, g in glasses.items()}); marks.update({f'{part}.{k}': [v[0] / 1000, v[2] / 1000, -v[1] / 1000] for k, v in at.items()}); print('PART', part, full, '->', len(o.data.polygons))
+    KINDS = [bpy.data.materials.new(f'k{i}') for i in range(10)]
+
+
+def unwrap(parts, weight, size):
+    """Lays all parts out on one sheet. `weight` says how finely each is painted against the others."""
     for part, o in parts.items():
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; o.data.uv_layers.new(name='u')
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0, area_weight=0, scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT')
         s = soup(o); area = np.linalg.norm(np.cross(s.p[:, 1] - s.p[:, 0], s.p[:, 2] - s.p[:, 0]), axis=1).sum(); a, b = s.u[:, 1] - s.u[:, 0], s.u[:, 2] - s.u[:, 0]; flat = abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum()
-        k = math.sqrt(area / flat) * 3 * WEIGHT[part]; uv = np.empty(len(o.data.loops) * 2); o.data.uv_layers[0].data.foreach_get('uv', uv); o.data.uv_layers[0].data.foreach_set('uv', (uv * k).astype('f4'))
-    bpy.ops.object.select_all(action='SELECT'); bpy.context.view_layer.objects.active = parts['reflex']
+        k = math.sqrt(area / flat) * 3 * weight.get(part, 1); uv = np.empty(len(o.data.loops) * 2); o.data.uv_layers[0].data.foreach_get('uv', uv); o.data.uv_layers[0].data.foreach_set('uv', (uv * k).astype('f4'))
+    bpy.ops.object.select_all(action='SELECT'); bpy.context.view_layer.objects.active = next(iter(parts.values()))
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=.0016 if size > 1000 else .003, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
-    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 24; sc.render.bake.margin = 6; sc.render.bake.use_clear = False
-    for i, o in enumerate(parts.values()):
-        o.location.x = i
+
+
+def bake(parts, name, size, samples=24, round_=.0007):
+    """The shade in the corners of what stands together, and edges rounder than the shapes have them."""
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.render.bake.margin = 6; sc.render.bake.use_clear = False
     for what, kind in (('ao', 'AO'), ('nor', 'NORMAL')):
         img = bpy.data.images.new(what, size, size, float_buffer=True); img.colorspace_settings.name = 'Non-Color'; img.generated_color = (1, 1, 1, 1) if what == 'ao' else (.5, .5, 1, 1)
         for m in KINDS:
             m.use_nodes = True; t = m.node_tree; t.nodes.clear(); out = t.nodes.new('ShaderNodeOutputMaterial'); d = t.nodes.new('ShaderNodeBsdfDiffuse'); t.links.new(d.outputs[0], out.inputs[0]); i = t.nodes.new('ShaderNodeTexImage'); i.image = img; t.nodes.active = i
             if what == 'nor':
-                b = t.nodes.new('ShaderNodeBevel'); b.samples = 8; b.inputs['Radius'].default_value = .0007; t.links.new(b.outputs[0], d.inputs['Normal'])
+                b = t.nodes.new('ShaderNodeBevel'); b.samples = 8; b.inputs['Radius'].default_value = round_; t.links.new(b.outputs[0], d.inputs['Normal'])
         world = bpy.data.worlds.get('w') or bpy.data.worlds.new('w'); world.light_settings.distance = .03; sc.world = world
         for o in parts.values():
             bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type=kind)
         a = np.empty(size * size * 4, 'f4'); img.pixels.foreach_get(a); np.save(f'{WORK}/{name}_{what}.npy', a.reshape(size, size, 4)[::-1, :, :3])
-    soups = {k: soup(o) for k, o in parts.items()}
+
+
+def leave(soups, name, size):
+    """What the painter needs to know."""
     np.savez(f'{WORK}/{name}.npz', size=size, **{f'{k}.{a}': getattr(s, a) for k, s in soups.items() for a in ('p', 'n', 'u', 'slot')})
+
+
+def everything(name, size):
+    """All parts on one sheet."""
+    begin(); parts, more, marks = {}, {}, {}
+    for part, f in MAKE.items():
+        shapes, glasses, at = f(); o = join(part, shapes); full = len(o.data.polygons); unseen_off(o); parts[part] = o
+        more.update({f'{part}.{k}': g for k, g in glasses.items()}); marks.update({f'{part}.{k}': [v[0] / 1000, v[2] / 1000, -v[1] / 1000] for k, v in at.items()}); print('PART', part, full, '->', len(o.data.polygons))
+    unwrap(parts, WEIGHT, size)
+    for i, o in enumerate(parts.values()):
+        o.location.x = i
+    bake(parts, name, size); soups = {k: soup(o) for k, o in parts.items()}; leave(soups, name, size)
     write(f'{OUT}/{name}.glb', {**soups, **({} if ROUGH else more)}, marks, {}, {})
 
 

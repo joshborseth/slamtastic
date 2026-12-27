@@ -9,7 +9,8 @@ import struct
 import numpy as np
 
 TILE = {'fort': 2.6, 'ashlar': 2.4, 'sandstone': 2.5, 'cobble': 2.2, 'flag': 3, 'timber': 2.1, 'peeling': 2.4, 'rooftile': 4.4, 'thatch': 3, 'whitewash': 3, 'cliff': 4,
-        'canvas': 1, 'painted': 2, 'rust': 2, 'corrugated': 2.4, 'plate': 2.4, 'planks': 1.8, 'glow': 1, 'glass': 1, 'plaster': 3, 'dirt': 3, 'grass': 2.6, 'rocks': 5}
+        'canvas': 1, 'painted': 2, 'rust': 2, 'corrugated': 2.4, 'plate': 2.4, 'planks': 1.8, 'glow': 1, 'glass': 1, 'plaster': 3, 'dirt': 3, 'grass': 2.6, 'rocks': 5,
+        'stucco': 3.2, 'bluewash': 3, 'patio': 1.9, 'zellij': 1.5, 'checker': 3.2, 'sand': 3.2, 'leather': 1, 'metal': 2}
 # Where one board ends and the next begins across the pictures of boards.
 STRIPS = {'timber': [0, .122, .242, .35, .458, .56, .662, .774, .883, .999], 'peeling': [0, .078, .17, .265, .355, .447, .543, .631, .727, .812, .905, .995]}
 
@@ -48,7 +49,7 @@ def fbm(p, octaves=4):
 
 
 class Piece:
-    def __init__(self, name): self.name, self.parts, self.skins = name, {}, {}  # skins: material -> dict(picture=png bytes, rough=, holes=) for what is not a surface of the game
+    def __init__(self, name): self.name, self.parts, self.skins, self.span = name, {}, {}, 0  # `span` is how many metres of surface lie along one side of its light map. skins: material -> dict(picture=png bytes, rough=, holes=) for what is not a surface of the game
 
     def add(self, mat, pos, nor, uv, col, idx):
         pos = np.asarray(pos, float).reshape(-1, 3); n = len(pos); col = np.asarray(col, float)
@@ -152,7 +153,7 @@ def charts(P):
         return spot, y + row
     wide = max(wh[:, 0].max(), math.sqrt((wh[:, 0] * wh[:, 1]).sum()))
     while pack(wide)[1] > wide: wide *= 1.03
-    spot = pack(wide)[0]; uv = at - c0[chart][:, None]; uv = np.where(turned[chart][:, None, None], uv[..., ::-1], uv); uv = (uv + RIM / 2 + spot[chart][:, None]) / wide; out = {}
+    spot = pack(wide)[0]; P.span = float(wide); uv = at - c0[chart][:, None]; uv = np.where(turned[chart][:, None, None], uv[..., ::-1], uv); uv = (uv + RIM / 2 + spot[chart][:, None]) / wide; out = {}
     for mat, p in P.parts.items():
         idx = np.concatenate(p['idx']); n = base[mat]; mine = chart[n:n + len(idx)]; key = np.stack([idx, np.repeat(mine[:, None], 3, 1)], -1).reshape(-1, 2); _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); out[mat] = key[first, 0], uv[n:n + len(idx)].reshape(-1, 2)[first], back.reshape(-1, 3)
     return out
@@ -305,7 +306,7 @@ def curve(h, a):
     half = (h['a1'] - h['a0']) / 2; t = np.clip((a - (h['a0'] + h['a1']) / 2) / half, -1, 1); return h['y1'] - r + r * math.sqrt(max(0, 1 - t * t))
 
 
-def wall(P, mat, place, a0, a1, y0, y1, p0, p1, holes=(), rough=.03, step=.6, col=None, faces=(True, True), ends=(True, True), top=True, ragged=None, tile=None, phase=0.0):
+def wall(P, mat, place, a0, a1, y0, y1, p0, p1, holes=(), rough=.03, step=.6, col=None, faces=(True, True), ends=(True, True), top=True, ragged=None, tile=None, phase=0.0, reveals=True):
     """A wall in its own space: `a` along, `y` up, `p` through. `place(a, y, p)` puts points into the world, so walls may lean or bend. p0 is the side that looks toward -p.
     `ragged(a)` lowers the top. `col(points)` colours it."""
     t = tile or TILE.get(mat, 1); holes = sorted(holes, key=lambda h: h['a0']); cut = {a0, a1}
@@ -356,7 +357,7 @@ def wall(P, mat, place, a0, a1, y0, y1, p0, p1, holes=(), rough=.03, step=.6, co
     rows = lambda lo, hi: np.linspace(lo, hi, max(1, math.ceil((hi - lo) / step)) + 1)
     if ends[0]: strip([(a0, y) for y in rows(y0, ytop[0])], lambda a, y: (-.1, 0))
     if ends[1]: strip([(a1, y) for y in rows(y0, ytop[-1])], lambda a, y: (.1, 0))
-    for h in holes:
+    for h in holes if reveals else ():
         r = h.get('arch') or 0; mid, half, spring = (h['a0'] + h['a1']) / 2, (h['a1'] - h['a0']) / 2, h['y1'] - r
         strip([(h['a0'], y) for y in rows(h['y0'], spring)], lambda a, y: (.1, 0)); strip([(h['a1'], y) for y in rows(h['y0'], spring)], lambda a, y: (-.1, 0))
         if r: strip([(mid + half * math.cos(t), spring + r * math.sin(t)) for t in np.linspace(math.pi, 0, 17)], lambda a, y: (-(a - mid) / half * .1, -(y - spring) / r * .1))
@@ -371,8 +372,8 @@ def straight(along, lean=None):
     return f
 
 
-def dress(P, place, h, p0, p1, rnd, mat='sandstone', col=(1, 1, 1, 0), out=.05, deep=.34, wide=.36, sill=True, jambs=True, both=(True, True)):
-    """Cut stones around an opening, on both faces: long and short ones up the sides, wedges over the arch."""
+def dress(P, place, h, p0, p1, rnd, mat='sandstone', col=(1, 1, 1, 0), out=.05, deep=.34, wide=.36, sill=True, jambs=True, both=(True, True), alt=None):
+    """Cut stones around an opening, on both faces: long and short ones up the sides, wedges over the arch. `alt` colours every other one."""
     r = h.get('arch') or 0; mid, half, spring = (h['a0'] + h['a1']) / 2, (h['a1'] - h['a0']) / 2, h['y1'] - r
     def hexa8(q, c):
         """A stone from eight corners: two rings of four (a, y), front and back."""
@@ -385,17 +386,17 @@ def dress(P, place, h, p0, p1, rnd, mat='sandstone', col=(1, 1, 1, 0), out=.05, 
     for side in (0, 1):
         if not both[side]: continue
         front, back = (p1 + out, p1 - .12) if side else (p0 - out, p0 + .12)
-        def stone(ring): hexa8(np.array([place(a, y, front) for a, y in ring] + [place(a, y, back) for a, y in ring]), col)
+        def stone(ring, i=0): hexa8(np.array([place(a, y, front) for a, y in ring] + [place(a, y, back) for a, y in ring]), alt if alt is not None and i % 2 else col)
         if r:
             n = max(7, int((half + r) * 1.571 / .34) | 1); ts = np.linspace(math.pi, 0, n + 1)
             for i in range(n):
                 key = i == n // 2; w = wide + (.1 if key else 0) + rnd.random() * .03; g = .006; t0, t1 = ts[i] - g, ts[i + 1] + g
-                pt = lambda t, k: (mid + (half + k) * math.cos(t), spring + (r + k) * math.sin(t)); stone([pt(t0, -.03), pt(t1, -.03), pt(t1, w), pt(t0, w)])
+                pt = lambda t, k: (mid + (half + k) * math.cos(t), spring + (r + k) * math.sin(t)); stone([pt(t0, -.03), pt(t1, -.03), pt(t1, w), pt(t0, w)], i)
         if jambs:
             y, k = h['y0'], 0
             while y < spring - .05:
                 hgt = min(deep * rnd.near(1, .12), spring - y); hgt = spring - y if spring - y - hgt < .12 else hgt; w = wide + (.2 if k % 2 else -.02) + rnd.random() * .04
-                for s in (-1, 1): e = mid + s * half; stone([(e - s * .03, y + .005), (e + s * w, y + .005), (e + s * w, y + hgt - .005), (e - s * .03, y + hgt - .005)])
+                for s in (-1, 1): e = mid + s * half; stone([(e - s * .03, y + .005), (e + s * w, y + .005), (e + s * w, y + hgt - .005), (e - s * .03, y + hgt - .005)], k)
                 y += hgt; k += 1
 
 

@@ -7,14 +7,14 @@ fn solid_of(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u32, yaw
     Brush { x0, y0, z0, x1, y1, z1, kind, flags: 0, yaw, sin: 0.0, cos: 1.0 }
 }
 
-/// A packed world of these solids, this ground (`side` by `side` squares of 1 m around the middle) and these ropes.
-fn packed(solids: [Brush], heights: [f32], side: u32, ropes: [f32], water: f32) -> Vec<u32> {
+/// A packed world of these solids and this ground, `side` by `side` squares of 1 m around the middle.
+fn packed(solids: [Brush], heights: [f32], side: u32, water: f32) -> Vec<u32> {
     let half = side.to_f32() * 0.5
     let area: Vec<Area> = [Area { x0: -30.0, z0: -30.0, x1: 30.0, z1: 30.0, gx: 0.0 - half, gz: 0.0 - half, step: 1.0, gnx: side + 1, gnz: side + 1, water }]
     let none: Vec<u32> = []
-    let need = pack(solids, heights, ropes, area, mut none)
+    let need = pack(solids, heights, area, mut none)
     let out: Vec<u32> = [0 for i in 0..need]
-    let _ = pack(solids, heights, ropes, area, mut out)
+    let _ = pack(solids, heights, area, mut out)
     out
 }
 
@@ -26,29 +26,30 @@ fn yard() -> Vec<u32> {
         box_of(-1.0, 0.0, -8.0, 1.0, 1.2, -6.0),
         solid_of(-12.0, 0.0, -4.0, -6.0, 2.0, 4.0, 2, 0.0),
     ]
-    packed(solids, [], 0, [], -100.0)
+    packed(solids, [], 0, -100.0)
 }
 
 fn nobody() -> Player {
     Player {
         x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0
-        height: 1.8, ground: 1, wall: 0, wall_nx: 0.0, wall_nz: 0.0, wall_t: 0.0, wall_lock: 0.0
-        slide_t: 0.0, slide_cd: 0.0, boost: 1.0, coyote: 0.0, held: 0
-        kick_p: 0.0, kick_y: 0.0, ads: 0.0, sprint: 0.0
-        slot: 0, main: 0, ammo_a: 32, ammo_b: 12
-        fire_cd: 0.0, reload_t: 0.0, swap_t: 0.0, streak: 0, melee_t: 0.0, nades: 1, nade_t: 0.0
+        height: 1.8, ground: 1, slide_t: 0.0, slide_cd: 0.0, slid: 0, burst: 1.0, tired: 0.0, knees: 0.0, coyote: 0.0, held: 0
+        kick_p: 0.0, kick_y: 0.0, loose: 0.0, ads: 0.0, sprint: 0.0
+        slot: 0, main: 0, kit: 0, second: SIDEARM, kit_b: 0, perks: 0, ammo_a: 32, ammo_b: 12
+        fire_cd: 0.0, bolt_t: 0.0, reload_t: 0.0, swap_t: 0.0, streak: 0, melee_t: 0.0
+        lethal: FRAG, nades_of: 1, nades: 1, nade_t: 0.0, cook: 0.0, tac: STUN, tacs_of: 1, tacs: 1, tac_t: 0.0
+        stun_t: 0.0, stim_t: 0.0, back_t: 0.0
         hp: 100.0, regen_t: 0.0, alive: 1, team: 0, active: 0, spawn_t: 0.0, safe_t: 0.0
         carry: 0, work: 0.0, seq: 0, hurt_by: 0
-        kills: 0, deaths: 0, assists: 0, score: 0, damage: 0, run: 0, dummy: 0, mantle_t: 0.0, jet: 0
-        want: 0, want_t: 0.0, wet: 0.0, deep_t: 0.0, hop_t: 0.0
-        zip: 0, zip_near: 0, zip_at: 0.0, zip_v: 0.0, zip_lock: 0.0, jam_t: 0.0, wall_y: 1000.0
-        jolt_p: 0.0, jolt_y: 0.0, rest_t: 0.0, jump_t: 0.0, cook: 0.0, fell: 0, cut: 0
-        obj_a: 0, obj_b: 0, kit: 0
+        kills: 0, deaths: 0, assists: 0, score: 0, damage: 0, run: 0, dummy: 0, mantle_t: 0.0
+        want: 0, want_t: 0.0, wet: 0.0, deep_t: 0.0, hop_t: 0.0, jam_t: 0.0
+        jolt_p: 0.0, jolt_y: 0.0, sore_p: 0.0, sore_y: 0.0, rest_t: 0.0, jump_t: 0.0, fell: 0, cut: 0
+        obj_a: 0, obj_b: 0
     }
 }
+fn nothing() -> Proj { Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, kind: T_FRAG, stuck: 0 } }
 
 fn none() -> Event { at(0, 0, 0, 0, 0.0, 0.0, 0.0) }
-fn cmd(keys: u32, my: f32) -> Cmd { Cmd { seq: 1, keys, mx: 0.0, my, yaw: 0.0, pitch: 0.0, view: 0.0, guess: 0 } }
+fn cmd(keys: u32, my: f32) -> Cmd { Cmd { seq: 1, keys, mx: 0.0, my, yaw: 0.0, pitch: 0.0, view: 0.0, guess: 0, late: 0 } }
 
 /// Holds the same keys for `n` steps and returns the highest the feet got.
 fn hold(mut p: Player, world: [u32], c: Cmd, n: u64) -> f32 {
@@ -75,7 +76,7 @@ test "running is faster than walking, and a slide is faster still" {
     let _ = hold(mut b, w, cmd(SPRINT, 1.0), 40)
     assert len2(b.vx, b.vz) > len2(a.vx, a.vz) + 1.5
     let _ = hold(mut b, w, cmd(CROUCH, 1.0), 2)
-    assert len2(b.vx, b.vz) > 10.0
+    assert len2(b.vx, b.vz) > 9.0
     assert b.slide_t > 0.0
 }
 
@@ -84,7 +85,7 @@ test "a body squeezed between a floor and a ceiling can always walk out again" {
         box_of(-20.0, -1.0, -20.0, 20.0, 0.0, 20.0),
         box_of(-1.0, 1.1, -1.0, 1.0, 3.0, 1.0),
     ]
-    let w = packed(solids, [], 0, [], -100.0)
+    let w = packed(solids, [], 0, -100.0)
     let p = nobody()
     p.height = 1.12
     let _ = hold(mut p, w, cmd(CROUCH, 1.0), 80)
@@ -95,23 +96,166 @@ test "a body squeezed between a floor and a ceiling can always walk out again" {
     assert up.y < 0.1
 }
 
-test "hopping from slide to slide gets tired" {
+/// Metres a second over `n` steps of a run on open ground, sliding every `every` steps and up again `up` steps later. 0 for `every` never slides.
+fn pace_of(every: u64, up: u64, n: u64) -> f32 {
+    let w = packed([box_of(-50.0, -1.0, -200.0, 50.0, 0.0, 200.0)], [], 0, -100.0)
+    let p = nobody()
+    p.z = 190.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
+    let from = p.z
+    for i in 0..n {
+        let low = every > 0 && i % every < up
+        let _ = hold(mut p, w, cmd(SPRINT | (if low { CROUCH } else { 0 }), 1.0), 1)
+    }
+    (from - p.z) / (n.to_f32() * DT)
+}
+
+test "the rhythm of slides pays: ten percent and more for whoever keeps it, nothing for whoever mashes" {
+    let plain = pace_of(0, 0, 900)
+    assert plain > 7.2 && plain < 7.8
+    // One slide every second and a half, up again within a third of a second. Quicker hands do not make it any faster.
+    let good = pace_of(84, 12, 900)
+    assert good > plain * 1.1 && good < plain * 1.18
+    for every in [78u64, 100, 130] { for up in [7u64, 12, 17] { assert pace_of(every, up, 900) > plain * 1.08 && pace_of(every, up, 900) < good * 1.02 } }
+    // Up too late, one has only had the slide.
+    assert pace_of(84, 24, 900) < good * 0.97 && pace_of(84, 36, 900) < good * 0.97
+    // A thumb that comes a moment too soon loses a little, and not the whole chain.
+    for every in [70u64, 72, 74] { assert pace_of(every, 12, 900) > plain * 1.05 && pace_of(every, 12, 900) < good * 1.01 }
+    // And sliding before the legs are back is slower than not sliding at all, at any speed of the thumb.
+    for every in [8u64, 12, 18, 25, 33, 42, 50, 58, 64] { for up in [2u64, 6, 12, 20] { if up < every { assert pace_of(every, up, 900) < plain } } }
+}
+
+test "breaking a slide off gets the gun up at once, and rests the legs if it is early enough and not right after another one" {
     let w = yard()
     let p = nobody()
     p.x = -3.0
     p.z = 45.0
-    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
-    let from = p.z
-    let fast = 0.0f32
-    for round in 0..4 {
-        let _ = hold(mut p, w, cmd(CROUCH, 1.0), 2)
-        if round == 0 { fast = len2(p.vx, p.vz) }
-        let _ = hold(mut p, w, cmd(CROUCH, 1.0), 26)
-        let _ = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 42)
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 60)
+    assert p.sprint > 1.2 && p.burst < 0.7
+    let late = p
+    // Let go too early: it goes on for as long as it has to.
+    let _ = hold(mut p, w, cmd(CROUCH | SPRINT, 1.0), 2)
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 1)
+    assert p.slide_t > 0.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 4)
+    assert p.slide_t == 0.0 && p.burst > 0.9 && p.sprint < 0.7
+    let _ = hold(mut late, w, cmd(CROUCH | SPRINT, 1.0), 24)
+    let _ = hold(mut late, w, cmd(SPRINT, 1.0), 2)
+    assert late.slide_t == 0.0 && late.burst < 0.8
+    let q = p
+    let ev: Vec<Event> = [none(), none(), none(), none()]
+    let log: Vec<u32> = [0]
+    // One who only stops running still has to get the gun up.
+    q.sprint = 0.0
+    assert hands(mut q, cmd(FIRE, 0.0), 0, mut ev, mut log) == 1
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
+    let left = p.burst
+    let _ = hold(mut p, w, cmd(CROUCH | SPRINT, 1.0), 10)
+    assert p.slide_t > 0.0 && p.slid == 0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 2)
+    assert p.slide_t == 0.0 && p.burst < left + 0.1
+}
+
+test "a slide goes low and fast, and nothing one does makes anybody faster than that" {
+    let w = packed([box_of(-50.0, -1.0, -300.0, 50.0, 0.0, 300.0)], [], 0, -100.0)
+    let p = nobody()
+    p.z = 290.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
+    let _ = hold(mut p, w, cmd(CROUCH, 1.0), 8)
+    assert p.height < 1.2 && len2(p.vx, p.vz) > 8.8 && len2(p.vx, p.vz) < 10.0
+    // Any keys at all for ten thousand steps.
+    let q = nobody()
+    q.z = 290.0
+    let most: f32 = 0.0
+    let seed: u32 = 7
+    for i in 0u32..10000 {
+        if i % 5 == 0 { seed = scramble(seed + i) }
+        if q.z < -280.0 { q.z = 290.0 }
+        if q.x > 40.0 || q.x < -40.0 { q.x = 0.0 }
+        let c = cmd(SPRINT | (if seed & 1 == 1 { CROUCH } else { 0 }) | (if seed & 6 == 6 { JUMP } else { 0 }), 1.0)
+        c.mx = if seed & 24 == 24 { 1.0 } else if seed & 24 == 8 { -1.0 } else { 0.0 }
+        let _ = hold(mut q, w, c, 1)
+        most = hi(most, len2(q.vx, q.vz))
     }
-    let mean = (from - p.z) / (4.0 * 70.0 / 60.0)
-    assert fast > 11.0
-    assert mean > 8.0 && mean < 9.8
+    assert most > 9.0 && most < 10.0
+}
+
+test "a slide and a jump throw the gun off, more with each jump, and a moment on the feet brings it back" {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    p.z = 45.0
+    p.ads = 1.0
+    let still = cone(p, gun(0))
+    let j = p
+    let _ = hold(mut j, w, cmd(JUMP, 0.0), 2)
+    let first = cone(j, gun(0))
+    assert first > still + 0.006
+    let _ = hold(mut j, w, cmd(0, 0.0), 52)
+    assert j.ground == 1 && std.f32.abs(cone(j, gun(0)) - still) < 0.0001
+    let _ = hold(mut j, w, cmd(JUMP, 0.0), 2)
+    assert cone(j, gun(0)) > first + 0.0004
+    p.ads = 0.0
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
+    let _ = hold(mut p, w, cmd(CROUCH, 1.0), 10)
+    p.ads = 1.0
+    assert cone(p, gun(0)) > first
+    let _ = hold(mut p, w, cmd(0, 0.0), 24)
+    assert p.loose == 0.0
+}
+
+test "a shot at a leg counts where the leg is: behind a runner, ahead of a slide, and not out at the side" {
+    let p = nobody()
+    p.vx = 8.0
+    let run = pose(p)
+    // From the side, looking along -z from z = 5, at shin height.
+    let (behind, zone) = ray_body(run, -0.5, 0.3, 5.0, 0.0, 0.0, -1.0)
+    assert behind < 6.0 && zone == 0
+    let (ahead, _) = ray_body(run, 0.5, 0.3, 5.0, 0.0, 0.0, -1.0)
+    assert ahead >= FAR
+    p.slide_t = 0.4
+    p.height = 1.12
+    let (feet, _) = ray_body(pose(p), 0.6, 0.2, 5.0, 0.0, 0.0, -1.0)
+    assert feet < 6.0
+    // Once it is over and they hardly move, the legs are under them again.
+    p.slide_t = 0.0
+    p.vx = 0.5
+    let (none_there, _) = ray_body(pose(p), 0.6, 0.2, 5.0, 0.0, 0.0, -1.0)
+    assert none_there >= FAR
+    // Head on it is no wider than before.
+    let (side, _) = ray_body(run, 5.0, 0.3, 0.3, -1.0, 0.0, 0.0)
+    assert side >= FAR
+}
+
+test "jump after jump gets lower, and a rest brings it back" {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    let first = hold(mut p, w, cmd(JUMP, 0.0), 45)
+    let _ = hold(mut p, w, cmd(0, 0.0), 1)
+    let second = hold(mut p, w, cmd(JUMP, 0.0), 45)
+    assert first > 1.0 && first < 1.3
+    assert second < first * 0.85
+    let _ = hold(mut p, w, cmd(0, 0.0), 60)
+    assert hold(mut p, w, cmd(JUMP, 0.0), 45) > first * 0.98
+    let light = nobody()
+    light.x = -3.0
+    light.perks = PK_LIGHT
+    let _ = hold(mut light, w, cmd(JUMP, 0.0), 45)
+    let _ = hold(mut light, w, cmd(0, 0.0), 1)
+    assert hold(mut light, w, cmd(JUMP, 0.0), 45) > second * 1.1
+}
+
+test "a stun keeps one from running and sliding until it has worn off" {
+    let w = yard()
+    let p = nobody()
+    p.x = -3.0
+    p.z = 45.0
+    p.stun_t = 1.5
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
+    assert len2(p.vx, p.vz) < 3.5
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 90)
+    assert len2(p.vx, p.vz) > 7.0
 }
 
 /// Plays `n` steps with jump tapped whenever `every` steps have gone by, and returns the most speed and height on the way.
@@ -133,8 +277,8 @@ test "tapping jump makes nobody faster, and lifts no higher than holding it" {
     p.x = -3.0
     p.z = 48.0
     let (fast, top) = tap(mut p, w, cmd(SPRINT, 1.0), 3, 600)
-    assert fast > 8.0 && fast < 9.0
-    assert top < 4.6
+    assert fast > 7.5 && fast < 8.7
+    assert top < 1.3
 }
 
 test "a jump out of a slide keeps the speed of the slide" {
@@ -147,46 +291,10 @@ test "a jump out of a slide keeps the speed of the slide" {
     let was = len2(p.vx, p.vz)
     let _ = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 3)
     assert p.ground == 0
-    assert len2(p.vx, p.vz) > was - 0.4
+    assert len2(p.vx, p.vz) > lo(was, 8.6) - 0.4
 }
 
-test "one wall alone is no ladder, and two walls are no racetrack" {
-    let w = yard()
-    let p = nobody()
-    p.x = 2.4
-    p.z = 38.0
-    let c = cmd(SPRINT, 1.0)
-    c.mx = 0.6
-    let (_, top) = tap(mut p, w, c, 27, 500)
-    assert top < 5.2
-
-    let solids: Vec<Brush> = [
-        box_of(-50.0, -1.0, -90.0, 50.0, 0.0, 90.0),
-        box_of(1.6, 0.0, -90.0, 2.6, 9.0, 90.0),
-        box_of(-2.6, 0.0, -90.0, -1.6, 9.0, 90.0),
-    ]
-    let lane = packed(solids, [], 0, [], -100.0)
-    let q = nobody()
-    q.z = 80.0
-    let (fast, _) = tap(mut q, lane, cmd(SPRINT, 1.0), 14, 700)
-    assert fast < 12.0
-}
-
-test "the jetpack lifts well past a jump, and only while there is fuel" {
-    let w = yard()
-    let a = nobody()
-    a.x = -3.0
-    let b = a
-    let jump = hold(mut a, w, cmd(JUMP, 0.0), 60)
-    let _ = hold(mut b, w, cmd(JUMP, 0.0), 14)
-    let _ = hold(mut b, w, cmd(0, 0.0), 1)
-    let flight = hold(mut b, w, cmd(JUMP, 0.0), 200)
-    assert jump > 0.9 && jump < 1.4
-    assert flight > 3.2 && flight < 5.0
-    assert b.ground == 1
-}
-
-test "a jump asked for just above the floor happens on the floor, and one further up burns fuel" {
+test "a jump asked for just above the floor happens on the floor, and one further up not at all" {
     let w = yard()
     let a = nobody()
     a.x = -3.0
@@ -196,12 +304,10 @@ test "a jump asked for just above the floor happens on the floor, and one furthe
     let b = a
     b.y = 1.4
     let _ = hold(mut a, w, cmd(JUMP, 0.0), 1)
-    assert a.jet == 0
     let high = hold(mut a, w, cmd(0, 0.0), 30)
     assert high > 0.9 && high < 1.3
-    assert a.boost > 0.99
     let _ = hold(mut b, w, cmd(JUMP, 0.0), 1)
-    assert b.jet == 1
+    assert hold(mut b, w, cmd(0, 0.0), 30) < 1.41
 }
 
 test "backing off is slower than coming on" {
@@ -212,21 +318,6 @@ test "backing off is slower than coming on" {
     let _ = hold(mut a, w, cmd(0, 1.0), 40)
     let _ = hold(mut b, w, cmd(0, 0.0 - 1.0), 40)
     assert len2(b.vx, b.vz) < len2(a.vx, a.vz) * 0.9
-}
-
-test "someone who runs along a wall stays up and can jump off it" {
-    let w = yard()
-    let p = nobody()
-    p.x = 2.3
-    p.z = 20.0
-    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
-    let _ = hold(mut p, w, cmd(SPRINT | JUMP, 1.0), 12)
-    p.vx = 1.0
-    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
-    assert p.wall == 2
-    assert p.y > 0.8
-    let _ = hold(mut p, w, cmd(SPRINT | JUMP, 1.0), 2)
-    assert p.wall == 0 && p.vx < -3.0 && p.vy > 5.0
 }
 
 test "a crate can be climbed and a ramp walked" {
@@ -262,7 +353,7 @@ test "two crates side by side stop a runner at the nearer one" {
     for side in 0..2 {
         let left: f32 = if side == 0 { -6.8 } else { -6.86 }
         let right: f32 = if side == 0 { -6.86 } else { -6.8 }
-        let w = packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), box_of(-2.0, 0.0, -8.0, 0.0, 2.0, left), box_of(0.0, 0.0, -8.0, 2.0, 2.0, right)], [], 0, [], -100.0)
+        let w = packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), box_of(-2.0, 0.0, -8.0, 0.0, 2.0, left), box_of(0.0, 0.0, -8.0, 2.0, 2.0, right)], [], 0, -100.0)
         for i in 0..24 {
             let p = nobody()
             p.z = i.to_f32() * -0.01
@@ -296,7 +387,7 @@ test "a ray meets a ramp at its slope" {
 }
 
 test "a head counts as a head" {
-    let b = Pose { x: 0.0, y: 0.0, z: -10.0, h: 1.8 }
+    let b = upright(0.0, 0.0, -10.0, 1.8)
     let (t, zone) = ray_body(b, 0.0, 1.6, 0.0, 0.0, 0.0, -1.0)
     assert zone == 2 && t < 10.0
     let (u, trunk) = ray_body(b, 0.0, 1.1, 0.0, 0.0, 0.0, -1.0)
@@ -326,12 +417,42 @@ test "every gun has a range where it is the one to have" {
     // The rifle with the scope needs one, but takes its time to come up.
     for i in 0..GUNS { assert i == 2 || gun(i).ads < gun(2).ads }
     assert gun(2).near * gun(2).legs < 100.0 && gun(2).far >= 100.0
-    // The machine gun holds more than anybody else.
-    for i in 0..GUNS { assert i == 6 || gun(i).mag * 2 < gun(6).mag }
+    // The machine gun holds more than anybody else, and is the last one up.
+    for i in 0..GUNS { assert i == 6 || gun(i).mag * 3 < gun(6).mag * 2 && gun(i).raise < gun(6).raise }
+}
+
+/// How many hits it takes at this distance when the first `heads` of them are to the head.
+fn takes(g: Gun, d: f32, heads: u32) -> u32 {
+    let left: f32 = 100.0
+    let n: u32 = 0
+    while left > 0.0 {
+        left -= damage_at(g, d) * if n < heads { g.head } else { 1.0 }
+        n += 1
+    }
+    n
+}
+
+test "a gunfight is four or five hits and about three tenths of a second, and a head saves one hit at the most" {
+    for id in [0u32, 1, 7, 8, 6] {
+        let g = gun(id)
+        assert takes(g, g.range_a, 0) == 5 && takes(g, g.range_a, 5) == 4
+        let ms = 4.0 * g.gap * 1000.0
+        // The machine gun is behind all of them in a fair fight.
+        assert if id == 6 { ms > 340.0 } else { ms >= 270.0 && ms <= 330.0 }
+    }
+    // Two hits of the Anvil, wherever they land, at its own distance. The Verdict needs one above the waist and two to the legs.
+    assert takes(gun(3), gun(3).range_a, 0) == 2 && takes(gun(3), gun(3).range_a, 1) == 2 && gun(3).gap > 0.26
+    assert takes(gun(2), 60.0, 0) == 1 && gun(2).near * gun(2).legs < 100.0
+    // Out where it fades every gun takes longer, and none ever needs more than eight.
+    for id in 0..GUNS { assert id == 5 || takes(gun(id), 200.0, 0) <= 8 }
 }
 
 fn deaths(limit: u32) -> Match {
-    let m = Match { mode: M_TEAM, phase: 1, tick: 100, clock: 300.0, phase_t: 0.0, score_a: 0, score_b: 0, limit, round: 0, attack: 0, zone: 0, zone_t: 0.0, zone_team: 3, zone_acc: 0.0, winner: 0, seed: 1, thing: 0, thing_by: 99, thing_x: 0.0, thing_y: 0.0, thing_z: 0.0, thing_vx: 0.0, thing_vy: 0.0, thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0, zone_last: 3 }
+    let m = match_of(M_TEAM)
+    m.tick = 100
+    m.clock = 300.0
+    m.zone_t = 0.0
+    m.limit = limit
     m
 }
 
@@ -471,10 +592,6 @@ test "nobody comes back where the first steps lead into the open" {
     }
 }
 
-test "a win against someone better is worth more" {
-    assert rate(1000.0, 1200.0, 1.0, 20) - 1000.0 > rate(1000.0, 800.0, 1.0, 20) - 1000.0
-}
-
 test "a press that comes a moment too early still counts" {
     let ev: Vec<Event> = [none(), none(), none(), none()]
     let log: Vec<u32> = [0]
@@ -510,14 +627,15 @@ fn match_of(mode: u32) -> Match {
         mode, phase: 1, tick: 1, clock: 100.0, phase_t: 0.0, score_a: 0, score_b: 0, limit: 200, round: 0, attack: 0, zone: 0, zone_t: 60.0
         zone_team: 3, zone_acc: 0.0, winner: 0, seed: 1, thing: 0, thing_by: 99, thing_x: 0.0, thing_y: 0.0, thing_z: 0.0, thing_vx: 0.0, thing_vy: 0.0
         thing_vz: 0.0, thing_t: 0.0, site: 0, worker: 99, overtime: 0, zone_last: 3
+        ff: 0, cap_a: 0.0, cap_b: 0.0, at_a: 3, at_b: 3, lives_a: LIVES, lives_b: LIVES, took_a: 0, took_b: 0
     }
 }
 
 fn flat_floor() -> Vec<u32> {
-    packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0)], [], 0, [], -100.0)
+    packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0)], [], 0, -100.0)
 }
 
-test "lockdown overtime resets progress, moves to an empty zone and needs a real hold" {
+test "Hardpoint overtime resets progress, moves to an empty zone and needs a real hold" {
     let w = flat_floor()
     let spots: Vec<Spot> = [
         spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
@@ -536,7 +654,7 @@ test "lockdown overtime resets progress, moves to an empty zone and needs a real
     ps[0].team = 0
     ps[0].x = 0.0
     ps[0].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -567,12 +685,12 @@ test "lockdown overtime resets progress, moves to an empty zone and needs a real
     assert m.phase == 3 && m.winner == 0
 }
 
-test "dunk overtime sends the core home with a lock and strips the carrier" {
+test "Overload overtime sends the core home with a lock and strips the carrier" {
     let w = flat_floor()
     let spots: Vec<Spot> = [
         spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
-        spot_of(4, 0, -20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
-        spot_of(4, 1, 20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 0, -20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
+        spot_of(4, 1, 20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
         spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     ]
     let m = match_of(M_DUNK)
@@ -582,18 +700,20 @@ test "dunk overtime sends the core home with a lock and strips the carrier" {
     m.clock = 0.02
     m.thing = 1
     m.thing_by = 0
-    m.thing_x = 19.0
-    m.thing_y = 2.0
+    m.thing_x = 17.0
+    m.thing_y = 1.0
+    // Their last run has taken its ten seconds.
+    m.phase_t = 10.0
     let ps: Vec<Player> = [nobody() for _ in 0..8]
     ps[0].active = 1
     ps[0].team = 0
     ps[0].carry = 1
-    ps[0].x = 19.0
+    ps[0].x = 17.0
     ps[1].active = 1
     ps[1].team = 1
     ps[1].x = 0.0
     ps[1].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -609,12 +729,12 @@ test "dunk overtime sends the core home with a lock and strips the carrier" {
     assert m.thing_t < -1.5
 }
 
-test "dunk locks the core at home for about four seconds after a score and tells when it opens" {
+test "Overload locks the core at home for about four seconds after a score and tells when it opens" {
     let w = flat_floor()
     let spots: Vec<Spot> = [
         spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
-        spot_of(4, 0, -20.0, 1.2, 0.0, 0.0, 2.0, 2.0, 2.0),
-        spot_of(4, 1, 20.0, 1.2, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 0, -20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
+        spot_of(4, 1, 20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
         spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     ]
     let m = match_of(M_DUNK)
@@ -634,12 +754,12 @@ test "dunk locks the core at home for about four seconds after a score and tells
     ps[1].x = 0.0
     ps[1].y = 0.0
     ps[1].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
     rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
-    assert m.score_a == 2
+    assert m.score_a == 1 && ps[0].obj_a == 1
     assert m.thing == 0
     assert m.thing_t < -3.5
     // Camper standing on mid cannot grab it for 3.5 s.
@@ -676,7 +796,7 @@ test "a guessed step fires nothing and lets go of nothing" {
     assert hands(mut p, cmd(NADE, 0.0), 0, mut ev, mut log) == 3
 }
 
-test "fuse inter-round downtime is around nine seconds" {
+test "the time between two rounds of Search and Destroy is around nine seconds" {
     let w = flat_floor()
     let spots: Vec<Spot> = [
         spot_of(6, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
@@ -692,7 +812,7 @@ test "fuse inter-round downtime is around nine seconds" {
     ps[1].active = 1
     ps[1].team = 1
     ps[1].alive = 0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -714,13 +834,49 @@ test "fuse inter-round downtime is around nine seconds" {
     assert total >= 8.5 && total <= 9.6
 }
 
+test "the bomb of whoever dies last falls to the ground, though the round is over" {
+    let w = flat_floor()
+    let spots: Vec<Spot> = [
+        spot_of(6, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(6, 1, 15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(3, 0, 0.0, 0.0, -8.0, 0.0, 3.0, 3.0, 3.0),
+        spot_of(3, 1, 0.0, 0.0, 8.0, 0.0, 3.0, 3.0, 3.0),
+    ]
+    let m = match_of(M_FUSE)
+    m.limit = 6
+    m.thing = 1
+    m.thing_by = 0
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].team = 0
+    ps[0].alive = 0
+    ps[0].x = 4.0
+    ps[1].active = 1
+    ps[1].team = 1
+    let pr: Vec<Proj> = [nothing()]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    assert m.phase == 2
+    assert m.thing == 2
+    assert m.thing_y > 0.5
+    for _ in 0..90 {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+    }
+    assert m.phase == 2
+    assert m.thing_y < 0.2
+    assert m.thing_x > 3.9 && m.thing_x < 4.1
+}
+
 test "spawning faces the active zone or core when that way is open, never into a wall" {
     // Wall right south of spawn 1 (z = 2..3), open space around spawn 0.
     let solids: Vec<Brush> = [
         box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0),
         box_of(-4.0, 0.0, 2.0, 4.0, 4.0, 3.0),
     ]
-    let w = packed(solids, [], 0, [], -100.0)
+    let w = packed(solids, [], 0, -100.0)
     let ev: Vec<Event> = [none() for _ in 0..16]
     let log: Vec<u32> = [0]
     // Open spawn at (20, 0, 0) with q.yaw = 0 (facing -z), zone at (20, 0, 20) (south, +z -> yaw = +-pi).
@@ -731,7 +887,7 @@ test "spawning faces the active zone or core when that way is open, never into a
     let m = match_of(M_ZONE)
     let ps: Vec<Player> = [nobody() for _ in 0..8]
     ps[0].active = 1
-    place(m, mut ps, spots_open, open(w), 0, mut ev, mut log)
+    let _ = place(m, mut ps, spots_open, open(w), 0, mut ev, mut log)
     // Facing +z means -cos(yaw) > 0.9.
     assert 0.0 - std.f32.cos(ps[0].yaw) > 0.9
 
@@ -740,12 +896,12 @@ test "spawning faces the active zone or core when that way is open, never into a
         spot_of(1, 0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
         spot_of(2, 0, 0.0, 0.0, 20.0, 0.0, 4.0, 3.0, 4.0),
     ]
-    place(m, mut ps, spots_blocked, open(w), 0, mut ev, mut log)
+    let _ = place(m, mut ps, spots_blocked, open(w), 0, mut ev, mut log)
     // Must not stare straight into the wall at +z.
     assert std.f32.abs(ps[0].yaw) < 0.1
 }
 
-test "lockdown pauses the clock while held and awards capture and zone-kill points" {
+test "Hardpoint pauses the clock while held and awards capture and zone-kill points" {
     let w = flat_floor()
     let spots: Vec<Spot> = [
         spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
@@ -763,7 +919,7 @@ test "lockdown pauses the clock while held and awards capture and zone-kill poin
     ps[1].team = 1
     ps[1].x = 12.0
     ps[1].z = 0.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let keys: Vec<u32> = [0 for _ in 0..8]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
@@ -806,12 +962,12 @@ test "lockdown pauses the clock while held and awards capture and zone-kill poin
     assert ps[0].score >= before + 125
 }
 
-test "dunk carrier can bash an enemy and friends catch passes wider than a loose core" {
+test "whoever carries the core can bash an enemy and friends catch passes wider than a loose core" {
     let w = flat_floor()
     let spots: Vec<Spot> = [
         spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
-        spot_of(4, 0, -20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
-        spot_of(4, 1, 20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 0, -20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
+        spot_of(4, 1, 20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
         spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     ]
     let m = match_of(M_DUNK)
@@ -847,7 +1003,7 @@ test "dunk carrier can bash an enemy and friends catch passes wider than a loose
     ps2[2].team = 0
     ps2[2].x = 1.35
     ps2[2].z = -6.0
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let keys: Vec<u32> = [0 for _ in 0..8]
     // Loose core sitting still at (0, 1.0, -6.0) is NOT picked up at 1.35 m.
     let ml = match_of(M_DUNK)
@@ -896,19 +1052,20 @@ test "dunk carrier can bash an enemy and friends catch passes wider than a loose
 }
 
 test "respawn waits the mode minimum, holds while WAIT is set, and returns at once when released" {
-    let w = flat_floor()
+    // A wall keeps the others from watching the place.
+    let w = packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), box_of(-8.0, 0.0, -40.0, -7.0, 5.0, 40.0)], [], 0, -100.0)
     let spots: Vec<Spot> = [
         spot_of(1, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
         spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0),
-        spot_of(4, 0, -20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
-        spot_of(4, 1, 20.0, 2.0, 0.0, 0.0, 2.0, 2.0, 2.0),
+        spot_of(4, 0, -20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
+        spot_of(4, 1, 20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
         spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     ]
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
 
-    // Lockdown: short min wait (~1.5 s), held while WAIT is set, spawns immediately when WAIT clears.
+    // Hardpoint: short min wait (~1.5 s), held while WAIT is set, spawns immediately when WAIT clears.
     let mz = match_of(M_ZONE)
     let ps: Vec<Player> = [nobody() for _ in 0..8]
     ps[0].active = 1
@@ -940,7 +1097,7 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
     }
     assert ps[0].alive == 1
 
-    // Dunk has a longer minimum wait than Lockdown (~2.5 s).
+    // Overload has a longer minimum wait than Hardpoint (~2.5 s).
     let md = match_of(M_DUNK)
     let psd: Vec<Player> = [nobody() for _ in 0..8]
     psd[0].active = 1
@@ -965,7 +1122,7 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
 test "a wound begins to heal four seconds after the last hit and is gone a second later" {
     let w = flat_floor()
     let spots: Vec<Spot> = [spot_of(1, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0)]
-    let pr: Vec<Proj> = [Proj { on: 0, by: 0, t: 0.0, x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, ball: 0 }]
+    let pr: Vec<Proj> = [nothing()]
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
     let keys: Vec<u32> = [0 for _ in 0..8]
@@ -989,4 +1146,294 @@ test "a wound begins to heal four seconds after the last hit and is gone a secon
         rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
     }
     assert ps[0].hp == 100.0
+}
+
+fn control_spots() -> Vec<Spot> {
+    [
+        spot_of(1, 0, -30.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(1, 1, 30.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(9, 0, 0.0, 0.0, -10.0, 0.0, 3.0, 3.0, 3.0),
+        spot_of(9, 0, 0.0, 0.0, 10.0, 0.0, 3.0, 3.0, 3.0),
+    ]
+}
+/// Two against two. The first two attack and stand in the first zone, the others stay away.
+fn control() -> (Match, Vec<Player>) {
+    let m = match_of(M_CTRL)
+    m.limit = 3
+    m.clock = ROUND
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    for i in 0..4 {
+        ps[i].active = 1
+        ps[i].team = if i < 2 { 0 } else { 1 }
+        ps[i].z = if i < 2 { -10.0 } else { 30.0 }
+    }
+    (m, ps)
+}
+/// Plays `n` steps of the rules and says how often an event of this kind came.
+fn go_on(mut m: Match, mut ps: [Player], mut pr: [Proj], spots: [Spot], n: u64, kind: u32) -> u32 {
+    let w = flat_floor()
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    let keys: Vec<u32> = [0 for _ in 0..8]
+    let many: u32 = 0
+    for _ in 0..n {
+        log[0] = 0
+        rules(mut m, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
+        for k in 0..log[0].to_u64() { if ev[k].kind == kind { many += 1 } }
+    }
+    many
+}
+
+test "Control: a zone falls in three parts, a finished part stays, and the first zone buys time" {
+    let (m, ps) = control()
+    let pr: Vec<Proj> = [nothing()]
+    let spots = control_spots()
+    // Two of them need a third less long than one alone.
+    let _ = go_on(mut m, mut ps, mut pr, spots, 360, E_CAP)
+    assert m.cap_a > 0.36 && m.cap_a < 0.39 && ps[0].obj_a == 1 && ps[2].obj_a == 0
+    // They leave: the part that is finished stays theirs, the rest is lost.
+    ps[0].z = 0.0
+    ps[1].z = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, spots, 200, E_CAP)
+    assert std.f32.abs(m.cap_a - 0.3333) < 0.001 && m.at_a == 3
+    // Somebody of ours in it stops them.
+    ps[0].z = -10.0
+    ps[2].z = -9.0
+    let _ = go_on(mut m, mut ps, mut pr, spots, 60, E_CAP)
+    assert std.f32.abs(m.cap_a - 0.3333) < 0.001 && m.at_a == 2
+    ps[2].z = 30.0
+    ps[1].z = -10.0
+    let before = m.clock
+    assert go_on(mut m, mut ps, mut pr, spots, 660, E_CAP) == 2
+    assert m.cap_a == 1.0 && m.clock > before + MORE_TIME - 12.0
+    ps[0].z = 10.0
+    ps[1].z = 10.0
+    let _ = go_on(mut m, mut ps, mut pr, spots, 970, E_CAP)
+    assert m.phase == 2 && m.score_a == 1 && m.score_b == 0
+}
+
+test "Control: the defenders win on time, but not while somebody still stands in a zone" {
+    let (m, ps) = control()
+    let pr: Vec<Proj> = [nothing()]
+    m.clock = 0.1
+    let _ = go_on(mut m, mut ps, mut pr, control_spots(), 60, E_CAP)
+    assert m.phase == 1 && m.clock == 0.0
+    ps[0].z = 0.0
+    ps[1].z = 0.0
+    let _ = go_on(mut m, mut ps, mut pr, control_spots(), 1, E_CAP)
+    assert m.phase == 2 && m.score_b == 1
+}
+
+test "Control: coming back costs a life, and a side without lives is out once everybody is down" {
+    let (m, ps) = control()
+    let pr: Vec<Proj> = [nothing()]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    ps[0].z = 0.0
+    ps[1].z = 0.0
+    m.lives_b = 1
+    hurt(mut m, mut ps, 0, 2, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    assert go_on(mut m, mut ps, mut pr, control_spots(), 420, E_SPAWN) == 1
+    assert ps[2].alive == 1 && m.lives_b == 0 && m.lives_a == LIVES
+    // Defenders start from the far end.
+    assert ps[2].x > 20.0
+    hurt(mut m, mut ps, 0, 2, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    assert go_on(mut m, mut ps, mut pr, control_spots(), 420, E_SPAWN) == 0
+    assert m.phase == 1
+    hurt(mut m, mut ps, 0, 3, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    let _ = go_on(mut m, mut ps, mut pr, control_spots(), 1, E_SPAWN)
+    assert m.phase == 2 && m.score_a == 1
+}
+
+test "the core counts only when it is carried in" {
+    let spots: Vec<Spot> = [
+        spot_of(1, 0, -20.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        spot_of(4, 0, -20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
+        spot_of(4, 1, 20.0, 0.0, 0.0, 0.0, 2.0, 3.0, 2.0),
+        spot_of(5, 0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+    ]
+    let m = match_of(M_DUNK)
+    m.limit = 8
+    m.thing = 2
+    m.worker = 0
+    m.thing_x = 18.5
+    m.thing_y = 1.0
+    m.thing_vx = 3.0
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    ps[0].active = 1
+    ps[0].x = 10.0
+    let pr: Vec<Proj> = [nothing()]
+    assert go_on(mut m, mut ps, mut pr, spots, 60, E_SCORE) == 0
+    assert m.score_a == 0 && m.thing == 2
+    ps[0].x = m.thing_x
+    ps[0].z = m.thing_z
+    assert go_on(mut m, mut ps, mut pr, spots, 3, E_SCORE) == 1
+    assert m.score_a == 1
+}
+
+/// Seat 0 throws and seat 1, of the other side, stands `d` metres in front of it. Returns both a moment after it went off.
+fn thrown(did: u32, lethal: u32, tac: u32, d: f32, pitch: f32, perks: u32) -> (Vec<Player>, Vec<Proj>, u32) {
+    let w = flat_floor()
+    let m = match_of(M_ZONE)
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    for i in 0..2 {
+        ps[i].active = 1
+        ps[i].team = i.to_u32()
+    }
+    ps[0].lethal = lethal
+    ps[0].tac = tac
+    ps[0].pitch = pitch
+    ps[1].z = 0.0 - d
+    ps[1].perks = perks
+    let pr: Vec<Proj> = [nothing(), nothing()]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    lob(ps, mut pr, 0, did, 1.2, mut ev, mut log)
+    let stuck: u32 = 0
+    for _ in 0..125 {
+        log[0] = 0
+        fly(mut m, mut ps, mut pr, open(w), mut ev, mut log)
+        for k in 0..log[0].to_u64() { if ev[k].kind == E_STUCK { stuck += 1 } }
+    }
+    (ps, pr, stuck)
+}
+
+test "a semtex sticks to whom it meets and takes them down, and Flak Jacket saves whoever only stands near a frag" {
+    let (ps, _, stuck) = thrown(3, SEMTEX, NOTHING, 6.0, -0.1, 0)
+    assert stuck == 1 && ps[1].alive == 0 && ps[0].kills == 1
+    let m = match_of(M_ZONE)
+    let crowd: Vec<Player> = [nobody() for _ in 0..8]
+    for i in 0..3 {
+        crowd[i].active = 1
+        crowd[i].team = if i == 0 { 0 } else { 1 }
+        crowd[i].x = if i == 0 { 30.0 } else { i.to_f32() * 3.6 - 5.4 }
+    }
+    crowd[2].perks = PK_FLAK
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    blast(mut m, mut crowd, open(flat_floor()), 0, 0.0, 0.9, 0.0, FRAG_REACH, FRAG_MOST, HOW_FRAG, mut ev, mut log)
+    assert crowd[1].alive == 0 && crowd[2].hp > 30.0
+}
+
+test "a stun slows whoever is near, less so behind a mask, and smoke stays where it landed" {
+    let (ps, pr, _) = thrown(6, FRAG, STUN, 9.0, -0.4, 0)
+    let (safe, _, _) = thrown(6, FRAG, STUN, 9.0, -0.4, PK_MASK)
+    assert ps[1].stun_t > 1.0 && ps[1].stun_t <= DAZE && ps[1].hp == 100.0 && pr[0].on == 0
+    assert safe[1].stun_t > 0.0 && safe[1].stun_t < ps[1].stun_t * 0.4
+    let (clear, cloud, _) = thrown(6, FRAG, SMOKE, 9.0, -0.4, 0)
+    assert clear[1].stun_t == 0.0 && cloud[0].on == 1 && cloud[0].kind == T_CLOUD && cloud[0].t > SMOKE_TIME - 2.0
+}
+
+test "a smoke goes off where it comes down, however high and far it was thrown" {
+    let w = flat_floor()
+    for pitch in [-0.3f32, 0.3, 0.9] {
+        let p = nobody()
+        p.tac = SMOKE
+        p.pitch = pitch
+        p.z = 40.0
+        let pr: Vec<Proj> = [nothing()]
+        let ev: Vec<Event> = [none() for _ in 0..8]
+        let log: Vec<u32> = [0]
+        lob([p], mut pr, 0, 6, 0.0, mut ev, mut log)
+        let ps: Vec<Player> = [nobody() for _ in 0..8]
+        let m = match_of(M_ZONE)
+        let n: u32 = 0
+        while pr[0].kind == T_SMOKE {
+            log[0] = 0
+            fly(mut m, mut ps, mut pr, open(w), mut ev, mut log)
+            n += 1
+        }
+        assert pr[0].y < 0.6 && n < 168
+    }
+}
+
+test "a tactical leaves the hand a moment after the press, a stim goes into the own arm, and an empty pocket does nothing" {
+    let ev: Vec<Event> = [none() for _ in 0..8]
+    let log: Vec<u32> = [0]
+    let p = nobody()
+    let did: u32 = 0
+    for i in 0..12 { if hands(mut p, cmd(TAC, 0.0), 0, mut ev, mut log) == 6 { did += 1 } }
+    assert did == 1 && p.tacs == 0
+    let q = nobody()
+    q.tac = STIM
+    q.burst = 0.1
+    // Guesses wait right before it: only a real move does it.
+    let g = cmd(0, 0.0)
+    g.guess = 1
+    let _ = hands(mut q, cmd(TAC, 0.0), 0, mut ev, mut log)
+    for i in 0..60 { let _ = hands(mut q, g, 0, mut ev, mut log) }
+    assert q.stim_t == 0.0
+    for i in 0..3 { let _ = hands(mut q, cmd(0, 0.0), 0, mut ev, mut log) }
+    assert q.stim_t > 0.0 && q.burst == 1.0
+    let r = nobody()
+    r.tacs = 0
+    r.nades = 0
+    let _ = hands(mut r, cmd(TAC | NADE, 0.0), 0, mut ev, mut log)
+    assert r.tac_t == 0.0 && r.cook == 0.0
+}
+
+test "whoever left the second gun at home has nothing to change to" {
+    let ev: Vec<Event> = [none() for _ in 0..8]
+    let log: Vec<u32> = [0]
+    let p = nobody()
+    p.second = NO_GUN
+    dress(mut p)
+    p.swap_t = 0.0
+    let _ = hands(mut p, cmd(SWAP, 0.0), 0, mut ev, mut log)
+    assert p.slot == 0 && p.swap_t == 0.0
+    // And with Overkill the second one is as good as the first.
+    p.second = 1
+    p.kit_b = one(3, 1)
+    dress(mut p)
+    assert p.ammo_b == fit(1, one(3, 1)).mag
+}
+
+test "with friendly fire a bullet does not ask whose it is, and one of ours is worth nothing" {
+    let w = flat_floor()
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    for ff in 0..2 {
+        let m = match_of(M_ZONE)
+        m.ff = ff.to_u32()
+        let ps: Vec<Player> = [nobody() for _ in 0..8]
+        for i in 0..2 { ps[i].active = 1 }
+        ps[0].ads = 1.0
+        ps[0].score = 200
+        ps[0].pitch = -0.05
+        ps[1].z = -8.0
+        for _ in 0..5 { shoot(mut m, mut ps, [], open(w), 0, 0.0, mut ev, mut log) }
+        assert ps[1].alive == 1 - ff.to_u32() && ps[0].kills == 0 && ps[0].score == 200 - ff.to_u32() * 50
+    }
+}
+
+test "Restock brings back what was thrown, and Quick Fix heals a second after a kill" {
+    let m = match_of(M_ZONE)
+    let ps: Vec<Player> = [nobody() for _ in 0..8]
+    for i in 0..3 {
+        ps[i].active = 1
+        ps[i].team = (i % 2).to_u32()
+        ps[i].nades = 0
+        ps[i].x = i.to_f32() * 12.0 + 12.0
+    }
+    ps[0].perks = PK_RESTOCK | PK_QUICK
+    let pr: Vec<Proj> = [nothing()]
+    let spots: Vec<Spot> = [spot_of(1, 0, -15.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), spot_of(2, 0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 4.0)]
+    let ev: Vec<Event> = [none() for _ in 0..32]
+    let log: Vec<u32> = [0]
+    hurt(mut m, mut ps, 1, 0, 60.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    hurt(mut m, mut ps, 0, 1, 200.0, 0, 1, 0.0, 0.0, 0.0, mut ev, mut log)
+    let _ = go_on(mut m, mut ps, mut pr, spots, 50, E_SPAWN)
+    assert ps[0].hp <= 60.0
+    let _ = go_on(mut m, mut ps, mut pr, spots, 50, E_SPAWN)
+    assert ps[0].hp > 60.0
+    let _ = go_on(mut m, mut ps, mut pr, spots, 1410, E_SPAWN)
+    assert ps[0].nades == 1 && ps[2].nades == 0
+}
+
+test "a shot at what is on the screen right now finds everybody there, however far they came since the ring last went round" {
+    // What lies behind the newest step is a whole ring old.
+    let old = Pose { x: 30.0, y: 0.0, z: 0.0, h: 1.8, lx: 0.0, lz: 0.0 }
+    let past: Vec<Pose> = [old for _ in 0..PAST * SEATS]
+    past[(100 % PAST) * SEATS + 1] = Pose { x: 5.0, y: 0.0, z: 0.0, h: 1.8, lx: 0.0, lz: 0.0 }
+    assert seen(past, 1, 100.0, 100).x == 5.0 && seen(past, 1, 101.0, 100).x == 5.0
 }

@@ -1,13 +1,12 @@
 /** Teaches the moves in the first matches: one at a time, only while nothing is going on, and never again once it has been done. */
 import type { Action } from '../settings.ts'
-import { inset } from './body.ts'
 import { HOT, INK, LEAN, NIGHT, type Ink } from './ink.ts'
 import { ease, part } from './say.ts'
 
 type Lesson = { action: Action; text: string }
 export const LESSONS = {
-  fly: { action: 'jump', text: 'Hold in the air to fly' }, slide: { action: 'crouch', text: 'Tap while running to slide' }, wall: { action: 'jump', text: 'Jump at a wall and keep running along it' }, mantle: { action: 'jump', text: 'Jump at a ledge to climb it' },
-  nade: { action: 'nade', text: 'Throw a grenade' }, melee: { action: 'melee', text: 'Use the blade up close' }, ping: { action: 'ping', text: 'Mark a spot, twice for danger' }, inspect: { action: 'inspect', text: 'Look at your gun' }, scores: { action: 'scores', text: 'Hold for the scoreboard' },
+  slide: { action: 'crouch', text: 'While sprinting: slide' }, cancel: { action: 'crouch', text: 'Again in the slide: cancel it and sprint on' }, flat: { action: 'sprint', text: 'Tactical sprint. A slide cancel refills it' }, mantle: { action: 'jump', text: 'At a ledge: climb it' },
+  nade: { action: 'nade', text: 'Lethal. Hold a frag to cook it' }, tac: { action: 'tac', text: 'Tactical' }, melee: { action: 'melee', text: 'Melee' }, ping: { action: 'ping', text: 'Mark a spot, twice for danger' }, scores: { action: 'scores', text: 'Hold for the scoreboard and the map' },
 } as const satisfies Record<string, Lesson>
 export type LessonName = keyof typeof LESSONS
 /** Seconds of peace before one comes up, how long it stays, how long until the next, and how often it is said at most. */
@@ -43,7 +42,7 @@ export class Hints {
   frame(d: Ink, dt: number, calm: boolean, cap: (a: Action) => string) {
     if (this.teacher.frame(dt, calm)) { const l = LESSONS[this.teacher.now as LessonName]; this.text = l.text; this.action = l.action; this.shown?.(); this.keep() }
     this.a = part(this.a, this.teacher.now ? 1 : 0, dt, this.teacher.now ? 12 : 16); if (this.a < 0.02) return
-    const { E } = d, a = this.a, pic = cap(this.action), kw = pic ? d.across(pic, 1.45 * E) + 0.6 * E : 0, w = kw + d.wide('body', this.text) + 1.9 * E, h = 2.3 * E, x = inset(d) - (1 - ease(a)) * 1.2 * E, y = d.H * 0.965 - 8.4 * E
+    const { E } = d, a = this.a, pic = cap(this.action), kw = pic ? d.across(pic, 1.45 * E) + 0.6 * E : 0, w = kw + d.wide('body', this.text) + 1.9 * E, h = 2.3 * E, x = d.X - (1 - ease(a)) * 1.2 * E, y = d.H - d.Y - 9 * E
     d.slab(x, y, w, h, NIGHT, 0.64 * a, LEAN); d.slab(x, y, 0.2 * E, h, HOT, a, LEAN); if (pic) d.own(pic, x + 0.95 * E + (kw - 0.6 * E) / 2, y + h / 2, 1.45 * E, a); d.text('body', this.text, x + 0.95 * E + kw, y + h / 2, INK, a)
   }
   stop() { this.teacher.stop(); this.a = 0 }

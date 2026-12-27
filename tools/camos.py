@@ -76,7 +76,7 @@ class Sheet:
         a = cv2.resize(self.a, (N, N), interpolation=cv2.INTER_AREA); return a
 
 
-def save(name, rgb, alpha=0., height=None, rough=.5, metal=0., tilt=None, size=N, deep=1., q=88):
+def save(name, rgb, alpha=0., height=None, rough=.5, metal=0., tilt=None, size=N, deep=1., q=88, qn=86):
     """`rgb` in linear light. `height` in thousandths of the picture's width makes the bumps, or `tilt` says them outright."""
     fill = lambda v: np.broadcast_to(np.asarray(v, 'f4'), (N, N))
     g = np.zeros((N, N, 2)) if tilt is None else tilt.copy()
@@ -84,7 +84,7 @@ def save(name, rgb, alpha=0., height=None, rough=.5, metal=0., tilt=None, size=N
         h = height * N / 1000 * deep; g += np.dstack([(np.roll(h, 1, 1) - np.roll(h, -1, 1)) / 2, (np.roll(h, 1, 0) - np.roll(h, -1, 0)) / 2])
     g = g / np.sqrt(1 + (g ** 2).sum(2, keepdims=True))
     c = np.clip(rgb, 0, 1) ** (1 / 2.2)
-    for tail, a, quality in (('', np.dstack([c, fill(alpha)]), q), ('_n', np.dstack([g * .5 + .5, fill(rough), fill(metal)]), 86)):
+    for tail, a, quality in (('', np.dstack([c, fill(alpha)]), q), ('_n', np.dstack([g * .5 + .5, fill(rough), fill(metal)]), qn)):
         im = Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u1'))
         if size != N:
             im = im.resize((size, size), Image.BOX)

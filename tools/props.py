@@ -21,12 +21,10 @@ What an entry in a table can say (all but `from` optional):
   grain   a surface of the game whose grain shows on it close by, for big things with one small picture: "cliff"
   double  shows back faces
 """
-import hashlib
 import json
 import math
 import os
 import re
-import struct
 import sys
 import urllib.request
 
@@ -34,6 +32,10 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'props'))
+from shrink import shrink  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
@@ -171,6 +173,115 @@ def reduce(o, most):
         m = o.modifiers.new('d', 'DECIMATE')
         m.ratio = most / n
         bpy.ops.object.modifier_apply(modifier='d')
+
+
+def skin(o):
+    """The surface of a shape, square metres."""
+    return sum(p.area for p in o.data.polygons)
+
+
+def marks(me, most=400):
+    """Points all over a shape, more where it is larger, always the same ones."""
+    me.calc_loop_triangles()
+    c = np.array([v.co for v in me.vertices])
+    t = c[np.array([t.vertices for t in me.loop_triangles])]
+    a = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1)
+    r = np.random.default_rng(1)
+    k, u = r.choice(len(t), min(most, len(t) * 4), p=a / a.sum()), np.sort(r.random((min(most, len(t) * 4), 2)), axis=1)
+    return np.concatenate([c[:: max(1, len(c) // most)], t[k, 0] * u[:, :1] + t[k, 1] * (u[:, 1:] - u[:, :1]) + t[k, 2] * (1 - u[:, 1:])])
+
+
+def strays(was, me):
+    """How far some points lie from a shape, but for the few that lie furthest."""
+    tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
+    return np.percentile([tree.find_nearest(Vector(p))[3] or 0 for p in was], 97)
+
+
+def boxed(o, slack):
+    """Makes a box of a piece that is one but for `slack` metres: every corner goes to the nearest of the eight, and the bevels fall in on themselves. False when it is no box."""
+    me = o.data
+    c, n, a = np.array([v.co for v in me.vertices]), np.array([p.normal for p in me.polygons]), np.array([p.area for p in me.polygons])
+    # Along the way most of its surface looks, then the way most of the rest does.
+    x = n[a.argmax()]
+    flat = n - np.outer(n @ x, x)
+    y = flat[(a * np.linalg.norm(flat, axis=1)).argmax()]
+    if np.linalg.norm(y) < 0.5:
+        return False
+    y = y / np.linalg.norm(y)
+    axes = np.array([x, y, np.cross(x, y)])
+    q = c @ axes.T
+    lo, hi = q.min(0), q.max(0)
+    w = hi - lo
+    if w.min() < 1e-4 or not 0.86 < a.sum() / (2 * (w[0] * w[1] + w[1] * w[2] + w[2] * w[0])) < 1.03 or (a * (np.abs(n @ axes.T).max(1) > 0.97)).sum() < a.sum() * 0.8:
+        return False
+    q = np.where(q > (lo + hi) / 2, hi, lo) @ axes
+    if np.linalg.norm(q - c, axis=1).max() > max(slack, w.min() * 0.6):
+        return False
+    for v, k in zip(me.vertices, q):
+        v.co = k
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
+    for f in bm.faces:
+        f.smooth = False
+    bm.to_mesh(me)
+    bm.free()
+    return True
+
+
+def afar(o, most, near):
+    """The shape for far away, seen from `near` metres on. Made simpler as a whole, thin boards are squeezed flat first and then vanish, for that costs nothing: crates became
+    frames one could look through, and a wagon lost its logs. So each piece is made simpler by itself: boards become plain boxes, what is smaller than a dot goes, and the rest
+    keeps its surface and strays no more than three dots, also when that takes more triangles than were asked for."""
+    only(o)
+    w = o.modifiers.new('w', 'WELD')
+    w.merge_threshold = 0.0002
+    bpy.ops.object.modifier_apply(modifier='w')
+    if tris(o) <= most:
+        return o
+    before = set(bpy.data.objects)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.separate(type='LOOSE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    parts, rest, dot = [o] + [x for x in bpy.data.objects if x not in before], [], near / 1144
+    kept = []
+    for x in parts:
+        if not x.data.polygons:
+            continue
+        wide = sorted(x.dimensions)
+        # Less than three dots is not seen, unless it shines.
+        if wide[2] < dot * (1 if x.data.materials[x.data.polygons[0].material_index].name.endswith('lamp') else 3) or wide[1] < dot / 2:
+            continue
+        kept.append(x)
+        if tris(x) > 12 and not boxed(x, dot * 3):
+            rest.append(x)
+    left, share = max(0, most - sum(tris(x) for x in kept if x not in rest)), {x: math.sqrt(skin(x) * tris(x)) for x in rest}
+    for x in rest:
+        n, area = tris(x), skin(x)
+        ratio, least = min(1, max(8, left * share[x] / sum(share.values())) / n), area * (0.86 if area > (dot * 30) ** 2 else 0.7)
+        was = marks(x.data)
+        m = x.modifiers.new('d', 'DECIMATE')
+        while ratio < 1:
+            m.ratio = ratio
+            y = x.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+            if sum(p.area for p in y.polygons) > least and strays(was, y) < dot * 3 and strays(marks(y), x.data) < dot * 3:
+                break
+            ratio *= 1.5
+        only(x)
+        if ratio < 1:
+            bpy.ops.object.modifier_apply(modifier='d')
+        else:
+            x.modifiers.clear()
+    for x in parts:
+        if x not in kept:
+            bpy.data.objects.remove(x)
+    only(kept[0])
+    for x in kept:
+        x.select_set(True)
+    bpy.ops.object.join()
+    return kept[0]
 
 
 def sheets(o, side):
@@ -353,6 +464,10 @@ def materials(o, e, size):
             # The importer ties the paint to a node, and the exporter then leaves out its alpha.
             m.node_tree.nodes.clear()
             continue
+        # The same for bare paint, which keeps the rest of its look.
+        if m.name == 'plain':
+            for n in [n for n in m.node_tree.nodes if n.type not in ('BSDF_PRINCIPLED', 'OUTPUT_MATERIAL')]:
+                m.node_tree.nodes.remove(n)
         m.use_backface_culling = not e.get('double') and not e.get('alpha')
         for n in m.node_tree.nodes:
             if n.type != 'BSDF_PRINCIPLED':
@@ -373,104 +488,6 @@ def materials(o, e, size):
         if max(w, h) > size:
             k = size / max(w, h)
             im.scale(max(4, int(w * k)), max(4, int(h * k)))
-
-
-def shrink(path, alpha):
-    """Rewrites a GLB with small whole numbers instead of floats and without its pictures. Its materials keep only what client/gfx/props.ts reads."""
-    b = open(path, 'rb').read()
-    n = struct.unpack('<I', b[12:16])[0]
-    doc = json.loads(b[20:20 + n])
-    data = b[20 + n + 8:]
-    views, blobs, at = [], [], 0
-
-    def put(raw, **more):
-        nonlocal at
-        raw += b'\0' * (-len(raw) % 4)
-        views.append({'buffer': 0, 'byteOffset': at, 'byteLength': len(raw), **more})
-        blobs.append(raw)
-        at += len(raw)
-        return len(views) - 1
-
-    def read(i):
-        a = doc['accessors'][i]
-        v = doc['bufferViews'][a['bufferView']]
-        kind = {5120: 'i1', 5121: 'u1', 5122: 'i2', 5123: 'u2', 5125: 'u4', 5126: 'f4'}[a['componentType']]
-        wide = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
-        start = v.get('byteOffset', 0) + a.get('byteOffset', 0)
-        return np.frombuffer(data, '<' + kind, a['count'] * wide, start).reshape(-1, wide)
-
-    acc = []
-
-    def add(arr, comp, kind, norm, target, lo=None, hi=None):
-        acc.append({'bufferView': put(arr.tobytes(), target=target, **({'byteStride': arr.itemsize * arr.shape[1]} if target == 34962 else {})),
-                    'componentType': comp, 'count': len(arr), 'type': kind, **({'normalized': True} if norm else {}), **({'min': lo, 'max': hi} if lo else {})})
-        return len(acc) - 1
-
-    for node in doc['nodes']:
-        if 'mesh' not in node:
-            continue
-        mesh = doc['meshes'][node['mesh']]
-        pts = np.concatenate([read(p['attributes']['POSITION']) for p in mesh['primitives']])
-        lo, hi = pts.min(0), pts.max(0)
-        mid, half = (lo + hi) / 2, float((hi - lo).max() / 2) or 1
-        node['translation'], node['scale'] = [float(x) for x in mid], [half] * 3
-        for p in mesh['primitives']:
-            a, new = p['attributes'], {}
-            q = np.round((read(a['POSITION']) - mid) / half * 32767).astype('<i2')
-            new['POSITION'] = add(np.c_[q, np.zeros(len(q), '<i2')], 5122, 'VEC3', True, 34962, [int(x) for x in q.min(0)], [int(x) for x in q.max(0)])
-            if 'NORMAL' in a:
-                q = np.round(read(a['NORMAL']) * 127).astype('i1')
-                new['NORMAL'] = add(np.c_[q, np.zeros(len(q), 'i1')], 5120, 'VEC3', True, 34962)
-            if 'COLOR_0' in a:
-                c = doc['accessors'][a['COLOR_0']]
-                v = read(a['COLOR_0']).astype(np.float32) / {5121: 255, 5123: 65535, 5126: 1}[c['componentType']]
-                if v.shape[1] == 3:
-                    v = np.c_[v, np.ones(len(v), np.float32)]
-                new['_PAINT'] = add(np.round(np.clip(v, 0, 1) * 255).astype('u1'), 5121, 'VEC4', True, 34962)
-            for k in ('TEXCOORD_0', 'TEXCOORD_1'):
-                if k in a:
-                    uv = read(a[k])
-                    if uv.min() >= -1e-4 and uv.max() <= 1.0001:
-                        new[k] = add(np.round(np.clip(uv, 0, 1) * 65535).astype('<u2'), 5123, 'VEC2', True, 34962)
-                    else:
-                        new[k] = add(uv.astype('<f4'), 5126, 'VEC2', False, 34962)
-            p['attributes'] = new
-            ix = read(p['indices'])
-            p['indices'] = add(ix.astype('<u2') if ix.max() < 65535 else ix.astype('<u4'), 5123 if ix.max() < 65535 else 5125, 'SCALAR', False, 34963)
-    # Pictures go into files of their own, named after what is in them, so props of one set share them.
-    files = []
-    for im in doc.get('images', []):
-        v = doc['bufferViews'][im['bufferView']]
-        raw = data[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
-        files.append(hashlib.sha1(raw).hexdigest()[:12])
-        os.makedirs(f'{OUT}/t', exist_ok=True)
-        with open(f'{OUT}/t/{files[-1]}.webp', 'wb') as f:
-            f.write(raw)
-
-    def pic(t):
-        if not t:
-            return None
-        t = doc['textures'][t['index']]
-        return files[t.get('source', t.get('extensions', {}).get('EXT_texture_webp', {}).get('source'))]
-
-    mats = []
-    for m in doc.get('materials', []):
-        g = m.get('pbrMetallicRoughness', {})
-        look = {'map': pic(g.get('baseColorTexture')), 'nor': pic(m.get('normalTexture')), 'arm': pic(g.get('metallicRoughnessTexture')), 'ao': pic(m.get('occlusionTexture')), 'glow': pic(m.get('emissiveTexture')),
-                'color': g.get('baseColorFactor', [1, 1, 1])[:3], 'metal': g.get('metallicFactor', 1), 'rough': g.get('roughnessFactor', 1),
-                'light': m.get('emissiveFactor'), 'alpha': alpha and m.get('alphaMode') in ('BLEND', 'MASK'), 'double': m.get('doubleSided')}
-        mats.append({'name': m.get('name', ''), 'extras': {k: v for k, v in look.items() if v not in (None, False)}})
-    doc['materials'] = mats
-    for k in ('images', 'textures', 'samplers', 'extensionsUsed', 'extensionsRequired', 'asset'):
-        doc.pop(k, None)
-    doc['asset'] = {'version': '2.0'}
-    doc['accessors'], doc['bufferViews'], doc['buffers'] = acc, views, [{'byteLength': at}]
-    doc['extensionsUsed'] = doc['extensionsRequired'] = ['KHR_mesh_quantization']
-    text = json.dumps(doc, separators=(',', ':')).encode()
-    text += b' ' * (-len(text) % 4)
-    body = b''.join(blobs)
-    with open(path, 'wb') as f:
-        f.write(struct.pack('<4sIIII', b'glTF', 2, 28 + len(text) + len(body), len(text), 0x4E4F534A) + text + struct.pack('<II', len(body), 0x004E4942) + body)
 
 
 def boxes(o, most=8):
@@ -525,8 +542,37 @@ def boxes(o, most=8):
     return out
 
 
+def outward(o):
+    """Turns closed pieces that came inside out, such as a tank whose outline was drawn from the top down: one looked through them at their far wall."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    at = bm.faces.layers.int.new('at')
+    for f in bm.faces:
+        f[at] = f.index
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    seen, wrong = set(), []
+    for first in bm.faces:
+        if first in seen:
+            continue
+        seen.add(first)
+        piece, volume = [first], 0
+        for f in piece:
+            volume += f.calc_center_median().dot(f.normal) * f.calc_area()
+            for g in (g for e in f.edges for g in e.link_faces if g not in seen):
+                seen.add(g)
+                piece.append(g)
+        if volume < -1e-6 and all(len(e.link_faces) == 2 for f in piece for e in f.edges):
+            wrong += [f[at] for f in piece]
+    bm.free()
+    if wrong:
+        for i in wrong:
+            o.data.polygons[i].flip()
+        o.data.update()
+        print(f'TURNED {len(wrong)} faces that looked inward', flush=True)
+
+
 def make(name, e, objects):
-    own = any(m and m.name.startswith(('@', 'tex:')) for o in objects for m in o.data.materials)
+    own = e['from'].startswith('kit:') or any(m and m.name.startswith(('@', 'tex:')) for o in objects for m in o.data.materials)
     o = solid(objects, own)
     if e.get('mats'):
         keep = {i for i, m in enumerate(o.data.materials) if m and re.search(e['mats'], m.name)}
@@ -535,6 +581,7 @@ def make(name, e, objects):
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in keep], context='FACES')
         bm.to_mesh(o.data)
         bm.free()
+    outward(o)
     o.data.transform(Matrix.Rotation(math.radians(e.get('turn', 0)), 4, 'Z') @ Matrix.Scale(e.get('scale', 1), 4))
     if e.get('tip'):
         o.data.transform(Matrix.Rotation(math.radians(e['tip']), 4, 'X'))
@@ -568,7 +615,10 @@ def make(name, e, objects):
         bpy.context.scene.collection.objects.link(f)
         if holes and e.get('thin_far', 0.4) < 1:
             thin(f, e.get('thin_far', 0.4), holes)
-        reduce(f, e['far'])
+        if holes:
+            reduce(f, e['far'])
+        else:
+            f = afar(f, e['far'], e.get('near') or 9 + 7 * max(o.dimensions))
         f.name = f.data.name = 'far'
         out.append(f)
     bpy.ops.object.select_all(action='DESELECT')
@@ -578,7 +628,7 @@ def make(name, e, objects):
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_image_format='WEBP', export_image_quality=e.get('quality', 80), use_selection=True,
                               export_apply=True, export_animations=False, export_skins=False, export_morph=False, export_vertex_color='ACTIVE' if own else 'NONE', export_all_vertex_colors=False)
-    shrink(path, bool(e.get('alpha')))
+    shrink(path, bool(e.get('alpha')), f'{OUT}/t')
     c = np.array([v.co for v in o.data.vertices])[:, [0, 2, 1]] * [1, 1, -1]
     r = lambda a: [round(float(x), 3) for x in a]
     info |= {'min': r(c.min(0)), 'max': r(c.max(0)), 'tris': [tris(x) for x in out], 'mats': len(o.data.materials)}
@@ -614,7 +664,7 @@ def main():
     want = args[1:]
     entries = json.load(open(f'{HERE}/props/{table}.json'))
     index_path = f'{ROOT}/shared/props/{table}.json'
-    index = json.load(open(index_path)) if os.path.exists(index_path) else {}
+    made = {}
     for name, e in entries.items():
         if want and not any(name == w or (e.get('each') and w.startswith(name)) for w in want):
             continue
@@ -630,10 +680,12 @@ def main():
                     names.setdefault(name + m.group(1).lower(), []).append(o.name)
             for n, group in names.items():
                 objects = load(e['from'], e.get('res', '1k'))
-                index[n] = make(n, e, [o for o in objects if o.name in group])
+                made[n] = make(n, e, [o for o in objects if o.name in group])
         else:
-            index[name] = make(name, e, take)
+            made[name] = make(name, e, take)
         os.makedirs(os.path.dirname(index_path), exist_ok=True)
+        # Read again each time: others may be making props of the same table.
+        index = (json.load(open(index_path)) if os.path.exists(index_path) else {}) | made
         with open(index_path, 'w') as f:
             f.write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v, separators=(",", ":"))}' for k, v in sorted(index.items())) + '\n}\n')
 

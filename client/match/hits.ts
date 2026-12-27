@@ -6,8 +6,11 @@ import type { Game } from '../game.ts'
 import { mix, V } from './util.ts'
 import { around, leapt, place } from './walk.ts'
 
-const P = L.Pose, SEATS = 8, spot = new V()
-/** Everyone of the other side as they stood at `tick`, one body for each seat, the way the rules remember it. Who is not there has no height. */
+/** Which way and how far the farthest foot is from the middle, as `pose` in core/fight.blood has it. */
+const stride = (s: Seen) => { const v = Math.hypot(s.vx, s.vz); return v < 0.01 ? 0 : (s.slide ? L.SLIDE_LEGS : -Math.min(L.STRIDE_MOST, v * L.STRIDE)) / v }
+
+const P = L.Pose, { SEATS } = L, spot = new V()
+/** Everyone who is not on side `team` (-1: everyone) as they stood at `tick`, one body for each seat, the way the rules remember it. Who is not there has no height. */
 export function stood(out: Float32Array, snaps: readonly Snapshot[], tick: number, team: number, free: (s: Seen) => boolean) {
   out.fill(0, 0, SEATS * L.PoseWords)
   if (!snaps.length) return
@@ -15,7 +18,7 @@ export function stood(out: Float32Array, snaps: readonly Snapshot[], tick: numbe
   for (const s of b.seen) {
     if (s.team === team || !s.alive || !free(s)) continue
     const p = a.seen.find(x => x.seat === s.seat) ?? s, at = place(spot, p, s, k, late), o = s.seat * L.PoseWords
-    out[o + P.x] = at.x; out[o + P.y] = at.y; out[o + P.z] = at.z; out[o + P.h] = mix(leapt(p, s) ? s.h : p.h, s.h, k)
+    out[o + P.x] = at.x; out[o + P.y] = at.y; out[o + P.z] = at.z; out[o + P.h] = mix(leapt(p, s) ? s.h : p.h, s.h, k); const f = stride(p), t = stride(s); out[o + P.lx] = mix(p.vx * f, s.vx * t, k); out[o + P.lz] = mix(p.vz * f, s.vz * t, k)
   }
 }
 
@@ -27,10 +30,10 @@ export class Hits {
   aim(seq: number) {
     const g = this.g, s = g.last; if (!s || s.match[L.Match.phase] !== 1 || !g.alive) return false
     // Whoever is down by the last word, or will be by what is still on its way, only stands in the picture any more.
-    const free = (x: Seen) => { const now = s.seen.find(y => y.seat === x.seat); return !!now?.alive && now.hp > this.dealt(x.seat) }, then = due(s, seq) - 1 - L.GRACE
-    stood(g.rules.them.f, g.snaps, g.tick, g.team, free)
+    const free = (x: Seen) => { if (x.seat === g.me) return false; const now = s.seen.find(y => y.seat === x.seat); return !!now?.alive && now.hp > this.dealt(x.seat) }, then = due(s, seq) - 1 - L.GRACE, spared = s.match[L.Match.ff] ? -1 : g.team
+    stood(g.rules.them.f, g.snaps, g.tick, spared, free)
     // On a long line somebody can still stand in our picture who has long been behind cover. The server does not count that, so it does not show either.
-    if (then > g.tick) { stood(g.rules.later.f, g.snaps, then, g.team, free); g.rules.hide() }
+    if (then > g.tick) { stood(g.rules.later.f, g.snaps, then, spared, free); g.rules.hide() }
     return true
   }
   private dealt(seat: number) { let n = 0; for (const o of this.open) if (o.seat === seat) n += o.much; return n }

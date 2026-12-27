@@ -16,7 +16,7 @@ WORK, WHAT = (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.a
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = f'{HERE}/../public/guns'
 SIZE = 1024
-# The groove near the foot that glows once it is live: client/gfx/things/grenade.ts lays a ring of light in it.
+# The groove near the foot that glows once it is live: client/gfx/things/equipment.ts lays a ring of light in it.
 BAND = -.0467
 CAN, HEAD, LEVER, PIN = range(4)
 # The can from the foot up: height and radius. Where it says so the edge is hard.

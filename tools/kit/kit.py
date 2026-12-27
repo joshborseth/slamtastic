@@ -2,7 +2,7 @@
 
 Every face knows its surface (`mat`), its paint (`col`) and how whole that paint is (`whole`: 1 fresh, 0 bare rust; only the surface
 `worn` cares). Plain white (0xffffff) takes the tint a map gives the prop, every other colour stays as it is: the fourth number of the
-paint says so (upper half: takes the tint) and holds `whole` in what is left. tools/props.py turns the result into a prop.
+paint says so (upper half: takes the tint) and holds `whole` in what is left; on `cliff` it is how much snow blows onto it. tools/props.py turns the result into a prop.
 """
 import math
 import os
@@ -12,11 +12,13 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import tessellate_polygon
 
 STORE = os.environ.get('SLAM_ASSETS', os.path.expanduser('~/.cache/slamtastic-assets'))
 # Metres one repeat of a surface covers: the same numbers as in shared/mesh.ts.
 TILE = {'worn': 2.0, 'painted': 2.0, 'rust': 2.0, 'plate': 2.4, 'tread': 1.1, 'concrete': 3, 'slabwall': 3, 'planks': 1.8, 'peeling': 2.4, 'brick': 2.2, 'redbrick': 1.9,
-        'corrugated': 2.4, 'container': 2.6, 'glass': 1, 'metal': 2, 'molten': 2, 'ore': 5, 'plaster': 3, 'shutter': 1.8, 'tiles': 1.6, 'canvas': 1, 'timber': 2.1, 'lamp': 1, 'cobble': 2.2, 'slab': 4, 'floor': 3, 'asphalt': 4}
+        'corrugated': 2.4, 'container': 2.6, 'glass': 1, 'metal': 2, 'molten': 2, 'ore': 5, 'plaster': 3, 'shutter': 1.8, 'tiles': 1.6, 'canvas': 1, 'timber': 2.1, 'lamp': 1, 'cobble': 2.2, 'slab': 4, 'floor': 3, 'asphalt': 4,
+        'snow': 3.4, 'granite': 2.6, 'larch': 2, 'logs': 2, 'checker': 3.2, 'parquet': 2, 'ashlar': 2.4, 'cliff': 4, 'rocks': 5, 'rooftile': 4.4}
 
 
 def lin(hexed):
@@ -35,6 +37,8 @@ class Kit:
         self.whole = 0.8
         # Models big enough for a patch of the light map say so: they get a second set of UVs.
         self.light = False
+        # Surfaces with a picture of their own, holes and all: name -> height by width by 4, 0 to 1, the top first. Such a model needs `alpha` in its table.
+        self.pics = {}
 
     # ---- Where things go ----
     def at(self, x=0, y=0, z=0, yaw=0, pitch=0, roll=0, size=1):
@@ -45,11 +49,19 @@ class Kit:
         """`pts` in the current place. `uv` one pair per point; without it the surface is laid on from the side that sees the face best."""
         c = lin(col) if isinstance(col, int) else col
         w = self.whole if whole is None else whole
-        own = 0 if col == 0xffffff else 1
+        # Snow is white whatever the map paints the rest with.
+        own = 0 if col == 0xffffff and mat != 'snow' else 1
         base, tile = len(self.v), TILE.get(mat, 2)
         loc = [Vector(p) for p in pts]
         self.v += [self.m @ p for p in loc]
+        # A thin piece seen from both sides is two faces, and each needs corners of its own: Blender drops the second face on the same corners, and then turns the one left as it likes.
+        seen = set()
         for face in faces:
+            own_at = base
+            if (key := tuple(sorted(face))) in seen:
+                own_at = len(self.v)
+                self.v += [self.m @ p for p in loc]
+            seen.add(key)
             a, b, d = loc[face[0]], loc[face[1]], loc[face[2]]
             n = (b - a).cross(d - a)
             if len(face) > 3:
@@ -71,7 +83,7 @@ class Kit:
                 if turn:
                     t = (t[1], t[0])
                 q = cols[i] if cols else c
-                row.append((base + i, t, (*q[:3], wholes[i] if wholes else w)))
+                row.append((own_at + i, t, (*q[:3], wholes[i] if wholes else w)))
             self.f.append((mat, row, smooth, own))
         return base
 
@@ -174,8 +186,9 @@ class Kit:
                 q = [(x + math.cos(a) * rr, y, z + math.sin(a) * rr) for a in (i / n * math.tau for i in range(n))]
                 self.mesh(mat, q, [tuple(range(n)) if c == 'b' else tuple(range(n))[::-1]], col, whole)
 
-    def lathe(self, mat, profile, col=0xffffff, n=24, whole=None, x=0, z=0, smooth=True, part=1.0, start=0):
-        """Turns a profile of (radius, height) around the upright axis. Points listed twice make a hard edge."""
+    def lathe(self, mat, profile, col=0xffffff, n=24, whole=None, x=0, z=0, smooth=True, part=1.0, start=0, board=None):
+        """Turns a profile of (radius, height) around the upright axis. Points listed twice make a hard edge.
+        A trunk wears one `board` of the eleven in 'logs' (0 to 10), lying along it and folded from face to face, so no joint runs around it."""
         runs, run = [], [profile[0]]
         for a, b in zip(profile, profile[1:]):
             if a == b:
@@ -196,7 +209,7 @@ class Kit:
                 for j in range(n + 1):
                     a = start + j / n * math.tau * part
                     pts.append((x + math.cos(a) * r, y, z + math.sin(a) * r))
-                    uv.append((-j / n * turns, along / tile))
+                    uv.append((-j / n * turns, along / tile) if board is None else (along / tile + board * 0.618, (board + 0.14 + 0.72 * (j % 2)) / 11))
             for i in range(len(run) - 1):
                 for j in range(n):
                     a, b = i * (n + 1) + j, (i + 1) * (n + 1) + j
@@ -361,6 +374,42 @@ class Kit:
             return (c[0] * k, c[1] * k, c[2] * k, max(0, c[3] - (1 - k) * 0.35))
         self.shade(fn)
 
+    def apart(self, gap=0.003):
+        """Two paints in one plane flicker. What was made later lies on top, or what lies outside already, by three millimetres: the card tells those apart up to 55 m."""
+        planes, up, move = {}, {}, {}
+        for at, (mat, row, _, _) in enumerate(self.f):
+            p = [self.v[i] for i, _, _ in row]
+            n = sum((a.cross(b) for a, b in zip(p, p[1:] + p[:1])), V(0, 0, 0))
+            if n.length < 2e-4:
+                continue
+            n.normalize()
+            ax = max(range(3), key=lambda i: abs(n[i]))
+            q = [V(c[(ax + 1) % 3], c[(ax + 2) % 3]) for c in p]
+            box = [min(c.x for c in q), min(c.y for c in q), max(c.x for c in q), max(c.y for c in q)]
+            paint = [sum(c[k] for _, _, c in row) / len(row) for k in range(3)]
+            planes.setdefault(tuple(round(c * 40) for c in n), []).append((round(n.dot(p[0]), 4), at, n, q, box, mat, paint))
+        for faces in planes.values():
+            faces.sort(key=lambda f: f[:2])
+            first = 0
+            for j, (d, at, n, q, b, mat, paint) in enumerate(faces):
+                while d - faces[first][0] > gap * 4:
+                    first += 1
+                for e, under, _, r, c, other, tone in faces[first:j]:
+                    want = e + up.get(under, 0) + gap - d
+                    if want <= up.get(at, 0) + 1e-5 or c[0] >= b[2] or b[0] >= c[2] or c[1] >= b[3] or b[1] >= c[3]:
+                        continue
+                    if (mat == other and sum(abs(x - y) for x, y in zip(paint, tone)) < 0.06) or not covers(q, r):
+                        continue
+                    up[at] = want
+                if at in up:
+                    for i, _, _ in self.f[at][1]:
+                        own = move.setdefault(i, {})
+                        way = tuple(round(x, 2) for x in n)
+                        own[way] = max(own.get(way, 0), up[at])
+        for i, ways in move.items():
+            self.v[i] = sum((V(*w) * k for w, k in ways.items()), self.v[i])
+        return len(up)
+
     def sheets(self):
         """UVs for the light map: every face is laid flat along the axis it looks down, what is seen from outside on one sheet and
         what lies behind it on another. Ribs, bolts and letters share the light of the wall they sit on."""
@@ -403,18 +452,20 @@ class Kit:
 
     def save(self, name):
         """Writes the model for tools/props.py: `kit:<name>` in its tables."""
+        # Light first: the lift must not change where it lies, or it would have to be baked anew.
+        lit = self.sheets() if self.light else None
+        moved = self.apart()
         mats = sorted({f[0] for f in self.f})
         me = bpy.data.meshes.new(name)
         co = [(p.x, -p.z, p.y) for p in self.v]
         me.from_pydata(co, [], [[i for i, _, _ in f[1]] for f in self.f])
-        lit = self.sheets() if self.light else None
         me.uv_layers.new(name='UVMap')
         me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
         flat_uv, flat_col = [], []
         for m, row, _, own in self.f:
             for _, t, c in row:
                 flat_uv += t
-                flat_col += (*c[:3], min(1, max(0, c[3])) * 0.496 + (0 if own else 0.504) if m == 'worn' else float(not own))
+                flat_col += (*c[:3], min(1, max(0, c[3])) * 0.496 + (0 if own else 0.504) if m == 'worn' else c[3] if m == 'cliff' else float(not own))
         assert len(flat_uv) == 2 * len(me.loops), (name, len(flat_uv) / 2, len(me.loops))
         # Looked up again: making a layer moves the ones before it.
         me.uv_layers['UVMap'].data.foreach_set('uv', flat_uv)
@@ -425,9 +476,20 @@ class Kit:
         me.polygons.foreach_set('material_index', [mats.index(f[0]) for f in self.f])
         for m in mats:
             # `plain` is paint and nothing else: for what is small or far away.
-            own = m if m == 'plain' else '@' + m
+            own = m if m == 'plain' or m in self.pics else '@' + m
             mt = bpy.data.materials.get(own) or bpy.data.materials.new(own)
             mt.use_nodes = True
+            if m in self.pics:
+                a = self.pics[m]
+                im = bpy.data.images.new(f'{name}_{m}', a.shape[1], a.shape[0], alpha=True)
+                im.pixels.foreach_set(a[::-1].astype('f4').ravel())
+                im.pack()
+                tree = mt.node_tree
+                pic, skin = tree.nodes.new('ShaderNodeTexImage'), next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+                pic.image = im
+                skin.inputs['Roughness'].default_value = 0.9
+                tree.links.new(pic.outputs['Color'], skin.inputs['Base Color'])
+                tree.links.new(pic.outputs['Alpha'], skin.inputs['Alpha'])
             me.materials.append(mt)
         o = bpy.data.objects.new(name, me)
         for x in list(bpy.context.scene.objects):
@@ -441,7 +503,29 @@ class Kit:
         t = sum(len(f[1]) - 2 for f in self.f)
         lo = [min(p[i] for p in self.v) for i in range(3)]
         hi = [max(p[i] for p in self.v) for i in range(3)]
-        print(f'KIT {name}: {t} triangles, {mats}, {[round(v, 2) for v in lo]} to {[round(v, 2) for v in hi]}', flush=True)
+        print(f'KIT {name}: {t} triangles, {moved} faces lifted, {mats}, {[round(v, 2) for v in lo]} to {[round(v, 2) for v in hi]}', flush=True)
+
+
+def covers(a, b, least=2e-4):
+    """Whether two flat shapes lie over each other on more than two square centimetres."""
+    cut = lambda q: [[q[i] for i in t] for t in tessellate_polygon([[V(c.x, c.y, 0) for c in q]])]
+    across = lambda o, p, q: (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x)
+    whole = 0
+    for s in cut(a):
+        for t in cut(b):
+            t, left = t if across(*t) > 0 else t[::-1], s
+            for p, q in zip(t, t[1:] + t[:1]):
+                was, left = left, []
+                for u, v in zip(was, was[1:] + was[:1]):
+                    m, n = across(p, q, u), across(p, q, v)
+                    if m >= 0:
+                        left.append(u)
+                    if (m > 0) != (n > 0) and m != n:
+                        left.append(u.lerp(v, m / (m - n)))
+            whole += abs(sum(u.x * v.y - v.x * u.y for u, v in zip(left, left[1:] + left[:1]))) / 2
+            if whole > least:
+                return True
+    return False
 
 
 class Place:

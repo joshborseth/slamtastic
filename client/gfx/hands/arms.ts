@@ -1,32 +1,30 @@
 /** The player's own arms: one skinned mesh for both, bent by placing the wrists. */
 import * as THREE from 'three'
 import type { Look } from '../../../shared/look.ts'
+import { slopes } from '../../../shared/mesh.ts'
 import { emblem, patchId } from '../../ui/emblems.ts'
 import { CAMO, camo } from '../camo.ts'
 import { retire } from '../free.ts'
 import { hole, THROUGH } from '../gunskin.ts'
 import { lit, texture } from '../materials.ts'
 import { DIGITS } from './moves.ts'
-import { file } from '../../file.ts'
+import { file, once } from '../../file.ts'
 
 const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
 export type Side = 'R' | 'L'
 type Head = { bones: { name: string; up: number; p: number[]; q: number[] }[]; corners: number; index: number }
 type Shape = { geometry: THREE.BufferGeometry; head: Head }
-let shape: Promise<Shape> | null = null
-function load() {
-  return (shape ??= (async () => {
-    const b = await file('/arms/arms.bin', Infinity), size = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, size))) as Head, n = head.corners, g = new THREE.BufferGeometry()
-    let o = 4 + size
-    const next = <T extends ArrayLike<number>>(make: new (b: ArrayBuffer, o: number, n: number) => T, count: number, bytes: number) => { const a = new make(b, o, count); o += count * bytes; return a }
-    g.setAttribute('position', new THREE.BufferAttribute(next(Float32Array, n * 3, 4), 3)); g.setAttribute('normal', new THREE.BufferAttribute(next(Int8Array, n * 4, 1), 4, true))
-    g.setAttribute('uv', new THREE.BufferAttribute(next(Uint16Array, n * 2, 2), 2, true)); g.setAttribute('kind', new THREE.BufferAttribute(next(Uint8Array, n * 4, 1), 4))
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(next(Uint8Array, n * 4, 1), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(next(Uint8Array, n * 4, 1), 4, true))
-    g.setIndex(new THREE.BufferAttribute(next(Uint16Array, head.index, 2), 1))
-    return { geometry: g, head }
-  })())
-}
+const load = once(async (): Promise<Shape> => {
+  const b = await file('/arms/arms.bin', Infinity), size = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, size))) as Head, n = head.corners, g = new THREE.BufferGeometry()
+  let o = 4 + size
+  const next = <T extends ArrayLike<number>>(make: new (b: ArrayBuffer, o: number, n: number) => T, count: number, bytes: number) => { const a = new make(b, o, count); o += count * bytes; return a }
+  g.setAttribute('position', new THREE.BufferAttribute(next(Float32Array, n * 3, 4), 3)); g.setAttribute('normal', new THREE.BufferAttribute(next(Int8Array, n * 4, 1), 4, true))
+  g.setAttribute('uv', new THREE.BufferAttribute(next(Uint16Array, n * 2, 2), 2, true)); g.setAttribute('kind', new THREE.BufferAttribute(next(Uint8Array, n * 4, 1), 4))
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(next(Uint8Array, n * 4, 1), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(next(Uint8Array, n * 4, 1), 4, true))
+  g.setIndex(new THREE.BufferAttribute(next(Uint16Array, head.index, 2), 1))
+  return { geometry: g, head }
+})
 
 type Limb = { arm: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone; digits: THREE.Bone[]; upper: number; lower: number; armTurn: Q; rest: Q; frame: Q }
 const t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), q1 = new Q(), q2 = new Q(), m1 = new THREE.Matrix4(), BACK = new V(0, 0, -1)
@@ -102,11 +100,10 @@ export class Arms {
 /** How far behind the wrist the badge is, and how far round the arm. */
 const BADGE = [0.135, 0.35] as const
 function badge(n: number) { const t = new THREE.CanvasTexture(emblem(patchId(n), 256)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
-export type ArmPaint = ReturnType<typeof cloth>
 /** Cloth, leather, armour and lamps in one material. The pictures only hold folds, stitches and wear: every colour comes from the look. */
 function cloth() {
   const own = {
-    uMap: { value: plain('/arms/arms_map.webp') }, uWeave: { value: texture('/tex/cloth_nor.webp') }, uSleeve: { value: new THREE.Color() }, uGlove: { value: new THREE.Color() }, uStrap: { value: new THREE.Color() },
+    uMap: { value: plain('/arms/arms_map.webp') }, uWeave: { value: texture(slopes('cloth')) }, uSleeve: { value: new THREE.Color() }, uGlove: { value: new THREE.Color() }, uStrap: { value: new THREE.Color() },
     uCamo: { value: camo(0) }, uPatch: { value: null as THREE.Texture | null }, uBadge: { value: new THREE.Matrix4() }, uTeam: { value: new THREE.Color(0.16, 0.9, 2.6) }, uWet: { value: 0 }, uScreen: { value: null as THREE.Texture | null }, uHole: hole,
   }
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, normalMap: plain('/arms/arms_nor.webp'), normalScale: new THREE.Vector2(1.5, 1.5) })

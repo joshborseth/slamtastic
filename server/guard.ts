@@ -3,6 +3,9 @@
 /** One name, however it is written: ÖRN and örn are the same, and so is a name in wide letters. */
 export const fold = (name: string) => name.normalize('NFKC').toLowerCase()
 
+/** Whether a name has letters of more than one alphabet that look alike: a Cyrillic о in a Latin name makes it somebody else's. */
+export const mixed = (name: string) => [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u].filter(r => r.test(name)).length > 1
+
 /** An address as the place it stands for. With IPv6 a home has at least 2^64 of them and often 2^72, so it is the first 56 bits. Some proxies add a port. */
 export function place(ip: string) {
   ip = ip.trim().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/^::ffff:(?=\d+\.)/i, '').replace(/^([\d.]+):\d+$/, '$1')

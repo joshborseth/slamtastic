@@ -102,12 +102,15 @@ def face(s):
     return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-15)
 
 
-def seen(s, rays=96, only=None):
-    """Which triangles anyone could see from outside, when nothing but this part is there. `only` looks at so many of them, the first."""
+SPOTS = [[1 / 3] * 3, [.8, .1, .1], [.1, .8, .1], [.1, .1, .8]]
+
+
+def seen(s, rays=96, only=None, spots=SPOTS):
+    """Which triangles anyone could see from outside, when nothing but this part is there. `only` looks at so many of them, the first. `spots` is where on a triangle one looks."""
     tree, n = BVHTree.FromPolygons(s.p.reshape(-1, 3).tolist(), np.arange(len(s.p) * 3).reshape(-1, 3).tolist()), face(s)
     k = np.arange(rays) + .5; a, z = k * 2.39996, np.sqrt(1 - k / rays); r = np.sqrt(k / rays)
     ring = np.stack([np.cos(a) * r, np.sin(a) * r, z], 1)
-    spots = np.array([[1 / 3] * 3, [.8, .1, .1], [.1, .8, .1], [.1, .1, .8]])
+    spots = np.array(spots)
     ok = np.zeros(len(s.p), bool)
     for i in range(only or len(s.p)):
         if not n[i].any():
@@ -188,9 +191,9 @@ def magazine(s, m, stretch, more):
     """The same magazine with the stretch between two heights laid in once more, or taken out."""
     along, bend = m.get('along', 2), m.get('about'); a, b = stretch
     if bend is None:
-        turn, shift = np.eye(3), np.eye(3)[along] * (b - a); cuts = a, b; way = 1 if b < a else -1
+        turn, shift = np.eye(3), np.array([0., (b - a) * m.get('lean', 0.), b - a]) if along == 2 else np.eye(3)[along] * (b - a); cuts = a, b; way = 1 if b < a else -1
     else:
-        far = [math.asin((bend[1] - z) / (bend[0] - .149)) for z in stretch]; cuts = [(-math.cos(x), -math.sin(x)) for x in far]; way = 1
+        far = [math.asin((bend[1] - z) / (bend[0] - m.get('mid', .149))) for z in stretch]; cuts = [(-math.cos(x), -math.sin(x)) for x in far]; way = 1
         turn = np.array(Matrix.Rotation(far[1] - far[0], 3, 'X')); c = np.array([0., *bend]); shift = c - turn @ c
     go = lambda q, back: Soup((q.p - shift) @ turn if back else q.p @ turn.T + shift, q.n @ turn if back else q.n @ turn.T, q.u, q.slot, q.piece)
     top = lambda at: clip(s, along, at, way, bend)

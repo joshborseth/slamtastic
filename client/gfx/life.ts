@@ -1,13 +1,12 @@
-/** Small things that move on their own: gulls over the water, moths at flowers and lamps, smoke from a far chimney, sparks and steam (hot.ts), beams of lamps (beams.ts). All worked out on the graphics card. */
+/** Small things that move on their own: gulls over the water, moths at flowers and lamps, smoke from a far chimney, sparks, steam and fires (hot.ts), beams of lamps (beams.ts). All worked out on the graphics card. */
 import * as THREE from 'three'
 import type { GameMap, Life } from '../../shared/map.ts'
 import { AIR, air } from './air.ts'
 import { beams } from './beams.ts'
-import { sparks, steam } from './hot.ts'
+import { fires, sparks, steam } from './hot.ts'
 import { lit, shared, texture } from './materials.ts'
 import { WIND, wind } from './wind.ts'
 import { dice } from '../sums.ts'
-
 
 type V = [number, number, number]
 /** Triangles with a colour each; `span` is how far out on a wing a corner lies, 0 on the body, below 0 on the left. */
@@ -110,9 +109,10 @@ export function life(map: GameMap) {
   if (gulls.length) group.add(flock(gull(), gulls, 1.35, [0xffffff, 0xf4f1ea, 0xdedcd6], false))
   if (moths.length) group.add(flock(moth(), moths, 1.5, [0xfff4d8, 0xffc23a, 0xff8a3a, 0x7ec0ff, 0xf6f6ff], true))
   for (const l of of('smoke')) group.add(smoke(l))
-  const all = map.life ?? [], hot = all.filter(l => l.kind === 'sparks'), white = all.filter(l => l.kind === 'steam'), beam = all.filter(l => l.kind === 'beam')
+  const all = map.life ?? [], hot = all.filter(l => l.kind === 'sparks'), white = all.filter(l => l.kind === 'steam'), beam = all.filter(l => l.kind === 'beam'), wood = all.filter(l => l.kind === 'fire')
   if (hot.length) group.add(sparks(hot))
   if (white.length) group.add(steam(white))
   if (beam.length) group.add(beams(beam))
+  if (wood.length) group.add(fires(wood))
   return { group, dispose() { for (const o of group.children as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose() } } }
 }

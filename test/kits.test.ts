@@ -1,6 +1,8 @@
 /** Kits: what arrives from strangers, what everybody hears about them, and when a changed one counts. */
 import { expect, test } from 'bun:test'
-import { Hall, Person, type Line } from '../server/arena.ts'
+import { armed } from '../shared/classes.ts'
+import { Hall } from '../server/hall.ts'
+import { Person, type Wire } from '../server/person.ts'
 import { Store } from '../server/store.ts'
 import { Arsenal } from '../shared/arsenal.ts'
 import { Core } from '../shared/core.ts'
@@ -13,11 +15,13 @@ import { Sim } from '../shared/sim.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), P = L.Player, G = L.Gun
 const kit = (sight: number, muzzle = 0, grip = 0, magazine = 0) => sight | (muzzle << 4) | (grip << 8) | (magazine << 12)
+/** A gun with these parts, whatever they cost. */
+const holding = (gun: number, k: number) => ({ ...armed(gun), kit: k })
 const idle = (seq: number, keys = 0): Command[] => readCommands(packCommands([{ seq, keys, mx: 0, my: 0, yaw: 0, pitch: 0, view: 0 }]))!
 
 test('only what fits stays on a gun, whatever was sent', () => {
   for (const x of [null, undefined, 'x', -1, 1.5, NaN, 1e99, 65536, {}, []]) expect(tidyKit(0, x)).toBe(0)
-  expect(tidyKit(L.SIDEARM, 0x1111)).toBe(0); expect(tidyKit('x', 0x1111)).toBe(0); expect(tidyKit(0, 0x3333)).toBe(0x3333)
+  expect(tidyKit(L.SIDEARM, 0x1111)).toBe(0x1010); expect(tidyKit('x', 0x1111)).toBe(0); expect(tidyKit(0, 0x3333)).toBe(0x3333)
   // Parts nobody has heard of, and a scope for the shotgun, go. The rest stays.
   expect(tidyKit(0, kit(4, 9, 1, 15))).toBe(kit(0, 0, 1, 0)); expect(tidyKit(5, kit(3, 2, 1, 1))).toBe(kit(0, 0, 0, 1)); expect(tidyKit(2, kit(1, 3, 2, 3))).toBe(kit(1, 0, 2, 3))
   for (const gun of MAINS) {
@@ -40,12 +44,12 @@ test('every part a gun takes changes something about it, for better and for wors
 test('a changed class counts from the next life, and everybody hears what is really in the hands', () => {
   const sim = new Sim(Core.now(rules), wholeMap('foundry')), look = () => { const s = readSnapshot([...sim.news()][0][1].buffer as ArrayBuffer); return { own: s.own, him: s.seen.find(x => x.seat === 1)! } }
   let seq = 0; const step = (n: number, keys = 0) => { for (let i = 0; i < n; i++) { sim.input(0, idle(++seq)); sim.input(1, idle(seq, keys)); sim.tick() } }
-  sim.sit(0, 0, 0, false, kit(1, 1, 1, 1)); sim.sit(1, 1, 0, false, kit(0, 1, 0, 1)); sim.start(L.M_FUSE, 6, 100, 7); step(2)
+  sim.sit(0, 0, holding(0, kit(1, 1, 1, 1)), false); sim.sit(1, 1, holding(0, kit(0, 1, 0, 1)), false); sim.start(L.M_FUSE, 6, 100, 7); step(2)
   expect(look().own[P.kit]).toBe(kit(1, 1, 1, 1)); expect(look().own[P.ammo_a]).toBe(sim.arsenal.of(0, kit(0, 0, 0, 1))[G.mag]); expect(look().him.kit).toBe(kit(0, 1, 0, 1))
   // Before the start at once, and what does not fit is left off.
-  sim.gun(1, 5, kit(3, 3, 3, 1)); step(1); expect([look().him.gun, look().him.kit, sim.player(1, 'ammo_a')]).toEqual([5, kit(0, 3, 3, 1), 8])
+  sim.arm(1, armed(5, kit(3, 3, 3, 1))); step(1); expect([look().him.gun, look().him.kit, sim.player(1, 'ammo_a')]).toEqual([5, kit(0, 3, 3, 1), 8])
   while (sim.get('phase') === 0) step(1)
-  step(30); sim.gun(1, 1, kit(2)); step(30); expect([look().him.gun, look().him.kit]).toEqual([5, kit(0, 3, 3, 1)])
+  step(30); sim.arm(1, armed(1, kit(2))); step(30); expect([look().him.gun, look().him.kit]).toEqual([5, kit(0, 3, 3, 1)])
   // The pistol has nothing on it.
   step(1, L.SWAP); step(1); expect([look().him.gun, look().him.kit]).toEqual([L.SIDEARM, 0])
   // Whoever lives through a round has the new gun in the next one.
@@ -55,11 +59,11 @@ test('a changed class counts from the next life, and everybody hears what is rea
 })
 
 test('the server tells everybody about kits, and drops what does not fit', () => {
-  const h = new Hall(new Store(':memory:'), rules), come = () => { const heard: ToClient[] = [], line: Line = { send: x => { if (typeof x === 'string') heard.push(JSON.parse(x)) }, full: () => false, close() {} }, p = new Person(line); h.people.set(p.key, p); return Object.assign(p, { heard }) }
-  const a = come(), b = come(); a.gun = 5; a.kit = kit(1, 3); h.host(a); const l = (a.heard.at(-1) as Extract<ToClient, { t: 'lobby' }>).lobby
-  expect([l.people[0].gun, l.people[0].kit]).toEqual([5, kit(1, 3)])
+  const h = new Hall(new Store(':memory:'), rules), come = () => { const heard: ToClient[] = [], line: Wire = { send: x => { if (typeof x === 'string') heard.push(JSON.parse(x)) }, full: () => false, close() {} }, p = new Person(line); h.people.set(p.key, p); return Object.assign(p, { heard }) }
+  const a = come(), b = come(); a.load = armed(7, kit(1, 3)); h.host(a); const l = (a.heard.at(-1) as Extract<ToClient, { t: 'lobby' }>).lobby
+  expect([l.people[0].gun, l.people[0].kit]).toEqual([7, kit(1, 3)])
   h.join(b, l.code); h.start(a)
-  const m = b.heard.find(x => x.t === 'match')!; expect(m.who.find(w => w.seat === a.seat)).toMatchObject({ gun: 5, kit: kit(1, 3) })
+  const m = b.heard.find(x => x.t === 'match')!; expect(m.who.find(w => w.seat === a.seat)).toMatchObject({ gun: 7, kit: kit(1, 3) })
   expect(a.arena!.sim.player(a.seat, 'kit')).toBe(kit(1, 3))
 })
 
@@ -67,10 +71,10 @@ test('with every kind of kit the page plays ahead to the very same body and the 
   // One who strafes, aims, shoots, reloads and swaps at random, with another kit each time.
   let seed = 5; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, floats = new Set<number>(L.PlayerFloats), shots = { page: 0, server: 0 }
   // What only the server knows: what others did, and the clocks of the match.
-  const theirs = new Set<number>([P.hp, P.regen_t, P.alive, P.spawn_t, P.safe_t, P.hurt_by, P.kills, P.deaths, P.assists, P.score, P.damage, P.run, P.carry, P.work, P.zip_near])
+  const theirs = new Set<number>([P.hp, P.regen_t, P.alive, P.spawn_t, P.safe_t, P.hurt_by, P.kills, P.deaths, P.assists, P.score, P.damage, P.run, P.carry, P.work, P.back_t])
   for (const gun of MAINS) for (let turn = 0; turn < 6; turn++) {
     const k = anyKit(gun, rnd), map = wholeMap('foundry'), sim = new Sim(Core.now(rules), map), core = Core.now(rules), w = core.world(map), own = core.room(L.PlayerWords), cmd = core.room(L.CmdWords), ev = core.room(L.EventWords * 32), log = core.room(1), told: string[] = []
-    sim.sit(0, 0, gun, false, k); sim.sit(1, 1, 0, false); sim.start(L.M_ZONE, 1e6, 6000, 7); while (sim.get('phase') === 0) sim.tick()
+    sim.sit(0, 0, holding(gun, k), false); sim.sit(1, 1, armed(0), false); sim.start(L.M_ZONE, 1e6, 6000, 7); while (sim.get('phase') === 0) sim.tick()
     let keys = 0, mx = 0, yaw = 0
     for (let n = 0; n < 420; n++) {
       if (n % 12 === 0) { keys = (rnd() < 0.6 ? L.ADS : 0) | (rnd() < 0.6 ? L.FIRE : 0) | (rnd() < 0.12 ? L.RELOAD : 0) | (rnd() < 0.06 ? L.SWAP : 0); mx = Math.round(rnd() * 2 - 1); yaw = rnd() * 6 }

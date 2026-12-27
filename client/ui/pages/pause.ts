@@ -1,36 +1,45 @@
 /** The match goes on behind this one: resume, change something, or leave. */
 import type { App } from '../../app.ts'
-import { modeCols, MODES, TEAMS, told } from '../../../shared/modes.ts'
-import type { Look } from '../../../shared/look.ts'
-import { patch } from '../card.ts'
+import { MODES, told } from '../../../shared/modes.ts'
+import type { Place } from '../../../shared/practice/bench.ts'
 import { classPick, mark } from '../classcard.ts'
-import { h, write } from '../kit.ts'
+import { Yard } from '../../match/yard.ts'
+import { COACH_KEYS, FILM_KEYS, KEYS, PAD_COACH, PAD_FILM, PAD_KEYS } from '../../caster/show/calls.ts'
+import { padGlyph } from '../glyphs.ts'
+import { button, h, write } from '../kit.ts'
+import { pieces } from '../bybit.ts'
+import { Scores } from '../scores.ts'
 import { bar, inTurn, top, type Page } from './page.ts'
 
-type Line = { name: string; team: number; ours: boolean; me: boolean; away: boolean; kills: number; deaths: number; assists: number; score: number; objA?: number; objB?: number; look?: Look; best?: boolean }
-/** Both sides with their numbers. */
-export function scores(rows: Line[], mine: number, tally: [number, number] | null, mode = 3) {
-  const extra = modeCols(mode)
-  const side = (t: number) => { const list = rows.filter(r => r.team === t); return [h('h4', { class: t === mine ? '' : 'theirs' }, TEAMS[t].name, tally && h('em', {}, `${tally[t]}`)),
-    ...(list.length ? list : []).map(r => h('div', { class: `line ${r.me ? 'me' : ''} ${r.away ? 'away' : ''}` }, h('div', {}, r.look ? patch(r.look.patch, 64) : null, h('span', {}, r.name), r.best && h('u', {}, 'MVP')), h('span', {}, `${r.score}`), ...extra.map(c => h('span', {}, c.value(r.objA ?? 0, r.objB ?? 0))), h('span', {}, `${r.kills}`), h('span', {}, `${r.deaths}`), h('span', {}, `${r.assists}`))), !list.length && h('div', { class: 'line' }, h('div', {}, h('span', {}, 'Nobody yet')))] }
-  return h('div', { class: 'scores', style: `--cols:${4 + extra.length}` }, h('div', { class: 'line head' }, h('span', {}, ''), ...['Score', ...extra.map(c => c.label), 'Kills', 'Deaths', 'Assists'].map(x => h('span', {}, x))), ...side(mine), ...side(1 - mine))
-}
 export function pause(app: App): Page {
   const g = app.game
   if (!g) return { body: [] }
-  const range = g.kind === 'range', line = h('p', { class: 'line' }), box = h('div')
-  const nav = (name: string, about: string, go: () => void, cls = '') => h('button', { type: 'button', class: `nav ${cls}`, key: name, onclick: go, onfocus: () => { line.textContent = about } }, h('b', {}, name))
-  const table = () => { if (!range) box.replaceChildren(scores(g.table().map(r => ({ ...r, look: g.who.find(w => w.name === r.name)?.look })), g.team, app.tally(), g.mode)) }
-  const pick = classPick(app, i => { app.takeClass(i); mark(pick, i) }), when = h('span'), tell = () => write(when, `Counts ${app.counts}`)
+  // While the match stands still, going on with it and closing this page are two things.
+  const range = g.kind === 'range', box = h('div'), close = g.still ? 'Close menu' : 'Resume'
+  // It is looked at twice a second.
+  const all = new Scores(), table = () => { if (!range) all.show(g.table(), g.team, app.tally(), g.mode, g.teams) }; if (!range) box.append(all.root)
+  const pick = classPick(app, i => { app.takeClass(i); mark(pick, i) }), when = h('span'), tell = () => write(when, `Changes count ${app.counts}`)
+  const go = (key: string, name: string, at: Place, cls = '') => h('button', { type: 'button', class: cls, key: `go:${key}`, onclick: () => { app.play(); g.trainer!.go(at) } }, name), goes = g.trainer?.places ?? [], ways = g.trainer?.lineups.ways ?? []
+  // Throws by where they go: one button for each, in the colour its ring has on the ground.
+  const onto = new Map<string, HTMLElement[]>(); ways.forEach(([name, at, did], i) => { const [, to] = name.split(' onto '), l = onto.get(to) ?? []; l.push(go(`throw${i}`, `${l.length + 1}`, at, did === 3 ? 'lethal' : 'tac')); onto.set(to, l) })
+  if (goes.length) box.replaceChildren(h('h3', {}, 'Go to'), h('div', { class: 'goes' }, ...goes.map(([name, at]) => go(name, name, at))), ...(onto.size ? [h('h3', {}, 'Throws', h('span', {}, 'Orange: lethal. Blue: tactical.')), h('div', { class: 'throws' }, ...[...onto].map(([to, l]) => h('div', {}, h('b', {}, to), h('div', { class: 'goes' }, ...l))))] : []))
+  // Whoever watches has no class, but many keys.
+  const film = g.kind === 'film', keys = g.booth && h('div', { class: 'watch-keys' }, ...(app.input.using === 'pad'
+    ? [...(g.coach ? PAD_COACH : PAD_KEYS), ...(film ? PAD_FILM : [])].map(([l, t]) => h('p', {}, h('span', {}, ...l.map(padGlyph)), t)) : [...(g.coach ? COACH_KEYS : KEYS), ...(film ? FILM_KEYS : [])].map(([k, t]) => h('p', {}, h('b', {}, k), t))))
+  const panel = h('section', { class: 'panel up' }, box, ...(keys ? [h('h3', {}, 'Controls'), keys] : [h('h3', {}, 'Your class', when, h('button', { type: 'button', class: 'plain', key: 'build', onclick: () => app.show('classes') }, 'Change classes')), pick]))
   table(); tell(); let wait = 0
   return {
+    late: [[panel], ...pieces(pick, 0, 2)],
     body: [
-      top(app, g.map.name, `${MODES[g.mode].name}. ${told(MODES[g.mode].how, g.mode, g.limit)}`),
-      h('div', { class: 'pause-page' }, h('main', { class: 'home', style: 'padding:0' }, inTurn(h('nav', {}, nav('Resume', 'Back into it.', () => { app.full(); app.play() }, 'first'), nav('Settings', 'Controller, mouse, picture and sound.', () => app.show('settings')), nav('Leave', g.kind === 'ranked' ? 'Leaving a ranked match counts as a loss.' : 'Back to the menu.', () => app.quit()))), line),
-        h('section', { class: 'panel up' }, box, h('h3', {}, 'Your class', when, h('button', { type: 'button', class: 'plain', key: 'build', onclick: () => app.show('locker') }, 'Change classes')), pick)),
-      bar(app, [['Resume', 'start']]),
+      top(app, g.map.name, range && !(g.trainer instanceof Yard) ? 'You are alone here. Sites, hills and throws are marked.' : `${MODES[g.meant].name}. ${told(MODES[g.meant].how, g.meant, g.limit)}`),
+      h('div', { class: 'pause-page' }, inTurn(h('nav', { class: 'stack' }, button(close, () => { app.full(); app.play() }, 'big first'), range ? button('Practice', () => app.show('practice')) : null, button('Settings', () => app.show('settings')),
+        // Of those who watch only the host can stop it.
+        g.kind === 'private' && (g.me >= 0 || app.lobby?.host) ? button(g.still ? 'Resume the match' : 'Pause the match', () => { app.net.say({ t: 'pause', on: !g.still }); app.play() }) : null, g.kind === 'private' && app.lobby?.host ? button('End the match', () => app.net.say({ t: 'stop' })) : null,
+        button('Leave', () => app.quit()), g.kind === 'ranked' ? h('p', { class: 'fine' }, `Leaving a ranked match ${app.price(g.who.length > 2 ? 'squad' : 'duel')}, and you have to wait before the next one.`) : null)),
+        panel),
+      bar(app, [[close, 'start']]),
     ],
-    key: code => { const b = pick.children[+(/^Digit([1-5])$/.exec(code)?.[1] ?? 0) - 1] as HTMLElement | undefined; b?.click(); b?.focus(); return !!b },
+    key: code => { if (keys) return false; const b = pick.children[+(/^Digit([1-5])$/.exec(code)?.[1] ?? 0) - 1] as HTMLElement | undefined; b?.click(); b?.focus(); return !!b },
     frame: dt => { tell(); if ((wait += dt) > 0.5) { wait = 0; table() } },
   }
 }

@@ -16,18 +16,20 @@ export type Look = {
 export const FACES = ['Rook', 'Slate', 'Hale', 'Vance', 'Cole', 'Onyx', 'Wren', 'Sable', 'Flint', 'Dune', 'Frost', 'Marsh', 'Ember', 'Lark']
 export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret']
 export const MASKS = ['None', 'Balaclava', 'Respirator', 'Shemagh', 'Shades', 'Skull', 'Breather', 'Goggles']
-export const KITS = ['Light rig', 'Plate carrier', 'Heavy armour', 'Recon']
-export const PACKS = ['Twin tank', 'Turbine', 'Strike wing']
+export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon']
+/** What is carried on the back. */
+export const PACKS = ['Plates only', 'Radio', 'Breacher', 'Medic', 'Assault pack']
 /** Patterns for cloth. */
 export const CAMOS = ['Plain', 'Woodland', 'Digital', 'Tiger', 'Splinter', 'Fleck', 'Brush', 'Contour', 'Hex']
-/** Patterns for guns: the first ones take the gun's colour, the rest bring their own. */
-export const GUN_CAMOS = ['Plain', 'Woodland', 'Digital', 'Tiger', 'Splinter', 'Gold', 'Damascus', 'Forged Carbon', 'Oil Slick', 'Ember', 'Nebula', 'Tide', 'Neon Grid', 'Aurora', 'Cherry Lacquer', 'Circuit', 'Prism', 'Storm', 'Kintsugi', 'Riot']
+/** Patterns for guns: the first ones take the gun's colour, the rest bring their own. The last nine are for winners: one for each division, a wreath, and what falls from the roof after a final. Everybody has them all. */
+export const GUN_CAMOS = ['Plain', 'Woodland', 'Digital', 'Tiger', 'Splinter', 'Gold', 'Damascus', 'Forged Carbon', 'Oil Slick', 'Ember', 'Nebula', 'Tide', 'Neon Grid', 'Aurora', 'Cherry Lacquer', 'Circuit', 'Prism', 'Storm', 'Kintsugi', 'Riot',
+  'Cast Iron', 'Cold Steel', 'Cobalt Bloom', 'Titanium Scale', 'Osmium', 'Iridium', 'Slammer', 'Laurel', 'Confetti']
 /** `emblem(patchId(i))` in client/ui/emblems.ts draws them, in this order. */
-export const PATCHES = ['Vanguard', 'Redline', 'Dead Calm', 'Grey Wolf', 'Talon', 'Bull Rush', 'Pit Viper', 'Night Watch', 'Deep End', 'Widow', 'Night Moth', 'Oni', 'Phalanx', 'Clean Air', 'Ace', 'Lodestar', 'True North', 'Voltage', 'Burner', 'Kingmaker', 'Dry Dock', 'Tidebreaker', 'Cross Blades', 'Breach', 'Slammer', 'Pin Puller', 'Short Fuse', 'Three Round', 'Dead Centre', 'Lookout', 'Jump Jet', 'Airborne', 'Old Guard', 'Helmsman', 'High Ground', 'Through The Ring', 'Knuckle Up', 'Snake Eyes', 'Lucky Seven', 'Last Minute', 'Hard Cut', 'Spool Up']
-export const WINS = ['At ease', 'Salute', 'Fist pump', 'Arms up', 'Slow clap', 'Wave', 'Groove', 'Stomp', 'Loose', 'Laugh', 'Gun high', 'Shoulder arms', 'Dust off']
+export const PATCHES = ['Vanguard', 'Redline', 'Dead Calm', 'Gray Wolf', 'Talon', 'Bull Rush', 'Pit Viper', 'Night Watch', 'Deep End', 'Widow', 'Night Moth', 'Oni', 'Phalanx', 'Clean Air', 'Ace', 'Lodestar', 'True North', 'Voltage', 'Burner', 'Kingmaker', 'Dry Dock', 'Tidebreaker', 'Cross Blades', 'Breach', 'Slammer', 'Pin Puller', 'Short Fuse', 'Three Round', 'Dead Center', 'Lookout', 'Full Tilt', 'Airborne', 'Old Guard', 'Helmsman', 'High Ground', 'Core Runner', 'Knuckle Up', 'Snake Eyes', 'Lucky Seven', 'Last Minute', 'Hard Cut', 'Rotation']
+export const WINS = ['At ease', 'Salute', 'Fist pump', 'Arms up', 'Slow clap', 'Wave', 'Take a knee', 'Stomp', 'Point', 'Laugh', 'Gun high', 'Shoulder arms', 'Dust off']
 /** The player's card: what lies behind the patch and the name, and the line under it. */
 export const CARDS = ['Slate', 'Signal', 'Blueprint', 'Red Alert', 'Hazard', 'Contour', 'Blue Hour', 'Gold Coast', 'Night Shift', 'Forge', 'Carbon', 'Digital', 'Radar', 'Sunburst', 'Storm Front', 'Splinter', 'Checkpoint', 'Afterburner', 'Deep Water', 'Medal Case']
-export const TITLES = ['Recruit', 'Point Man', 'First In', 'Last Out', 'Wall Runner', 'Rope Rider', 'Jet Jockey', 'Ringleader', 'Zone Keeper', 'Fuse Cutter', 'One Shot', 'Long Shot', 'Door Kicker', 'Quiet One', 'Loose Cannon', 'Old Hand', 'Night Owl', 'Heavy Hitter', 'No Reload', 'Clean Sheet', 'Overtime', 'Hard Target', 'Crowd Control', 'Slammer']
+export const TITLES = ['Recruit', 'Point Man', 'First In', 'Last Out', 'Route Runner', 'Anchor', 'Entry Man', 'Shot Caller', 'Hill Keeper', 'Wire Cutter', 'One Shot', 'Long Shot', 'Door Kicker', 'Quiet One', 'Loose Cannon', 'Old Hand', 'Night Owl', 'Heavy Hitter', 'No Reload', 'Clean Sheet', 'Overtime', 'Hard Target', 'Crowd Control', 'Slammer']
 export const COLORS = ['#5b5f45', '#8a7a57', '#3b4149', '#22262a', '#6b3a2e', '#2f4d5f', '#a59d8a', '#4d5a3c', '#7a2430', '#c98a2b', '#d9d6cd', '#51406e']
 export const plain = (): Look => ({
   face: 1, build: 0.5, head: 1, mask: 0, kit: 1, pack: 0, cloth: '#5b5f45', vest: '#3b4149', gear: '#22262a', camo: 1, gun: '#3b4149', gunCamo: 0, sideCamo: 0, patch: 2, tag: '', win: 0, card: 0, title: 0,
@@ -44,7 +46,7 @@ export function anyLook(seed = Math.random()): Look {
   }
 }
 /** One camo for each gun, by the gun's number. Who has never chosen gets a different showpiece on every gun. */
-const FIRST = ['Kintsugi', 'Ember', 'Storm', 'Nebula', 'Gold', 'Riot', 'Aurora'].map(n => GUN_CAMOS.indexOf(n))
+const FIRST = ['Kintsugi', 'Ember', 'Storm', 'Nebula', 'Gold', 'Riot', 'Aurora', 'Cherry Lacquer', 'Tide'].map(n => GUN_CAMOS.indexOf(n))
 const asNum = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN)
 export const tidyCamos = (x: unknown) => FIRST.map((first, i) => { const v = Math.floor(asNum(Array.isArray(x) ? x[i] : first)); return v > 0 && v < GUN_CAMOS.length ? v : 0 })
 /** What a gun is painted with. Whoever knows the camouflage of every gun brings them in `camos`. */
@@ -52,8 +54,10 @@ export type Paint = { gun: string; gunCamo: number; sideCamo?: number; camos?: r
 export const camoOf = (id: number, l: Paint) => l.camos?.[id] ?? (id === 4 ? l.sideCamo : undefined) ?? l.gunCamo
 /** Soldiers saved before there were real faces and kits: the nearest thing there is now. */
 const before = (o: Record<string, unknown>) => ({ ...o, face: [4, 1, 3, 9, 5, 0][asNum(o.skin)] ?? 1, head: [0, 1, 5, 6, 4, 8][asNum(o.hat)] ?? 1, mask: [0, 1, 2, 7, 4, 3][asNum(o.mask)] ?? 0 })
+/** Signs that show nothing, also those that call themselves letters. */
+const BLANK = /[\p{C}\p{Z}\u115f\u1160\u2800\u3164\uffa0]+/gu
 /** Words somebody typed stay what they make them. Only what breaks a line or a list goes. */
-export const tidyText = (x: unknown, max: number) => [...(typeof x === 'string' ? x : '').normalize('NFC').replace(/[\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, max).join('').trim()
+export const tidyText = (x: unknown, max: number) => [...(typeof x === 'string' ? x : '').normalize('NFC').replace(BLANK, ' ').replace(/(^|\p{Z})\p{M}+/gu, '$1').replace(/(\p{M}{2})\p{M}+/gu, '$1').trim()].slice(0, max).join('').trim()
 /** Takes whatever someone sent and makes a look of it that nothing can choke on. */
 export function tidyLook(x: unknown): Look {
   const was = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, o: Record<string, unknown> = 'hat' in was ? before(was) : was, d = plain()

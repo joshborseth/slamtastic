@@ -3,23 +3,30 @@
  *  How long the snapshot is, then for every 64 bytes a byte that says which eighths of them changed, for each such eighth a byte that says which bytes, then those bytes. */
 const LONGEST = 65536, now = new Uint8Array(LONGEST + LONGEST / 4)
 
+/** A snapshot kept to compare the next one with, byte by byte or four of them together. */
+type Kept = { all: Uint8Array; fours: Uint32Array; n: number }
+const kept = (room: number): Kept => { const all = new Uint8Array(room); return { all, fours: new Uint32Array(all.buffer), n: 0 } }
+
 export class Sent {
-  private was: Uint8Array = new Uint8Array()
+  private was = kept(2048); private is = kept(2048)
   /** What to send so that the other end has `next`. */
   pack(next: Uint8Array) {
-    const { was } = this, n = next.length, known = Math.min(n, was.length)
+    const n = next.length; if (n > this.is.all.length) this.is = kept(Math.ceil(n / 1024) * 1024)
+    const { was, is } = this; is.all.set(next); is.n = n; this.was = is; this.is = was
+    // Beyond its end the last one was nothing. Most of it is as it was, so eight bytes are looked at together first.
+    const known = Math.min(n, was.n), whole = known >> 3, a = is.all, b = was.all, fa = is.fours, fb = was.fours
     now[0] = n; now[1] = n >> 8
     let o = 2
     for (let block = 0; block < n; block += 64) {
       const top = o++; let eighths = 0
       for (let e = 0; e < 8; e++) {
-        const from = block + e * 8, end = Math.min(from + 8, n); let bytes = 0, to = o + 1
-        for (let i = from; i < end; i++) if (next[i] !== (i < known ? was[i] : 0)) { bytes |= 1 << (i - from); now[to++] = next[i] }
+        const from = block + e * 8, w = from >> 2; if (from >> 3 < whole && fa[w] === fb[w] && fa[w + 1] === fb[w + 1]) continue
+        const end = Math.min(from + 8, n); let bytes = 0, to = o + 1
+        for (let i = from; i < end; i++) if (a[i] !== (i < known ? b[i] : 0)) { bytes |= 1 << (i - from); now[to++] = a[i] }
         if (bytes) { eighths |= 1 << e; now[o] = bytes; o = to }
       }
       now[top] = eighths
     }
-    this.was = next
     return now.slice(0, o)
   }
 }

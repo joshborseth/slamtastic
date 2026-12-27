@@ -31,7 +31,8 @@ export class Chips {
           // It stops turning about when it comes to rest.
           float roll = aMove.w > 0.0 ? 1.1 * ( 1.0 - exp( - t / 1.1 ) ) : t; vec3 seed = fract( aAt.xyz * 7.31 + aGo.xyz * 3.17 ) - 0.5; mat3 m = turn( normalize( seed + 0.01 ), seed.x * 40.0 + aSize.w * roll );
           if ( aMove.x < 4.0 && aMove.w == 0.0 ) p += vec3( sin( t * 5.0 + seed.x * 30.0 ), 0.0, cos( t * 4.3 + seed.z * 30.0 ) ) * 0.09 * min( t, 1.5 );
-          vec3 at = p + m * ( position * aSize.xyz * min( 1.0, ( 1.0 - part ) * 6.0 ) ); vNormal = normalize( m * ( normal / aSize.xyz ) ); vEye = cameraPosition - at; vAtWorld = at; vSun = aTint.w < 5.0 ? 1.0 : 0.05; vShine = mod( aTint.w, 10.0 ); vTint = aTint.rgb;
+          // What flies past the eye must not hide whoever is behind it.
+          vec3 at = p + m * ( position * aSize.xyz * min( 1.0, ( 1.0 - part ) * 6.0 ) * smoothstep( 0.3, 1.1, distance( p, cameraPosition ) ) ); vNormal = normalize( m * ( normal / aSize.xyz ) ); vEye = cameraPosition - at; vAtWorld = at; vSun = aTint.w < 5.0 ? 1.0 : 0.05; vShine = mod( aTint.w, 10.0 ); vTint = aTint.rgb;
           skyAt( p, vMean, vLean ); flaresAt( p, vNearTint, vNear ); gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
         }`,
       fragmentShader: /* glsl */ `

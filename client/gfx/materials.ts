@@ -1,6 +1,6 @@
 /** Loads surfaces, and teaches three.js materials to use the light baked by tools/bake.ts. */
 import * as THREE from 'three'
-import { about, MATERIALS } from '../../shared/mesh.ts'
+import { about, MATERIALS, slopes } from '../../shared/mesh.ts'
 import { AIR, air } from './air.ts'
 import { common } from './numbers.ts'
 import { cover, SNOWY, WET, WET_HEAD, wetUniforms } from './roof.ts'
@@ -45,16 +45,15 @@ export function texture(path: string, color = false, repeat = true, { flip = tru
   return e.tex
 }
 /** Pictures under /tex/ that outlive any single map. */
-const KEEP = /^\/tex\/(clouds|noise|cloth_nor\.webp|camo\/)/
+const KEEP = /^\/tex\/(clouds|noise|cloth_nor|camo\/)/
 /** A new place is being built. What is asked for from now on is its own. */
 export const newRound = () => { round++ }
 /** Lets go of the pictures of props and map surfaces that are not used in the current place. */
 export function sweep() { for (const [k, e] of cache) if (e.round < round && (k.startsWith('/props/') || (k.startsWith('/tex/') && !KEEP.test(k)))) { press.drop(e.tex); cache.delete(k) } }
 /** A picture that was painted in the page. Its pixels are read out first, because a browser may hand the graphics card a canvas that is still empty when it was painted a moment ago. */
 export function painted(c: HTMLCanvasElement) {
-  const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height), t = new THREE.DataTexture(new Uint8Array(data.buffer), width, height)
-  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = anisotropy; t.needsUpdate = true
-  return t
+  const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
+  return press.painted(width, height, new Uint8Array(data.buffer))
 }
 
 const BAKED = /* glsl */ `
@@ -236,7 +235,7 @@ const WORN: Extra = {
 /** The grain of real stone on big rocks, whose own picture is stretched over metres: laid on from three sides, only close by. It never moves with the thing, so it is for what stands still.
  *  `far` is for mountains: the same stone much larger, in two sizes so it does not repeat, wherever nothing grows. */
 export const grained = (name: string, far = false): Extra => ({
-  key: `grain${name}${far ? 'far' : ''}`, uniforms: { uGrain: { value: texture(`/tex/${name}_diff.webp`, true) }, uRelief: { value: texture(`/tex/${name}_nor.webp`, false, true, { slope: true }) } },
+  key: `grain${name}${far ? 'far' : ''}`, uniforms: { uGrain: { value: texture(`/tex/${name}_diff.webp`, true) }, uRelief: { value: texture(slopes(name), false, true, { slope: true }) } },
   fragment: [
     ['#include <common>', '#include <common>\nuniform sampler2D uGrain, uRelief;'],
     ['#include <map_fragment>', /* glsl */ `#include <map_fragment>
@@ -255,6 +254,25 @@ export const grained = (name: string, far = false): Extra => ({
   ],
 })
 
+/** Bare paint on what stands about in a map: rained on, wiped and bumped into. Without it cars and cabinets look like toys next to stone and steel that have a picture. It is laid on in the thing's own measure, so it goes along with what moves. */
+export const used = (): Extra => ({
+  key: 'used', uniforms: { uNoise: (wornNoise.value ??= texture('/tex/noise.webp'), wornNoise) },
+  vertex: [['#include <common>', '#include <common>\nvarying vec3 vOwn;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvOwn = transformed;']],
+  fragment: [
+    ['#include <common>', '#include <common>\nuniform sampler2D uNoise; varying vec3 vOwn;'],
+    ['#include <color_fragment>', /* glsl */ `#include <color_fragment>
+      float level = step( 0.7, abs( inverseTransformDirection( normalize( vNormal ), viewMatrix ).y ) );
+      vec2 lain = mix( vec2( vOwn.x + vOwn.z * 1.37, vOwn.y ), vOwn.xz, level ); vec4 slow = texture2D( uNoise, lain * 0.27 ), quick = texture2D( uNoise, lain * 1.1 + 0.37 );
+      // Dirt runs down the sides, lies in clouds on top, and splashes up from the floor.
+      float dirt = smoothstep( 0.4, 0.95, slow.r * 0.55 + mix( quick.g, quick.r, level ) * 0.45 ), foot = ( 1.0 - level ) * smoothstep( 0.55, 0.0, vOwn.y ) * step( -0.02, vOwn.y ) * ( 0.35 + 0.65 * quick.r );
+      // Where it gets rubbed the paint has gone dull and pale.
+      float dull = smoothstep( 0.66, 0.8, quick.r * 0.7 + quick.b * 0.3 ) * ( 0.35 + 0.65 * slow.b );
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.333 ) ) ) * 1.15 + 0.012, dull * 0.3 ) * ( 0.95 + 0.1 * quick.b );
+      diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.52, 0.48, 0.44 ) + vec3( 0.006, 0.005, 0.004 ), clamp( dirt * 0.5 + foot * 0.7, 0.0, 0.8 ) );`],
+    ['#include <roughnessmap_fragment>', 'float roughnessFactor = min( 1.0, roughness * ( 0.82 + 0.3 * slow.r ) + 0.3 * dirt + 0.25 * dull );'],
+  ],
+})
+
 /** Liquid iron: it runs along v, brightest where its skin tears. */
 const MOLTEN: Extra = {
   key: 'molten',
@@ -266,7 +284,7 @@ const MOLTEN: Extra = {
 }
 
 /** Where a painted prop's colour has an alpha of 0, the map's tint leaves it alone. */
-const TINTED: [string, string] = ['#include <color_vertex>', `#include <color_vertex>
+export const TINTED: [string, string] = ['#include <color_vertex>', `#include <color_vertex>
   #if defined( USE_COLOR_ALPHA ) && defined( USE_INSTANCING_COLOR )
     vColor = vec4( color.rgb * mix( vec3( 1.0 ), instanceColor.rgb, color.a ), 1.0 );
   #endif`]
@@ -275,6 +293,8 @@ const REPAINTED: [string, string] = ['#include <color_vertex>', `#include <color
   #if defined( USE_COLOR_ALPHA ) && defined( USE_INSTANCING_COLOR )
     vColor = vec4( color.rgb * mix( vec3( 1.0 ), instanceColor.rgb, step( 0.5, color.a ) ), color.a );
   #endif`]
+/** Rock with ledges: the fourth number of its paint says how near one is, and snow blows over from there. */
+const LEDGED: [string, string][] = [['#include <common>', '#include <common>\nvarying float vLedge;'], ['#include <color_vertex>', '#include <color_vertex>\nvLedge = color.a; vColor.a = 1.0;']]
 /** Under a roof a prop has no sky to mirror. Blue tells how much of the light there is the sky's: a fire does not open the roof. */
 const ROOFED: [string, string] = ['float open = smoothstep( 0.0, 1.0, dot( mean, vec3( 1.3 ) ) );', 'float open = min( 1.0, mean.b * 1.4 ); open *= open;']
 /** Props with a patch of the light map: where in it each copy looks. */
@@ -288,15 +308,18 @@ export function surface(name: string, lightMap: THREE.Texture | null, from: From
   if (name === 'glow') return lit(new THREE.MeshStandardMaterial({ color: 0x110400, emissive: new THREE.Color(9, 2.6, 0.5), lightMap }), from, { key: tag, vertex })
   if (name === 'molten') return lit(new THREE.MeshStandardMaterial({ color: 0x050302, map: wornNoise.value ??= texture('/tex/noise.webp'), roughness: 0.6, lightMap, vertexColors: true }), from, { ...MOLTEN, key: MOLTEN.key + tag, vertex })
   if (name === 'lamp') return lit(new THREE.MeshStandardMaterial({ color: 0, emissive: new THREE.Color(...MATERIALS.lamp.emit!), lightMap, vertexColors: true }), from, { key: `lamp${tag}`, vertex, fragment: [['#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;']] })
-  if (name === 'metal') return lit(new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 1, normalMap: texture('/tex/painted_nor.webp', false, true, { slope: true }), lightMap, vertexColors: true, envMapIntensity: 1 }), from, { key: tag, vertex })
+  if (name === 'metal') return lit(new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 1, normalMap: texture(slopes('painted'), false, true, { slope: true }), lightMap, vertexColors: true, envMapIntensity: 1 }), from, { key: tag, vertex })
   const file = MATERIALS[name] ? name : 'concrete', arm = texture(`/tex/${file}_arm.webp`), { ground, gain, albedo } = about(name)
   const m = new THREE.MeshStandardMaterial({
     // The blue of a kind of ground says how high it stands, not how much metal it is.
-    map: texture(`/tex/${file}_diff.webp`, true), normalMap: texture(`/tex/${file}_nor.webp`, false, true, { slope: true }), roughnessMap: arm, metalnessMap: ground ? null : arm, aoMap: arm,
+    map: texture(`/tex/${file}_diff.webp`, true), normalMap: texture(slopes(file), false, true, { slope: true }), roughnessMap: arm, metalnessMap: ground ? null : arm, aoMap: arm,
     metalness: ground ? 0 : 1, roughness: 1, aoMapIntensity: 0.9, lightMap, vertexColors: true, normalScale: new THREE.Vector2(1.15, 1.15), envMapIntensity: 1,
   })
   if (name === 'worn') { wornNoise.value ??= texture('/tex/noise.webp'); return lit(m, from, { ...WORN, key: WORN.key + tag, vertex: [...WORN.vertex!, ...(prop ? [REPAINTED, ...vertex.slice(1)] : [])], fragment: [...WORN.fragment!, ...under] }) }
+  // Tarpaulins, sofas and sandbags have finer threads than the picture shows at its own size.
+  if (name === 'canvas') for (const t of [m.map!, m.normalMap!, arm]) t.repeat.set(2, 2)
   m.color.setScalar(gain ?? (albedo[0] === albedo[1] && albedo[0] > 0.35 ? 1.45 : 1))
+  if (prop && name === 'cliff') return lit(m, from, { ...VARIED, key: `ledged${tag}`, vertex: [...VARIED.vertex!, ...LEDGED, ...vertex.slice(1)], fragment: [...VARIED.fragment!, ['#include <common>', '#include <common>\nvarying float vLedge;\n#define LEDGE + vLedge * 0.9'], ...under] })
   if (prop || ground) return lit(m, from, { ...VARIED, key: VARIED.key + tag, vertex: [...VARIED.vertex!, ...vertex], fragment: [...VARIED.fragment!, ...under] })
   wornNoise.value ??= texture('/tex/noise.webp')
   return lit(m, from, { key: `${VARIED.key} ${GRIMY.key}`, uniforms: { uNoise: wornNoise }, vertex: [...VARIED.vertex!, ...GRIMY.vertex!], fragment: [...VARIED.fragment!, ...GRIMY.fragment!] })

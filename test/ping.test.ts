@@ -1,7 +1,10 @@
 /** Team pings: who gets them, how often, what walls do, and what a dead player cannot do. */
 import { expect, test } from 'bun:test'
-import { Arena, Hall, Person, type Line } from '../server/arena.ts'
+import { Arena } from '../server/arena.ts'
+import { Hall } from '../server/hall.ts'
+import { Person, type Wire } from '../server/person.ts'
 import { Store } from '../server/store.ts'
+import { CALL, callOf } from '../client/hud/wheel.ts'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import type { GameMap } from '../shared/map.ts'
@@ -36,7 +39,7 @@ function put(sim: Sim, seat: number, x: number, y: number, z: number, alive = 1)
 async function squad(...names: string[]) {
   const store = new Store(':memory:'), h = new Hall(store, rules)
   const come = (name: string) => {
-    const p = new Person(null), heard: ToClient[] = [], line: Line = { send: x => { if (typeof x === 'string') heard.push(JSON.parse(x)) }, full: () => false, close() {} }
+    const p = new Person(null), heard: ToClient[] = [], line: Wire = { send: x => { if (typeof x === 'string') heard.push(JSON.parse(x)) }, full: () => false, close() {} }
     p.line = line; p.name = name; h.people.set(p.key, p)
     return Object.assign(p, { heard, marks: () => heard.filter((m): m is Extract<ToClient, { t: 'mark' }> => m.t === 'mark') })
   }
@@ -130,4 +133,25 @@ test('rate limit holds each player to three pings in five seconds, while allowin
   // 4th ping (spot or danger) within the 5 s window is blocked.
   expect(arena.mark(a, 0, 0, false, 23000)).toBeNull()
   expect(arena.mark(a, 0, 0, true, 23100)).toBeNull()
+})
+
+test('a call reaches the own side with its number, also from somebody who looks into the sky, and nonsense is a plain mark', async () => {
+  const { arena, who: [a, b, c] } = await squad('A', 'B', 'C', 'D')
+  expect(arena.mark(a, 0, 1.5, false, 1000, 4)).toMatchObject({ by: a.seat, call: 4 })
+  expect(b.marks().at(-1)!.call).toBe(4); expect(c.marks().length).toBe(0)
+  for (const [i, no] of [9, -1, 1.5, '2', null].entries()) expect(arena.mark(a, 0, 0, false, 10000 + i * 6000, no)!.call).toBeUndefined()
+  put(arena.sim, a.seat, 0, 0, 5, 0); expect(arena.mark(a, 0, 0, false, 60000, 4)).toBeNull()
+})
+test('the wheel: eight calls clockwise from the top, and nothing in the middle', () => {
+  expect(callOf(0, 1)).toBe(CALL.next); expect(callOf(1, 0)).toBe(CALL.behind); expect(callOf(0, -1)).toBe(CALL.hold); expect(callOf(-1, 0)).toBe(CALL.push); expect(callOf(-0.7, 0.7)).toBe(CALL.going); expect(callOf(0.1, 0.1)).toBe(0)
+})
+
+test('nobody behind smoke is found by a ping, and smoke behind a wall hides nobody', async () => {
+  const { arena, who: [a] } = await squad('A', 'B', 'C', 'D'), { pr } = arena.sim as unknown as { pr: { f: Float32Array; u: Uint32Array } }
+  const cloud = (x: number, z: number, left: number) => { pr.u[L.Proj.on] = 1; pr.u[L.Proj.kind] = L.T_CLOUD; pr.f[L.Proj.t] = left; pr.f[L.Proj.x] = x; pr.f[L.Proj.y] = 0.07; pr.f[L.Proj.z] = z }
+  put(arena.sim, 0, -6, 0, 8); put(arena.sim, 2, -6, 0, -8); const danger = (at: number) => arena.mark(a, 0, 0, false, at)!.danger
+  expect(danger(10e3)).toBe(true); cloud(-6, 0, 5); expect(danger(20e3)).toBe(false); cloud(-6, 0, 0.5); expect(danger(30e3)).toBe(true)
+  // Along the wall: smoke on its other side is not in the way, smoke on this side is.
+  put(arena.sim, 0, -3, 0, 1.5); put(arena.sim, 2, 9, 0, 1.5); const along = (at: number) => !!arena.mark(a, -Math.PI / 2, 0, false, at)?.danger
+  expect(along(40e3)).toBe(true); cloud(0, -1.2, 5); expect(along(50e3)).toBe(true); cloud(0, 1.2, 5); expect(along(60e3)).toBe(false)
 })

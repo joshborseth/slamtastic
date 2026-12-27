@@ -2,7 +2,7 @@
 
 # Slamtastic
 
-A 4v4 military shooter that runs in the browser. Jetpacks, wall runs, slides, four modes, ranked play. Mouse and keyboard or controller.
+A 4v4 military shooter that runs in the browser. Boots on the ground, slide cancels, a class editor with ten points to spend, and ranked play at the centre. Mouse and keyboard or controller.
 
 The rules of the game (movement, guns, hits, modes) are written in [Blood](https://github.com/anomalyco/blood) and compiled to one small WebAssembly file. The server runs it to decide what happens. The page runs the same file to play your own moves at once, so both always agree.
 
@@ -10,9 +10,9 @@ The rules of the game (movement, guns, hits, modes) are written in [Blood](https
 
 | | | |
 |---|---|---|
-| ![Drydock](assets/drydock.jpg) | ![Foundry](assets/foundry.jpg) | ![Stormbreak in the storm](assets/night.jpg) |
+| ![Halden](assets/halden.jpg) | ![Medina](assets/medina.jpg) | ![Lowtown, a rainy night](assets/lowtown.jpg) |
 
-Three maps, each at two hours: **Stormbreak**, an island fort with a harbour and a wreck, **Drydock**, a working shipyard, and **Foundry**, a steelworks. Seven guns, five classes you build from them with sights, muzzles, grips and magazines, twenty camouflages, soldiers you put together yourself, killcams, medals, and a practice range with a timed course.
+Six maps, each at two hours: **Stormbreak**, an island fort with a harbour and a wreck, **Drydock**, a working shipyard, **Foundry**, a steelworks, **Medina**, an old desert town by the sea, **Halden**, a mountain station in deep snow, and **Lowtown**, a few streets under a railway in a big city, in the rain at night. Classes are built from ten points: guns, attachments, perks, equipment and wildcards. Twenty-eight camouflages, soldiers you put together yourself, killcams, medals, and a practice range with a timed course.
 
 ## Play it
 
@@ -32,18 +32,25 @@ To play with others, open the same address from another computer. Controllers, f
 | `HOST` | `0.0.0.0` | |
 | `PROXIES` | `1` | How many proxies stand in front of the server and add to `X-Forwarded-For`. `0` when players connect straight to it, or they could make up where they come from. The limits for each address (32 open connections, 25 tries to log in in ten minutes) go by it. Only believed when the connection comes from a private address. |
 | `SLAM_DB` | `data/slam.db` | Accounts, ratings and match history. `:memory:` forgets everything. |
+| `SLAM_FILMS` | `data/films` | Where the films of played matches lie. |
+| `SLAM_FILMS_MB` | `2000` | How much room they may take. The oldest go first. |
 
-One processor core holds about 50 full matches, 400 players, at 0.3 Mbit/s each. Matches live in memory: they end when the server stops, an unfinished ranked match changes nobody's rating, and open pages connect again by themselves. The database is one file, so run one server for each database.
+One processor core holds about 35 full matches, 280 players, at 8 KB/s each and 25 for whoever watches. Matches live in memory and are written down when the server stops, and every 15 seconds in case it cannot. If it is back within five minutes they go on where they stood, and open pages find their seats by themselves. A ranked match that cannot go on changes nobody's rating. The database is one file, so run one server for each database.
 
 ## Modes
 
-- **Team Deathmatch**: every enemy who goes down is a point. First to 50, or whoever is ahead after ten minutes.
-- **Lockdown**: hold the zone. It moves every minute.
-- **Fuse**: one life. Plant the bomb, or stop them.
-- **Dunk**: take the core through their ring. Two points if you fly through with it, one for a throw.
-- **Range**: alone, with steel targets, a drill, a timed course and every gun on a table.
+Ranked draws from the first four. A private series goes Hardpoint, Search and Destroy, Overload, Hardpoint, Search and Destroy:
 
-Guests can play quick and private matches at once. Ranked needs an account and has separate queues for mouse and controller. An account is a name and a password, no email: a recovery code, shown once at sign-up, sets a new password if the old one is lost.
+- **Hardpoint**: hold the hill. It moves every minute. First to 250.
+- **Search and Destroy**: one life a round. Plant the bomb, or stop them. First to six rounds.
+- **Control**: attack or defend two zones, with a shared number of lives. First to three rounds.
+- **Overload**: carry the core into their goal. First to eight.
+- **Team Deathmatch**: every enemy who goes down is a point. First to 50, or whoever is ahead after ten minutes.
+- **Range**: alone, with steel targets, aim drills, a trainer for slide cancels, a lap and a course against the clock, and every gun on a table. Every map can be walked alone, too.
+
+A private match can be a whole scrim. League rules in one press set a best of five in which captains ban and pick the maps. The host names both sides, leaves out guns and equipment they agreed on, and can pause, or go on from any score after a stop. Casters watch from seats of their own, on a delay if the host wants one, with everybody's health, guns and equipment on the screen, an overhead map and a free camera. Each side can have one coach, who looks through the eyes of its four players, live, and is told no more than that side knows. Every ranked and private match is kept as a film: watch it from any angle at any speed, jump from one of your deaths to the next, draw on it, and copy the numbers of the whole series.
+
+Guests can play quick and private matches at once. Ranked needs an account and has separate queues for mouse and controller, each with a rank of its own. A party is in the controller queue if everybody in it plays with a controller, and in the mouse queue if not. An account is a name and a password, no email: a recovery code, shown once at sign-up, sets a new password if the old one is lost.
 
 ## Where things are
 
@@ -69,7 +76,7 @@ bun run bake [map]       # after moving walls or lights in shared/maps
 
 `tools/build.ts` reads `BLOOD_CC` and `BLOOD_WASM_LD` if clang and wasm-ld are not where it looks.
 
-Five more tools help while changing things. `bun tools/crowd.ts 7 0 120` sends seven test players into Lockdown for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. `bun tools/spawns.ts 4 8` plays eight matches of Team Deathmatch on every map and says how often somebody was down again within three seconds of coming back: run it after moving a wall or a spawn. `bun tools/kits.ts 400 -1 all` lets every gun fight with every set of parts against the same gun as issued, to see that no set is the one right answer: run it after changing a gun. None of them is part of the game: there are no bots in it.
+More tools help while changing things. `bun tools/plays.ts` lets test players play every mode on every map for two minutes and writes a page and a heat map for each into `plays/`: who wins, where people fall, how long hills hold, what becomes of the sites, and which ways nobody takes. Run it after changing a map, a mode or a gun; `bun tools/plays.ts medina 1` looks at one map and one mode, with surer numbers. `bun tools/ladder.ts 300 30` plays a ranked month of 300 people through the real matchmaker and ladder. `bun tools/crowd.ts 7 0 120` sends seven test players into Hardpoint for two minutes, `bun tools/lag.ts 80 10` offers the game on port 5191 through a slow line, and `bun tools/line.ts` plays whole matches over lines of 20 to 150 ms and prints what that does to a fight. `bun tools/spawns.ts 4 8` plays eight matches of Team Deathmatch on every map and says how often somebody was down again within three seconds of coming back: run it after moving a wall or a spawn. `bun tools/kits.ts 400 -1 all` lets every gun fight with every set of parts against the same gun as issued, to see that no set is the one right answer: run it after changing a gun. `bun tools/marks.ts` lets hands of four skills do the aim drills of the Range, to see what the medals ask for, and `bun tools/lineups.ts` looks for the throws the game teaches on a map: run it after moving a wall. None of them is part of the game: there are no bots in it.
 
 ## Credits
 

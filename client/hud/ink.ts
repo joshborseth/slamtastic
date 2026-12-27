@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { Sheet, type FaceName, type Piece } from './sheet.ts'
 
-export const INK = 0xf4f1ea, WHITE = 0xffffff, SOFT = 0xc9d0d4, ALARM = 0xff4a33, FIGHT = 0xffb02e, HOT = 0xffe11a, NIGHT = 0x080c10, BLACK = 0
+export const INK = 0xf4f1ea, WHITE = 0xffffff, SOFT = 0xc9d0d4, ALARM = 0xff4a33, FIGHT = 0xffb02e, HOT = 0xffe11a, NIGHT = 0x080c10, /** Letters on something bright. */ DARK = 0x0b0f14, BLACK = 0
 /** The two sides, as the player chose them, and both a little lighter for names over the picture. `sides` in settings.ts has the choice. */
 export let OURS = 0x4db8ff, THEIRS = 0xff4a33, OUR_NAME = 0x9fdaff, THEIR_NAME = 0xff6652
 export function dye(ours: string, theirs: string) {
@@ -36,7 +36,11 @@ void main() {
   else if ( kind < 2.5 ) {
     // more: over which part of its width it melts away towards both ends. vMore.x: how bright its rim is.
     float k = box( vAt, vBox.xy ); if ( more > 0.0 ) { float x = vAt.x / vBox.x; k *= smoothstep( 0.0, more, min( x, 1.0 - x ) ); }
-    vec2 d = min( vAt, vBox.xy - vAt ); vec3 c = mix( vTint.rgb, vec3( 0.96, 0.95, 0.92 ), vMore.x * step( min( d.x, d.y ), 1.2 ) ); o = vec4( c * k, k );
+    // vMore.yz: how much is cut off its left and right side towards the bottom, or below zero towards the top.
+    float down = vAt.y / vBox.y; vec2 cut = mix( -vMore.yz * ( 1.0 - down ), vMore.yz * down, step( 0.0, vMore.yz ) ); if ( cut.x + cut.y > 0.0 ) k *= clamp( min( vAt.x - cut.x, vBox.x - cut.y - vAt.x ) + 0.5, 0.0, 1.0 );
+    vec2 d = min( vAt, vBox.xy - vAt ); float in_ = min( d.x, d.y ); vec3 c = mix( vTint.rgb, vec3( 0.96, 0.95, 0.92 ), vMore.x * step( in_, 1.2 ) );
+    // vMore.w: how thick its line is, and behind the point how solid the rest.
+    if ( vMore.w > 0.0 ) k *= mix( fract( vMore.w ), 1.0, clamp( floor( vMore.w ) - in_ + 0.5, 0.0, 1.0 ) ); o = vec4( c * k, k );
   }
   else if ( kind < 3.5 ) {
     // An arc: from r0 to r1, about an angle, half as wide as it says. more: how soft its edge is in pixels, below zero it also fades outwards, like the cone of a lamp.
@@ -48,7 +52,9 @@ void main() {
   else if ( kind < 4.5 ) {
     // The place from above, turned with the player, on a dark ground with two corners cut off.
     vec2 d = min( vAt, vBox.xy - vAt ), p = vAt - uMid.xy; float cut = min( vBox.x - vAt.x + vAt.y, vAt.x + vBox.y - vAt.y ) - uCut, k = clamp( min( min( d.x, d.y ), cut * 0.7071 ) + 0.5, 0.0, 1.0 );
-    vec2 uv = ( vec2( p.x * uTurn.x + p.y * uTurn.y, p.y * uTurn.x - p.x * uTurn.y ) * uTurn.z + uMid.zw ) / uPlanSize, on = step( vec2( 0.0 ), uv ) * step( uv, vec2( 1.0 ) ); vec4 t = textureLod( uPlan, uv, 0.0 ) * on.x * on.y;
+    vec2 uv = ( vec2( p.x * uTurn.x + p.y * uTurn.y, p.y * uTurn.x - p.x * uTurn.y ) * uTurn.z + uMid.zw ) / uPlanSize, on = step( vec2( 0.0 ), uv ) * step( uv, vec2( 1.0 ) ), s = uTurn.z / uPlanSize;
+    // Four looks for each pixel, because the plan is finer than the small map.
+    vec4 t = ( textureLod( uPlan, uv + s * vec2( 0.125, 0.375 ), 0.0 ) + textureLod( uPlan, uv + s * vec2( -0.375, 0.125 ), 0.0 ) + textureLod( uPlan, uv + s * vec2( 0.375, -0.125 ), 0.0 ) + textureLod( uPlan, uv - s * vec2( 0.125, 0.375 ), 0.0 ) ) * 0.25 * on.x * on.y;
     o = ( vec4( vTint.rgb, 1.0 ) * more * ( 1.0 - t.a ) + t ) * k;
   }
   else { float r = length( vAt - vBox.xy * 0.5 ) / vBox.y, k = mix( smoothstep( 0.385, 0.404, r ) * 0.5, 1.0, smoothstep( 0.404, 0.425, r ) ); o = vec4( vec3( 0.008, 0.012, 0.012 ) * k, k ); }
@@ -60,6 +66,8 @@ export class Ink {
   sheet: Sheet | null = null
   /** The canvas in pixels, one step of the HUD in pixels, and how thick the thinnest line is. */
   W = 1; H = 1; E = 16; px = 1
+  /** How far things stay away from the sides, and from the upper and lower edge. On very wide screens the sides come closer together. */
+  X = 0; Y = 0
   /** Everything drawn after this is set gets that much fainter. */
   fade = 1
   private all = new Float32Array(MANY * WORDS); private n = 0; private k = 1; private clip = 0
@@ -71,9 +79,11 @@ export class Ink {
     this.mesh = new THREE.Mesh(this.shape, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }))
     this.mesh.frustumCulled = false; this.scene.add(this.mesh)
   }
-  /** Begins a new frame on a canvas of that size. `em` is one step of the HUD in pixels. */
-  begin(w: number, h: number, em: number) { this.n = 0; this.W = w; this.H = h; this.E = em; this.px = Math.max(1, Math.round(em / 13)); this.k = this.sheet ? em / this.sheet.em : 1; this.fade = 1; this.clip = 0 }
+  /** Begins a new frame on a canvas of that size, and forgets the plan of the one before: a map that is over has let go of its own, and drawn once more it would be on the card for good. `em` is one step of the HUD in pixels, `edge` how much more room the player wants around it, as a part of the height. */
+  begin(w: number, h: number, em: number, edge = 0) { this.X = Math.round(Math.max(0.017 * w, (w - 2 * h) / 2) + edge * h); this.Y = Math.round((0.02 + edge) * h); this.n = 0; this.W = w; this.H = h; this.E = em; this.px = Math.max(1, Math.round(em / 13)); this.k = this.sheet ? em / this.sheet.em : 1; this.fade = 1; this.clip = 0; this.uniforms.uPlan.value = null }
   get many() { return this.n }
+  /** From now on everything is so much smaller, for what would not fit else. 1 / k takes it back. */
+  shrink(k: number) { this.E *= k; this.k *= k }
 
   private put(x: number, y: number, ax: number, ay: number, bx: number, by: number, kind: number, more: number, u0: number, v0: number, u1: number, v1: number, c: number, a: number) {
     if (this.n >= MANY || a * this.fade < 0.004) return
@@ -83,6 +93,10 @@ export class Ink {
   }
   /** A filled box, from its upper left corner. `lean` is how far it leans to the right for each pixel of height, `melt` over which part of its width both ends melt away. */
   slab(x: number, y: number, w: number, h: number, c: number, a = 1, lean = 0, rim = 0, melt = 0) { if (w > 0) this.put(x + (lean * h) / 2, y, w, 0, -lean * h, h, KIND.slab, melt, rim, 0, 0, 0, c, a) }
+  /** A box whose two sides lean by themselves: so much is cut off the left and the right one towards the bottom, or below zero towards the top. */
+  plate(x: number, y: number, w: number, h: number, c: number, a = 1, left = LEAN * h, right = LEAN * h) { if (w > 0) this.put(x, y, w, 0, 0, h, KIND.slab, 0, 0, left, right, 0, c, a) }
+  /** A box about its middle, turned clockwise, `hw` and `hd` half as wide and as high as it is. With `thick` it has a line of so many pixels, and `fill` says how solid the rest is. */
+  quad(x: number, y: number, hw: number, hd: number, turn: number, c: number, a = 1, fill = 1, thick = 0) { const cos = Math.cos(turn), sin = Math.sin(turn); this.put(x - hw * cos + hd * sin, y - hw * sin - hd * cos, 2 * hw * cos, 2 * hw * sin, -2 * hd * sin, 2 * hd * cos, KIND.slab, 0, 0, 0, 0, thick && thick + Math.min(0.99, fill), c, a) }
   /** A straight line of some thickness. */
   line(x0: number, y0: number, x1: number, y1: number, thick: number, c: number, a = 1) { const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * thick, ny = (dx / l) * thick; this.put(x0 - nx / 2, y0 - ny / 2, dx, dy, nx, ny, KIND.slab, 0, 0, 0, 0, 0, c, a) }
   /** Part of a ring about a place. Angles go clockwise from the right. With `slim` it runs out thinly to both sides. */
@@ -125,6 +139,8 @@ export class Ink {
   /** What is drawn from now on ends at the edges of the plan, or no longer does. */
   within(on: boolean) { this.clip = on ? 16 : 0 }
 
+  /** Draws once what nobody can see, so the card has its program ready before the first fight. */
+  warm(r: THREE.WebGLRenderer) { this.begin(1, 1, 1); this.slab(0, 0, 1, 1, BLACK, 0.005); this.draw(r); this.n = 0 }
   /** Everything goes to the screen, over what is there. */
   draw(r: THREE.WebGLRenderer) {
     const s = this.uniforms, sheet = this.sheet; if (!this.n || !sheet) return

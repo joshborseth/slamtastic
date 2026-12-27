@@ -21,7 +21,7 @@ Bun.listen<End>({
   socket: {
     open(a) {
       const e: End = (a.data = { trip: TRIPS[made++ % TRIPS.length], up: way(null), down: way(a), dark: false }); ends.add(e)
-      void Bun.connect<End>({ hostname: '127.0.0.1', port: TO, socket: { open(b) { b.data = e; e.up.to = b }, data(_, d) { later(e, e.down, d) }, close() { e.down.over = true }, drain() { flush(e.up) }, error() {} } })
+      void Bun.connect<End>({ hostname: '127.0.0.1', port: TO, socket: { open(b) { b.data = e; e.up.to = b }, data(_, d) { later(e, e.down, d) }, close() { e.down.over = true }, drain() { flush(e.up) }, error() {} } }).catch(() => a.end()) // Nobody there: say so, as a real server's machine would.
     },
     data(a, d) { later(a.data, a.data.up, d) }, close(a) { a.data.up.over = true; if (a.data.dark) a.data.up.to?.end(); setTimeout(() => ends.delete(a.data), 5000) }, drain(a) { flush(a.data.down) }, error() {},
   },

@@ -26,7 +26,8 @@ export class Player {
     if (c.currentTime < end) {
       this.pending++
       let buffer: AudioBuffer | null = null
-      try { buffer = await what.piece(i % what.many).catch(() => null) } finally { this.pending-- }
+      // A piece that cannot be unpacked is a silence as long as it, or this would ask for one after the other without a pause.
+      try { buffer = await what.piece(i % what.many).catch(() => null); if (!buffer) await new Promise(r => setTimeout(r, Math.max(0, end - c.currentTime) * 1000)) } finally { this.pending-- }
       const now = c.currentTime + 0.005
       if (this.off) { this.finish(); return }
       if (buffer && now < end) {

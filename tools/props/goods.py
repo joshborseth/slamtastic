@@ -150,11 +150,11 @@ def leafnet(size=512):
 
 @made
 def camo(P, rnd):
-    """A camouflage net over five poles: 6 by 5, 2.7 high. Dappled shade below."""
-    P.skins = dict(net=dict(picture=leafnet(), rough=.95, holes=True)); poles = [(-2.4, 2.45, -1.9), (2.4, 2.6, -1.9), (-2.4, 2.5, 1.9), (2.4, 2.35, 1.9), (0, 3.1, 0)]; xs, zs = np.linspace(-3.3, 3.3, 23), np.linspace(2.8, -2.8, 19)
+    """A camouflage net over five poles: 6 by 5, 3 high. Dappled shade below. Its edge stays above heads: one shoots through it, so it must not hide who stands behind it, nor cover the eyes of who walks out."""
+    P.skins = dict(net=dict(picture=leafnet(), rough=.95, holes=True)); poles = [(-2.4, 2.72, -1.9), (2.4, 2.8, -1.9), (-2.4, 2.75, 1.9), (2.4, 2.68, 1.9), (0, 3.25, 0)]; xs, zs = np.linspace(-3.3, 3.3, 23), np.linspace(2.8, -2.8, 19)
     def high(x, z):
         w = [1 / (.12 + (x - px) ** 2 + (z - pz) ** 2) for px, _, pz in poles]; y = sum(a * p[1] for a, p in zip(w, poles)) / sum(w); near = min(math.hypot(x - p[0], z - p[2]) for p in poles); out = max(0, abs(x) - 2.4) + max(0, abs(z) - 1.9)
-        return y - .16 * min(1, near) ** 1.2 - out * .62 + .05 * float(noise(vec(x * 1.7, 0, z * 1.7)))
+        return y - .16 * min(1, near) ** 1.2 - out * .13 + .05 * float(noise(vec(x * 1.7, 0, z * 1.7)))
     g = np.array([[(x, high(x, z), z) for x in xs] for z in zs]); uv = np.array([[(x / 1.3, z / 1.3) for x in xs] for z in zs]); sheet(P, 'net', g, uv)
     P.skins['pole'] = dict(picture=png(Image.new('RGB', (8, 8), (96, 92, 78))), rough=.8)
     for x, y, z in poles[:4]: tube(P, 'pole', [(x, -.2, z), (x, y + .08, z)], .03, (1, 1, 1), 6)

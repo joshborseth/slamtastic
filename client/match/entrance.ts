@@ -3,7 +3,6 @@ import * as THREE from 'three'
 import * as L from '../../shared/layout.ts'
 import type { Game } from '../game.ts'
 import { settings } from '../settings.ts'
-import { breath } from '../gfx/breath.ts'
 import type { Scene } from './director.ts'
 import { between, clutter, within, type Box } from './filled.ts'
 import { clamp, ease, floats, mix, UP, V } from './util.ts'
@@ -11,14 +10,15 @@ import { clamp, ease, floats, mix, UP, V } from './util.ts'
 const P = L.Player, M = L.Match, SWING = 0.95, FRONTS = [0, 0.4, -0.4, 0.8, -0.8, 1.25, -1.25, 1.7, -1.7], TURNS = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2], SIDES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]].map(([x, y, z]) => new V(x, y, z)), none = new V(), down = new V(0, -1, 0), t1 = new V(), t2 = new V(), aim = new V(), m = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion()
 /** Which way to come in: from where to our soldier's face, which side to go round, and the flight over the map before that. */
 type Way = { side: number; front: number; from: V; path: THREE.CatmullRomCurve3 | null }
-/** The way that was looked for behind the loading screen, and where our soldier stood then. */
-let known: { g: Game; feet: V; way: Way } | null = null
-/** Looks for the first way in ahead of time, in pieces: it takes longer than a few frames. */
-export async function wayAhead(g: Game) {
+/** The way that was looked for behind the loading screen, and where our soldier stood then. A match that is let go of takes it along. */
+const known = new WeakMap<Game, { feet: V; near: Way; way: Way | null }>()
+/** Looks for the first way in ahead of time, in pieces: it takes longer than a few frames. The short one, for after the sides were shown, comes first. */
+export function* wayAhead(g: Game) {
   const f = g.rules.own.f, feet = new V(f[P.x], f[P.y], f[P.z]), all = seek(g, true, feet, f[P.yaw])
-  for (;;) { await breath(); const { done, value } = all.next(); if (done) { known = { g, feet, way: value }; return } }
+  for (;;) { yield; const { done, value } = all.next(); if (done) { known.get(g)!.way = value; return } if (value) known.set(g, { feet, near: value, way: null }) }
 }
-function* seek(g: Game, far: boolean, feet: V, yaw: number): Generator<void, Way> {
+/** Hands the short way over as soon as it is found, then goes on after each piece of the long one. */
+function* seek(g: Game, far: boolean, feet: V, yaw: number): Generator<Way | undefined, Way> {
   const [x0, z0, x1, z1] = g.map.bounds, mid = new V((x0 + x1) / 2, 0, (z0 + z1) / 2)
   const chest = new V().copy(feet).setY(feet.y + 1.35), big = ([a, b]: Box) => Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.35
   const things = clutter(g.map, true).filter(b => big(b) && !within(b, chest, 0.3)), near = things.filter(b => within(b, chest, 5))
@@ -29,7 +29,7 @@ function* seek(g: Game, far: boolean, feet: V, yaw: number): Generator<void, Way
   const stand = (a: number, r: number, h: number) => new V(feet.x - Math.sin(yaw + a) * r, feet.y + h, feet.z - Math.cos(yaw + a) * r)
   const found: Way = { side, front: fronts[0].a, from: stand(fronts[0].a, Math.max(1.4, fronts[0].r), 1.6), path: null }
   if (!far) return found
-  yield
+  yield { ...found }
   // From beyond the middle of the map, then down whichever way keeps our soldier in sight and touches nothing.
   const start = mid.clone().addScaledVector(t2.copy(mid).sub(feet).setY(0), 0.6)
   const top = (at: V) => { let high = -9; for (const [x, z] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) high = Math.max(high, 50 - g.cast(t1.set(at.x + x, 50, at.z + z), down, 60, none)); return high }
@@ -64,15 +64,16 @@ export class Entrance implements Scene {
   readonly plain = true
   private time = 0; private glide: number; private path: THREE.CatmullRomCurve3 | null = null; private from = new V(); private side = 1; private over = false
   private feet = new V(); private yaw = 0; private front = 0; private set = false
-  constructor(private g: Game, private far: boolean) {
+  /** `told` is for when the sides have been shown: nothing is written over it then. */
+  constructor(private g: Game, private far: boolean, told = false) {
     // The last second and a half before the start belongs to the player.
     const left = floats(g.last!.match)[M.phase_t]
     this.glide = Math.max(0.5, left - SWING - 1.35)
-    g.cine.open('entrance'); g.view.cut = true; g.view.look.dark = 1
+    if (!told) g.cine.open('entrance'); g.view.cut = true; g.view.look.dark = 1
   }
   private plan() {
     const f = this.g.rules.own.f; this.feet.set(f[P.x], f[P.y], f[P.z]); this.yaw = f[P.yaw]
-    if (this.far && known?.g === this.g && known.feet.distanceTo(this.feet) < 0.3) { Object.assign(this, known.way); known = null; return }
+    const k = known.get(this.g), way = this.far ? k?.way : k?.near; if (way && k!.feet.distanceTo(this.feet) < 0.3) { Object.assign(this, way); return }
     for (const all = seek(this.g, this.far, this.feet, this.yaw); ;) { const { done, value } = all.next(); if (done) { Object.assign(this, value); return } }
   }
   /** A place around our soldier: 0 is where the glide ended, 1 right behind. */
@@ -83,7 +84,7 @@ export class Entrance implements Scene {
     if (!this.set) { this.set = true; this.plan() }
     this.time += dt
     if (this.over || !g.alive) return false
-    const t = this.time, u = clamp(t / this.glide), k = clamp((t - this.glide) / SWING), eye = t2.set(f[P.x], f[P.y] + f[P.height] - 0.14, f[P.z])
+    const t = this.time, u = clamp(t / this.glide), k = clamp((t - this.glide) / SWING), eye = t2.set(f[P.x], f[P.y] + f[P.height] - L.EYE, f[P.z])
     // Mates standing close by are part of the picture.
     aim.copy(this.feet).setY(this.feet.y + 1.3); let n = 1; for (const o of g.people.mates()) if (o.at.distanceTo(this.feet) < 9) { aim.x += o.at.x; aim.z += o.at.z; aim.x -= this.feet.x; aim.z -= this.feet.z; n++ }
     aim.x = this.feet.x + (aim.x - this.feet.x) / n * 0.6; aim.z = this.feet.z + (aim.z - this.feet.z) / n * 0.6

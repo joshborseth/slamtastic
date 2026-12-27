@@ -1,58 +1,69 @@
 /// What each gun does. Damage falls from `near` to `far` between the two ranges.
 namespace slam
 
-pub const GUNS: u32 = 7
+pub const GUNS: u32 = 9
 pub const SIDEARM: u32 = 4
 
 /// `raise` is how long it takes to bring it up, `out` from a run to the first shot. With `each` a reload puts in one round at a time and `reload` is for one.
 /// `pellets` leave at once and share the spread. `calm` is what is left of the kick once the gun has settled into a burst, and `drift` the side it
-/// wanders to first by then: 1 left, -1 right. `move_by` is how fast one walks with it, `aim_by` what is left of that while aiming.
+/// wanders to first by then: 1 left, -1 right. `lean` is how much of that it never comes back from, and `wave` how quickly it swings: every gun has a way of its own that can be learned. `move_by` is how fast one walks with it, `aim_by` what is left of that while aiming.
 /// `seat` is the part of a reload after which the rounds are in. What comes then can be cut short.
+/// `pierce` is how many metres of something soft a bullet gets through: boards, sheet metal, cloth, glass. Twice as strong is also twice as much left of it behind a body.
 @repr(C) @derive(Copy)
 pub struct Gun {
     near: f32, far: f32, range_a: f32, range_b: f32, head: f32, legs: f32
     gap: f32, mag: u32, reload: f32, ads: f32, hip: f32, aimed: f32
-    kick_p: f32, kick_y: f32, auto: u32, move_by: f32, out: f32, zoom: f32, raise: f32, each: u32, pellets: u32, calm: f32, drift: f32, aim_by: f32, seat: f32
+    kick_p: f32, kick_y: f32, auto: u32, move_by: f32, out: f32, zoom: f32, raise: f32, each: u32, pellets: u32, calm: f32, drift: f32, lean: f32, wave: f32, aim_by: f32, seat: f32, pierce: f32
 }
 
 /// The gun as it is issued. Whoever asks for what a player holds asks `Player.gun`.
 pub fn gun(id: u32) -> Gun {
     match id {
-        // Ripsaw: the assault rifle. Five to the body, holds its own everywhere.
-        0 => Gun { near: 24.0, far: 19.0, range_a: 22.0, range_b: 38.0, head: 1.4, legs: 0.9
-            gap: 0.0833, mag: 32, reload: 1.9, ads: 0.23, hip: 0.046, aimed: 0.0012
-            kick_p: 0.0092, kick_y: 0.0066, auto: 1, move_by: 1.0, out: 0.17, zoom: 1.3
-            raise: 0.42, each: 0, pellets: 1, calm: 0.85, drift: -1.0, aim_by: 0.58, seat: 0.69 }
+        // Ripsaw: the anchor's rifle. Five to the body as far as anybody shoots, and the steadiest of the automatic ones out there.
+        0 => Gun { near: 24.0, far: 19.0, range_a: 26.0, range_b: 42.0, head: 1.3, legs: 0.9
+            gap: 0.08, mag: 32, reload: 1.9, ads: 0.24, hip: 0.046, aimed: 0.0012
+            kick_p: 0.005, kick_y: 0.0038, auto: 1, move_by: 1.0, out: 0.175, zoom: 1.3
+            raise: 0.42, each: 0, pellets: 1, calm: 0.7, drift: -1.0, lean: 0.0, wave: 0.3, aim_by: 0.58, seat: 0.69, pierce: 0.25 }
         // Hornet: the submachine gun. Fast hands, best from the hip, fades past a room.
-        1 => Gun { near: 22.0, far: 13.0, range_a: 9.5, range_b: 19.5, head: 1.3, legs: 0.9
-            gap: 0.0667, mag: 36, reload: 1.6, ads: 0.18, hip: 0.03, aimed: 0.0022
-            kick_p: 0.0072, kick_y: 0.0066, auto: 1, move_by: 1.07, out: 0.12, zoom: 1.2
-            raise: 0.38, each: 0, pellets: 1, calm: 0.85, drift: 1.0, aim_by: 0.78, seat: 0.74 }
-        // Verdict: the bolt-action. One shot above the knees, but slow to come up.
+        1 => Gun { near: 22.0, far: 13.0, range_a: 10.5, range_b: 21.0, head: 1.36, legs: 0.9
+            gap: 0.068, mag: 36, reload: 1.6, ads: 0.175, hip: 0.029, aimed: 0.0022
+            kick_p: 0.0051, kick_y: 0.0048, auto: 1, move_by: 1.07, out: 0.115, zoom: 1.2
+            raise: 0.38, each: 0, pellets: 1, calm: 0.7, drift: 1.0, lean: 0.18, wave: 0.42, aim_by: 0.8, seat: 0.74, pierce: 0.12 }
+        // Verdict: the bolt-action. One shot above the waist, but slow to come up.
         2 => Gun { near: 105.0, far: 105.0, range_a: 90.0, range_b: 120.0, head: 1.5, legs: 0.72
-            gap: 1.15, mag: 5, reload: 2.6, ads: 0.5, hip: 0.13, aimed: 0.0
-            kick_p: 0.05, kick_y: 0.012, auto: 0, move_by: 0.95, out: 0.22, zoom: 4.2
-            raise: 0.46, each: 0, pellets: 1, calm: 0.72, drift: -1.0, aim_by: 0.42, seat: 0.74 }
-        // Anvil: the marksman rifle. Two hits anywhere across a street, for whoever can place them.
+            gap: 1.15, mag: 5, reload: 2.6, ads: 0.54, hip: 0.13, aimed: 0.0
+            kick_p: 0.05, kick_y: 0.012, auto: 0, move_by: 0.95, out: 0.23, zoom: 4.2
+            raise: 0.46, each: 0, pellets: 1, calm: 0.72, drift: -1.0, lean: 0.0, wave: 0.32, aim_by: 0.42, seat: 0.74, pierce: 0.45 }
+        // Anvil: the marksman rifle. Two hits across a street, for whoever can place them.
         3 => Gun { near: 52.0, far: 42.0, range_a: 42.0, range_b: 65.0, head: 1.6, legs: 0.97
-            gap: 0.23, mag: 12, reload: 2.1, ads: 0.3, hip: 0.075, aimed: 0.0004
-            kick_p: 0.015, kick_y: 0.009, auto: 0, move_by: 0.98, out: 0.19, zoom: 1.9
-            raise: 0.42, each: 0, pellets: 1, calm: 0.72, drift: 1.0, aim_by: 0.52, seat: 0.78 }
+            gap: 0.285, mag: 12, reload: 2.1, ads: 0.32, hip: 0.12, aimed: 0.0004
+            kick_p: 0.016, kick_y: 0.009, auto: 0, move_by: 0.98, out: 0.21, zoom: 1.9
+            raise: 0.42, each: 0, pellets: 1, calm: 0.72, drift: 1.0, lean: 0.0, wave: 0.32, aim_by: 0.5, seat: 0.78, pierce: 0.36 }
+        // Kestrel: the light rifle, for whoever does a little of everything. Quicker on its feet and to the trigger than the Ripsaw, livelier in the hand, and done sooner with distance.
+        7 => Gun { near: 23.0, far: 16.0, range_a: 15.0, range_b: 29.0, head: 1.36, legs: 0.9
+            gap: 0.074, mag: 30, reload: 1.75, ads: 0.205, hip: 0.04, aimed: 0.0015
+            kick_p: 0.006, kick_y: 0.0064, auto: 1, move_by: 1.03, out: 0.145, zoom: 1.25
+            raise: 0.4, each: 0, pellets: 1, calm: 0.7, drift: 1.0, lean: 0.1, wave: 0.52, aim_by: 0.67, seat: 0.7, pierce: 0.2 }
+        // Stiletto: the submachine gun for hallways. A little behind the Hornet in a room, well ahead of it two rooms on, and easy to hold.
+        8 => Gun { near: 22.0, far: 15.0, range_a: 16.5, range_b: 30.0, head: 1.36, legs: 0.9
+            gap: 0.0725, mag: 34, reload: 1.7, ads: 0.188, hip: 0.034, aimed: 0.0016
+            kick_p: 0.0045, kick_y: 0.0036, auto: 1, move_by: 1.055, out: 0.125, zoom: 1.25
+            raise: 0.38, each: 0, pellets: 1, calm: 0.7, drift: -1.0, lean: 0.1, wave: 0.34, aim_by: 0.75, seat: 0.72, pierce: 0.14 }
         // Breaker: the pump shotgun. One shell up to six or seven metres if most of it lands, two across a room, then hardly anything.
         5 => Gun { near: 17.0, far: 5.0, range_a: 7.5, range_b: 13.5, head: 1.25, legs: 0.9
             gap: 0.7, mag: 6, reload: 0.46, ads: 0.22, hip: 0.02, aimed: 0.032
             kick_p: 0.05, kick_y: 0.014, auto: 0, move_by: 1.04, out: 0.13, zoom: 1.12
-            raise: 0.44, each: 1, pellets: 8, calm: 0.72, drift: -1.0, aim_by: 0.78, seat: 1.0 }
+            raise: 0.44, each: 1, pellets: 8, calm: 0.72, drift: -1.0, lean: 0.0, wave: 0.32, aim_by: 0.78, seat: 1.0, pierce: 0.0 }
         // Mauler: the light machine gun. Slow to do anything but shoot, and steady once it does.
-        6 => Gun { near: 24.0, far: 20.0, range_a: 32.0, range_b: 60.0, head: 1.35, legs: 0.9
-            gap: 0.0857, mag: 75, reload: 4.1, ads: 0.36, hip: 0.062, aimed: 0.0014
-            kick_p: 0.0125, kick_y: 0.0075, auto: 1, move_by: 0.88, out: 0.27, zoom: 1.45
-            raise: 0.75, each: 0, pellets: 1, calm: 0.7, drift: 1.0, aim_by: 0.42, seat: 0.7 }
-        // Sidekick: the pistol everyone carries. Quicker to draw than anything is to load.
+        6 => Gun { near: 24.0, far: 20.0, range_a: 32.0, range_b: 60.0, head: 1.3, legs: 0.9
+            gap: 0.09, mag: 60, reload: 4.3, ads: 0.4, hip: 0.066, aimed: 0.0016
+            kick_p: 0.0088, kick_y: 0.0046, auto: 1, move_by: 0.86, out: 0.3, zoom: 1.45
+            raise: 0.8, each: 0, pellets: 1, calm: 0.45, drift: 1.0, lean: 0.15, wave: 0.24, aim_by: 0.38, seat: 0.7, pierce: 0.34 }
+        // Sidekick: the pistol. Quicker to draw than anything is to load.
         _ => Gun { near: 30.0, far: 18.0, range_a: 12.0, range_b: 26.0, head: 1.4, legs: 0.9
             gap: 0.14, mag: 12, reload: 1.25, ads: 0.12, hip: 0.028, aimed: 0.0018
             kick_p: 0.016, kick_y: 0.006, auto: 0, move_by: 1.08, out: 0.1, zoom: 1.15
-            raise: 0.25, each: 0, pellets: 1, calm: 0.72, drift: -1.0, aim_by: 0.84, seat: 0.65 }
+            raise: 0.25, each: 0, pellets: 1, calm: 0.72, drift: -1.0, lean: 0.0, wave: 0.32, aim_by: 0.84, seat: 0.65, pierce: 0.1 }
     }
 }
 
@@ -64,17 +75,17 @@ fn sure(mut g: Gun, far: f32) {
 }
 
 /// The gun with the parts of `kit` on it: four bits each for the sight, the muzzle, the grip and the magazine, 0 as issued.
-/// Every part gives something and takes something. What fits on which gun is in shared/kits.ts, and the server sees to it.
+/// Every part costs a point of ten, so what it gives is worth a little more than what it takes, and none is so good that everybody has it. What fits on which gun is in shared/kits.ts, and the server sees to it.
 pub fn fit(id: u32, kit: u32) -> Gun {
     let g = gun(id)
-    if kit == 0 || id == SIDEARM { return g }
+    if kit == 0 { return g }
     let long = id == 2
     let blast = g.pellets > 1
     match kit & 15 {
         // Reflex: up at once, and hardly any closer than the bare eye. The Verdict loses its long shot with it, by what the bullet does and never by luck: it goes where the sight points.
         1 => {
-            g.ads *= if long { 0.87 } else { 0.82 }
-            g.zoom = if long { 1.25 } else { 1.0 + (g.zoom - 1.0) * 0.6 }
+            g.ads *= if long { 0.87 } else { 0.8 }
+            g.zoom = if long { 1.25 } else { 1.0 + (g.zoom - 1.0) * 0.75 }
             if long { sure(mut g, 20.0) }
         }
         // Holo: a little closer and a little slower. On the Verdict the short scope: half the view, and up sooner.
@@ -95,7 +106,7 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         // Suppressor: nobody sees the shot on the radar, and it does not carry as far. For a blast a metre is a lot.
         1 => {
             if long { sure(mut g, std.f32.min(g.range_a * 0.7, 40.0)) } else {
-                let less: f32 = if blast { 0.92 } else { 0.85 }
+                let less: f32 = if blast { 0.94 } else { 0.9 }
                 g.range_a *= less
                 g.range_b *= less
                 g.far *= 0.97
@@ -103,15 +114,14 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         }
         // Compensator: climbs less, wanders more.
         2 => {
-            g.kick_p *= 0.6
-            g.kick_y *= 1.3
+            g.kick_p *= 0.75
+            g.kick_y *= 1.12
         }
-        // Long barrel: carries farther, comes up slower.
+        // Long barrel: carries farther, comes up slower. Out where a gun is weak it stays as weak: no part turns one into a gun without a distance it is bad at.
         3 => {
             let more: f32 = if id == 1 || blast { 1.12 } else { 1.2 }
             g.range_a *= more
             g.range_b *= more
-            if id != 1 { g.far += (g.near - g.far) * 0.25 }
             g.ads *= if id == 1 { 1.25 } else { 1.15 }
         }
         _ => {}
@@ -124,9 +134,9 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         }
         // Quickdraw: comes up faster, kicks more.
         2 => {
-            g.ads *= if long { 0.88 } else { 0.84 }
-            g.kick_p *= 1.18
-            g.kick_y *= 1.18
+            g.ads *= if long { 0.88 } else { 0.82 }
+            g.kick_p *= 1.1
+            g.kick_y *= 1.1
         }
         // Laser: tighter from the hip. The page shows its dot to everybody. The spread of a blast is mostly the shells' own, so there it takes nearly all of the rest.
         3 => g.hip *= if blast { 0.2 } else if long { 0.8 } else { 0.65 }
@@ -136,27 +146,43 @@ pub fn fit(id: u32, kit: u32) -> Gun {
         // Extended: more rounds, slower to change.
         1 => {
             g.mag = (g.mag * 14 + 5) / 10
-            g.reload *= 1.2
+            g.reload *= 1.1
         }
         // Fast: quicker to change, fewer rounds.
         2 => {
-            g.mag = (g.mag * 8 + 5) / 10
-            g.reload *= 0.72
+            g.mag = (g.mag * 85 + 50) / 100
+            g.reload *= 0.7
         }
-        // Light: quicker on the feet while aiming, fewer rounds.
+        // Light: quicker to the sight and on the feet behind it, fewer rounds.
         3 => {
-            g.mag = (g.mag * 7 + 5) / 10
-            g.aim_by = 1.0 - (1.0 - g.aim_by) * 0.45
+            g.mag = (g.mag * 85 + 50) / 100
+            g.ads *= 0.92
+            g.aim_by = 1.0 - (1.0 - g.aim_by) * 0.4
         }
         _ => {}
     }
     g
 }
 
-/// The gun in this player's hands, with everything that is on it.
-pub fn Player.gun(p: Player) -> Gun { if p.slot == 0 { fit(p.main, p.kit) } else { gun(SIDEARM) } }
-pub fn Player.gun_id(p: Player) -> u32 { if p.slot == 0 { p.main } else { SIDEARM } }
+/// What a perk does to a gun: the hands swap it faster, bring it up faster out of a run, or hold it steadier at the hip.
+pub fn suit(mut g: Gun, perks: u32) {
+    if perks & PK_HANDS != 0 {
+        g.raise *= 0.6
+        g.reload *= 0.88
+    }
+    if perks & PK_GUNG != 0 { g.out *= 0.6 }
+    if perks & PK_STEADY != 0 { g.hip *= 0.72 }
+}
+
+/// The gun in this player's hands, with everything that is on it and everything they know.
+pub fn Player.gun(p: Player) -> Gun {
+    let g = if p.slot == 0 { fit(p.main, p.kit) } else { fit(p.second, p.kit_b) }
+    suit(mut g, p.perks)
+    g
+}
+pub fn Player.gun_id(p: Player) -> u32 { if p.slot == 0 { p.main } else { p.second } }
 pub fn Player.ammo(p: Player) -> u32 { if p.slot == 0 { p.ammo_a } else { p.ammo_b } }
+pub fn Player.has(p: Player, perk: u32) -> bool { p.perks & perk != 0 }
 
 pub fn Player.set_ammo(mut p: Player, n: u32) {
     if p.slot == 0 { p.ammo_a = n } else { p.ammo_b = n }
@@ -167,13 +193,20 @@ pub fn damage_at(g: Gun, d: f32) -> f32 {
     g.near + (g.far - g.near) * k
 }
 
+/// What a gun that a slide or a jump has thrown off adds to its cone, in radians, and what it does to the cone from the hip.
+const OFF: f32 = 0.014
+const OFF_HIP: f32 = 0.7
+
+/// How wide the shots of this gun go right now, in radians: what the crosshair shows. The first shot of somebody who stands still with the sights up goes where they point.
+pub fn cone(p: Player, g: Gun) -> f32 {
+    g.hip * (1.0 - p.ads) * (1.0 + len2(p.vx, p.vz) * 0.05) * (1.0 + p.loose * OFF_HIP) + g.aimed + p.loose * OFF * p.ads
+}
+
 /// Where pellet `k` of a shot goes: the aim, the kick so far, and for shots from the hip a cone.
 /// One bullet goes anywhere in the circle the crosshair shows, more often near the middle. Several pellets make a ring around the middle one,
 /// turned a little differently each time, so a blast is never all luck.
 pub fn aim(p: Player, g: Gun, k: u32) -> (f32, f32, f32) {
-    // A rope carries the shooter along quietly.
-    let pace = if p.zip > 0 { 0.0 } else { len2(p.vx, p.vz) }
-    let wide = g.hip * (1.0 - p.ads) * (1.0 + pace * 0.05) + g.aimed
+    let wide = cone(p, g)
     let turn = dice(p.seq * 2 + 1) * 3.1415927
     let out = std.f32.abs(dice(p.seq * 2 + 77))
     if g.pellets > 1 {

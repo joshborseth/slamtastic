@@ -1,7 +1,7 @@
 /** What sticks to the lens: dust and wipes, blood, and rain. Painted once, in the helper. */
 export type Sheet = { d: Uint8Array<ArrayBuffer>; w: number; h: number }
-const sheet = (d: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>, w: number, h: number): Sheet => ({ d: new Uint8Array(d.buffer), w, h })
-const paper = (w: number, h: number) => new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!
+export const sheet = (d: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>, w: number, h: number): Sheet => ({ d: new Uint8Array(d.buffer), w, h })
+export const paper = (w: number, h: number) => new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!
 
 /** Specks and wiped streaks on the glass, seen only where bright light falls on it. */
 export function dirt() {

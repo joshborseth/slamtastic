@@ -6,8 +6,8 @@ import { FULL, Painter, pass, probeTargets } from '../gfx/passes.ts'
 import type { View } from '../gfx/view.ts'
 import type { World } from '../gfx/world.ts'
 
-/** What is on one picture. `live` ones move, the others are drawn once. `once` is a thing that several pictures share: each is drawn as soon as it is made. `bright` turns the lamps up for dark things. `gone` gives back what it took. */
-export type Subject = { thing: THREE.Object3D; eye: THREE.Vector3; at: THREE.Vector3; fov: number; bright?: number; live?: boolean; once?: boolean; gone?: () => void }
+/** What is on one picture. `live` ones move, the others are drawn once. `once` is a thing that several pictures share: each is drawn as soon as it is made. `bright` turns the lamps up for dark things. `size` is for pictures that are kept, whatever canvas they were made for. `done` is told when it has been drawn, and `gone` gives back what it took. */
+export type Subject = { thing: THREE.Object3D; eye: THREE.Vector3; at: THREE.Vector3; fov: number; bright?: number; live?: boolean; once?: boolean; size?: [number, number]; done?: () => void; gone?: () => void }
 type Tile = { canvas: HTMLCanvasElement; make: () => Promise<Subject>; ink: CanvasRenderingContext2D; subject: Subject | null; due: boolean; drawn?: () => void }
 /** How many are drawn in one frame, and how big one may get. */
 const AT_ONCE = 3, MOST = 320
@@ -30,8 +30,10 @@ export class Studio {
     const mine: Tile[] = (this.tiles = list.map(x => ({ ...x, ink: x.canvas.getContext('2d')!, subject: null, due: true })))
     // One after the other: the first ones are seen at once, and no frame has to make them all.
     for (const t of mine) {
-      const s = await t.make()
-      if (this.tiles !== mine) { s.gone?.(); return }
+      // One that cannot be made stays empty, and the rest still come.
+      const s = await t.make().catch(() => null)
+      if (this.tiles !== mine) { s?.gone?.(); return }
+      if (!s) { t.due = false; continue }
       s.thing.visible = false; this.group.add(s.thing); t.subject = s
       if (s.once) { await new Promise<void>(r => { t.drawn = r }); t.subject = null }
     }
@@ -54,11 +56,11 @@ export class Studio {
       if (!s || !(t.due || s.live)) continue
       const box = t.canvas.getBoundingClientRect(), frame = t.canvas.closest('.shelf')?.getBoundingClientRect()
       if (box.width < 4 || (!s.once && frame && (box.bottom < frame.top || box.top > frame.bottom))) continue
-      const sharp = Math.min(devicePixelRatio, 2), w = Math.min(MOST, screen.width, Math.round(box.width * sharp)), h = Math.min(MOST, screen.height, Math.round(box.height * sharp))
+      const sharp = Math.min(devicePixelRatio, 2), [w, h] = (s.size ?? [box.width * sharp, box.height * sharp]).map((n, i) => Math.min(MOST, i ? screen.height : screen.width, Math.round(n)))
       if (t.canvas.width !== w || t.canvas.height !== h) { t.canvas.width = w; t.canvas.height = h }
       this.shoot(s, w, h)
       t.ink.clearRect(0, 0, w, h); t.ink.drawImage(screen, 0, screen.height - h, w, h, 0, 0, w, h)
-      t.due = false; t.canvas.classList.add('done'); left--; t.drawn?.()
+      t.due = false; t.canvas.classList.add('done'); left--; s.done?.(); t.drawn?.()
     }
   }
   private shoot(s: Subject, w: number, h: number) {

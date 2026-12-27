@@ -1,15 +1,17 @@
 /** Everything that flashes, flies, burns, sprays and stays. The recipes are in gfx/fx. This is how the rest of the game asks for them. */
 import * as THREE from 'three'
-import { blood, failing, pool, vest } from './fx/bodies.ts'
-import { boom, explosion, trail } from './fx/blasts.ts'
+import * as L from '../../shared/layout.ts'
+import { blood, pool, vest } from './fx/bodies.ts'
+import { boom, explosion } from './fx/blasts.ts'
+import * as gear from './fx/gear.ts'
 import { impact } from './fx/impacts.ts'
-import { any, GLINT, Kit, RAYS, RING, rnd, SHARD, SOFT, STAR, type V } from './fx/kit.ts'
-import { boost, land, rush, scrape, slide, step, thrust, wade, zip } from './fx/moves.ts'
+import { any, GLINT, Kit, PUFF, RAYS, RING, rnd, SHARD, SOFT, STAR, type V } from './fx/kit.ts'
+import { land, rush, slid, slide, step, wade } from './fx/moves.ts'
 import { Barrel, eject, flash, near, tracer } from './fx/shots.ts'
 import type { Cast } from './soldier.ts'
 
 /** How hard each gun hits a wall, next to a rifle. */
-const POWER = [1, 0.75, 1.9, 1.35, 0.8, 0.45, 1.2], STILL = new THREE.Vector3()
+const POWER = [1, 0.75, 1.9, 1.35, 0.8, 0.45, 1.2, 0.95, 0.8], STILL = new THREE.Vector3()
 type RGB = { r: number; g: number; b: number }
 
 export class Effects {
@@ -42,14 +44,41 @@ export class Effects {
   // ---- People ----
   blood(at: V, way: V, much: number, head = false, last = false) { blood(this.kit, at, way, much, head, last) }
   vest(at: V, way: V, much: number, last = false) { vest(this.kit, at, way, much, last) }
-  /** The pack of somebody who fell `age` seconds ago, for this frame. */
-  failing(at: V, back: V, age: number, dt: number) { failing(this.kit, at, back, age, dt) }
   pool(at: V) { pool(this.kit, at) }
+
+  /** What a mouth lets out in the cold: `way` is where it looks. */
+  breath(at: V, way: V) { for (let i = 0; i < 3; i++) this.kit.smoke.add(at, way.x * (0.55 + i * 0.22), way.y * 0.5 + 0.06, way.z * (0.55 + i * 0.22), { life: 0.9 + i * 0.25, a: 0.05, b: 0.2 + i * 0.07, pic: PUFF[i & 1] + 8, many: 22, r: 0.82, g: 0.87, bl: 0.95, k: 0.2, drag: 2.2, windy: 0.5, wait: i * 0.13, soft: 0.1 }) }
+
+  // ---- Smoke that stands ----
+  /** One cloud, told in every frame in which it stands. `left` is how many seconds it still has. */
+  smoke(name: number, at: V, left: number) { this.kit.clouds.stand(name, at, left) }
+  /** How much of what is at `to` can be seen from `eye` through standing smoke, from 0 to 1. */
+  through(eye: V, to: V) { return this.kit.clouds.through(eye, to) }
+  /** 1 is smoke that hides everything, less is for films. */
+  set thin(k: number) { this.kit.clouds.thin = k }
+  /** The sun of the place, for its shadows on smoke. */
+  set sun(l: THREE.DirectionalLight | null) { this.kit.clouds.light = l }
 
   // ---- Blasts ----
   explosion(at: V, big = 1, mat = 'concrete') { explosion(this.kit, at, big, mat) }
   boom(at: V, mat = 'concrete') { boom(this.kit, at, mat) }
-  trail(from: V, to: V, age: number) { trail(this.kit, from, to, age) }
+
+  // ---- Equipment ----
+  /** What is thrown, in every frame: `kind` as the rules count them, and `age` the seconds it has been away. */
+  trail(kind: number, from: V, to: V, age: number) { gear.trail(this.kit, kind, from, to, age) }
+  stick(at: V) { gear.stick(this.kit, at) }
+  stun(at: V) { gear.stun(this.kit, at) }
+  /** Somebody who is stunned, in every frame. `h` is how tall they stand. */
+  dazed(at: V, h: number, dt: number) { gear.dazed(this.kit, at, h, dt) }
+  /** We look out of the eyes of somebody who is stunned. */
+  reels(dt: number) { gear.reels(this.kit, dt) }
+  /** A semtex clings to the eyes we look out of, in every frame. */
+  pinned(age: number) { this.clings = age }
+  private clings = -1
+  /** The can of smoke bursts. The cloud itself is `smoke`. */
+  hiss(at: V) { gear.burst(this.kit, at) }
+  stim(at: V) { gear.stim(this.kit, at) }
+
   /** A goal: light in the colours of a side. */
   burst(at: V, c: RGB, big = 1) {
     const k = this.kit, hue = { r: 0.4 + c.r * 8, g: 0.4 + c.g * 8, bl: 0.4 + c.b * 8 }; k.flares.add(at, c.r * 160 + 8, c.g * 160 + 8, c.b * 160 + 8, 18, 0.7); k.bend(at, true, big, 11 * big, 0.6, 1.6)
@@ -59,13 +88,11 @@ export class Effects {
   }
 
   // ---- Moving ----
-  thrust(at: V, back: V, team: RGB, dt: number, own = false) { thrust(this.kit, at, back, team, dt, own) }
-  boost(at: V, team: RGB) { boost(this.kit, at, team) }
   land(at: V, mat: string, hard: number) { land(this.kit, at, mat, hard) }
   step(at: V, mat: string, speed: number, wet = 0) { step(this.kit, at, mat, speed, wet); if (wet > 0.03) this.onWater?.(at, 0.16 + speed * 0.02) }
-  slide(at: V, go: V, mat: string, dt: number) { slide(this.kit, at, go, mat, dt) }
-  scrape(at: V, out: V, go: V, mat: string, dt: number) { scrape(this.kit, at, out, go, mat, dt) }
-  zip(at: V, go: V, dt: number) { zip(this.kit, at, go, dt) }
+  /** A slide begins, and every frame of it. `go` is how the body moves, `wet` how deep it is in water. */
+  slid(at: V, go: V, mat: string, wet = 0) { slid(this.kit, at, go, mat, wet); if (wet > 0.03) this.onWater?.(at, 0.6) }
+  slide(at: V, go: V, mat: string, dt: number, wet = 0) { slide(this.kit, at, go, mat, dt, wet); if (wet > 0.03 && Math.random() < dt * 20) this.onWater?.(at, 0.35) }
   /** Something meets the water: a foot is 0.3, a body 1. */
   wade(at: V, big: number) { wade(this.kit, at, big); this.onWater?.(at, big) }
   /** Air that rushes by, `much` from 0 to 1. */
@@ -76,11 +103,13 @@ export class Effects {
     const at = eye.clone().setY(eye.y - 0.5), up = new THREE.Vector3(0, 1, 0)
     this.shot(at, up, 0); this.tracer(at, eye.clone().setY(eye.y + 9), 2); this.explosion(at); this.impact(at, up, 'glass', up); this.blood(at, up, 60, true, true); this.wade(at, 1)
     for (const gun of [0, 1, 5]) this.shell(at, up, gun)
+    // A whole cloud of smoke: how it runs round corners is asked so often that the first one would be worked out much more slowly than any other.
+    for (let n = 1; n < 40; n++) { this.smoke(-1, at, L.SMOKE_TIME - n * 0.03); this.kit.clouds.update(0.03) }
     this.update(0.03); this.update(0.03)
   }
   /** After a jump in time nothing hangs in the air any more. What lies on walls and floors stays. */
   cut() { this.kit.cut() }
   clear() { this.kit.clear(); this.barrel = new Barrel() }
-  update(dt: number) { this.barrel.update(this.kit, dt); this.kit.update(dt) }
+  update(dt: number) { this.barrel.update(this.kit, dt); if (this.clings >= 0) gear.pinned(this.kit, this.clings); this.clings = -1; this.kit.update(dt) }
   dispose() { this.kit.dispose() }
 }

@@ -1,6 +1,6 @@
 /** Pictures the graphics card squeezes itself, sixteen pixels into sixteen bytes: a quarter of the room, nothing extra to download, no copy kept in the page. */
 import * as THREE from 'three'
-import { pixels, type Loose } from '../carrier.ts'
+import { loose, pixels, type Loose } from '../carrier.ts'
 import { spread } from './spread.ts'
 
 export const VERT = '#version 300 es\nvoid main() { gl_Position = vec4( vec2( gl_VertexID % 2, gl_VertexID / 2 ) * 4.0 - 1.0, 0.0, 1.0 ); }'
@@ -139,12 +139,10 @@ export function squeezes(gl: WebGL2RenderingContext): CompressMode {
   if (/swiftshader/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) return 'none'
   return gl.getExtension('EXT_texture_compression_bptc') && gl.getExtension('EXT_texture_compression_rgtc') ? 'bptc' : gl.getExtension('WEBGL_compressed_texture_etc') ? 'etc' : 'none'
 }
-type Pic = { url: string; kind: Kind; flip: boolean; repeat: boolean; whole: boolean; shown: THREE.ExternalTexture[]; on: WebGLTexture | null; at?: Promise<void> }
+type Pic = { url: string; kind: Kind; flip: boolean; repeat: boolean; whole: boolean; shown: THREE.ExternalTexture[]; on: WebGLTexture | null; at?: Promise<void>; /** Painted by the page itself, and gone once it is on the card. */ own?: Loose }
 const CLAMPED = 'vec4 texel( ivec2 p ) { return texelFetch( uTile, min( p, textureSize( uTile, uLevel ) - 1 ), uLevel ); }\n'
 /** Colour is averaged as light for the smaller sizes, then written down as the eye steps. */
 const SEEN = `${CLAMPED}vec4 read( ivec2 p ) { vec4 c = texel( p ); return vec4( mix( c.rgb * 12.92, 1.055 * pow( max( c.rgb, vec3( 0.0031308 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c.rgb ) ), c.a ); }\n`
-/** So many pixels go up in one step. */
-const BITE = 1 << 19
 /** One program that squeezes. The card builds it beside everything else. Asked whether it is done, it would hold the page until it is, so that comes last. */
 export async function build(gl: WebGL2RenderingContext, src: string) {
   const p = gl.createProgram()!, beside = gl.getExtension('KHR_parallel_shader_compile')
@@ -157,9 +155,12 @@ export async function build(gl: WebGL2RenderingContext, src: string) {
 const BPTC_SEEN = 0x8e8d, BPTC = 0x8e8c, RGTC2 = 0x8dbd
 const ETC2_SEEN = 0x9279, ETC2 = 0x9278, EAC_RG11 = 0x9272
 
+/** Blocks across in the largest pictures there are, 2048 wide. */
+const USUAL = 512
+
 class Press {
   private r: THREE.WebGLRenderer | null = null; private gl!: WebGL2RenderingContext; private mode: CompressMode = 'none'; private ways = 1
-  private programs = {} as Record<Kind, Promise<WebGLProgram>>; private bench: WebGLTexture | null = null; private room = 0; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
+  private programs = {} as Record<Kind, Promise<WebGLProgram>>; private bench: WebGLTexture | null = null; private room = [0, 0]; private frame!: WebGLFramebuffer; private pipe!: WebGLBuffer; private tray!: WebGLVertexArrayObject
   private ready!: () => void
   private started = new Promise<void>(r => { this.ready = r }); private pics = new Map<THREE.Texture, Pic>(); private pending = 0
 
@@ -178,14 +179,21 @@ class Press {
       const plain = `${CLAMPED}vec4 read( ivec2 p ) { return texel( p ); }\n`, [line, pair] = this.mode === 'etc' ? [ETC_LINE, ETC_PAIR] : [LINE, PAIR]
       this.programs = { colour: build(gl, SEEN + line), data: build(gl, plain + line), slope: build(gl, plain + pair) }
     }
-    this.bench = null; this.room = 0; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!
+    this.bench = null; this.room = [0, 0]; this.frame = gl.createFramebuffer()!; this.pipe = gl.createBuffer()!; this.tray = gl.createVertexArray()!
     this.ready()
     if (again) spread.drop(); spread.start(r)
-    if (again) for (const p of this.pics.values()) { p.on = null; p.at = this.bring(p) }
+    // What the page painted belongs to a place, and that is built anew.
+    if (again) for (const [t, p] of this.pics) { p.on = null; for (const s of p.shown) s.sourceTexture = null; if (p.url) p.at = this.bring(p); else this.pics.delete(t) }
   }
   /** The texture is there at once and black until its picture is on the card. `whole` leaves it as it is: for pictures whose channels have nothing to do with each other. */
   take(url: string, kind: Kind, { repeat = true, flip = true, whole = false } = {}) {
     const p: Pic = { url, kind, flip, repeat, whole, shown: [], on: null }, tex = this.show(p)
+    this.pics.set(tex, p); p.at = this.bring(p)
+    return tex
+  }
+  /** The same for a picture that the page has painted: its pixels go to the card a piece at a time and lie there squeezed like all others. Where nothing gets squeezed it keeps its size, because it is made of letters. */
+  painted(width: number, height: number, bytes: Uint8Array<ArrayBuffer>) {
+    const p: Pic = { url: '', kind: 'colour', flip: false, repeat: false, whole: this.mode === 'none', shown: [], on: null, own: loose(width, height, bytes) }, tex = this.show(p)
     this.pics.set(tex, p); p.at = this.bring(p)
     return tex
   }
@@ -224,9 +232,15 @@ class Press {
   private async bring(p: Pic) {
     this.pending++
     try {
-      const im = await pixels(p.url, p.flip); await this.started; const way = await this.programs[p.kind]
+      const im = p.own ?? await pixels(p.url, p.flip); p.own = undefined; await this.started; const way = await this.programs[p.kind]
       try { await spread.run(this.squeeze(p, im, way)) } finally { im.close() }
-    } catch (e) { console.error(`No picture ${p.url}`, e) } finally { this.pending-- }
+    } catch (e) { console.error(`No picture ${p.url || 'painted here'}`, e) } finally { this.pending-- }
+  }
+  /** Makes room for blocks that are being worked out, so many across and down. */
+  private lay(across: number, down: number) {
+    const gl = this.gl; if (this.bench) gl.deleteTexture(this.bench)
+    this.bench = gl.createTexture()!; this.room = [across, down]; gl.bindTexture(gl.TEXTURE_2D, this.bench); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, across, down)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pipe); gl.bufferData(gl.PIXEL_PACK_BUFFER, across * down * 16, gl.STREAM_COPY); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
   }
   /** Between two steps others draw: each step brings along all it needs. */
   private *squeeze(p: Pic, im: Loose, way: WebGLProgram) {
@@ -234,19 +248,14 @@ class Press {
     const { kind, repeat, whole } = p, gl = this.gl, { width: w, height: h } = im, seen = kind === 'colour', levels = Math.floor(Math.log2(Math.max(w, h))) + 1, plain = this.mode === 'none' || whole || w % 4 > 0 || h % 4 > 0
     const from = gl.createTexture()!, take = () => { gl.bindVertexArray(this.tray); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from) }
     take(); gl.texStorage2D(gl.TEXTURE_2D, levels, seen ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h)
-    const rows = im.sliced ? Math.max(16, Math.floor(BITE / w)) : h
-    for (let y = 0; y < h; y += rows) { if (y) { yield; take() } im.put(gl, y, Math.min(rows, h - y)) }
+    for (let y = 0; y < h; y += im.tall) { if (y) { yield; take() } im.put(gl, y) }
     gl.generateMipmap(gl.TEXTURE_2D)
     let to = from
     if (!plain) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST)
       const format = this.mode === 'etc' ? (kind === 'slope' ? EAC_RG11 : seen ? ETC2_SEEN : ETC2) : kind === 'slope' ? RGTC2 : seen ? BPTC_SEEN : BPTC
-      const side = Math.max(w, h) / 4, level = gl.getUniformLocation(way, 'uLevel'), tile = gl.getUniformLocation(way, 'uTile')
-      if (this.room < side) {
-        if (this.bench) gl.deleteTexture(this.bench)
-        this.bench = gl.createTexture()!; this.room = side; gl.bindTexture(gl.TEXTURE_2D, this.bench); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, side, side)
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pipe); gl.bufferData(gl.PIXEL_PACK_BUFFER, side * side * 16, gl.STREAM_COPY); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
-      }
+      const level = gl.getUniformLocation(way, 'uLevel'), tile = gl.getUniformLocation(way, 'uTile')
+      if (this.room[0] < w / 4 || this.room[1] < h / 4) this.lay(Math.max(this.room[0], w / 4), Math.max(this.room[1], h / 4))
       to = gl.createTexture()!
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, to); gl.texStorage2D(gl.TEXTURE_2D, levels, format, w, h)
       for (let l = 0; l < levels; l++) {
@@ -285,6 +294,8 @@ class Press {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)
     if (this.ways > 1) gl.texParameterf(gl.TEXTURE_2D, 0x84fe, this.ways)
+    // The signs of a whole town took more room than any picture that comes later does.
+    if (this.room[0] * this.room[1] > USUAL * USUAL) this.lay(USUAL, USUAL)
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindVertexArray(null)
     // Nobody wants it any more.
     if (!this.pics.has(p.shown[0])) { gl.deleteTexture(to); return }

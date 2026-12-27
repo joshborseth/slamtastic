@@ -5,24 +5,18 @@ import type { Game } from '../game.ts'
 import { across, upright } from '../gfx/angle.ts'
 import type { Way } from '../hud/types.ts'
 import { settings } from '../settings.ts'
-import { between, clutter, within, type Box } from './filled.ts'
+import { Cover, standing, within, type Box } from './filled.ts'
 import type { Other } from './people.ts'
 import type { Deed } from './tape.ts'
 import { clamp, DOWN, ease, mix, part, UP, V } from './util.ts'
 
-/** How long the look back lasts before we join a mate, when there is no coming back. */
-const LOOK = 2.6, NEAR = 1.6, ROOM = 0.4, SIDE = 0.2, none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), t5 = new V(), t6 = new V(), t7 = new V(), t8 = new V(), aim = new V(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4()
+/** How long the look back lasts before we join a mate, when there is no coming back. `VIEW` is the most a free view and free room beside the camera can count for. */
+const LOOK = 2.6, NEAR = 1.6, VIEW = 31, ROOM = 0.4, SIDE = 0.25, THROW = 1.2, none = new V(), t1 = new V(), t2 = new V(), t3 = new V(), t4 = new V(), t5 = new V(), t6 = new V(), t7 = new V(), t8 = new V(), aim = new V(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4()
 const ANGLES = [0, 0.42, -0.42, 0.85, -0.85, 1.3, -1.3, 1.8, -1.8, 2.35, -2.35, Math.PI]
 const TIERS: readonly (readonly [number, number])[] = [[1.35, 2.55], [2.25, 3.2], [3.35, 3.85], [4.3, 3.2]]
 const CONE: readonly (readonly [number, number])[] = [[0, 0], [0.28, 0], [-0.28, 0], [0, 0.18], [0, -0.18], [0, -0.26]]
 const SIDES = [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]
 const STEP: Way = { keys: ['ads', 'fire'], buttons: ['lb', 'rb'], text: 'Switch' }
-/** Ignores grass, flat trims and thin decals so only real visual obstacles steer the camera. */
-const solidProp = ([a, b]: Box) => Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.35 && b[1] - a[1] > 0.35
-const known = new WeakMap<object, Box[]>()
-/** What stands about on a map, without whole buildings. It takes a while to list, so that is done once, before anybody dies. */
-export function standing(map: Game['map']) { let all = known.get(map); if (!all) known.set(map, (all = clutter(map, false).filter(solidProp))); return all }
-
 export class Down {
   time = 0
   /** Set once KillCam ends or is skipped in Fuse so spectating begins at once. */
@@ -32,7 +26,7 @@ export class Down {
   /** Where the camera goes, and where our body was when that was chosen. */
   private to = new V(); private stood = new V(); private goal = new V(); private via: V | null = null; private picked = false; private recheck = 0
   private feet = new V(); private bodyPt = new V(); private killerPt = new V(); private killerAt = new V(); private hasKiller = false; private pushDir = new V()
-  private speed = new V(); private roll = 0; private wide: number; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[] = []
+  private speed = new V(); private roll = 0; private wide: number; private spot = new V(); private watch = -1; private wish = -1; private povSeat = -1; private lastAlong = -1; private look = new THREE.Quaternion(); private things: Box[] = []; private near = new Cover()
   /** Whose body the picture shows, and who did it. */
   private whose: number; private foe = -1
 
@@ -60,19 +54,13 @@ export class Down {
   /** Height of the solid floor directly beneath `y` (never casting from above a roof or ledge). */
   private floorBelow(x: number, y: number, z: number) { const top = y + 0.08, d = this.g.cast(t4.set(x, top, z), DOWN as V, 8, none); return d < 8 ? top - d : -999 }
   /** Distance a ray travels before hitting a solid or a nearby visual prop. */
-  private castOpen(from: V, dir: V, max: number, near: Box[]) {
-    let dist = Math.min(max, this.g.cast(from, dir, max, none))
+  private castOpen(from: V, dir: V, max: number, near: Cover) {
+    const dist = Math.min(max, this.g.cast(from, dir, max, none))
     if (dist <= 0) return 0
-    t5.copy(from).addScaledVector(dir, dist)
-    for (const b of near) {
-      if (within(b, from, 0.02)) continue
-      const u = between(b, from, t5)
-      if (u < 1) dist = Math.min(dist, dist * u)
-    }
-    return dist
+    return dist * near.open(from, t5.copy(from).addScaledVector(dir, dist), 0.02, true)
   }
   /** Whether the line from `a` to `b` is clear of solids and nearby clutter. */
-  private segClear(a: V, b: V, near: Box[], pad = 0.3) {
+  private segClear(a: V, b: V, near: Cover, pad = 0.3) {
     const w = t3.copy(b).sub(a), l = w.length()
     return l < 0.05 || this.castOpen(a, w.multiplyScalar(1 / l), l, near) > l - pad
   }
@@ -106,7 +94,7 @@ export class Down {
     return out.lengthSq() > 1e-4 ? out.normalize() : out.copy(uK)
   }
   /** Checks a 6-ray view cone (including a lower ray that catches roofs right below the lens). */
-  private coneClear(pos: V, fwd: V, near: Box[]) {
+  private coneClear(pos: V, fwd: V, near: Cover) {
     const right = t6.crossVectors(fwd, UP as V)
     if (right.lengthSq() < 1e-4) right.set(1, 0, 0); else right.normalize()
     const up = t7.crossVectors(right, fwd).normalize()
@@ -131,7 +119,7 @@ export class Down {
     return Math.abs(v.dot(right) / z) < tX * 0.86 && Math.abs(v.dot(up) / z) < tY * 0.86
   }
   /** Searches behind, beside and above the body for an unobstructed vantage that shows body + killer without near surfaces. */
-  private pickVantage(body: V, bodyPt: V, killerPt: V | null, near: Box[]) {
+  private pickVantage(body: V, bodyPt: V, killerPt: V | null, near: Cover) {
     const g = this.g, lowWater = (g.map.water ?? -99) + 0.9, fov = settings.fov - 8
     const room = g.cast(t1.set(body.x, body.y + 0.35, body.z), UP as V, 6.0, none)
     const pivot = new V(body.x, body.y + Math.min(1.25, Math.max(0.45, room - 0.35)), body.z)
@@ -140,6 +128,9 @@ export class Down {
     if (back.lengthSq() < 1e-3) back.copy(this.pushDir)
     back.normalize()
     const dir = new V(), launch = new V(), cand = new V(), fwd = new V(), bestPos = new V(), bestVia = new V()
+    // How far the shot will still throw the body. The camera goes along, so a place has to be good there too: free, with our body in sight and whoever did it in the picture.
+    const thrown = new V(), later = new V(), lies = new V(), ahead = new V()
+    if (!this.picked && killerPt) thrown.copy(this.pushDir).multiplyScalar(Math.max(0, Math.min(THROW, g.cast(t1.set(body.x, body.y + 0.4, body.z), this.pushDir, THROW + 0.4, none) - 0.4)))
     let best = -1e9, useVia = false, lastRise = -1e9
     const evalCand = (p: V, via: V, a: number, rise: number) => {
       // Nudge clear of side walls, floor and ceiling without ever stepping onto an overhead roof.
@@ -150,33 +141,38 @@ export class Down {
       const ceil = g.cast(p, UP as V, 1.0, none)
       if (ceil < 0.35) p.y -= 0.35 - ceil
       if (p.y < minY - 0.05) return
-      if (near.some(b => within(b, p, 0.32))) return
-      if (!this.segClear(via, p, near, 0.25)) return
       this.aimDir(p, bodyPt, killerPt, fwd)
-      const cone = this.coneClear(p, fwd, near)
-      let score = 0
-      if (cone.center < NEAR) score -= 140 + (NEAR - cone.center) * 90; else score += Math.min(cone.center, 4.0) * 3.0
-      if (cone.worst < NEAR) score -= 35 * cone.blocked + (NEAR - cone.worst) * 45; else score += Math.min(cone.worst, 3.0) * 4.5
-      let sideMin = 0.9
-      for (const s of SIDES) sideMin = Math.min(sideMin, g.cast(p, s, 0.9, none))
-      score += sideMin < 0.35 ? -40 : sideMin * 3.0
+      // What costs nothing is counted first, then what decides most. A place that cannot win any more, however good the rest of it is, is given up at once: all this happens in the one picture somebody falls in.
+      const dB = p.distanceTo(bodyPt), bIn = this.inFrame(p, fwd, bodyPt, fov), kIn = !!killerPt && this.inFrame(p, fwd, killerPt, fov), horiz = Math.hypot(p.x - bodyPt.x, p.z - bodyPt.z)
+      let score = (bIn ? 12 : 0) + (kIn ? 28 : 0) - Math.abs(a) * 1.3 - Math.max(0, rise - 1.9) * 1.6
       // Never perch low over an elevated roof or container top above where our body lies.
       if (fl > body.y + 0.9 && p.y - fl < 1.35) score -= 35
-      const horiz = Math.hypot(p.x - bodyPt.x, p.z - bodyPt.z)
       if (horiz < 1.1) score -= (1.1 - horiz) * 28
-      const dB = p.distanceTo(bodyPt), seesB = dB > 0.45 && this.segClear(p, bodyPt, near, 0.35), bIn = this.inFrame(p, fwd, bodyPt, fov)
-      score += seesB ? 30 + (dB >= 1.4 && dB <= 4.8 ? 5 : 0) : -85
-      if (bIn) score += 12
+      const both = bIn && kIn ? 24 : 0, foe = killerPt ? 38 : 0
+      if (score + 35 + foe + both + VIEW <= best) return
+      if (near.holds(p, 0.32) || !this.segClear(via, p, near, 0.25)) return
+      const seesB = dB > 0.45 && this.segClear(p, bodyPt, near, 0.35)
+      score += seesB ? 30 + (dB >= 1.4 && dB <= 4.8 ? 5 : 0) + both : -85
+      if (score + foe + VIEW <= best) return
       if (killerPt) {
         const toK = t1.copy(killerPt).sub(p), dK = toK.length()
         const hitK = dK < 0.4 ? dK : this.castOpen(p, toK.multiplyScalar(1 / dK), dK, near)
-        const seesK = dK < 0.5 || hitK > dK - 0.55, kIn = this.inFrame(p, fwd, killerPt, fov)
-        score += seesK ? 38 : Math.min(hitK / Math.max(dK, 1), 1) * 12
-        if (kIn) score += 14
-        if (seesB && bIn && kIn) score += 12
+        score += dK < 0.5 || hitK > dK - 0.55 ? 38 : Math.min(hitK / Math.max(dK, 1), 1) * 12
+        if (score + VIEW <= best) return
       }
+      if (thrown.lengthSq() > 0.01) {
+        const free = this.segClear(p, later.copy(p).add(thrown), near, 0.02) && this.segClear(later, lies.copy(bodyPt).add(thrown), near, 0.35)
+        if (!free) score -= 25
+        else if (killerPt) { this.aimDir(later, lies, killerPt, ahead); if (!this.inFrame(later, ahead, killerPt, fov)) score -= 25 }
+      }
+      const cone = this.coneClear(p, fwd, near)
+      if (cone.center < NEAR) score -= 140 + (NEAR - cone.center) * 90; else score += Math.min(cone.center, 4) * 3
+      if (cone.worst < NEAR) score -= 35 * cone.blocked + (NEAR - cone.worst) * 45; else score += Math.min(cone.worst, 3) * 4.5
+      let sideMin = 0.9
+      for (const s of SIDES) sideMin = Math.min(sideMin, g.cast(p, s, 0.9, none))
+      score += sideMin < 0.35 ? -40 : sideMin * 3
       const direct = this.segClear(g.view.camera.position, p, near, 0.28)
-      score += (direct ? 2.5 : 0) - Math.abs(a) * 1.3 - Math.max(0, rise - 1.9) * 1.6
+      if (direct) score += 2.5
       if (score > best) { best = score; bestPos.copy(p); bestVia.copy(via); useVia = !direct }
     }
     for (const [rise, reach] of TIERS) {
@@ -210,7 +206,7 @@ export class Down {
     for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) { const h = Math.min(left, 0.008); this.speed.addScaledVector(t1.copy(to).sub(p), k * k * h).multiplyScalar(Math.exp(-2 * k * h)); p.addScaledVector(this.speed, h) }
   }
   /** Keeps the camera clear of floor, ceiling, wall skins and prop clutter without snapping onto overhead roofs. */
-  private keepSafe(from: V, pos: V, near: Box[]) {
+  private keepSafe(from: V, pos: V, near: Cover) {
     const g = this.g, out = t1.copy(pos).sub(from), l = out.length()
     if (l > 1e-3) {
       out.multiplyScalar(1 / l)
@@ -252,7 +248,7 @@ export class Down {
     const g = this.g, cam = g.view.camera, s = o.seen!; let by = -1
     for (const n of g.snaps) for (const e of n.events) if (e.kind === L.E_KILL && e.b === o.seat) by = e.a
     const killer = by === o.seat ? undefined : g.people.get(by), push = t8.set(0, 0, 0); if (killer) push.copy(o.at).sub(killer.at).setY(0).normalize()
-    this.whose = o.seat; this.wide = across(cam.fov); this.from(cam.position.clone().setY(o.at.y + s.h - 0.14), o.yaw, by, new V(s.vx, s.vy, s.vz), push)
+    this.whose = o.seat; this.wide = across(cam.fov); this.from(cam.position.clone().setY(o.at.y + s.h - L.EYE), o.yaw, by, new V(s.vx, s.vy, s.vz), push)
   }
   /** Stops spectating through `Pov`. */
   leave() {
@@ -275,11 +271,11 @@ export class Down {
     if (killer && (!killer.man.dead || !this.hasKiller)) { this.killerAt.copy(killer.at); this.hasKiller = true }
     const bodyPt = this.bodyPt.set(body.x, body.y + (us?.man.dead ? 0.5 : 0.95), body.z)
     const killerPt = this.hasKiller ? this.killerPt.set(this.killerAt.x, this.killerAt.y + 1.2, this.killerAt.z) : null
-    const near = this.things.filter(b => within(b, body, 6.5))
+    const near = this.near.take(this.things, body, 6.5)
 
     if (!this.picked) {
-      this.picked = true
       this.pickVantage(body, bodyPt, killerPt, near)
+      this.picked = true
       const first = this.via ?? this.to, pull = t1.copy(first).sub(cam.position), dist = pull.length()
       if (dist > 0.1) {
         pull.multiplyScalar(1 / dist)
@@ -289,9 +285,9 @@ export class Down {
     } else if (this.recheck > 0) {
       this.recheck -= dt
     } else if (this.time > 0.28) {
-      // Again if a surface drifted too close in front of the lens, or our body slid out of the picture.
+      // Again if a surface drifted too close in front of the lens, or our body slid out of the picture or behind something.
       const fwd = this.aimDir(cam.position, bodyPt, killerPt, aim)
-      if (this.coneClear(cam.position, fwd, near).center < NEAR || !this.inFrame(cam.position, fwd, bodyPt, settings.fov - 8)) { this.pickVantage(body, bodyPt, killerPt, near); this.recheck = 0.3 }
+      if (this.coneClear(cam.position, fwd, near).center < NEAR || !this.inFrame(cam.position, fwd, bodyPt, settings.fov - 8) || !this.segClear(cam.position, bodyPt, near, 0.35)) { this.pickVantage(body, bodyPt, killerPt, near); this.recheck = 0.3 }
     }
 
     // The shot throws our body away from whoever fired it, and so towards the camera behind it: the camera makes room as far as the body goes.
@@ -309,6 +305,8 @@ export class Down {
       us.man.root.visible = Math.min(head.distanceTo(cam.position), root.distanceTo(cam.position), mid.distanceTo(cam.position)) > 1.15
     }
     this.look.slerp(q.setFromRotationMatrix(m.lookAt(cam.position, t1, UP as V)), part(dt, 18))
+    // On a long way round the shortest turn leans. Only the hit may tilt the picture.
+    e.setFromQuaternion(this.look); this.look.setFromEuler(e.set(e.x, e.y, 0))
     cam.quaternion.copy(this.look).multiply(q.setFromEuler(e.set(0, 0, this.roll * ease(this.time / 0.1) * Math.exp(-this.time * 5))))
   }
   /** Runs after `eyes.frame` so first-person spectating (`Pov`) and full-colour live look are never overwritten by the dead-body mood. */

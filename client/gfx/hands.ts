@@ -5,6 +5,7 @@ import { free, retire } from './free.ts'
 import { gun3D, type Gun3D } from './guns.ts'
 import { hole } from './gunskin.ts'
 import { fitKit } from './kit3d.ts'
+import { equipment, type Equipment } from './things/equipment.ts'
 import { Arms, BODY, type Side } from './hands/arms.ts'
 import { Blade } from './hands/blade.ts'
 import { holdOf, PATHS, SHELL, TURN, type Cut, type Hold } from './hands/holds.ts'
@@ -12,9 +13,12 @@ import { Inspect } from './hands/inspect.ts'
 import { device } from './hands/kit.ts'
 import { AT, foot, moveSets, row, type Move, type MoveSet, type SetName, type Spot } from './hands/moves.ts'
 import { cupOf, due, laidOut, Play, turns, type Laid } from './hands/play.ts'
-import { climbing, poses, Reach, throwing, type Poses } from './hands/places.ts'
-import { Ride } from './hands/ride.ts'
-import { hump, Sway } from './hands/sway.ts'
+import { climbing, poses, pumping, Reach, type Poses } from './hands/places.ts'
+import { ITEMS, using, type Item } from './hands/items.ts'
+import { Shins, type Worn } from './hands/shins.ts'
+import type { Pose } from './hands/gait.ts'
+import { hump } from './hands/springs.ts'
+import { Sway } from './hands/sway.ts'
 import { clamp, mix, ramp } from '../sums.ts'
 import { Watch, type Readout } from './hands/watch.ts'
 
@@ -22,16 +26,16 @@ const V = THREE.Vector3, Q = THREE.Quaternion
 type V = THREE.Vector3; type Q = THREE.Quaternion
 /** Everything that is -1 is not happening; else it runs from 0 to 1. */
 export type HandsState = {
-  gun: number; kit?: number; ads: number; sprint: number; speed: number; ground: boolean; slide: boolean; wall: number; jet: boolean; carry: boolean; work: number
-  reload: number; empty: boolean; melee: number; nade: number; swap: number; shot: number; bolt: number; turnX: number; turnY: number; low: number; up: number
+  gun: number; kit?: number; ads: number; /** As the rules have it: 1 is a run, FLAT_OUT a run at full tilt. */ sprint: number; /** How much we are at full tilt, or on the way there. */ flat?: number; speed: number; ground: boolean; slide: boolean; carry: boolean; work: number
+  reload: number; empty: boolean; melee: number; nade: number; swap: number; shot: number; turnX: number; turnY: number; low: number; up: number
   /** Speed to the right and ahead, how deep in water (0 to 1), how far through pulling up onto a ledge. */
   side?: number; ahead?: number; wet?: number; mantle?: number
-  /** How many seconds a grenade has been held with its pin out. */
-  cook?: number
+  /** What `nade` and `cook` are about, and for how many seconds it has been held ready to be thrown. */
+  item?: Item; cook?: number
+  /** How dazed we are, and how much of all the swinging the player wants to see. */
+  stun?: number; bob?: number
   /** Where the body is in its stride, in radians: a foot comes down at every whole half turn. Without it the gun counts for itself. */
   beat?: number
-  /** On a rope: how much, which way it runs as seen from the eye, and its point nearest to the eye (x to the right, y up, z behind). `ropeFrom` tells both. */
-  zip?: number; zipDir?: { x: number; y: number; z: number }; zipAt?: { x: number; y: number; z: number }
   /** The work at hand is cutting the bomb, not arming it. */
   cut?: boolean
   /** What the computer on the wrist shows, and whose side lights it (0 blue, 1 red). */
@@ -42,31 +46,38 @@ export type Piece = readonly [id: number, kit: number]
 const SIDES = [new THREE.Color(0.16, 0.9, 2.6), new THREE.Color(3, 0.35, 0.2)]
 /** `pivot` is where the source's middle lies on our gun, for what goes along with the left hand. A loose shell goes with the hand all the way, so it has a second one. */
 type Held = { gun: Gun3D; hold: Hold; laid: Record<string, Laid>; pivot: Record<string, readonly [V, V]>; carried: { part: THREE.Object3D; rest: THREE.Matrix4 }[] }
-const BACK = new V(0, 0, -1), BEHIND = new V(0, -0.05, 0.09), SPOTS = ['grip', 'fore', 'well', 'bolt', 'knob'] as const
+const BEHIND = new V(0, -0.05, 0.09), SPOTS = ['grip', 'fore', 'well', 'bolt', 'knob'] as const
 const p1 = new V(), p2 = new V(), p3 = new V(), q1 = new Q(), q2 = new Q(), q3 = new Q()
 
 /** The hands' own lens, from the hip and on the sights. */
 export const LENS = [54, 36] as const
 const HALF = Math.PI / 360
+/** Hands are drawn through that lens. Takes a place in front of the eye to where it seems to be in the world. */
+export function seems(p: V, camera: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera) { const k = Math.tan(camera.fov * HALF) / Math.tan(near.fov * HALF); p.x *= k; p.y *= k; return p.applyQuaternion(camera.quaternion).add(camera.position) }
 export class Hands {
   readonly root = new THREE.Group()
   readonly ball = new THREE.Group()
-  readonly nade = new THREE.Group()
+  /** Equipment on its way out of the left hand. */
+  private readonly things = new THREE.Group(); private readonly items = new Map<Item, Equipment>()
   /** The gun's own place in front of the eye. */
   readonly hold = new THREE.Group()
   readonly sway = new Sway()
+  private shins = new Shins()
   arms: Arms | null = null
   private held: Held | null = null; private guns = new Map<string, Held>(); private wanted = new Set<string>(); private from: Held | null = null
-  private play = new Play(); private poses: Poses | null = null; private blade: Blade | null = null; private watch = new Watch(); private ride = new Ride(); private box = device(); private reach = { R: new Reach('R'), L: new Reach('L') }; private l = { zip: 0, carry: 0, work: 0, cook: 0 }; private tap = { n: -1, from: new V(), to: new V() }; cuts = 0; private lastMelee = -1; private side = -1
+  private play = new Play(); private poses: Poses | null = null; private blade: Blade | null = null; private watch = new Watch(); private box = device(); private reach = { R: new Reach('R'), L: new Reach('L') }; private l = { carry: 0, work: 0, cook: 0 }; private tap = { n: -1, from: new V(), to: new V() }; cuts = 0; private lastMelee = -1; private vein = new V(); private side = -1
   readonly over = new Inspect(); private idle = false
-  private time = 0; private shells = 0; private lastReload = -1; private fresh = 9; private rise = 0; private glide = 0.18; private rack = 9; private playing: SetName = 'carbine'; private gone = false
+  private time = 0; private shells = 0; private lastReload = -1; private lastSwap = -1; private low = 0; private began = 1; private since = 0; private fresh = 9; private rise = 0; private glide = 0.18; private rack = 9; private playing: SetName = 'carbine'; private gone = false
 
   constructor(private look: Look) {
-    this.ball.scale.setScalar(0.74); this.root.add(this.hold, this.ball, this.nade, this.ride.root, this.box.root); this.ball.visible = this.nade.visible = false
+    this.ball.scale.setScalar(0.74); this.root.add(this.hold, this.ball, this.things, this.box.root); this.ball.visible = this.things.visible = false
+    for (const item of Object.keys(ITEMS) as Item[]) { const o = equipment(item, 1); o.visible = false; this.items.set(item, o); this.things.add(o) }
     void Arms.make(look).then(a => { if (this.gone) { a.dispose(); return } this.arms = a; a.paint.own.uScreen.value = this.watch.texture; a.wear(this.look); this.root.add(a.mesh) })
   }
   get gun() { return this.held?.gun ?? null }
   async wear(look: Look) { this.look = look; this.arms?.wear(look); await this.blade?.wear(look) }
+  /** The legs one sees in a slide. */
+  legs(worn: Worn) { this.shins.wear(worn); if (!this.shins.mesh.parent) this.root.add(this.shins.mesh) }
   /** Loads the guns this player will carry, so changing hands never waits, and lets go of those from before. */
   async carry(guns: readonly Piece[], look: Look & Paint) {
     const wanted = (this.wanted = new Set(guns.map(g => keyOf(g, look)))), sets = await moveSets()
@@ -88,16 +99,20 @@ export class Hands {
     this.gone = true; hole.value.w = 0
     for (const h of this.guns.values()) h.gun.dispose()
     // What is still on its way finds that nobody wants it any more.
-    this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); this.box.dispose()
+    this.guns.clear(); this.wanted = new Set(); this.arms?.dispose(); this.blade?.dispose(); this.watch.dispose(); this.box.dispose(); this.shins.dispose()
     const mats: THREE.Material[] = []
     this.ball.traverse(c => { const m = (c as THREE.Mesh).material; if (m) mats.push(...(Array.isArray(m) ? m : [m])) })
-    for (const c of this.nade.children) (c as { dispose?(): void }).dispose?.()
-    free(this.ball, this.nade, this.ride.root, this.box.root); retire(mats)
+    for (const o of this.items.values()) o.dispose()
+    free(this.ball, this.things, this.box.root); retire(mats)
   }
 
-  fired(aimed: number) { if (this.held) this.sway.fired(this.held.hold, aimed) }
+  /** `gun` is what the rules know of it. */
+  fired(aimed: number, gun: Float32Array) { if (this.held) this.sway.fired(this.held.hold, aimed, gun) }
   landed(hard: number) { this.sway.landed(hard) }
   hop() { this.sway.hop() }
+  /** A slide begins, or is broken off. */
+  slid(bob: number) { this.sway.slid(bob) }
+  cancelled(bob: number) { this.sway.cancelled(bob) }
   /** We were hit from one side, -1 left to 1 right. */
   struck(side: number, k: number) { this.sway.struck(side, k) }
   /** Looks the gun over. Asked again meanwhile, the knife comes out. Anything else that happens ends it. Says which of them it is, if there is time for it. */
@@ -109,10 +124,13 @@ export class Hands {
     this.root.position.copy(camera.position); this.root.quaternion.copy(camera.quaternion); this.time += dt
     // The old gun goes down before the new one comes up.
     const want = this.guns.get(keyOf([s.gun, s.kit ?? 0], look))
+    // Asked again meanwhile, whichever is out turns around where it is.
+    if (s.swap >= 0 && (this.lastSwap < 0 || s.swap < this.lastSwap - 0.05)) { this.began = this.low; this.since = s.swap }
+    this.lastSwap = s.swap
     if (want && want !== this.held) {
       if (this.held && s.swap >= 0 && s.swap < SWAP) this.from = this.held
-      else { this.hold.clear(); this.hold.add(want.gun.root); this.held = want; this.from = null; this.play.cut(); this.tidy() }
-    }
+      else { this.hold.clear(); this.hold.add(want.gun.root); if (this.from) { this.began = 1; this.since = s.swap } this.held = want; this.from = null; this.play.cut(); this.tidy() }
+    } else this.from = null
     const h = this.held, arms = this.arms
     if (!h) return
     const { gun, hold } = h, set = h.laid[hold.set].set, { sway, play } = this, cooks = (s.cook ?? -1) >= 0, busy = s.reload >= 0 || s.nade >= 0 || s.melee >= 0 || cooks ? 0.85 : 0
@@ -127,7 +145,7 @@ export class Hands {
     if (hold.set !== 'shotgun' || s.shot < 0.3 || s.swap >= 0) this.rack = 9; else if (s.reload >= 0) { if (s.empty) this.rack = 0 } else if (this.rack < 9) this.rack += dt / 0.6
     const cycle = hold.acts.cycle, turn = cycle ? Math.min((s.shot - 0.09) / (hold.set === 'sniper' ? 0.98 : 0.58), s.reload < 0 ? this.rack : 9) : 9
     if (!still || this.fresh > 1.25) this.fresh = 9
-    const { over } = this; this.idle = still && !s.carry && s.work <= 0 && s.swap < 0 && !s.slide && !((s.zip ?? 0) > 0) && !((s.mantle ?? -1) >= 0); if (!this.idle) over.stop(); over.step(dt, hold); const seen = over.pose(hold), pull = over.pull
+    const { over } = this; this.idle = still && !s.carry && s.work <= 0 && s.swap < 0 && !s.slide && !((s.mantle ?? -1) >= 0); if (!this.idle) over.stop(); over.step(dt, gun.id); const seen = over.pose(gun.id), pull = over.pull
     const working = turn >= 0 && turn < 1; sway.step(dt, s, hold, gun.at.eye, busy, seen ?? (s.reload >= 0 && s.reload < 0.86 ? hold.show : working && turn < 0.8 ? hold.turned ?? null : this.fresh > 0.2 && this.fresh < 1.05 ? hold.racked ?? null : null))
     const doing = s.reload >= 0 || working || this.fresh < 9 || pull >= 0
     if (s.reload >= 0) act(s.empty ? hold.acts.empty : hold.acts.reload, s.reload, `reload${this.shells}`, 0.13)
@@ -139,25 +157,29 @@ export class Hands {
 
     // Places away from the gun.
     const l = this.l, to = (k: keyof typeof l, v: number, rate: number) => (l[k] += (v - l[k]) * (1 - Math.exp(-dt * rate))), { R, L } = this.reach; R.rest(); L.rest()
-    to('zip', s.zip ?? 0, 16); to('carry', s.carry ? 1 : 0, 15); to('work', s.work > 0 ? 1 : 0, 11); to('cook', cooks ? 1 : 0, 24)
-    const cutting = s.melee >= 0 ? hump(s.melee, 0, 0.1, 0.52, 0.84) : 0, throws = Math.max(l.cook, s.nade >= 0 ? hump(s.nade, -l.cook, 0.14, 0.55, 0.9) : 0), climbs = (s.mantle ?? -1) >= 0 ? hump(s.mantle!, 0, 0.18, 0.7, 1) : 0, knife = over.knife, one = Math.max(cutting, throws, climbs, l.zip, knife), gone = Math.max(l.carry, l.work)
+    to('carry', s.carry ? 1 : 0, 15); to('work', s.work > 0 ? 1 : 0, 11); to('cook', cooks ? 1 : 0, 24)
+    const cutting = s.melee >= 0 ? hump(s.melee, 0, 0.05, 0.52, 0.84) : 0, item = s.item ?? 'frag', stim = item === 'stim' && s.nade >= 0 ? hump(s.nade, 0, 0.26, 0.76, 1) : 0, throws = Math.max(l.cook, s.nade >= 0 ? hump(s.nade, -l.cook, 0.14, item === 'stim' ? 0.84 : 0.55, item === 'stim' ? 1 : 0.9) : 0), climbs = (s.mantle ?? -1) >= 0 ? hump(s.mantle!, 0, 0.18, 0.7, 1) : 0, knife = over.knife, one = Math.max(cutting, throws, climbs, knife), gone = Math.max(l.carry, l.work)
     if (over.free > 0) L.go(over.free, -0.2, -0.34, -0.3, [0.3, 0.2, -1], [-0.6, 0.8, 0], [0.2, 0.7, -0.8], 'open')
-    if (throws > 0.01) throwing(L, s.nade, l.cook, s.cook ?? 0)
+    const inHand = throws > 0.01 && using(L, item, s.nade, l.cook, s.cook ?? 0, this.vein)
     if (climbs > 0) climbing(L, s.mantle!)
-    if (l.zip > 0.01) this.ride.hang(L, clamp(l.zip), s, Math.tan((camera as THREE.PerspectiveCamera).fov * HALF), Math.tan(mix(LENS[0], LENS[1], s.ads) * HALF), dt); else this.ride.root.visible = false
+    // At full tilt one hand carries the gun and the other runs along.
+    const high = sway.gait.run * sway.gait.high * (1 - Math.max(one, gone)); if (high > 0.01) pumping(L, high, s.beat ?? this.time * 13, (s.bob ?? 1) * clamp(s.speed / 7))
     if (l.carry > 0.01) this.cradle(R, L)
     if (l.work > 0.01) this.toil(R, L, s)
     this.box.root.visible = l.work > 0.05; this.ball.visible = l.carry > 0.05
-    this.nade.visible = cooks || s.nade >= 0 && s.nade < 0.17
+    this.things.visible = inHand; for (const [name, o] of this.items) o.visible = name === item
 
     // The gun.
-    const g = this.hold, down = Math.max(s.swap >= 0 ? (this.from ? (s.swap / SWAP) ** 2 : (1 - ramp(s.swap, 0, 0.86)) ** 1.5) : 0, gone * 1.4, this.rise ** 2)
+    this.low = s.swap < 0 ? 0 : this.from ? mix(this.began, 1, clamp((s.swap - this.since) / (SWAP - this.since)) ** 2) : this.began * (1 - ramp(s.swap, this.since, 0.86)) ** 1.5
+    const g = this.hold, down = Math.max(this.low, gone * 1.4, this.rise ** 2)
     p1.fromArray(r, AT.gun).multiplyScalar(calm).applyQuaternion(sway.turn); q1.fromArray(r, AT.gun + 3); if (calm < 1) q1.slerp(q2.identity(), 1 - calm)
     g.position.copy(sway.at).add(p1); g.quaternion.copy(sway.turn).multiply(q1); g.visible = gone < 0.97
     // With one hand the gun hangs a little lower and further out, and out of the way of what the other one does.
     if (one > 0) { const k = one * (1 - sway.aim * 0.7), low = Math.max(cutting, throws * 0.8, climbs, knife); g.position.x += k * (0.012 + low * 0.03); g.position.y -= k * (0.004 + low * 0.045); g.quaternion.premultiply(q2.setFromEuler(tilt.set(-0.02 * k - low * 0.1, -low * 0.22, -0.1 * k - low * 0.16))) }
+    // For the needle the gun goes up in the right hand, and the forearm under it lies open.
+    if (stim > 0) { g.position.lerp(p1.set(...STUCK[0]), stim); g.quaternion.slerp(q2.setFromEuler(tilt.set(...STUCK[1])), stim) }
     if (down > 0) { g.position.y -= down * 0.24; g.position.x += down * 0.02; g.quaternion.premultiply(q2.setFromEuler(tilt.set(-down * 0.75, down * 0.3, 0))) }
-    this.parts(h, s); this.window(gun)
+    this.parts(h, s); this.window(gun); this.shins.pose(sway.gait.slid, this.time, (s.bob ?? 1) * clamp(s.speed / 9))
 
     // The knife changes its cut every time.
     if (s.melee >= 0 && this.lastMelee < 0) sway.swung(++this.cuts % 2 ? -1 : 1)
@@ -165,19 +187,20 @@ export class Hands {
     let loose = 0
     if (blade) {
       blade.root.visible = Math.max(cutting, knife) > 0.02 && !(s.melee > 0.5 && cutting < 0.5)
-      if (cutting > 0) blade.cut(CUTS[this.cuts % CUTS.length], through(s.melee), hump(s.melee, 0.08, 0.18, 0.4, 0.66)); else if (knife > 0) { loose = blade.spin(over.t); if (arms) arms.bent('L', blade.turn, SPUN, blade.bend) } else blade.trail.mesh.visible = false
+      if (cutting > 0) blade.cut(CUTS[this.cuts % CUTS.length], through(s.melee), hump(s.melee, 0.04, 0.09, 0.15, 0.36)); else if (knife > 0) { loose = blade.spin(over.t); if (arms) arms.bent('L', blade.turn, SPUN, blade.bend) } else blade.trail.mesh.visible = false
     }
 
     if (!arms) return
     if (s.readout) this.watch.show(dt, s.readout)
     if (s.team !== undefined && s.team !== this.side) { this.side = s.team; arms.paint.own.uTeam.value.copy(SIDES[s.team]); blade?.trail.dye(s.team) } arms.paint.own.uWet.value += (clamp((s.wet ?? 0) * 2) - arms.paint.own.uWet.value) * (1 - Math.exp(-dt * ((s.wet ?? 0) > 0.05 ? 3 : 0.12)))
-    const roll = sway.run
+    const roll = sway.gait.run
     for (const side of ['R', 'L'] as Side[]) {
       const o = side === 'R' ? AT.right : AT.left, wrist = p1.fromArray(r, o).add(side === 'R' ? play.right : play.left).applyQuaternion(g.quaternion).add(g.position), hand = q1.fromArray(r, o + 3).premultiply(g.quaternion), bend = q2.fromArray(r, o + 7)
       // Shoulders go along with the gun about halfway: arms stay as they were made, and still belong to a body.
       const rest = p3.copy(set.shoulders[side]).add(p2.set(...hold.hip)).add(BEHIND), shoulder = p2.copy(set.shoulders[side]).applyQuaternion(sway.turn).add(sway.at).add(BEHIND).lerp(rest, 0.35 + Math.max(roll, over.turned) * 0.45), way = this.reach[side]
       shoulder.y -= hold.set === 'pistol' ? 0.24 : 0.07 * sway.aim + (side === 'R' ? 0.22 * sway.shown : 0)
       const arm = side === 'R' ? hold.arm : hold.rest?.arm; if (arm) bend.slerp(arms.bent(side, hand, along.set(...arm).normalize().applyQuaternion(g.quaternion), qa), side === 'R' ? 1 : play.home)
+      if (side === 'R' && stim > 0) bend.slerp(arms.bent('R', hand, BARE, qa), stim)
       if (way.k > 0) { wrist.lerp(way.wrist, way.k); way.aim(arms); bend.slerp(arms.bent(side, way.turn, way.fore, qa), way.k); hand.slerp(way.turn, way.k); shoulder.lerp(way.from, way.k) }
       const armed = side === 'L' && blade ? Math.max(cutting, knife) : 0
       if (armed > 0) { wrist.lerp(blade!.wrist, armed); hand.slerp(blade!.turn, armed); bend.slerp(blade!.bend, armed); shoulder.lerp(p3.set(-0.17, -0.21, 0.1), armed)
@@ -185,7 +208,8 @@ export class Hands {
         if (s.melee > 0.5) wrist.y -= Math.sin(cutting * Math.PI) * 0.26 }
       arms.place(side, wrist, hand, bend, shoulder, qv.copy(BODY[side]).add(p3.set(0, hold.set === 'pistol' ? -0.22 : 0, 0)).lerp(way.body, way.k))
       if (armed > 0) blade!.held(wrist, hand)
-      if (side === 'L' && this.nade.visible) { const f = p3.copy(BACK).applyQuaternion(qa.copy(hand).multiply(qb.copy(arms.limbs.L.frame).invert())), u = p2.set(0, 1, 0).applyQuaternion(qa); this.nade.quaternion.copy(qa); this.nade.position.copy(wrist).addScaledVector(f, 0.085).addScaledVector(u, -0.045) }
+      if (side === 'R') this.vein.copy(arms.limbs.R.fore.position).lerp(wrist, 0.6).add(p3.set(-0.028, 0.01, 0.006))
+      if (side === 'L' && inHand) { const { at, turn } = ITEMS[item].lies; qa.copy(hand).multiply(qb.copy(arms.limbs.L.frame).invert()); this.things.position.set(at[2], -at[1], -at[0]).applyQuaternion(qa).add(wrist); this.things.quaternion.copy(qa).multiply(qb.setFromEuler(tilt.set(...turn))) }
       const from = AT.digits + (side === 'L' ? 64 : 0); f1.set(r.subarray(from, from + 64))
       if (way.k > 0 && this.poses) { const a = this.poses[way.pose][side], b = this.poses[way.then][side]; mingle(f1, a, way.k * (1 - way.mixed)); if (way.mixed > 0) mingle(f1, b, way.k * way.mixed) }
       if (armed > 0) { mingle(f1, blade!.fingers, armed); if (loose > 0 && this.poses) mingle(f1, this.poses.open.L, loose * 0.8) }
@@ -227,15 +251,10 @@ export class Hands {
   }
   /** Where the muzzle seems to be in the world, for the main camera's wider lens. */
   muzzle(out: V, camera: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera) {
-    if (!this.gun) return out.copy(camera.position)
-    out.copy(this.gun.at.muzzle).applyQuaternion(this.hold.quaternion).add(this.hold.position)
-    const k = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((near.fov * Math.PI) / 360)
-    out.x *= k; out.y *= k
-    return out.applyQuaternion(camera.quaternion).add(camera.position)
+    return this.gun ? seems(out.copy(this.gun.at.muzzle).applyQuaternion(this.hold.quaternion).add(this.hold.position), camera, near) : out.copy(camera.position)
   }
-  /** Points in the hands' own space, for flashes and shells drawn along with them. */
-  spot(what: 'muzzle' | 'eject', out: V) { return out.copy(this.gun!.at[what]).applyMatrix4(this.hold.matrixWorld) }
-  get turned() { return this.hold.getWorldQuaternion(new Q()) }
+  /** The same for where a spent case leaves the gun. */
+  port(out: V, camera: THREE.PerspectiveCamera, near: THREE.PerspectiveCamera) { return seems(out.copy(this.gun!.at.eject).applyQuaternion(this.hold.quaternion).add(this.hold.position), camera, near) }
 }
 /** Works out how each set of moves lies on this gun. */
 function take(gun: Gun3D, kit: number, sets: Record<SetName, MoveSet>): Held {
@@ -253,11 +272,13 @@ function take(gun: Gun3D, kit: number, sets: Record<SetName, MoveSet>): Held {
   return { gun, hold, laid, pivot, carried: [load, parts.belt].flatMap(part => (part ? (part.updateMatrix(), [{ part, rest: part.matrix.clone() }]) : [])) }
 }
 const spare = row(), tilt = new THREE.Euler(0, 0, 0, 'YXZ'), CUTS = ['slash', 'stab'] as const, SPUN = new V(0.42, 0.62, -0.75).normalize(), f1 = new Float32Array(64), qv = new V(), along = new V(), qa = new Q(), qb = new Q()
+/** The gun out of the way of the needle: where, and how it is turned. */
+const STUCK: Pose = [[0.272, -0.092, -0.38], [0.95, 0.26, -0.3]], BARE = new V(-0.3, 0.85, -0.42).normalize()
 /** Brings 16 finger turns toward others. */
 function mingle(out: Float32Array, to: Float32Array, k: number) { for (let i = 0; i < 64; i += 4) qa.fromArray(out, i).slerp(qb.fromArray(to, i), k).toArray(out, i) }
 /** How far through a swap one gun makes way for the other. The hands are empty for less than a tenth of a second. */
 const SWAP = 0.26
-/** The moves rest a while after the cut. In a fight nobody does, so that part goes by faster. */
-const through = (t: number) => (t < 0.3 ? t : Math.min(1, 0.3 + (t - 0.3) * 2))
+/** A blow lands in the step of the key, so the blade is there at once: most of the drawing back is left out, and it is through whoever was hit in the fourth picture. The moves also rest a while after the cut. In a fight nobody does, so that part goes by faster. */
+const through = (t: number) => (t < 0.1 ? 0.08 + t * 1.2 : t < 0.25 ? 0.2 + (t - 0.1) * 0.7 : Math.min(1, 0.305 + (t - 0.25) * 1.75))
 const setOf = (move: string, hold: Hold) => (move.includes('/') ? move.slice(0, move.indexOf('/')) : hold.set) as SetName
 const keyOf = ([id, kit]: Piece, look: Paint) => `${id}:${kit}:${look.gun}:${camoOf(id, look)}`

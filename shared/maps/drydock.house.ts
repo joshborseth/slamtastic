@@ -1,6 +1,5 @@
 /** Drydock's warehouse: ground floor, gallery, a crane under a roof that lets the sun in, and the long wall behind it all. */
 import { type Builder, GHOST } from '../map.ts'
-import { SMOOTH } from '../layout.ts'
 import { block, PAINT, paving } from './yards.ts'
 
 const P = PAINT, IRON = 0x1f6f72, STONE = 0xe8dcc4, BRICK = 0xffffff
@@ -20,7 +19,7 @@ export function house(b: Builder) {
   for (const [z0, z1] of [[9.4, 12], [14.6, 18.2], [20.6, 23.6]] as const) b.box('corrugated', -11.8, 7, z0, 11.8, 7.18, z1, ROOF)
   for (const z of [13.3, 19.4]) b.thing('lantern', 0, 7.16, z, 0, { tint: P.white })
   for (const x of [-11.8, -7.9, -3.95, 0, 3.95, 7.9, 11.8]) b.thing('roofbeam', x, 5.93, 16.4, 0, { tint: 0x2a7c80 })
-  for (const x of [-7.9, 7.9]) for (const z of [13.2, 18.6]) { b.box('painted', x - 0.3, 0, z - 0.3, x + 0.3, 6.7, z + 0.3, { hidden: true, flags: SMOOTH }); b.thing('column', x, 0, z, 0, { tint: 0x2a7c80 }) }
+  for (const x of [-7.9, 7.9]) for (const z of [13.2, 18.6]) { b.box('painted', x - 0.3, 0, z - 0.3, x + 0.3, 6.7, z + 0.3, { hidden: true }); b.thing('column', x, 0, z, 0, { tint: 0x2a7c80 }) }
   for (const z of [10.05, 18.12]) b.thing('runway', 0, 5.36, z, 0, { tint: 0x2a7c80 })
   b.thing('gantry', -5.5, 5.36, 14.1, 0, { stretch: [1, 1, 0.92], move: { kind: 'slide', far: 11, every: 46, along: [1, 0, 0] } })
 
@@ -32,7 +31,9 @@ export function house(b: Builder) {
   for (const x of [10.33, 13.2]) b.box('painted', x, 0, 14.2, x + 0.07, 0.2, 14.4, { tint: IRON, flags: GHOST })
 
   // Stores.
-  block(b, 'crate34', -0.2, 0, 16, 0, [3.4, 1.2, 1.2], 'planks'); block(b, 'crate12', 2.8, 0, 13.2, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 2.85, 1.2, 13.2, 0, [0.9, 0.9, 0.8], 'planks'); block(b, 'crate12', -10.4, 0, 12.2, Math.PI / 2, [1.2, 1.2, 1.2], 'planks')
+  block(b, 'crate34', -0.2, 0, 16, 0, [3.4, 1.2, 1.2], 'planks'); block(b, 'crate34', -0.1, 1.2, 16, Math.PI, [3.4, 1.2, 1.2], 'planks'); block(b, 'crate12', -5.8, 0, 14.8, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate12', -5.75, 1.2, 14.8, Math.PI / 2, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate12', 2.8, 0, 13.5, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 2.85, 1.2, 13.5, 0, [0.9, 0.9, 0.8], 'planks'); block(b, 'crate12', -10.4, 0, 12.2, Math.PI / 2, [1.2, 1.2, 1.2], 'planks')
+  // Besides the stairs two crates lead up to the gallery: one in the middle, one by the west door.
+  block(b, 'crate12', 0.5, 0, 18.75, 0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate12', -12.2, 0, 16.15, Math.PI / 2, [1.2, 1.2, 1.2], 'planks')
   b.prop('case', -3.4, 0, 14.6, 0.2, 1.5); b.prop('case', -3.4, 0.5, 14.6, 0.5, 1.4)
   b.thing('propeller', -12.9, 0, 21.4, 0.5, { solid: true })
   b.prop('generator', 5.4, 0, 21.8, 0, 1.6); b.thing('toolchest', 14.1, 0, 11.4, -Math.PI / 2, { size: 1.3, solid: true }); b.thing('compressor', 13.4, 0, 21.9, Math.PI / 2, { solid: true })
@@ -43,12 +44,12 @@ export function house(b: Builder) {
   // The face toward the yard: painted below, brick above, iron over every hole.
   for (const [a0, a1] of [[-9.4, -6.2], [6.2, 9.4]] as const) b.opening('x', 9.4, 9.8, a0, a1, 0, 2.7, IRON, STONE)
   for (const [a0, a1] of [[-6.2, -2], [2.4, 6.2]] as const) b.opening('x', 9.4, 9.8, a0, a1, 1.1, 3, IRON, STONE)
-  for (const x of [-6.2, 6.2]) b.box('painted', x - 0.05, 1.1, 9.4, x + 0.05, 2.71, 9.8, { tint: IRON, flags: SMOOTH })
+  for (const x of [-6.2, 6.2]) b.box('painted', x - 0.05, 1.1, 9.4, x + 0.05, 2.71, 9.8, { tint: IRON })
   for (const [a0, a1] of [[-15.06, -9.45], [-6.15, 6.15], [9.45, 15.06]] as const) { b.trim('x', 9.34, 9.86, a0, a1, 0, 0.4, 'concrete', { tint: STONE, soft: 0.03 }); b.trim('x', 9.385, 9.4, a0, a1, 0.4, 1.02, 'peeling', { tint: 0x5fc0bc }) }
   for (const x of [-13.6, -7.6, 4.6, 10.6]) b.window('x', 9.4, 9.8, x, x + 3, 4.3, 6.2, IRON, 5, 3, STONE)
   for (const x of [-15, -10, 9.6, 14.5]) b.trim('x', 9.27, 9.4, x, x + 0.5, 0.4, 6.5, 'redbrick')
   b.trim('x', 9.24, 9.4, -15.16, 15.16, 6.5, 6.72, 'redbrick'); b.trim('x', 9.16, 9.4, -15.24, 15.24, 6.72, 7.2, 'concrete', { tint: STONE, soft: 0.03 })
-  b.thing('bigsign', 0, 7.16, 9.9, Math.PI); b.thing('slidedoor', -11.2, 0, 9.4, Math.PI, { tint: P.gold }); b.thing('slidedoor', 11.3, 0, 9.4, Math.PI, { stretch: [-1, 1, 1], tint: P.gold })
+  b.thing('bigsign', 0, 7.16, 9.9, Math.PI); b.thing('slidedoor', -11.2, 0, 9.4, Math.PI, { tint: P.gold }); b.thing('slidedoor', 11.3, 0, 9.4, Math.PI, { tint: P.gold })
   for (const s of [-1, 1]) {
     const x0 = s < 0 ? -15 : 14.6, x1 = x0 + 0.4, out = (d: number) => s < 0 ? [x0 - d, x0] as const : [x1, x1 + d] as const
     b.opening('z', x0, x1, 13, 16.6, 0, 3.1, IRON, STONE)

@@ -30,7 +30,7 @@ const whose = (app: App) => ({ box: h('input', { type: 'text', hidden: true, aut
 const NEW = 0, KNOWN = 1, LOST = 2
 export function account(app: App): Page {
   if (app.me) return mine(app, app.me)
-  const at = app.tab.account ?? NEW, { settings: s } = app, turn = (to: number) => () => { forget(); app.tab.account = to; app.fresh() }
+  const at = app.tab.account ?? NEW, { settings: s } = app, turn = (to: number) => () => { forget(); app.tab.account = to; app.fresh(); document.querySelector<HTMLElement>('.account-page .first')?.focus() }
   const name = field('Name', 'name', { class: 'first', value: s.name, placeholder: 'Name', maxLength: 16, autocomplete: 'username', autocapitalize: 'words' }), pass = password(at === LOST ? 'New password' : 'Password', 'pass', at !== KNOWN)
   const code = field('Recovery code', 'code', { placeholder: 'XXXX-XXXX-XXXX-XXXX', maxLength: 24, autocomplete: 'off', autocapitalize: 'characters' })
   const go = async () => {
@@ -38,7 +38,7 @@ export function account(app: App): Page {
     const here = app.at === 'account'
     app.signedIn(m); app.tab.account = KNOWN
     app.toast(at === NEW ? `Welcome, ${m.name}.` : `Good to have you back, ${m.name}.`)
-    if (m.code) reveal(app, m.code, false); else { if (!m.safe) app.toast('Your account has no recovery code yet. Get one under Account, in your profile.'); if (here) app.back() }
+    if (m.code) reveal(app, m.code, false); else { if (!m.safe) app.toast('Your account has no recovery code yet. Get one on the Account page: click your name at the top right.'); if (here) app.back() }
   }
   return {
     shot: 'side', gone: left(app),
@@ -47,10 +47,10 @@ export function account(app: App): Page {
         at === NEW ? plain('Already have an account? Log in', 'swap', turn(KNOWN)) : plain(at === LOST ? 'Back to log in' : 'New here? Sign up', 'swap', turn(at === LOST ? KNOWN : NEW)),
         ...(at === KNOWN ? [plain('Lost your password?', 'lost', turn(LOST))] : [])),
       inTurn(at === LOST ? h('ul', {},
-        fact('The code from your sign-up', 'It lets you set a new password. Capitals and dashes do not matter.'), fact('It works once', 'You get a new code right after.'), fact('Everybody else is out', 'Every computer that was logged in is logged out.'),
+        fact('The code from your sign-up', 'It lets you set a new password. Upper or lower case and dashes do not matter.'), fact('It works once', 'You get a new code right after.'), fact('It logs out every computer', 'Also the ones somebody else may be using.'),
       ) : h('ul', {},
-        fact('Ranked', 'A rating of your own for controller and for mouse.'), fact('Your record', 'Every match you play, kept.'), fact('Your soldier anywhere', 'Log in on another computer and everything is there.'),
-        fact('No email needed', 'You get a recovery code instead. It opens your account if you lose the password.'),
+        fact('Ranked', 'A rank for controller and a rank for mouse.'), fact('Your career', 'Every match and all your stats, saved.'), fact('On any computer', 'Your classes and your soldier come with you when you log in.'),
+        fact('No email needed', 'You get a recovery code instead. It lets you back in if you lose your password.'),
       ))), bar(app)],
   }
 }
@@ -58,7 +58,7 @@ export function account(app: App): Page {
 /** Shows a new code. Whoever has left the page by now is somewhere it must not barge in, such as a match, and can get another one. */
 function reveal(app: App, code: string, push = true) { if (app.at === 'account') { app.code = code; app.show('recovery', push) } else unseen(app, 'You left before your recovery code was here.') }
 /** A code nobody wrote down is as good as none, so the profile goes on asking. */
-function unseen(app: App, why: string) { if (app.me) app.me.safe = false; app.toast(`${why} Get a new one under Account, in your profile.`) }
+function unseen(app: App, why: string) { if (app.me) app.me.safe = false; app.toast(`${why} Get a new one on the Account page: click your name at the top right.`) }
 /** Passwords that did their work do not stay in their fields. */
 const wipe = () => { for (const i of document.querySelectorAll<HTMLInputElement>('.account-page [type=password]')) i.value = '' }
 
@@ -73,14 +73,14 @@ function mine(app: App, me: NonNullable<Me>): Page {
       h('section', {}, h('h3', {}, 'Password'), form(app, 'Change password', '', [whose(app), old, next], change)),
       h('section', {}, h('h3', {}, 'Recovery code'), h('p', { class: 'fine' }, me.safe ? 'You have one. If you lost it, get a new one here: the old one then stops working.' : 'You have none yet. With one you can set a new password if you ever lose yours.'),
         form(app, 'New code', '', [whose(app), pass], renew)),
-      h('section', { class: 'wide' }, h('h3', {}, 'Log out'), h('div', { class: 'pair' }, button('Log out', () => app.signOut()), button('Log out everywhere', () => app.signOut(true))), h('p', { class: 'fine' }, 'Everywhere means every computer you ever logged in on, and this one too.'))), bar(app)],
+      h('section', { class: 'wide' }, h('h3', {}, 'Log out'), h('div', { class: 'pair' }, button('Log out', () => app.signOut()), button('Log out everywhere', () => app.signOut(true))), h('p', { class: 'fine' }, 'Everywhere means every computer you are logged in on, this one too.'))), bar(app)],
   }
 }
 
 /** A new recovery code. It is on this page and nowhere else, so a second press on what sent the form does not close it. */
 export function recovery(app: App): Page {
   const text = app.code, since = performance.now(); let kept = false
-  const copy = button('Copy', () => void navigator.clipboard.writeText(text).then(() => app.toast('Copied. Put it somewhere safe.'), () => app.toast('Your browser does not allow that. Write it down.')))
+  const copy = button('Copy', () => void navigator.clipboard.writeText(text).then(() => app.toast('Copied. Put it somewhere safe.'), () => app.toast('Your browser does not allow copying. Write it down.')))
   return {
     shot: 'side',
     gone: () => { if (!kept && app.code && app.at !== 'recovery') { app.code = ''; unseen(app, 'Did not write your recovery code down?') } },
@@ -91,4 +91,4 @@ export function recovery(app: App): Page {
   }
 }
 /** What a guest sees where a record would be. */
-export const needsAccount = (app: App, why: string) => h('div', { class: 'empty' }, h('h3', {}, 'Nothing kept yet'), h('p', {}, why), button('Log in or sign up', () => app.show('account'), 'big first'))
+export const needsAccount = (app: App, why: string) => h('div', { class: 'empty' }, h('h3', {}, 'No account'), h('p', {}, why), button('Log in or sign up', () => app.show('account'), 'big first'))

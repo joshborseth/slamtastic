@@ -88,7 +88,7 @@ def belt(k, xs, s, y0, y1, out, col, whole=0.75, at=lambda x: 0):
 
 
 def side():
-    """The wall players run along: plates, seams, letters, draught marks, streaks, fenders, a rope ladder, pipes that weep."""
+    """The ship's side: plates, seams, letters, draught marks, streaks, fenders, a rope ladder, pipes that weep."""
     k = Kit(3)
     k.light = True
     skin(k, -19, 19, 40, 1)
