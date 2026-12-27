@@ -73,6 +73,8 @@ export class Loading {
     if (!this.up || n < this.now) return
     this.now = n; const at = `${Math.floor(n * 100)}%`
     this.root.querySelector<HTMLElement>('.meter')?.style.setProperty('--at', at)
+    // The place takes on its colours as it gets nearer.
+    this.root.querySelector<HTMLElement>('.pic')?.style.setProperty('--near', n.toFixed(2))
     this.root.querySelector('.foot em')?.replaceChildren(h('small', {}, more), at)
   }
   /** A file did not arrive and is asked for again. */
