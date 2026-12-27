@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { GameMap, Move, Prop } from '../../shared/map.ts'
 import { LIGHT_WIDTH, linear, MATERIALS, type Patches } from '../../shared/mesh.ts'
-import { PROPS, type PropInfo } from '../../shared/props.ts'
+import { LINED, PROPS, type PropInfo } from '../../shared/props.ts'
 import { breath } from './breath.ts'
 import { keep } from './free.ts'
 import { grained, lit, surface, texture, TINTED, used, type From } from './materials.ts'
@@ -17,7 +17,7 @@ import { again } from '../file.ts'
 
 /** What tools/props.py leaves of a material. */
 type Look = { map?: string; nor?: string; arm?: string; ao?: string; glow?: string; color: number[]; metal: number; rough: number; light?: number[]; alpha?: boolean; double?: boolean }
-type Part = { geo: THREE.BufferGeometry; name: string; look: Look }
+type Part = { geo: THREE.BufferGeometry; name: string; look: Look; /** Has a back of its own. */ lined: boolean }
 type Shape = { near: Part[]; far: Part[] }
 
 const gltf = new GLTFLoader()
@@ -38,7 +38,7 @@ function shape(name: string) {
       geo.computeBoundingSphere(); geo.computeBoundingBox()
       let top: THREE.Object3D = m
       while (top.parent && top.parent !== g.scene) top = top.parent
-      out[top.name.startsWith('far') ? 'far' : 'near'].push({ geo: keep(geo), name: mat.name, look: { color: [1, 1, 1], metal: 0, rough: 0.8, ...(mat.userData as Partial<Look>) } })
+      out[top.name.startsWith('far') ? 'far' : 'near'].push({ geo: keep(geo), name: mat.name, lined: LINED.has(`${name} ${mat.name}`), look: { color: [1, 1, 1], metal: 0, rough: 0.8, ...(mat.userData as Partial<Look>) } })
     })
     return out
   }).catch(e => { shapes.delete(name); throw e })))
@@ -50,14 +50,15 @@ const skins = new Map<string, THREE.MeshStandardMaterial>()
 function skin(p: Part, from: From, light: THREE.Texture | null, { wind, grain }: Partial<PropInfo> = {}, many = false, tinted = false) {
   const own = /^(?:@|tex:)(\w+)$/.exec(p.name)?.[1], painted = !!p.geo.attributes.color, dyed = tinted && !painted, keep = !many
   const shape = `${from}${light?.uuid}${many}${dyed}${painted}`
-  if (own && MATERIALS[own]) { const key = `${own}|${shape}`; let m = skins.get(key); if (!m) { m = surface(own, light, from, true); skins.set(key, many ? packed(m, dyed) : m) } return m }
-  const key = `${JSON.stringify(p.look)}${wind}${grain}|${shape}`, k = p.look
+  // Much of it is a sheet or a hull one can get behind: planks, tarpaulins, roofs. Their shadows are those of the far side, as with everything that has but one.
+  if (own && MATERIALS[own]) { const key = `${own}|${p.lined}|${shape}`; let m = skins.get(key); if (!m) { m = surface(own, light, from, true); if (!p.lined) { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide } skins.set(key, many ? packed(m, dyed) : m) } return m }
+  const key = `${JSON.stringify(p.look)}${p.name === 'plain' && !p.lined}${wind}${grain}|${shape}`, k = p.look
   let m = skins.get(key)
   if (m) return m
   const pic = (id?: string, color = false, slope = false) => id ? texture(`/props/t/${id}.webp`, color, true, { flip: false, slope, keep }) : null
   m = new THREE.MeshStandardMaterial({
     map: pic(k.map, true), normalMap: pic(k.nor, false, true), roughnessMap: pic(k.arm), metalnessMap: pic(k.arm), aoMap: k.ao && k.ao === k.arm ? pic(k.ao) : null, roughness: k.rough, metalness: k.metal,
-    color: new THREE.Color(...(k.color as [number, number, number])), vertexColors: painted, side: k.double || k.alpha ? THREE.DoubleSide : THREE.FrontSide, lightMap: light,
+    color: new THREE.Color(...(k.color as [number, number, number])), vertexColors: painted, side: k.double || k.alpha || (p.name === 'plain' && !p.lined) ? THREE.DoubleSide : THREE.FrontSide, lightMap: light,
   })
   if (k.light) { m.emissive.setRGB(...(k.light as [number, number, number])); m.emissiveMap = pic(k.glow, true) }
   if (k.alpha) { m.alphaTest = 0.4; m.alphaToCoverage = true }

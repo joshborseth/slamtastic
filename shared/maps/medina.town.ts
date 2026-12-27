@@ -34,11 +34,15 @@ export function town(b: Kit) {
     // Steps from the seafront up to its door.
     h.steps(P, 1, 11.6, 14.1, -15.3, -14, 0, MID, 'stoop'); h.floor(P, 14.1, 16.3, -15.3, -14, 0, MID, 'stoop')
     h.block('desk', 'planks', 15.2, 17.8, -10.6, -9.7, 0, MID + 1.05); part(b, s < 0 ? 'tea' : 'bakery')
+    // The oven in the bakery's corner is part of its picture: this is what one bumps into.
+    if (s > 0) { b.round(P, 19.3, MID, -12.4, 1.12, 1.95); b.block(P, 17.98, MID, -12.38, 18.32, 1.98, -11.42) }
 
     // The gate houses on both sides of the arch: a small room each, from the alley to the gate.
     h.wx(P, -14, -14 + T, 2.6, 8.6, -1, 7.4, [pane(4.6, 6.6, 2.25)], 'gate'); h.wx(P, -6 - T, -6, 2.6, 8.6, 0, 7.4, [pane(4.6, 6.6, 2.25)], 'gate')
     h.wz(P, 2.6, 2.6 + T, -14 + T, -6 - T, -1, 7.4, [door(-8.8, -7)], 'gate'); h.wz(P, 8.6 - T, 8.6, -14 + T, -6 - T, -1, 7.4, [door(-11.6, -9.8)], 'gate')
     h.floor('tiles', 2.6 + T, 8.6 - T, -14 + T, -6 - T, MID - 0.3, MID, 'room'); h.floor(P, 2.6 + T, 8.6 - T, -14 + T, -6 - T, 4.4, 4.7, 'ceiling')
+    // Heads stay below the beams.
+    b.clip(Math.min(s * (2.6 + T), s * (8.6 - T)), 4.14, -14 + T, Math.max(s * (2.6 + T), s * (8.6 - T)), 4.4, -6 - T)
     h.block('desk', 'planks', 5, 6, -11.6, -10.6, 0, MID + 1.1)
     bay(b, 'x', -6, 1, s * 5.6, 4.55); h.onx('window', -14, -1, 4.4, 5, 0.9, 1.3); h.onx('window', -14, -1, 6.8, 5, 0.9, 1.3); h.onz('window', 8.6, 1, -8, 4.9, 1, 1.3); h.onz('window', 8.6, 1, -12.2, 4.9, 1, 1.3); part(b, 'gate')
 
@@ -56,8 +60,11 @@ export function town(b: Kit) {
 
 /** Counters between the posts, and stalls higher than a head that keep the two camps from seeing each other through the arches. */
 function stalls(b: Kit, s: number) {
-  const h = half(b, s), shut = (a: number, c: number, z0: number, z1: number, high = 2.3) => h.stall(a, c, z0, z1, MID, MID + high)
-  h.block('counter', 'planks', 13.2, 15.6, -1.9, -0.7, 0, MID + 1.05); if (s < 0) shut(17.4, 19.4, -3.2, -0.6, 2.1); else shut(17.4, 19.4, -1.9, 0.6, 2.1); h.block('counter', 'planks', 10.4, 11.5, -1.6, -0.4, 0, MID + 1.2)
+  const h = half(b, s), shut = (a: number, c: number, z0: number, z1: number, high = 2.3) => {
+    // Nobody stands on their roofs, with his head among the beams.
+    h.stall(a, c, z0, z1, MID, MID + high); b.clip(s < 0 ? -c : a, MID + high, z0, s < 0 ? -a : c, 5.4, z1)
+  }
+  h.block('counter', 'planks', 13.2, 15.6, -1.6, -0.65, 0, MID + 1.05); if (s < 0) shut(17.4, 19.4, -3.2, -0.6, 2.1); else shut(17.4, 19.4, -1.9, 0.6, 2.1); h.block('counter', 'planks', 10.4, 11.5, -1.6, -0.4, 0, MID + 1.2)
   if (s < 0) { shut(14, 16, 0.7, 3.6); shut(14.2, 15.8, -5, -3) } else { shut(14.6, 16.4, 1.4, 3.6); shut(14, 15.8, -5, -3) }
   h.block('counter', 'planks', 21.9, 23.1, 0.9, 2.1, 0, MID + 1.2)
 }

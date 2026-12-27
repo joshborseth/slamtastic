@@ -32,7 +32,7 @@ for (const line of [{ trip: 20, jitter: 3, loss: 0.002 }, { trip: 60, jitter: 10
   for (const p of t.pages) { const self = p.self as unknown as { did(o: number): void }, did = self.did; self.did = o => { did(o); const u = p.rules.ev.u; said(ours, p.seat, p.rules.own.u[P.seq], u[o], u[o + 3]) } }
   const inner = t.sim as unknown as { drive(seat: number, c: Command, guess?: boolean): void; log: { u: Uint32Array }; ev: { u: Uint32Array } }, drive = inner.drive
   inner.drive = (seat, c, guess) => { const n = inner.log.u[0]; drive(seat, c, guess); if (!guess) for (let k = n; k < inner.log.u[0]; k++) { const u = inner.ev.u, o = k * L.EventWords; if (u[o + 1] === seat) said(theirs, seat, c.seq, u[o], u[o + 3]) } }
-  t.run(+(process.env.SECS ?? 12) * 1000)
+  t.run(+(process.env.SECS ?? 14) * 1000)
   const pulls = t.pages.flatMap(p => p.told.pulls), clean = [...ours].filter(x => x.endsWith(`${L.E_CANCEL} 1`)).length, last = t.pages.map(p => p.last!.ack), done = [...ours].filter(x => { const [seat, seq] = x.split(' '); return +seq <= last[+seat] })
   if (process.env.SHOW) console.log(line.trip, 'ms:', ours.size, 'slides and cancels,', clean, 'clean,', pulls.length, 'corrections', Math.max(0, ...pulls).toFixed(3), 'm,', done.filter(x => !theirs.has(x)).length, 'at another step')
   expect(clean).toBeGreaterThan(8); expect(done.filter(x => !theirs.has(x))).toEqual([]); expect(pulls).toEqual([])

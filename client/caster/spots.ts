@@ -15,10 +15,9 @@ const way = new V(), from = new V(), none = new V(), to = new V()
 function vantage(cast: Cast, map: GameMap, s: Spot, name: string): Place | null {
   const [w, , d] = s.size, points: V[] = [[0, 0], [0.8, 0.8], [-0.8, 0.8], [0.8, -0.8], [-0.8, -0.8], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([x, z]) => new V(s.at[0] + x * w, s.at[1] + 1.2, s.at[2] + z * d)), mid = points[0], size = Math.hypot(w, d)
   const free = (a: V, b: V) => { way.copy(b).sub(a); const l = way.length(); return cast(a, way.multiplyScalar(1 / l), l, none) >= l - 0.05 }, [x0, z0, x1, z1] = map.bounds
-  // Where a fountain stands in the middle, the next point that is not in stone counts.
-  const heart = points.find(p => free(p, to.copy(p).setY(p.y + 0.5))) ?? mid
   let best = -9, out: V | null = null
-  for (const far of FAR) for (const high of HIGH) for (let i = 0; i < ROUND; i++) {
+  // Where a fountain stands in the middle, the next point that is not in stone and is seen from somewhere counts.
+  for (const heart of [...points.filter(p => free(p, to.copy(p).setY(p.y + 0.5))), mid]) if (out) break; else for (const far of FAR) for (const high of HIGH) for (let i = 0; i < ROUND; i++) {
     const a = (i / ROUND) * 2 * Math.PI, r = far + size * 0.5; to.set(mid.x + Math.sin(a) * r, s.at[1] + high, mid.z + Math.cos(a) * r)
     if (to.x < x0 + 1 || to.x > x1 - 1 || to.z < z0 + 1 || to.z > z1 - 1 || !free(heart, to)) continue
     // Right in front of a wall half the picture is wall.

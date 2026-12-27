@@ -1,0 +1,42 @@
+name: Promote to production
+
+# Every merge to main goes to the dev server. This puts one of those builds in
+# front of the players: Actions > Promote to production > Run workflow, or
+#   gh workflow run promote.yml [-f build=95b2065e]
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: The build to put live, as the credits page of the dev server names it. Empty for the newest on main.
+        type: string
+      back:
+        description: Go back to a build older than the live one
+        type: boolean
+
+permissions:
+  contents: write # the release
+  actions: read # whether CI has passed
+
+concurrency:
+  group: production
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only main may use it, and it holds the key that may move `production`.
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.PRODUCTION_KEY }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github
+      - run: .github/promote.sh
+        env:
+          BUILD: ${{ inputs.build }}
+          BACK: ${{ inputs.back }}
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}

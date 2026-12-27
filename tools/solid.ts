@@ -1,5 +1,6 @@
 /** Compares what one sees with what stops a bullet or a body: `bun tools/solid.ts <map> [looks] [rows]`.
  *  From places one can stand on it looks about at random and says on what the drawn and the solid world disagree by more than 12 cm, and by how much. Leaves, cloth and what moves about are left out. */
+import { LINED } from '../shared/props.ts'
 import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { type GameMap, type Prop, type V3 } from '../shared/map.ts'
@@ -19,11 +20,11 @@ export function placed(p: Prop) {
 
 /** Everything drawn around the place, as triangles with an owner: the number of a prop, -1 for the map's own solids, -3 for the ground. */
 export async function drawn(map: GameMap, wide = 14) {
-  const tri: number[] = [], own: number[] = [], mat: number[] = [], mats: string[] = [], [x0, z0, x1, z1] = map.bounds, kind = (n: string) => { const i = mats.indexOf(n); return i < 0 ? mats.push(n) - 1 : i }
-  let now = 0
+  const tri: number[] = [], own: number[] = [], mat: number[] = [], both: number[] = [], mats: string[] = [], [x0, z0, x1, z1] = map.bounds, kind = (n: string) => { const i = mats.indexOf(n); return i < 0 ? mats.push(n) - 1 : i }
+  let now = 0, twice = 0
   const add = (a: V3, b: V3, c: V3, o: number) => {
     if (Math.max(a[0], b[0], c[0]) < x0 - wide || Math.min(a[0], b[0], c[0]) > x1 + wide || Math.max(a[2], b[2], c[2]) < z0 - wide || Math.min(a[2], b[2], c[2]) > z1 + wide) return
-    tri.push(...a, ...b, ...c); own.push(o); mat.push(now)
+    tri.push(...a, ...b, ...c); own.push(o); mat.push(now); both.push(twice)
   }
   for (const [name, g] of buildMap(map).groups) { now = kind(name); const at = (i: number): V3 => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]]; for (let i = 0; i < g.idx.length; i += 3) add(at(g.idx[i]), at(g.idx[i + 1]), at(g.idx[i + 2]), -1) }
   const g = map.ground
@@ -32,20 +33,21 @@ export async function drawn(map: GameMap, wide = 14) {
   for (const p of map.props) if (!shapes.has(p.name)) shapes.set(p.name, (await shape(root, p.name)).filter(s => !s.look.alpha))
   map.props.forEach((p, o) => {
     if (p.move && p.move.kind !== 'bob') return
-    const at = placed(p)
+    // Stretched the other way round, its faces wind the other way.
+    const at = placed(p), flip = (p.stretch ?? [1, 1, 1]).reduce((a, b) => a * b, 1) < 0
     for (const s of shapes.get(p.name)!) {
-      now = kind(s.name)
+      now = kind(s.name); twice = !/^(@|tex:)/.test(s.name) && s.look.double || /^(@|tex:|plain$)/.test(s.name) && !LINED.has(`${p.name} ${s.name}`) ? 1 : 0
       const pos: V3[] = []; for (let j = 0; j < s.pos.length; j += 3) pos.push(at(s.pos[j], s.pos[j + 1], s.pos[j + 2]))
-      for (let i = 0; i < s.idx.length; i += 3) add(pos[s.idx[i]], pos[s.idx[i + 1]], pos[s.idx[i + 2]], o)
+      for (let i = 0; i < s.idx.length; i += 3) add(pos[s.idx[i]], pos[s.idx[i + (flip ? 2 : 1)]], pos[s.idx[i + (flip ? 1 : 2)]], o)
     }
   })
-  return new Soup(Float32Array.from(tri), Int32Array.from(own), Uint8Array.from(mat), mats)
+  return new Soup(Float32Array.from(tri), Int32Array.from(own), Uint8Array.from(mat), mats, Uint8Array.from(both))
 }
 
 /** Triangles in a tree of boxes. */
 export class Soup {
   readonly order: Uint32Array; private box: number[] = []; private node: number[] = []; owner = -1; mat = 0
-  constructor(readonly tri: Float32Array, readonly own: Int32Array, readonly mark: Uint8Array, readonly mats: string[]) {
+  constructor(readonly tri: Float32Array, readonly own: Int32Array, readonly mark: Uint8Array, readonly mats: string[], readonly both = new Uint8Array(own.length)) {
     const n = own.length, mid = new Float32Array(n * 3); this.order = Uint32Array.from({ length: n }, (_, i) => i)
     for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) mid[i * 3 + c] = tri[i * 9 + c] + tri[i * 9 + 3 + c] + tri[i * 9 + 6 + c]
     const build = (a: number, b: number): number => {
@@ -62,8 +64,8 @@ export class Soup {
     }
     build(0, n)
   }
-  /** How far a ray goes before it meets something drawn, either side of it. `owner` says whose that was. */
-  cast(o: ArrayLike<number>, d: ArrayLike<number>, max: number) {
+  /** How far a ray goes before it meets something drawn. `owner` says whose that was. With `front` only what the page paints counts: the back of a face that has but one side is not there. */
+  cast(o: ArrayLike<number>, d: ArrayLike<number>, max: number, front = false) {
     const { tri, box, node, order } = this, todo = [0]; let best = max; this.owner = -2
     const ix = 1 / (d[0] || 1e-9), iy = 1 / (d[1] || 1e-9), iz = 1 / (d[2] || 1e-9)
     while (todo.length) {
@@ -73,7 +75,7 @@ export class Soup {
       for (let i = node[n * 2]; i < node[n * 2 + 1]; i++) {
         const t = order[i] * 9, e1x = tri[t + 3] - tri[t], e1y = tri[t + 4] - tri[t + 1], e1z = tri[t + 5] - tri[t + 2], e2x = tri[t + 6] - tri[t], e2y = tri[t + 7] - tri[t + 1], e2z = tri[t + 8] - tri[t + 2]
         const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x, det = e1x * px + e1y * py + e1z * pz
-        if (Math.abs(det) < 1e-12) continue
+        if (Math.abs(det) < 1e-12 || (front && det < 0 && !this.both[order[i]])) continue
         const k = 1 / det, sx = o[0] - tri[t], sy = o[1] - tri[t + 1], sz = o[2] - tri[t + 2], u = (sx * px + sy * py + sz * pz) * k
         if (u < 0 || u > 1) continue
         const rx = sy * e1z - sz * e1y, ry = sz * e1x - sx * e1z, rz = sx * e1y - sy * e1x, v = (d[0] * rx + d[1] * ry + d[2] * rz) * k

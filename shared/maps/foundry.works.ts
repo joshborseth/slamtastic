@@ -62,16 +62,16 @@ export function works(b: Builder) {
   b.thing('controlroom', -2.5, 1.32, 20.02, Math.PI, { tint: STEEL, baked: true })
   b.box('shutter', 0.8, 1.3, 19.93, 4.4, 4.6, 20, { flags: GHOST, tint: 0xf4c878 }); for (const a of [0.68, 4.4]) b.box('painted', a, 1.3, 19.82, a + 0.12, 4.7, 20, { tint: STEEL, soft: 0.015, flags: GHOST }); b.box('painted', 0.68, 4.55, 19.72, 4.52, 4.95, 20, { tint: STEEL, soft: 0.02, flags: GHOST })
   b.sign('B', 2.6, 6.4, 19.95, Math.PI, 1.6, 1.6, '#ffc530'); b.sign('LOADING', 2.6, 4.75, 19.7, Math.PI, 1.4, 0.36, '#efe6cd'); b.sign('DOCK', -2.5, 4.6, 19.95, Math.PI, 2.2, 0.8, '#efe6cd')
-  b.thing('highbay', -2.5, 5.2, 17.8, 0, { tint: STEEL }); b.thing('highbay', 2.6, 5.2, 17.8, 0, { tint: STEEL }); b.light(-2.5, 3.9, 17.8, [11, 8.6, 5.6], 9); b.light(2.6, 3.9, 17.8, [11, 8.6, 5.6], 9)
+  b.thing('highbay', -2.5, 5.2, 17.1, 0, { tint: STEEL }); b.thing('highbay', 2.6, 5.2, 17.1, 0, { tint: STEEL }); b.light(-2.5, 3.9, 17.1, [11, 8.6, 5.6], 9); b.light(2.6, 3.9, 17.1, [11, 8.6, 5.6], 9)
   // Rails for the carts, sunk into the cobbles.
   for (const z of [10.1, 10.86]) b.box('painted', -33, 0, z, 33, 0.016, z + 0.07, { tint: 0x8a8d90, flags: GHOST })
 
   for (const s of [-1, 1]) {
     container(b, s < 0 ? 1 : 2, s * 15.6, 0, 13, 'z', s < 0 ? P.gold : P.teal, s < 0 ? 1 : -1); container(b, s < 0 ? 0 : 3, s * 15.6, 2.6, 13, 'z', s < 0 ? P.navy : P.white, s < 0 ? -1 : 1)
     if (s < 0) block(b, 'bigtarp', -8.6, 0, 10.9, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: 0x8a7340, stretch: [1, 1.09, 0.95] }); else for (const y of [0, 1.2]) block(b, 'crate34', 8.6, y, 10.9, y ? Math.PI / 2 : -Math.PI / 2, [3.4, 1.2, 1.2], 'planks')
-    block(b, 'bigtarp', s * 10, 0, -10, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? 0x4d7f9c : 0xa8603c, stretch: [1, 1.09, 0.95] }); block(b, 'timber', s * 18, 0, 17, Math.PI / 2, [3, 2.1, 1.4], 'planks', { stretch: [1, 1.75, 1.75] })
+    block(b, 'bigtarp', s * 10, 0, -10, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? 0x4d7f9c : 0xa8603c, stretch: [1, 1.09, 0.95] }); block(b, 'timber', s * 18, 0, 16.6, Math.PI / 2, [3, 2.1, 1.4], 'planks', { stretch: [1, 1.75, 1.75] })
     // Something to hold the hills in the yard and by the pipes from: concrete, for boards let rounds through.
-    block(b, 'jersey', s * 12.2, 0, 13.2, s < 0 ? 0 : Math.PI, [2.8, 1.2, 0.8], 'concrete'); block(b, 'jersey', s * 13.5, 0, -11.4, Math.PI / 2, [2.8, 1.2, 0.8], 'concrete')
+    block(b, 'jersey', s * 12.2, 0, 13.2, s < 0 ? 0 : Math.PI, [2.8, 1.2, 0.8], 'concrete'); block(b, 'jersey', s * 13.5, 0, -11.35, Math.PI / 2, [2.2, 1.2, 0.8], 'concrete', { stretch: [0.79, 1, 1] })
     block(b, 'jersey', s * 20, 0, 10.9, Math.PI / 2, [2.9, 1.2, 0.8], 'concrete', { tint: P.white, stretch: [1.05, 0.91, 1] })
     // The ends, each with a tower to look out from and a lit control room in its foot.
     const x0 = s * 24 - 2, x1 = s * 24 + 2, back = s < 0 ? x0 : x1
@@ -107,7 +107,7 @@ export function works(b: Builder) {
   }
 
   // What stands about.
-  b.thing('forklift', -21.6, 0, 15.8, 2.2, { solid: true, tint: 0xffffff }); b.thing('truck', 27.6, 0, 18.3, -Math.PI / 2, { size: 0.9, solid: true })
+  b.thing('forklift', -23, 0, 15.2, 2.2, { solid: true, tint: 0xffffff }); b.thing('truck', 27.6, 0, 18.3, -Math.PI / 2, { size: 0.9, solid: true })
   b.thing('cabledrum', -24.8, 0, 17.6, 0.4, { solid: true, size: 0.8, tint: P.orange }); block(b, 'tote', 22.4, 0, 18.6, 0, [1.2, 1.16, 1], 'plastic'); block(b, 'dumpster', -11.7, 0, 18.9, 0, [1.84, 1.36, 1.08], 'metal')
   for (const [x, z, r] of [[-18.2, 9.4, 0.3], [-17.4, 9.1, 1.3], [12.4, 9.2, 0]] as const) b.thing('cone', x, 0, z, r)
   for (const [x, z, r] of [[-31.4, 17.6, 0.8], [31.6, -13, 2]] as const) b.thing('hydrant', x, 0, z, r)
@@ -132,7 +132,7 @@ export function works(b: Builder) {
     for (const [x, z] of [[13.72, -3.7], [13.72, 4.8]] as const) b.thing('walllamp', s * x, 3.2, z + 1.7, s < 0 ? -Math.PI / 2 : Math.PI / 2, { size: 0.8 })
   }
   // Along the walls, where nobody runs.
-  b.thing('shelves', -30.6, 0, 19.6, Math.PI, { size: 1.1 }); block(b, 'timber', -27.2, 0, 19.3, 0, [3, 1.2, 0.8], 'planks'); block(b, 'bigtarp', -19.6, 0, 19, 0, [2.5, 1.9, 1.5], 'planks', { tint: 0x4f8f6a }); block(b, 'crate12', 18.6, 0, 19.2, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 17.4, 0, 19.3, 0, [0.9, 0.9, 0.8], 'planks')
+  b.thing('shelves', -30.6, 0, 19.6, Math.PI, { size: 1.1 }); block(b, 'timber', -27.2, 0, 19.3, 0, [3, 1.2, 0.8], 'planks'); block(b, 'bigtarp', -14.6, 0, 18.9, 0, [2.5, 1.9, 1.5], 'planks', { tint: 0x4f8f6a }); block(b, 'crate12', 16.1, 0, 19.2, 0.0, [1.2, 1.2, 1.2], 'planks'); block(b, 'crate09', 14.95, 0, 19.3, 0, [0.9, 0.9, 0.8], 'planks')
   b.thing('coils', 21, 0, 9.4, 0, { solid: true, size: 0.9 }); b.thing('pallet', -13.2, 0, 17.4, 0.2); b.thing('pallet', -13.2, 0.216, 17.45, 0.34); b.thing('genset', 30.6, 0, -18.9, Math.PI / 2, { solid: true, tint: 0xffffff }); b.thing('compressor', -31.6, 0, 3.4, 0.2, { solid: true })
   for (const [x, z] of [[-31.9, -14.4], [-31.3, -14.8], [14.4, 7.6]] as const) b.prop('drum', x, 0, z, x)
 }
