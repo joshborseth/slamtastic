@@ -1,7 +1,7 @@
 /** Reads the shapes tools/props.py wrote, and their pictures in small. */
 import { $ } from 'bun'
 
-export type Look = { map?: string; color?: number[]; alpha?: boolean }
+export type Look = { map?: string; color?: number[]; alpha?: boolean; double?: boolean }
 export type Part = { name: string; look: Look; pos: Float32Array; nor: Float32Array; uv?: Float32Array; uv2?: Float32Array; paint?: Float32Array; idx: ArrayLike<number> }
 
 /** All parts of the near shape of a prop, or of the far one if that is asked for and there. */

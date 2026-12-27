@@ -20,7 +20,8 @@ export function house(b: Builder) {
   for (const z of [13.3, 19.4]) b.thing('lantern', 0, 7.16, z, 0, { tint: P.white })
   for (const x of [-11.8, -7.9, -3.95, 0, 3.95, 7.9, 11.8]) b.thing('roofbeam', x, 5.93, 16.4, 0, { tint: 0x2a7c80 })
   for (const x of [-7.9, 7.9]) for (const z of [13.2, 18.6]) { b.box('painted', x - 0.3, 0, z - 0.3, x + 0.3, 6.7, z + 0.3, { hidden: true }); b.thing('column', x, 0, z, 0, { tint: 0x2a7c80 }) }
-  for (const z of [10.05, 18.12]) b.thing('runway', 0, 5.36, z, 0, { tint: 0x2a7c80 })
+  // The one over the gallery ends where the gallery begins: it would hang before one's face there.
+  b.thing('runway', 0, 5.36, 10.05, 0, { tint: 0x2a7c80 }); b.thing('runway', 2.25, 5.36, 18.12, 0, { tint: 0x2a7c80, stretch: [0.845, 1, 1] })
   b.thing('gantry', -5.5, 5.36, 14.1, 0, { stretch: [1, 1, 0.92], move: { kind: 'slide', far: 11, every: 46, along: [1, 0, 0] } })
 
   // Upstairs.

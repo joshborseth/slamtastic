@@ -32,17 +32,17 @@ export function market(b: Builder) {
   // On the hill itself: a counter in the north, a row of machines toward the road, a cart at either end.
   stand(b, 'lt_stall_trinket', -3, 0, -3.9, -0.4, 1.1, -2.9, 'timber', 0, { stretch: [0.867, 1, 0.833], tint: 0x6a3ab0 })
   b.box('metal', -1.7, 0, 3, 2.8, 1.9, 3.8, { hidden: true }); for (let i = 0; i < 5; i++) b.thing('lt_claw', -1.25 + i * 0.9, 0, 3.4, i % 2 ? Math.PI : 0, { tint: [0xff9a50, 0xff8ac0, 0x5ad0d8, 0xffc850, 0xa080f0][i] })
-  stand(b, 'lt_cart', 1, 0, -1.2, 2.2, 1.15, 0.6, 'metal', 0, { stretch: [0.923, 1, 1.125], tint: 0xc83a2a }); stand(b, 'lt_cart', -2.6, 0, 0.4, -1.2, 1.15, 1.8, 'metal', Math.PI, { stretch: [1.077, 1, 0.875], tint: 0x1f8f94 })
+  stand(b, 'lt_cart', 1, 0, -1.2, 2.2, 1.15, 0.6, 'metal', 0, { stretch: [0.923, 1, 1.125], tint: 0xc83a2a }); stand(b, 'lt_cart', -3.1, 0, 0.2, -1.7, 1.15, 1.6, 'metal', Math.PI, { stretch: [1.077, 1, 0.875], tint: 0x1f8f94 })
   b.clip(-1.7, 1.9, 3, 2.8, 3.1, 3.8)
   // The pillar in the middle ends the looks from corner to corner through the whole market, and holds what it hides.
   stand(b, 'lt_column', -0.4, 0, 0.7, 0.9, 2.7, 2, 'concrete')
   // Live fish to the west and to the east of it: whoever holds the hill is not shot at down the whole row.
-  stand(b, 'lt_tanks', -5.2, 0, -1.9, -4.4, 1.9, 0.1, 'concrete', -Math.PI / 2); stand(b, 'lt_tanks', 4.4, 0, -0.3, 5.2, 1.9, 1.7, 'concrete', Math.PI / 2)
-  for (const [x, z] of [[-4.8, -0.9], [4.8, 0.7]] as const) b.clip(x - 0.4, 1.9, z - 1, x + 0.4, 4, z + 1)
+  stand(b, 'lt_tanks', -5.2, 0, -1.4, -4.4, 1.9, 0.6, 'concrete', -Math.PI / 2); stand(b, 'lt_tanks', 4.4, 0, -0.8, 5.2, 1.9, 1.2, 'concrete', Math.PI / 2)
+  for (const [x, z] of [[-4.8, -0.4], [4.8, 0.2]] as const) b.clip(x - 0.4, 1.9, z - 1, x + 0.4, 4, z + 1)
   // What stands in the walk along the houses: nobody looks down all of it.
   stand(b, 'lt_photobooth', -11.2, 0, -7.4, -9.8, 2.2, -5.2, 'painted'); stand(b, 'lt_phones', 9.8, 0, -5.9, 11.2, 2.2, -3.9, 'metal', 0, { tint: 0x2f9a94 }); stand(b, 'lt_lockers', -19.6, 0, -5.4, -18.2, 1.9, -3.9, 'metal', 0, { tint: 0xd8dcd4 }); stand(b, 'lt_crates', 16.8, 0, -7.4, 18.2, 1.3, -5.8, 'timber')
-  for (const [x, z, yaw] of [[-3.92, -5.96, 1], [-3.08, -5.01, -1]]) b.thing('vending', x, 0, z, yaw * Math.PI / 2, { solid: true })
-  b.clip(-3.9, 1.9, -6.45, -3.1, 4, -4.52)
+  for (const [x, z, yaw] of [[-3.92, -6.88, 1], [-3.08, -5.93, -1]]) b.thing('vending', x, 0, z, yaw * Math.PI / 2, { solid: true })
+  b.clip(-3.9, 1.9, -7.37, -3.1, 4, -5.44)
   // The bridge.
   b.box('tread', -1.5, UP - 0.25, -7.4, 1.5, UP, 8.6, { hidden: true }); b.thing('lt_bridge', 0, UP, -7.4, 0, { tint: STEEL, baked: true })
   for (const x of [-1.5, 1.5]) b.box('none', x - 0.04, UP, -7.4, x + 0.04, UP + 1.05, 8.6, { flags: THIN, hidden: true })

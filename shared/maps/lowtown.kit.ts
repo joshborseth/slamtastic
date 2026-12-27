@@ -41,7 +41,7 @@ export function facade(b: Builder, along: 'x' | 'z', p: number, face: 1 | -1, a0
       hang(b, k < 0.34 ? 'lt_win_home' : k < 0.52 ? 'lt_win_blind' : k < 0.6 ? 'lt_win_party' : 'lt_win_dark', along, p, face, a, y, { tint })
       // A hair above the ledge, or the two floors flicker.
       if (q < balcony) hang(b, 'lt_balcony', along, p, face, a, y - 1.195, { tint: 0x5a666c })
-      else if (q > 0.72 && step > 2.4) hang(b, 'lt_aircon', along, p, face, a + step / 2, y - 0.7)
+      else if (q > 0.72 && step > 2.4) hang(b, 'lt_aircon', along, p, face, a + step / 2, Math.max(y - 0.7, 2.5))
     }
   }
 }

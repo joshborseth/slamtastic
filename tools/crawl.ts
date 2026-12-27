@@ -64,7 +64,8 @@ export function wrong(map: GameMap, nav: Nav, seen: Map<string, Perch>) {
     // The highest floor of the map within two and a half metres that does not lie above.
     let under = -99; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) for (const n of nav.column(p.x + i * 0.5, p.z + j * 0.5)) if (nav.reached(n) && s[n * 3 + 1] < p.y + 0.3) under = Math.max(under, s[n * 3 + 1])
     const k = `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`, look = views.get(k) ?? sees(p.x, p.y, p.z); views.set(k, look)
-    const why = p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 ? 'outside' : under > -99 && p.y - under > HIGH ? 'high' : look > best + 0.06 ? 'sees too much' : ''
+    // The gaps between a wall's teeth are made to look out of, and see a little more than the floor behind them.
+    const why = p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 ? 'outside' : under > -99 && p.y - under > HIGH ? 'high' : look > best + 0.08 ? 'sees too much' : ''
     if (why) bad.push({ ...p, why, sees: look })
   }
   return { bad, best }

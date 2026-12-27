@@ -7,6 +7,8 @@ export function south(b: Kit) {
   // The embassy: a terrace over the square with steps in the middle, a hall with three doors, a balcony one gets to from both sides.
   b.floor(P, -9, 0, 6.5, 9, HIGH, 9.3, 'terrace'); b.steps(P, 3, -2.6, MID, 4.2, 2.6, HIGH, 6.5, { solid: true, style: 'front' })
   b.floor('tiles', -9, 0, 9.3, 9, HIGH, 18, 'hall'); b.floor(P, -10.6, BALCONY - 0.35, 6.5, 10.6, BALCONY, 9.6, 'balcony'); b.floor(P, -9, BALCONY - 0.35, 9.6, 9, BALCONY, 18, 'roof')
+  // Heads stay below the hall's beams.
+  b.clip(-9 + T, 5.29, 9.3 + T, 9 - T, BALCONY - 0.35, 18 - T)
   b.wall(P, 'x', 9.3, 9.3 + T, -9, 9, HIGH, 9.4, [door(-1.4, 1.4, HIGH, 2.9, 0), pane(-7.4, -5.4, 3.45), pane(5.4, 7.4, 3.45)], { style: 'embassy' })
   b.wall(P, 'x', 18 - T, 18, -9, 9, HIGH, 9.4, [pane(-3.6, -1.8, 3.45), pane(1.8, 3.6, 3.45)], { style: 'embassy' })
   b.parapet('x', 6.5, 6.8, -10.6, 10.6, BALCONY, 0.95, 0.95, []); b.parapet('x', 6.5, 6.75, -9, -2.6, HIGH, 0.5, 0.5, []); b.parapet('x', 6.5, 6.75, 2.6, 9, HIGH, 0.5, 0.5, [])

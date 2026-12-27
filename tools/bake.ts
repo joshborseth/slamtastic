@@ -134,7 +134,7 @@ async function bake(id: string, map: GameMap, rays: number, only: string[]) {
   const pics = new Int32Array(scene.pics.flatMap((p, i) => [PIC, PIC, p.leaf ? 1 : 0, i * PIC * PIC * 4])), lamps = new Float32Array(map.lights.flatMap(l => [...l.at, ...l.color, l.reach]))
   const tmp = `${process.env.HOME}/.cache/slamtastic-bake`, name = `${id}-${process.pid}`, bin = `${tmp}/trace-${process.pid}`
   mkdirSync(tmp, { recursive: true })
-  await $`clang -O3 -march=native -ffast-math -o ${bin} ${root}tools/bake/trace.c -lm -lpthread`
+  await $`${process.env.CC || 'clang'} -O3 -march=native -ffast-math -o ${bin} ${root}tools/bake/trace.c -lm -lpthread`
   await Bun.write(`${tmp}/${name}.in`, new Blob([head, set, scene.data.subarray(0, scene.count * 26), pics, small, lamps, spots.subarray(0, many * 6), texels.subarray(0, many), probes.subarray(0, points * 7), new Int32Array(patches.flatMap(p => [p.x, p.y, p.w, p.h])), sky.data]))
   const t1 = performance.now()
   await $`${bin} ${tmp}/${name}.in ${tmp}/${name}.out ${Math.max(2, cpus().length - 2)}`

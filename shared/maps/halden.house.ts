@@ -42,9 +42,9 @@ export function house(h: Half) {
   h.ghost(h.of('ashlar', 'timber'), -5.24, P + 1, -19, -4.96, P + 1.06, -14.16, cap).ghost(h.of('ashlar', 'timber'), -2.44, P + 1, -19, -2.16, P + 1.06, -14.16, cap).ghost(h.of('ashlar', 'timber'), -4.96, P + 1, -14.44, -2.44, P + 1.06, -14.16, cap)
 
   // Something to fight around.
-  h.block('timber', 0.8, P, -17.3, 3.2, 3.5, -15.7).block('timber', -7.55, P, -12.9, -5.55, P + 0.95, -12.1).block('timber', 2.6, P, -12.7, 3.6, P + 1.15, -11.3).block('timber', 9.2, P, -13.9, 12, P + 1.1, -13.1).block('timber', 10, P, -20.6, 10.8, P + 1.3, -18.4)
+  h.block('timber', 0.8, P, -17.3, 3.2, 3.5, -15.7).block('timber', -7.55, P, -12.9, -5.55, P + 0.95, -12.1).block('timber', 2.6, P, -11.4, 3.6, P + 1.15, -10).block('timber', 9.2, P, -13.9, 12, P + 1.1, -13.1).block('timber', 10, P, -20.6, 10.8, P + 1.3, -18.4)
   h.big('hd_desk', -6.55, P, -12.5, Math.PI).big('hd_bar', 10.6, P, -13.5, Math.PI).big('hd_buffet', 10.4, P, -19.5)
-  h.thing('hd_cart', 3.1, P, -12, 0, { stretch: [0.55, 0.88, 0.63] })
+  h.thing('hd_cart', 3.1, P, -10.7, 0, { stretch: [0.55, 0.88, 0.63] })
   if (h.s > 0) h.big('hd_kiosk', 2, P, -16.5).thing('hd_papers', 2, P, -16.5)
   else h.block('granite', 1.5, 3.4, -17, 2.5, TOP, -16)
 }

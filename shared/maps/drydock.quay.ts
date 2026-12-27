@@ -61,9 +61,9 @@ export function quay(b: Builder) {
   // A container across the quay: nobody looks along the whole water from one end to the other.
   for (const s of [-1, 1] as const) { container(b, s < 0 ? 2 : 1, s * 15, 0, -18.2, 'z', s < 0 ? PAINT.sky : PAINT.gold, s); block(b, 'timber', s * 19.8, 0, -13.2, 0, [3, 2.1, 1.4], 'planks', { stretch: [1, 1.75, 1.75] }) }
   // On the bridge: something to lie behind, and two loads higher than a head, one on each side, so nobody looks along it from quay to quay.
-  block(b, 'pipes', 0, 0, -14.66, 0, [2.2, 1.15, 0.8], 'painted', { stretch: [1, 1.1, 1] })
-  // One load by each side of the bridge, one north and one south, each with a way of a metre past it.
-  for (const y of [0, 1.2]) { block(b, 'crate34', -3.9, y, -15.8, y ? Math.PI : 0, [3.4, 1.2, 1.2], 'planks'); block(b, 'crate34', 3.9, y, -14.8, y ? 0 : Math.PI, [3.4, 1.2, 1.2], 'planks') }
+  block(b, 'pipes', 0, 0, -14.6, 0, [2.2, 1.15, 0.64], 'painted', { stretch: [1, 1.1, 0.8] })
+  // One load by each side of the bridge, one north and one south, narrow enough to run past.
+  for (const y of [0, 1.2]) { block(b, 'crate34', -3.9, y, -15.93, y ? Math.PI : 0, [3.4, 1.2, 0.86], 'planks', { stretch: [1, 1, 0.72] }); block(b, 'crate34', 3.9, y, -14.67, y ? 0 : Math.PI, [3.4, 1.2, 0.86], 'planks', { stretch: [1, 1, 0.72] }) }
   block(b, 'coils', -21.6, 0, -15.8, 0, [3.2, 1.2, 0.8], 'painted'); block(b, 'coils', 21.6, 0, -15.8, Math.PI, [3.2, 1.2, 0.8], 'painted')
   for (const s of [-1, 1]) block(b, 'jersey', s * 26, 0, -19.4, s < 0 ? 0 : Math.PI, [2.8, 1.32, 0.8], 'concrete')
   container(b, 0, -9.7, 6.3, -27.2, 'x', PAINT.sky); container(b, 1, -3.4, 6.3, -27.2, 'x', PAINT.red, -1); container(b, 2, -9.7, 8.9, -27.2, 'x', PAINT.gold, -1); container(b, 3, -16.2, 6.3, -27.2, 'x', PAINT.white)

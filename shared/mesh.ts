@@ -23,6 +23,8 @@ export const MATERIALS: Record<string, { tile: number; albedo: V3; gain?: number
   granite: { tile: 2.6, albedo: [0.278, 0.296, 0.319] }, larch: { tile: 2, albedo: [0.331, 0.135, 0.058] }, logs: { tile: 2, albedo: [0.36, 0.36, 0.36] }, checker: { tile: 3.2, albedo: [0.41, 0.406, 0.394] }, parquet: { tile: 2, albedo: [0.366, 0.202, 0.079] },
   // Medina: lime plaster flaking off clay walls, blue wash, square clay tiles, small star tiles.
   stucco: { tile: 3.2, albedo: [0.615, 0.422, 0.226], gain: 1 }, bluewash: { tile: 3, albedo: [0.161, 0.348, 0.459] }, patio: { tile: 1.9, albedo: [0.488, 0.229, 0.104] }, zellij: { tile: 1.5, albedo: [0.396, 0.375, 0.335] },
+  // The cushions in the teahouse, in the colour they are painted.
+  leather: { tile: 1, albedo: [0.36, 0.36, 0.36] },
   // Ground: layers of uneven ground, and good on solids too.
   sand: { tile: 3.2, albedo: [0.66, 0.44, 0.2], ground: true }, dunes: { tile: 3.6, albedo: [0.72, 0.51, 0.24], ground: true }, grass: { tile: 2.6, albedo: [0.22, 0.24, 0.062], ground: true },
   turf: { tile: 4, albedo: [0.18, 0.22, 0.05], ground: true }, dirt: { tile: 3, albedo: [0.39, 0.2, 0.086], ground: true }, mud: { tile: 3, albedo: [0.167, 0.088, 0.046], ground: true },

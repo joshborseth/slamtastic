@@ -36,8 +36,10 @@ export function cover(b: Kit) {
   // Yard, middle and east half: a cart, the old tree in its ring of stone, market stalls.
   put('sb_cart', 'planks', 0.9, 4.1, 2.3, 1.1, 1.3, 0.25)
   b.round('fort', 6.2, Y - 0.4, 2.3, 1.45, 1); b.round('timber', 6.2, Y, 2.3, 0.34, 3.4); b.made('planter', { x: 6.2, z: 2.3 })
-  put('sb_stall', 'planks', 13.4, -6.9, 2.6, 1.05, 0.9, 0, undefined, { tint: RED }); put('sb_stall', 'planks', 14.4, -2.7, 0.9, 1.05, 2.6, 0, undefined, { tint: TEAL }); put('sb_stall', 'planks', 8.2, -2.7, 2.6, 1.05, 0.9, 0, undefined, { tint: 0xd9962c })
-  stack(11.1, -4.6, 1.2, 0.4); box(11.8, -0.7, 1.15, 0.1)
+  put('sb_stall', 'planks', 13.4, -6.9, 2.6, 1.05, 0.9, 0, undefined, { tint: RED }); put('sb_stall', 'planks', 13.9, -2.7, 0.9, 1.05, 2.6, 0, undefined, { tint: TEAL }); put('sb_stall', 'planks', 8.2, -2.7, 2.6, 1.05, 0.9, 0, undefined, { tint: 0xd9962c })
+  // Under their canvas nobody stands on the counters.
+  for (const [x, z, w, d] of [[13.4, -6.9, 2.6, 0.9], [13.9, -2.7, 0.9, 2.6], [8.2, -2.7, 2.6, 0.9]] as const) b.clip(x - w / 2, Y + 1.05, z - d / 2, x + w / 2, Y + 7, z + d / 2)
+  stack(11.1, -4.6, 1.2, 0.4); box(11.4, -0.75, 1.15, 0.1)
   // Crates higher than a head, so nobody looks from one gate through the other.
   stack(-6.5, -3.7, 1.3, 0.12); stack(8.6, 1.2, 1.3, -0.08); stack(9.95, 1.35, 1.2, 0.1)
   // Screens of boards on the wall walks, so the two walls do not look at each other all the time.
@@ -47,9 +49,9 @@ export function cover(b: Kit) {
   // The gallery.
   // The chapel's middle: a load one can fight over, with a way round it from each of the four doors.
   load(0.1, -2.75, 1.7, 1.1, 1, 0.12, Y)
-  box(-9.2, 11.8, 1.2, 0.1, Y); bags(-3.7, 9.6, 0.7, 2, 0, Y); load(1.2, 12.1, 2.2, 1.5, 1.1, 0, Y); b.turned('fort', 10.4, Y, 9.6, 2.2, 0.9, 1.9, 0.4); box(13.7, 9.5, 1.2, 0.3, Y)
+  box(-9.2, 11.8, 1.2, 0.1, Y); bags(-3.7, 9.6, 0.7, 2, 0, Y); load(1.2, 12.1, 2.2, 1.5, 1.1, 0, Y); b.turned('fort', 10.4, Y, 9.2, 2.2, 0.9, 1.9, 0.4); box(13.7, 9.5, 1.2, 0.3, Y)
   // Where the vault has come down, crates on the rubble lead up to the battery.
-  stack(11.2, 11.8, 1.3, 0.08, Y)
+  stack(11.2, 12.1, 1.3, 0.04, Y)
   // The battery: four guns, and two stacks that break the long look along it.
   for (const x of [-11, -5.5, 0, 5.5]) put('cannon', 'plate', x, 9, 1, 0.95, 2.4, 0, D, { tint: 0xc4a888 })
   stack(2.7, 10, 1.2, 0.04, D); stack(2.75, 11.3, 1.2, -0.06, D); stack(-8.4, 9.2, 1.2, 0.1, D)
@@ -58,18 +60,18 @@ export function cover(b: Kit) {
   bags(-13.2, 13.4, 0.7, 2.2, 0.15); load(-7.2, 15.9, 1.6, 1.25, 1.1, 0.3)
   load(11.4, 17.9, 2.4, 1.4, 1.4, -0.1); box(2.7, 19.2, 1.15, 0.5, D); bags(13.6, 13.2, 0.7, 2)
   // West beach.
-  put('sb_boat', 'timber', -13.4, -12.2, 4.4, 0.95, 1.5, 0.35, height(-13.4, -12.2) - 0.02, { tint: BLUE }); rock('rock_a', -17.2, -16.7, 0.75, 0.6); rock('rock_b', -9.2, -14.6, 0.72, 0.2); box(-14.6, -10.4, 1.1, 0.2); stack(-5.4, -13.6, 1.3, 0.3)
+  put('sb_boat', 'timber', -13.4, -12.2, 4.4, 0.95, 1.5, 0.35, height(-13.4, -12.2) - 0.02, { tint: BLUE }); rock('rock_a', -16.6, -15.3, 0.75, 0.6); rock('rock_b', -9.2, -14.6, 0.72, 0.2); box(-14.6, -10.4, 1.1, 0.2); stack(-5.95, -13.4, 1.3, 0.3)
   // A step up onto the pier on either side, so the beach has a straight way to the wreck.
   box(-24.25, -14.4, 1.1, 0.06, undefined, 0.9); box(-20.3, -12.4, 1.1, -0.08, undefined, 0.9)
-  box(-8.4, -19.6, 1, 0.3, PIER); box(-19.2, -18.4, 1, 0.1, PIER)
+  box(-9.2, -19.9, 1, 0.06, PIER); box(-19.2, -18.4, 1, 0.1, PIER)
   // Under the sea wall, and the cove.
-  rock('rock_b', -0.6, -12.2, 0.78, 0.4); rock('rock_c', 5.6, -11.9, 1.0, 1); rock('rock_a', 12.2, -11.9, 0.85, 0.3); rock('rock_b', 15.6, -16.4, 1.05, 0.9); rock('rock_a', 14.6, -20.4, 0.9, 0.2)
+  rock('rock_b', -0.6, -12.2, 0.78, 0.4); rock('rock_c', 5.6, -11.9, 1.0, 1); rock('rock_a', 12.2, -11.9, 0.85, 0.3); rock('rock_b', 15.05, -16.6, 0.95, 0.9); rock('rock_a', 14.6, -20.4, 0.9, 0.2)
   put('sb_boat', 'timber', 22, -19.3, 1.5, 1.2, 4, 0.05, 0.3, { tint: 0xc9962e }); box(24.4, -14.6, 1.1, 0.1, 1.35)
   // Steps to the boathouse's two doors.
   put('sb_box_b', 'planks', 21.6, -13.1, 1.7, 0.42, 0.7); put('sb_box_b', 'planks', 18.02, -16.3, 0.8, 0.7, 1.1)
   box(4.4, -17.6, 1.1, 0.3, 0.4); box(10.8, -15.4, 1.1, 0.1, 3.5)
   // The ways out of both ends.
-  bags(-23.4, -6.6, 0.7, 2.4, 0.2); box(-23.2, 0.6, 1.3, 0.3); rock('rock_a', -23.6, 12.2, 0.75, 0.5); load(-27.4, -4.6, 2.2, 1.2, 1.2, 0.1); rock('rock_a', -27, -11.2, 0.8, 0.1)
+  bags(-23.4, -6.6, 0.7, 2.4, 0.2); box(-23.2, 0.6, 1.3, 0.3); rock('rock_a', -23.2, 12.95, 0.75, 0.5); load(-27.4, -4.6, 2.2, 1.2, 1.2, 0.1); rock('rock_a', -27, -11.2, 0.8, 0.1)
   bags(23.4, 5.2, 0.7, 2.2, -0.1); box(23, -1.4, 1.3, 0.2); rock('rock_a', 24, -9.8, 0.85, 0.4); load(27.6, 0.2, 2.2, 1.2, 1.2, -0.1); box(27.2, 13.4, 1.2, 0.3)
 }
 

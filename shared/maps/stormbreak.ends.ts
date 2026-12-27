@@ -46,6 +46,8 @@ function camp(b: Kit) {
   b.block('canvas', -29.45, 2, 4, -29.3, 4.4, 9.4); b.block('canvas', -25.5, 2, 4, -25.35, 4.4, 9.4)
   // The roof in narrow strips: a slope is solid down to its foot, and there is room for a head under the ridge.
   for (let i = 0; i < 5; i++) { const y = 4.4 + i * 0.3; b.slope('canvas', 1, -30 + i * 0.52, y, 3.8, -29.48 + i * 0.52, y + 0.3, 9.6); b.slope('canvas', 2, -25.32 - i * 0.52, y, 3.8, -24.8 - i * 0.52, y + 0.3, 9.6) }
+  // The canvas hangs a little outside the poles: nobody walks with his head in it.
+  b.clip(-30.05, 2, 3.8, -29.45, 9, 9.6); b.clip(-25.35, 2, 3.8, -24.75, 9, 9.6); b.clip(-29.45, 5.6, 3.8, -25.35, 9, 9.6)
   b.made('tent', { x0: -30, x1: -24.8, z0: 3.8, z1: 9.6, y: 2.5, eave: 4.4, top: 5.9 })
 }
 
