@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HUD, field kit mockup</title>
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="skins.css">
 <script src="icons.js"></script>
 <script src="brand.js"></script>
 <script src="stage.js"></script>
@@ -12,7 +13,7 @@
 .stage { background-image: url(img/bg-match.webp) }
 .hud { position: absolute; inset: 0; transition: opacity .2s }
 .hud, .hud * { text-shadow: 0 1px 2px rgba(0, 0, 0, .6) }
-.glass { background: rgba(8, 10, 13, .6); backdrop-filter: blur(10px) }
+.glass { background: rgb(var(--shade) / .6); backdrop-filter: blur(10px) }
 .cutp { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))) }
 
 /* ---- Top left: map, score, what to do ---- */
@@ -25,13 +26,13 @@
 .map .bearing .ticks { position: absolute; left: 30px; right: 30px; bottom: 0; height: 6px; opacity: .6 }
 .map .bearing b { position: relative; font: 800 11px/1 var(--f); color: var(--accent); margin-bottom: 7px }
 .score { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 6px; height: 56px; gap: 3px }
-.score .team { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; font: 850 38px/1 var(--fd); font-stretch: 75%; background: rgba(8, 10, 13, .66) }
+.score .team { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; font: 850 38px/1 var(--fd); font-stretch: 75%; background: rgb(var(--shade) / .66) }
 .score .team img { width: 30px; height: 30px }
 .score .team .strip { position: absolute; left: 0; right: 0; bottom: 0 }
 .score .ours { --c: var(--ours); clip-path: polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px)) }
 .score .theirs { --c: var(--theirs); justify-content: flex-end; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
 .score .ours b { color: #fff } .score .theirs b { color: #fff }
-.score .clock { display: grid; place-items: center; align-content: center; gap: 5px; padding: 0 16px; background: rgba(8, 10, 13, .82) }
+.score .clock { display: grid; place-items: center; align-content: center; gap: 5px; padding: 0 16px; background: rgb(var(--shade) / .82) }
 .score .clock b { font: 780 25px/1 var(--fd); font-stretch: 75% }
 .score .clock span { font: 650 9px/1 var(--f); font-stretch: 125%; letter-spacing: .2em; color: var(--ink-2) }
 .alive { display: flex; justify-content: space-between; margin-top: 6px }
@@ -39,12 +40,12 @@
 .alive i { width: 23px; height: 6px; clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%) }
 .alive .o i { background: var(--ours); box-shadow: 0 0 8px var(--ours) } .alive .t i { background: var(--theirs) }
 .alive i.down { background: rgba(255, 255, 255, .16) !important; box-shadow: none !important }
-.obj { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 14px 0 0; height: 32px; background: rgba(8, 10, 13, .66); font: 650 12px/1 var(--f); font-stretch: 115%; letter-spacing: .16em; text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%) }
+.obj { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 14px 0 0; height: 32px; background: rgb(var(--shade) / .66); font: 650 12px/1 var(--f); font-stretch: 115%; letter-spacing: .16em; text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%) }
 .obj .ic { width: 32px; height: 32px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font: 900 14px/1 var(--f); text-shadow: none }
 
 /* ---- Top right: who went down ---- */
 .feed { position: absolute; right: 36px; top: 36px; display: grid; gap: 4px; justify-items: end }
-.kill { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 14px 0 16px; background: linear-gradient(270deg, rgba(8, 10, 13, .66), rgba(8, 10, 13, .36)); font: 650 15px/1 var(--f); font-stretch: 94%; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px) }
+.kill { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 14px 0 16px; background: linear-gradient(270deg, rgb(var(--shade) / .66), rgb(var(--shade) / .36)); font: 650 15px/1 var(--f); font-stretch: 94%; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px) }
 .kill::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, var(--ink-3)) }
 .kill .b { color: #86ceff } .kill .r { color: #ff8371 }
 .kill img { height: 15px; opacity: .92 }
@@ -63,13 +64,13 @@
 .hit i { position: absolute; width: 15px; height: 3px; background: var(--theirs); box-shadow: 0 0 6px var(--theirs) }
 .hit i:nth-child(1) { transform: translate(-23px, -17px) rotate(45deg) } .hit i:nth-child(2) { transform: translate(8px, -17px) rotate(-45deg) }
 .hit i:nth-child(3) { transform: translate(-23px, 14px) rotate(-45deg) } .hit i:nth-child(4) { transform: translate(8px, 14px) rotate(45deg) }
-.points { position: absolute; left: 840px; top: 584px; width: 240px; display: none; text-align: center; padding: 14px 0; background: radial-gradient(closest-side, rgba(4, 5, 7, .55), rgba(4, 5, 7, 0)) }
+.points { position: absolute; left: 840px; top: 584px; width: 240px; display: none; text-align: center; padding: 14px 0; background: radial-gradient(closest-side, rgb(var(--shade) / .55), rgb(var(--shade) / 0)) }
 .points .n { display: inline-flex; align-items: center; gap: 8px; font: 850 38px/1 var(--fd); font-stretch: 75%; color: var(--accent) }
 .points .n .chevs { width: 22px; height: 24px; background-size: 11px 15px; animation: none }
 .points span { display: block; margin-top: 6px; font: 650 11px/1.6 var(--f); font-stretch: 125%; letter-spacing: .2em; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6) }
 /* A big moment gets a band across the top, with warning stripes at its ends. */
 .banner { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: none; width: 920px; height: 112px }
-.banner .band { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 5, 7, 0), rgba(4, 5, 7, .78) 22%, rgba(4, 5, 7, .78) 78%, rgba(4, 5, 7, 0)) }
+.banner .band { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(var(--shade) / 0), rgb(var(--shade) / .78) 22%, rgb(var(--shade) / .78) 78%, rgb(var(--shade) / 0)) }
 .banner .hz { position: absolute; top: 18px; bottom: 18px; width: 70px; background: repeating-linear-gradient(-45deg, var(--theirs) 0 8px, transparent 8px 16px); opacity: .9 }
 .banner .hz.l { left: 120px; -webkit-mask: linear-gradient(90deg, transparent, #000) } .banner .hz.r { right: 120px; -webkit-mask: linear-gradient(270deg, transparent, #000) }
 .banner .in { position: relative; text-align: center; padding-top: 14px }
@@ -80,7 +81,7 @@
 
 /* Places in the world */
 .site { position: absolute; display: grid; justify-items: center; gap: 6px }
-.site .d { width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid #fff; background: rgba(8, 10, 13, .5); transform: rotate(45deg) }
+.site .d { width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid #fff; background: rgb(var(--shade) / .5); transform: rotate(45deg) }
 .site .d b { transform: rotate(-45deg); font: 850 17px/1 var(--fd); font-stretch: 75% }
 .site.hot .d { background: var(--theirs); border-color: #fff; box-shadow: 0 0 16px var(--theirs) }
 .site span { font: 650 11px/1 var(--f); font-stretch: 118%; letter-spacing: .12em }
@@ -102,7 +103,7 @@
 .gun .top .title { font-size: 24px }
 .gun .row2 { display: flex; align-items: flex-end; gap: 20px }
 .eq { display: flex; gap: 6px; padding-bottom: 4px }
-.eq div { position: relative; width: 58px; height: 52px; display: grid; place-items: center; background: rgba(8, 10, 13, .55); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%) }
+.eq div { position: relative; width: 58px; height: 52px; display: grid; place-items: center; background: rgb(var(--shade) / .55); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%) }
 .eq i { width: 30px; height: 30px; display: block }
 .eq b { position: absolute; right: 6px; bottom: 4px; font: 800 15px/1 var(--fd); font-stretch: 75% }
 .ammo { display: grid; justify-items: end }
@@ -113,7 +114,7 @@
 .mag i { height: 10px; background: #fff } .mag i.out { background: rgba(255, 255, 255, .2) }
 
 /* ---- The board (Tab), also the one in the pause menu ---- */
-.board { position: absolute; inset: 0; display: none; background: rgba(4, 5, 7, .62); backdrop-filter: blur(7px) saturate(.9) }
+.board { position: absolute; inset: 0; display: none; background: rgb(var(--shade) / .62); backdrop-filter: blur(7px) saturate(.9) }
 .wm { position: absolute; bottom: -70px; font-size: 330px; color: transparent; -webkit-text-stroke: 2px rgba(77, 184, 255, .22); background: linear-gradient(rgba(77, 184, 255, .1), transparent 70%); -webkit-background-clip: text; background-clip: text; white-space: nowrap }
 .sheet { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 1400px }
 .bhead { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; padding-bottom: 22px; margin-bottom: 22px }
@@ -135,7 +136,7 @@
 table { width: 100%; border-collapse: separate; border-spacing: 0 3px }
 th { font: 650 10px/1 var(--f); font-stretch: 125%; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-3); text-align: right; padding: 8px 18px 4px }
 th:first-child { text-align: left }
-td { height: 54px; padding: 0 18px; text-align: right; font: 650 19px/1 var(--f); font-stretch: 86%; font-variant-numeric: tabular-nums; background: rgba(12, 15, 19, .8) }
+td { height: 54px; padding: 0 18px; text-align: right; font: 650 19px/1 var(--f); font-stretch: 86%; font-variant-numeric: tabular-nums; background: rgb(var(--shade) / .8) }
 td:first-child { text-align: left; box-shadow: inset 4px 0 0 var(--c) }
 tr { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
 .who { display: flex; align-items: center; gap: 14px }

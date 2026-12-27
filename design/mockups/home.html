@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home, field kit mockup</title>
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="skins.css">
 <script src="icons.js"></script>
 <script src="brand.js"></script>
 <script src="stage.js"></script>
@@ -22,10 +23,10 @@
 .soldier { position: absolute; inset: 0; width: 1920px; height: 1080px; filter: drop-shadow(0 0 40px rgba(0, 0, 0, .45)) }
 .scrim { position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(4, 5, 7, .92) 0, rgba(4, 5, 7, .7) 22%, rgba(4, 5, 7, 0) 34%),
-    linear-gradient(270deg, rgba(4, 5, 7, .78) 0, rgba(4, 5, 7, .35) 20%, rgba(4, 5, 7, 0) 32%),
-    linear-gradient(180deg, rgba(4, 5, 7, .8) 0, rgba(4, 5, 7, 0) 15%),
-    linear-gradient(0deg, rgba(4, 5, 7, .9) 0, rgba(4, 5, 7, 0) 18%) }
+    linear-gradient(90deg, rgb(var(--shade) / .92) 0, rgb(var(--shade) / .7) 22%, rgb(var(--shade) / 0) 34%),
+    linear-gradient(270deg, rgb(var(--shade) / .78) 0, rgb(var(--shade) / .35) 20%, rgb(var(--shade) / 0) 32%),
+    linear-gradient(180deg, rgb(var(--shade) / .8) 0, rgb(var(--shade) / 0) 15%),
+    linear-gradient(0deg, rgb(var(--shade) / .9) 0, rgb(var(--shade) / 0) 18%) }
 
 /* Top line */
 .top { position: absolute; left: 64px; right: 64px; top: 0; height: 92px; display: flex; align-items: center; z-index: 5 }
@@ -117,7 +118,7 @@
 </style>
 </head>
 <body>
-<div class="stage">
+<div class="stage menu">
   <div class="dim"></div>
   <div class="word">
     <div class="over"><span class="strip"></span><span class="label" style="color:var(--ink)">Season 01 · 4v4 · Ranked</span></div>

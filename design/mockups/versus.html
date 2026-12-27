@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Versus, field kit mockup</title>
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="skins.css">
 <script src="icons.js"></script>
 <script src="brand.js"></script>
 <script src="stage.js"></script>
@@ -15,7 +16,7 @@
 .half { position: absolute; inset: 0; mix-blend-mode: color; opacity: .75 }
 .half.o { background: var(--ours); clip-path: polygon(0 0, 1030px 0, 890px 100%, 0 100%) }
 .half.t { background: var(--theirs); clip-path: polygon(1030px 0, 100% 0, 100% 100%, 890px 100%) }
-.shade { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 50% 42%, transparent, rgba(4, 5, 7, .75)), linear-gradient(transparent 52%, rgba(4, 5, 7, .92) 82%) }
+.shade { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 50% 42%, transparent, rgb(var(--shade) / .75)), linear-gradient(transparent 52%, rgb(var(--shade) / .92) 82%) }
 .seam { position: absolute; left: 959px; top: -40px; width: 4px; height: 1160px; background: var(--accent); box-shadow: 0 0 18px var(--accent); transform: rotate(7.4deg); transform-origin: 50% 50%; -webkit-mask: linear-gradient(#000 64%, transparent 80%); mask: linear-gradient(#000 64%, transparent 80%) }
 .dots { position: absolute; width: 640px; height: 640px; top: 40px; -webkit-mask: radial-gradient(closest-side, #000, transparent); mask: radial-gradient(closest-side, #000, transparent) }
 
