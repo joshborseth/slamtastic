@@ -1,7 +1,7 @@
 name: CI
 
-# Every pull request, and main itself. The play server only takes a commit of
-# main once all of this has passed on it.
+# Every pull request, and main itself. The play server runs the same checks
+# itself before it takes a commit of main, so change both together.
 on:
   pull_request:
   push:
