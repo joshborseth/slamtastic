@@ -11,7 +11,8 @@ import base64
 from scipy.ndimage import gaussian_filter as G, gaussian_filter1d as G1
 from scipy.optimize import minimize
 from common import *
-from kits import CLOTH, GEAR, VEST, around, sheet, textures
+from kits import CLOTH, GEAR, VEST, armour, around, sheet, textures
+from worn import STUFF, settle
 
 EYES = (REST[B['eyeR']] + REST[B['eyeL']]) / 2
 # Heads are measured from here, as far as they reach in every direction.
@@ -209,11 +210,21 @@ def stiff(p):
 
 
 def helmets():
-    # Two covered helmets, one with a night sight pushed up.
-    for n, who, ARE, out in ((2, 'Military_Male_04', {0}, ARMS + [box(510, 58, 565, 92), box(795, 305, 832, 352), box(850, 270, 897, 334), box(940, 350, 1062, 388), box(1892, 160, 1966, 214), box(536, 108, 656, 138)]), (3, 'Military_Male_01', {0}, ARMS)):
-        d, tv, tl, isle, out = scan(who, 'helmet', None, {CLOTH: ARE}, ARE, out)
-        done(f'head{n}', stiff(part(d, tv, tl, isle, onto(n - 1), 8)))
-        Tile(f'h{n}').lay(out).save()
+    """Two from the free kit: a covered one with a night sight pushed up, and one cut high over a headset."""
+    for n, name in ((2, 'night'), (3, 'high')):
+        d = np.load(f'{RAW}/armour_{name}.npz')
+        co, nor = settle(name, d['co'].reshape(-1, 3), d['nor'].reshape(-1, 3))
+        uv = d['uv'].reshape(-1, 2) * [1, -1] + [0, 1]
+        tri = np.arange(len(co)).reshape(-1, 3)
+        shell = np.isin(d['stuff'], [STUFF.index('print')])
+        co = fitted(co, tri[shell], 1.0, .012, (0, 0, 0), low=.1)(co)
+        T, t = co[tri], uv[tri]
+        e, f = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+        size = np.sqrt(np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).sum() / np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]).sum())
+        _, first, inv = np.unique(np.c_[np.round(co * 2e5), np.round(uv * 16384), np.round(nor * 40)].astype(int), axis=0, return_index=True, return_inverse=True)
+        m = len(first)
+        done(f'head{n}', dict(co=co[first], nor=nor[first], uv=onto(n - 1)(uv[first]), cuv=uv[first] * size, W=rigid(co[first], 'head'), tri=inv.reshape(-1, 3), layer=np.full(m, 8), kind=np.zeros(m, int), isle=np.zeros(m, int)))
+        armour(name, [f'h{n}'])
 
 
 def assault():

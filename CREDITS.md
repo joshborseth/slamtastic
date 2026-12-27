@@ -53,11 +53,12 @@ Faces, uniforms, a breathing mask, shades, and how people walk, run, cheer and d
 
 - [Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) by Microsoft
 
-### Things for the head
+### Things they wear
 
 Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Changed by us: made to fit our soldiers and repainted.
 
+- [Military Character Kit 1.1](https://sketchfab.com/3d-models/bf37b98b99534ed2b5eb4507f0564e1d) by britdawgmasterfunk: carriers, belts, pouches, knee pads and two helmets
 - [PBR Tactical Helmet](https://sketchfab.com/3d-models/ad5de2de22af429cbcaf2a96e3520b80) by Simon Coenen
 - [Sci Fi Helmet](https://sketchfab.com/3d-models/57c4e5784952425bbe95e5975bbff694) by cenobyte
 - [Respirator](https://sketchfab.com/3d-models/7fb8299219804e5db4baff96dc496d83) by DenisKorablyov

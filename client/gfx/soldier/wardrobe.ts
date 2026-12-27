@@ -9,8 +9,9 @@ import { sheets } from './sheets.ts'
 /** Name of the tile, its sheet, and its quarter there. tools/soldiers puts the corners where these say. */
 type Tile = readonly [string, number, number]
 type Thing = { names: string[]; tiles: Tile[] }
-const face = (i: number): Tile => [`f${i}`, 4 + (i >> 2), i & 3], kit = (i: number): Tile[] => [0, 1, 2, 3].map(q => [`k${i}${q}`, i, q])
-const EXTRA: Tile[] = [['e0', 7, 2], ['e1', 7, 3], ['e2', 8, 3], ['e2', 8, 3]]
+const face = (i: number): Tile => [`f${i}`, 4 + (i >> 2), i & 3], whole = (name: string, i: number): Tile[] => [0, 1, 2, 3].map(q => [name + q, i, q])
+/** The scans whose clothes each outfit is put together from. Carriers, belts and pouches share a sheet. */
+const GEAR = whole('w', 2), KITS: Tile[][] = [[0, 1], [0, 1], [1, 3], [1, 3]].map(l => [...l.flatMap(i => whole(`k${i}`, i)), ...GEAR])
 const SOFT: Tile = ['s0', 10, 1], ASSAULT: Tile = ['h1', 8, 0]
 const HEADGEAR: Thing[] = [
   { names: [], tiles: [] }, { names: ['head1'], tiles: [ASSAULT] }, { names: ['head2'], tiles: [['h2', 8, 1]] }, { names: ['head3'], tiles: [['h3', 8, 2]] }, { names: ['head4'], tiles: [['e1', 7, 3]] },
@@ -52,7 +53,7 @@ export function outfit(look: Look) {
   const top = HEADGEAR[look.head], extra: Thing[] = [top]
   // The visor helmet covers the whole face. The assault helmet comes with goggles, unless something else is over the eyes.
   if (look.head !== 8) { extra.push(MASKED[look.mask]); if (look.head === 1 && ![4, 6, 7].includes(look.mask)) extra.push(GOGGLES) }
-  const back = BACKS[look.pack], names = [`kit${look.kit}`, `face${look.face}`, ...back.names, ...extra.flatMap(e => e.names)], tiles: Tile[] = [...kit(look.kit), EXTRA[look.kit], face(look.face), ...back.tiles, ...extra.flatMap(e => e.tiles)]
+  const back = BACKS[look.pack], names = [`kit${look.kit}`, `face${look.face}`, ...back.names, ...extra.flatMap(e => e.names)], tiles: Tile[] = [...KITS[look.kit], face(look.face), ...back.tiles, ...extra.flatMap(e => e.tiles)]
   return { names, tiles, over: extra.flatMap(e => e.names) }
 }
 /** Fetches everything a look needs. */
