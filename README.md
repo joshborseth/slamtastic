@@ -74,7 +74,7 @@ cd core && blood test    # the rules on their own
 bun run bake [map]       # after moving walls or lights in shared/maps
 ```
 
-GitHub checks every pull request and `main` the same way (`.github/workflows/ci.yml`), each test file in a process of its own. The play server looks at `main` every minute. It runs the same checks itself before it takes a commit, and waits until nobody is in a match.
+GitHub checks every pull request and `main` the same way (`.github/workflows/ci.yml`), each test file in a process of its own. When `main` has passed, GitHub tells the play server, which runs the checks once more, waits until nobody is in a match, and goes live with it.
 
 `tools/build.ts` reads `BLOOD_CC` and `BLOOD_WASM_LD` if clang and wasm-ld are not where it looks.
 
