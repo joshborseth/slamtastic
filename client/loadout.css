@@ -3,7 +3,7 @@
 .ui.classes { grid-template-rows: auto minmax(0, 1fr) auto }
 /* Dark as far as there is text: all of the board, and beside it up to the name of the gun. The gun above it stays in the light. */
 .ui.classes::before { background: linear-gradient(90deg, rgba(7, 7, 8, .9) 0, rgba(7, 7, 8, .8) 57%, rgba(7, 7, 8, 0) 70%), linear-gradient(0deg, rgba(7, 7, 8, .94) 0, rgba(7, 7, 8, .84) 40%, rgba(7, 7, 8, .74) 61%, rgba(7, 7, 8, 0) 76%), linear-gradient(180deg, rgba(7, 7, 8, .7) 0, rgba(7, 7, 8, 0) 16%) }
-.ui.classes .cap { padding: 2.4vh 0 1.4vh; min-height: 0 } .ui.classes .sections { margin-bottom: -1.4vh }
+.ui.classes .cap { padding: 1.9vh 0; min-height: 0 } .ui.classes .sections { margin: -1.9vh 0 }
 .classes-page { --board: min(54vw, 58em); grid-row: 2; width: var(--board); min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: .9em }
 .classes-page .tabs { margin: 0 } .classes-page .tabs button { flex: 1 1 0; min-width: 0; text-align: center } .classes-page .tabs.five button { display: flex; align-items: baseline; gap: .5em; text-align: left } .tabs.five i { font: 500 .8em/1 var(--mono); color: var(--faint) } .tabs.five :is(.on, button:hover, button:focus) i { color: inherit } .tabs.five b { font-size: min(1em, 5.6em / var(--w, 1)); white-space: nowrap }
 .called { display: grid; grid-template-columns: auto minmax(0, 13em) minmax(0, 1fr) auto; gap: .5em .9em; align-items: center } .called > i { font: 800 2.7em/.8 var(--head) } .called > input { font: 700 1.15em/1.2 var(--text); padding: .5em .8em } .called ::placeholder { color: var(--ink) } .called .rule { color: var(--dim); font-size: .95em; line-height: 1.25; text-align: right; max-width: 15em; text-wrap: balance } .fair { color: var(--good); font-size: .95em; line-height: 1.25 } .fair.no { color: var(--fight) }
@@ -39,7 +39,7 @@
 
 /* A low window, such as a browser on a laptop. Tiles keep their names, and what the marked one does stands on the right. */
 @container room (max-height: 62em) { .shelves:is(.s1, .s2) { gap: .5em; padding: .7em 1em } }
-@container room (max-height: 58.4em) { .ui.classes .cap { padding: 1.4vh 0 .6vh } .ui.classes .sections { margin-bottom: -.6vh } .classes-page { gap: .6em } .shelves:is(.s1, .s2) .tile > span, .band.gear .slot > span, .shelves .guns .more .icon { display: none } }
+@container room (max-height: 58.4em) { .ui.classes .cap { padding: 1vh 0 } .ui.classes .sections { margin: -1vh 0 } .classes-page { gap: .6em } .shelves:is(.s1, .s2) .tile > span, .band.gear .slot > span, .shelves .guns .more .icon { display: none } }
 @container room (max-height: 54em) { .shelves { padding: .7em .9em; gap: .5em } .shelves.s3 .tile > span, .slot > span { display: none } .shelves.s3 .tile .icon { font-size: 2.4em } }
 
 /* What the marked thing is. */
