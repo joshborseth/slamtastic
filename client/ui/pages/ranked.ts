@@ -36,15 +36,16 @@ function numbers(app: App) {
 function board(app: App) {
   const queue = app.board.queue ?? app.settings.queue, k = { queue, input: app.board.input ?? app.hand(queue) }, list = h('div', { class: 'scroll up' })
   const pick = <T extends string>(all: readonly (readonly [T, string])[], now: T, set: (v: T) => void) => h('div', { class: 'queues' }, ...all.map(([v, name]) => h('button', { type: 'button', key: `board:${v}`, class: v === now ? 'on' : '', onclick: () => { set(v); app.fresh() } }, name)))
-  void api<Ranking>(`board?queue=${k.queue}&input=${k.input}`).then(({ all, rows }) => {
+  const own = app.board.friends && !!app.me
+  void api<Ranking>(`board?queue=${k.queue}&input=${k.input}${own ? '&friends=1' : ''}`).then(({ all, rows }) => {
     if (!list.isConnected && app.at !== 'ranked') return
     const mine = app.me?.ratings.find(r => r.queue === k.queue && r.input === k.input)
     list.replaceChildren(...(rows.length ? rows.map(r => h('button', { type: 'button', class: `rung ${r.name === app.me?.name ? 'me' : ''}`, key: `rung:${r.name}`, onclick: () => app.openPerson(r.name) },
-      h('i', {}, `${r.place}`), patch(r.patch, 64), h('b', {}, r.name), badge(r.sr, 40), h('span', {}, rankOf(r.sr).name), h('b', {}, thousands(r.sr)), h('span', {}, `${rate(r, r.played)} of ${r.played - r.drawn} won`), h('span', { class: r.streak > 1 ? 'good' : r.streak < -1 ? 'bad' : '' }, Math.abs(r.streak) > 1 ? `${Math.abs(r.streak)} ${r.streak > 0 ? 'wins' : 'losses'} in a row` : ''))) : [empty('Nobody here yet', `Finish your ${PLACEMENTS} placement matches and you are number one.`)]))
-    place.textContent = mine?.place ? `You are #${thousands(mine.place)} of ${thousands(all)}` : all ? `${thousands(all)} ranked players` : ''
+      h('i', {}, `${r.place}`), patch(r.patch, 64), h('b', {}, r.name), badge(r.sr, 40), h('span', {}, rankOf(r.sr).name), h('b', {}, thousands(r.sr)), h('span', {}, `${rate(r, r.played)} of ${r.played - r.drawn} won`), h('span', { class: r.streak > 1 ? 'good' : r.streak < -1 ? 'bad' : '' }, Math.abs(r.streak) > 1 ? `${Math.abs(r.streak)} ${r.streak > 0 ? 'wins' : 'losses'} in a row` : ''))) : own ? [empty('No friends here yet', 'You and your friends stand here once you have finished your placement matches in this queue.', button('Friends', () => app.go('friends'), 'first'))] : [empty('Nobody here yet', `Finish your ${PLACEMENTS} placement matches and you are number one.`)]))
+    place.textContent = own ? '' : mine?.place ? `You are #${thousands(mine.place)} of ${thousands(all)}` : all ? `${thousands(all)} ranked players` : ''
   }, (e: Error) => list.replaceChildren(empty('Leaderboard not loaded', e.message, button('Try again', () => app.fresh(), 'first'))))
   const place = h('p', { class: 'fine' })
-  return h('div', { class: 'board' }, h('div', { class: 'picks' }, pick<Queue>([['squad', '4v4'], ['duel', '1v1']], k.queue, v => { app.board.queue = v }), pick<Input>([['pad', 'Controller'], ['mouse', 'Mouse and keyboard']], k.input, v => { app.board.input = v }), place), list)
+  return h('div', { class: 'board' }, h('div', { class: 'picks' }, pick<Queue>([['squad', '4v4'], ['duel', '1v1']], k.queue, v => { app.board.queue = v }), pick<Input>([['pad', 'Controller'], ['mouse', 'Mouse and keyboard']], k.input, v => { app.board.input = v }), app.me && pick<'all' | 'friends'>([['all', 'Everybody'], ['friends', 'Friends']], own ? 'friends' : 'all', v => { app.board.friends = v === 'friends' }), place), list)
 }
 function rules(app: App) {
   const out = banned(app.settings.load), part = (title: string, ...lines: string[]) => h('section', {}, h('h3', {}, title), ...lines.map(l => h('p', {}, l)))

@@ -266,6 +266,7 @@ export class Hall {
     if (!l) return no('That lobby is closed.')
     if (l.barred.has(p.id) || (p.account && l.barred.has(-p.account.id))) return no('The host removed you from that lobby.')
     if (p.lobby === l) return l.arena && !p.playing ? this.late(p, l) : this.home(p)
+    if (p.account && l.host.account && this.store.friends.blocks(l.host.account.id, p.account.id)) return no('That lobby is closed.')
     // Nothing is lost with a chair to watch from, so one whose owner is gone is there for the next.
     if (l.count(0) + l.count(1) > 7 && !l.open(2)) for (const [o, t] of l.people) if (t === 2 && o.gone) { this.free(o); break }
     // The smaller side first, and whoever finds both of them full watches. Who has coached a side in this match knows too much for any other place in it.
@@ -275,6 +276,24 @@ export class Hall {
     this.free(p); l.people.set(p, room); p.lobby = l; this.meet(l, p)
     if (l.arena) this.late(p, l); else { if (l.veto) this.company(p); l.spread() }
   }
+  /** Whether a friend of `o` can go to them as things stand: into their party or private match while its doors are open, or into the open match they play, if nobody waits with them. */
+  reaches(p: Person, o: Person) {
+    const l = o.lobby, a = o.arena; if (l && (l === p.lobby || !l.doors)) return false
+    if (l && (l.people.size > 1 || l.room)) return !l.barred.has(p.id) && !(p.account && l.barred.has(-p.account.id)) && (l.room ? l.open(0) || l.open(1) || l.open(2) : l.people.size < 4) && ![...l.people.keys()].some(x => x.wait || x.draft)
+    return o.playing && a!.kind === 'casual' && a !== p.arena && a!.people.size < 8
+  }
+  /** Goes to a friend: into their lobby, if they have one, and also into the open match they are playing, on their side if there is room. Whoever leads a party brings it along into a match. */
+  follow(p: Person, o: Person) {
+    const say = (why: string) => p.tell({ t: 'say', why }); if (this.busy(p) || p.out) return say('You are already playing or searching.')
+    if (!this.reaches(p, o)) return say(`You can't join ${o.name} right now.`)
+    const l = o.lobby, a = o.playing && o.arena!.kind === 'casual' ? o.arena! : null
+    if (l && (l.people.size > 1 || l.room)) { this.join(p, l.code); if (p.lobby !== l || !a || a.people.size > 7) return; a.enter(p, a.sim.player(o.seat, 'team')); return a.welcome(p) }
+    const all = this.party(p); if (!all) return say('Your party leader decides where you play.')
+    if (a!.people.size + all.length > 8) return this.home(p), say(`There is no room for all of you in the match of ${o.name}.`)
+    for (const x of all) this.pull(x)
+    for (const x of all) { a!.enter(x, a!.sim.player(o.seat, 'team')); a!.welcome(x) }
+  }
+  doors(p: Person, open: boolean) { const l = p.lobby; if (l?.host === p && l.doors !== open) { l.doors = open; if (p.playing || p.wait || p.draft) this.company(p); l.spread() } }
   /** Whoever comes into a lobby knows the others from now on. */
   private meet(l: Lobby, p: Person) { if (p.account) try { this.store.mates.met(p.account.id, [...l.people.keys()].flatMap(o => o.account?.id ?? []), this.date()) } catch (e) { console.error(e) } }
   private late(p: Person, l: Lobby) { const a = l.arena!; if (a.sit(p, l.people.get(p)!)) { a.welcome(p); this.company(p) } else l.tell(p) }
@@ -389,7 +408,11 @@ export class Hall {
   }
   /** How long the line of somebody takes there and back, in ms. */
   line(p: Person, ms: number) { p.trip = Math.round(ms); if (p.seat >= 0) p.arena?.sim.line(p.seat, ms) }
-  dropped(p: Person) { p.line = null; p.gone = this.now; this.known(p) }
+  dropped(p: Person) {
+    p.line = null; p.gone = this.now; this.known(p)
+    // The file may be shut already, when it is the server that goes.
+    if (p.account) try { this.store.friends.left(p.account.id, this.date()) } catch {}
+  }
   /** Somebody has a line again: they hear where they are, and the others that they are back. */
   arrived(p: Person) {
     p.gone = 0; this.people.set(p.key, p); if (p.behind && !p.playing) p.behind.again(p.line)

@@ -18,6 +18,8 @@ export class Lobby {
   series: Series | null = null; veto: Veto | null = null
   /** The host has opened it for a private match. Until then it is a party in the menus. */
   room = false
+  /** Friends of those in it can come in without being asked. The host can shut the doors. */
+  doors = true
   /** The match that was broken off: started again, it goes on. */
   broken: Game | null = null
   /** Who has said they are ready, and until when we wait for the others, or 0. */
@@ -41,7 +43,7 @@ export class Lobby {
   /** Who would come along into ranked. */
   get here() { return [...this.people.keys()].filter(p => !p.gone) }
   get faces(): LobbyState['people'] { const lead = [this.captain(0), this.captain(1)]; return [...this.people].map(([p, team]) => ({ id: p.id, name: p.name, team, pad: p.pad, host: p === this.host, captain: p === lead[team], look: p.look, gun: p.gun, kit: p.kit, ready: this.ready.has(p), away: p.gone > 0, sr: this.stands(p, this) })) }
-  state(you: Person): LobbyState { return { code: this.code, room: this.room, host: you === this.host, you: you.id, setup: this.setup, series: this.series, last: this.last, check: this.check ? Math.max(0, (this.check - this.now()) / 1000) : 0, people: this.faces } }
+  state(you: Person): LobbyState { return { code: this.code, room: this.room, doors: this.doors, host: you === this.host, you: you.id, setup: this.setup, series: this.series, last: this.last, check: this.check ? Math.max(0, (this.check - this.now()) / 1000) : 0, people: this.faces } }
   /** Tells everybody who is in the lobby right now, and not in a match or a queue. */
   spread() { for (const p of this.people.keys()) if (!p.playing && !p.wait && !p.draft) this.tell(p) }
   tell(p: Person) { if (this.veto) p.tell({ t: 'veto', veto: this.veto.state(p) }); else p.tell({ t: 'lobby', lobby: this.state(p) }) }

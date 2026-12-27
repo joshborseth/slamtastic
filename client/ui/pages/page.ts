@@ -31,10 +31,10 @@ export const turns = (app: App, key?: string): Hint => ['Tabs', app.inMatch ? 'r
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="miter"/></svg>'
 
 /** The pages one goes to and fro between, in the order of the line at the top. */
-export const SECTIONS: readonly (readonly [page: string, name: string])[] = [['home', 'Play'], ['classes', 'Classes'], ['locker', 'Locker'], ['ranked', 'Ranked'], ['career', 'Career'], ['settings', 'Settings']]
+export const SECTIONS: readonly (readonly [page: string, name: string])[] = [['home', 'Play'], ['classes', 'Classes'], ['locker', 'Locker'], ['ranked', 'Ranked'], ['career', 'Career'], ['friends', 'Friends'], ['settings', 'Settings']]
 function sections(app: App) {
   const pad = app.input.using === 'pad', turn = (b: 'lb' | 'rb') => h('i', {}, pad ? padGlyph(b) : keyGlyph(b === 'lb' ? 'KeyQ' : 'KeyE'))
-  return h('nav', { class: 'sections', label: 'Pages' }, turn('lb'), ...SECTIONS.map(([page, name]) => h('button', { type: 'button', key: `to:${page}`, class: page === app.at ? 'on' : '', onclick: () => app.go(page) }, name)), turn('rb'))
+  return h('nav', { class: 'sections', label: 'Pages' }, turn('lb'), ...SECTIONS.map(([page, name]) => h('button', { type: 'button', key: `to:${page}`, class: page === app.at ? 'on' : '', onclick: () => app.go(page) }, name, page === 'friends' && app.me && app.mates.sign())), turn('rb'))
 }
 /** Who one is here. */
 function chip(app: App) {

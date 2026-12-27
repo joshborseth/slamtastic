@@ -58,6 +58,7 @@ export function lobby(app: App): Page {
     ]),
     toggle('Ranked rules', s.pro, v => set({ pro: v }), 'Takes out of every class what ranked does not allow.'), toggle('Friendly fire', s.ff, v => set({ ff: v }), 'Shots and grenades hurt your own side too, as in ranked.'), toggle('Ready check', s.check, v => set({ check: v }), 'After Start everybody on a side has 30 seconds to press Ready.'),
     choice('Casters', WATCH.map(n => (n > 0 ? `${n} s delay` : n ? 'Not allowed' : 'No delay')), WATCH.indexOf(s.watch), i => set({ watch: WATCH[i] }), 'Casters see both teams. With a delay nobody can call out what they see. A coach only sees their own team, and always live.'),
+    toggle('Friends can join', l.doors, v => app.net.say({ t: 'doors', open: v }), 'Friends of anybody in this lobby can come in without the code. Switched off, they need it, or an invitation.'),
     l.host ? h('button', { type: 'button', class: 'row more', key: 'out', onclick: () => { app.tab.from = 2; app.fresh() } }, h('span', {}, 'Restricted'), h('em', {}, without.length ? `${without.length}` : 'Nothing')) : null,
     l.host ? h('button', { type: 'button', class: 'row more', key: 'from', onclick: () => { app.tab.from = 1; app.fresh() } }, h('span', {}, 'Resume from a score'), h('em', {}, s.from ? `${s.from.score[0]} : ${s.from.score[1]}` : 'Off')) : null,
   ]
@@ -98,10 +99,10 @@ export function lobby(app: App): Page {
   return {
     shot: 'side',
     body: [
-      top(app, 'Private match', '', h('div', { class: 'code' }, h('span', { class: 'label' }, 'Code'), h('b', {}, l.code)), button('Copy link', () => app.invite())), app.mates.row(room(0) || room(1) || room(2)),
+      top(app, 'Private match', '', h('div', { class: 'code' }, h('span', { class: 'label' }, 'Code'), h('b', {}, l.code)), button('Copy link', () => app.invite()), app.me && button('Invite friends', () => app.show('friends'))), app.mates.row(room(0) || room(1) || room(2)),
       h('div', { class: 'lobby-page' },
         h('div', { class: 'left up' }, team(0)),
-        h('div', { class: 'stand up' }, line() ? h('p', { class: 'wins' }, line(), won && (won[0] || won[1]) ? h('b', {}, `${won[0]} : ${won[1]}`) : null) : null, plan(legs, legs.length > 1 && next ? next : -1, teams, i => { const id = series?.games[i]; return id ? () => app.openGame(id) : null })),
+        h('div', { class: 'stand up' }, line() ? h('p', { class: 'wins' }, line(), won && (won[0] || won[1]) ? h('b', {}, `${won[0]} : ${won[1]}`) : null) : null, plan(legs, legs.length > 1 && next ? next : -1, teams, i => { const id = series?.games[i]; return id ? () => app.openGame(id) : null }), app.mates.chat()),
         h('div', { class: 'right up' }, team(1)),
         rules,
         h('section', { class: 'foot up' }, h('div', { class: 'watch' }, h('span', { class: 'label' }, 'Casters'), ...watchers.map(p => (l.host && app.tab.man === p.id ? plate(p) : h(l.host ? 'button' : 'span', { class: `seat ${p.id === l.you ? 'me' : ''}`, ...(l.host && { type: 'button', key: `man${p.id}`, onclick: () => pick(p.id) }) }, p.name))),

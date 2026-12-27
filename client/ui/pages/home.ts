@@ -31,11 +31,11 @@ export function home(app: App): Page {
   const party = h('section', { class: `party up` },
     h('button', { type: 'button', class: 'mate me', key: 'mine', onclick: () => app.show('locker') }, h('b', {}, app.name || 'Guest'), h('span', {}, className(app.settings.classes.list[app.settings.classes.at])), l && leads && others.length ? h('u', {}, 'Leader') : null, me ? badge(r?.sr ?? null, 60) : null),
     ...others.map(p => h('div', { class: `mate ${p.away ? 'away' : ''}` }, h('b', {}, p.name), h('span', {}, p.away ? 'Away' : `${p.sr === null ? 'No rank yet' : rankName(p.sr)}, ${GUN_NAMES[p.gun]}`), p.host ? h('u', {}, 'Leader') : null, badge(p.sr, 60))),
-    others.length < 3 ? h('button', { type: 'button', class: 'mate open', key: 'invite', onclick: () => app.invite() }, h('b', {}, l && others.length ? 'Invite' : 'Invite friends'), h('span', {}, l ? `Code ${l.code}` : 'Up to four play ranked together')) : null,
+    others.length < 3 ? h('button', { type: 'button', class: 'mate open', key: 'invite', onclick: () => (me ? app.go('friends') : app.invite()) }, h('b', {}, l && others.length ? 'Invite' : 'Invite friends'), h('span', {}, l ? `Code ${l.code}` : 'Up to four play ranked together')) : null,
     others.length ? null : enter, app.mates.row(others.length < 3))
   return {
     shot: 'home',
-    body: [top(app, 'Play'), inTurn(main), party,
+    body: [top(app, 'Play'), inTurn(main), app.mates.chat(), party,
       bar(app, [...(app.mates.called ? [['Join', 'y', 'KeyJ'] as Hint] : []), ...(others.length ? [['Leave party', 'x', 'KeyX'] as Hint] : [])], false, h('button', { type: 'button', class: 'plain', key: 'credits', onclick: () => app.show('credits') }, 'Credits'))],
     pad: b => { if (b === 'y') return app.mates.join(); if (b !== 'x' || !others.length) return false; app.part(); return true },
     key: code => { if (code === 'KeyJ') return app.mates.join(); if (code !== 'KeyX' || !others.length) return false; app.part(); return true },

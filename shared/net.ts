@@ -29,8 +29,10 @@ export type Game = { map: string; mode: number; first: number }
 export type Series = { plan: Game[]; wins: [number, number]; at: number; won: (0 | 1 | null)[]; /** The numbers those are kept under, 0 where there is none. */ games: number[] }
 /** Friends in one place. While `room` is false they are a party in the menus, and go into a match together. Its host opens it for a private match, and then everybody sees both sides.
  *  `team` 2 is for casters, who see everything, `WATCHERS` at most. 3 and 4 are the coaches of the two sides, one each: a coach sees what their side knows. `check` is how many seconds a ready check still runs, or 0. `ready` counts in a check, and can be said before there is one. */
-export type LobbyState = { code: string; room: boolean; host: boolean; you: number; setup: Setup; series: Series | null; /** The number the last match of this lobby is kept under, or 0. */ last: number; check: number; people: { id: number; name: string; team: number; pad: boolean; host: boolean; /** Bans and picks the maps for their side. */ captain: boolean; look: Look; gun: number; kit: number; ready: boolean; away: boolean; /** Where they stand in ranked 4v4 with what is in their hands: null while they are being placed, or for a guest. */ sr: number | null }[] }
+export type LobbyState = { code: string; room: boolean; /** Friends of those in it can come in without being asked. */ doors: boolean; host: boolean; you: number; setup: Setup; series: Series | null; /** The number the last match of this lobby is kept under, or 0. */ last: number; check: number; people: { id: number; name: string; team: number; pad: boolean; host: boolean; /** Bans and picks the maps for their side. */ captain: boolean; look: Look; gun: number; kit: number; ready: boolean; away: boolean; /** Where they stand in ranked 4v4 with what is in their hands: null while they are being placed, or for a guest. */ sr: number | null }[] }
 export const WATCHERS = 4
+/** How long one line of the chat can be. */
+export const LINE = 160
 /** The first side somebody belongs to, whether they play for it or coach it: -1 for casters. Then where they are once the sides have changed places, and how many there is room for. */
 export const sideOf = (team: number) => (team < 2 ? team : team - 3), across = (team: number) => (team < 2 ? 1 - team : team === 2 ? 2 : 7 - team), roomOn = (team: number, watch: number) => (team < 2 ? 4 : team > 2 ? 1 : watch < 0 ? 0 : WATCHERS)
 /** How many letters the code of a lobby has. */
@@ -49,6 +51,17 @@ export type Pause = { team: number; by: string; on: boolean; left: number; used:
 
 /** Somebody we have been in a lobby with who is here now, and what they are in the middle of. */
 export type Mate = { name: string; at: 'free' | 'party' | 'queue' | 'match' }
+/** An account as it stands in a list: `sr` is the best it has this season, in whichever queue. */
+export type Face = { name: string; patch: number; tag: string; sr: number | null }
+/** A friend. `at` is 'away' when they are not here, and `seen` is when they last were, if anybody has written it down. `many` are in their party or lobby with them, which is a private match when `room` is set.
+ *  In a match `mode`, `map` and `kind` say which one, and are missing while its maps are still banned. `open` is there when one can go to them as things stand. */
+export type Friend = Face & { at: Mate['at'] | 'away'; seen: number | null; many?: number; room?: boolean; queue?: Queue; mode?: number; map?: string; kind?: 'casual' | 'ranked' | 'private'; open?: boolean }
+/** Everybody an account has to do with: its friends, who asks to be one, whom it has asked, and whom it has blocked. */
+export type Circle = { friends: Friend[]; asks: Face[]; asked: Face[]; blocked: Face[] }
+/** Somebody we have played with lately. `kind` is how: 'lobby' is for a lobby shared without a match that was played to its end, and then there is no mode or map. `times` is in how many of the last matches, and `ours` whether they were on our side in the last one. */
+export type Recent = Face & { at: number; kind: 'casual' | 'ranked' | 'private' | 'lobby'; mode?: number; map?: string; ours?: boolean; times: number }
+/** One line of what a party says to each other. */
+export type Said = { by: string; text: string }
 
 export type ToServer =
   | { t: 'hello'; v: number; name: string; look: Look; load: Load; pad: boolean; key?: string; /** What the page was made from. Test players leave it out. */ made?: string }
@@ -57,6 +70,14 @@ export type ToServer =
   | { t: 'back' }
   /** Who is here of those we have been in a party or a private match with, asking one of them along, and never hearing of one again. */
   | { t: 'mates' } | { t: 'invite'; name: string } | { t: 'part'; name: string }
+  /** `add` asks somebody to be a friend, or says yes to whoever has asked. `drop` ends a friendship, says no, or takes one's own question back. Whoever is blocked can neither ask, invite, join nor be heard. */
+  | { t: 'friend'; name: string; what: 'add' | 'drop' | 'block' | 'unblock' }
+  /** To where a friend is: into their party, private match or open match. Not now, to whoever has invited us. */
+  | { t: 'follow'; name: string } | { t: 'decline'; name: string }
+  /** The host says whether friends of those in the lobby can come in without being asked. */
+  | { t: 'doors'; open: boolean }
+  /** To everybody in the same party or lobby. */
+  | { t: 'chat'; text: string }
   | { t: 'host' } | { t: 'room'; on: boolean } | { t: 'join'; code: string } | { t: 'setup'; setup: Partial<Setup> } | { t: 'side'; team: number }
   /** For the host: `now` does not wait for a ready check, `stop` breaks a match off and brings everybody back into the lobby, `swap` changes the sides over, `move` puts somebody on a side and `kick` sends them away. */
   | { t: 'start'; now?: boolean } | { t: 'stop' } | { t: 'swap' } | { t: 'move'; id: number; team: number } | { t: 'kick'; id: number } | { t: 'captain'; id: number }
@@ -79,7 +100,10 @@ export type ToClient =
   | { t: 'lobby'; lobby: LobbyState }
   /** With whom we search, ban maps or play, for whoever comes back, comes later or leads from now on. Unlike `lobby` it does not mean that we are in nothing else. */
   | { t: 'party'; lobby: LobbyState | null }
-  | { t: 'mates'; mates: Mate[] }
+  | { t: 'mates'; mates: Mate[]; circle: Circle }
+  /** Somebody asks to be our friend, has said yes, or is one and has just come in. */
+  | { t: 'friend'; name: string; what: 'asks' | 'yes' | 'here' }
+  | ({ t: 'chat' } & Said)
   /** Somebody we know wants us in their party, or in their private match when `room` is set. */
   | { t: 'invited'; by: string; code: string; room: boolean }
   | { t: 'draft'; draft: Draft }

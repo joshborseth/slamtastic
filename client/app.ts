@@ -40,6 +40,7 @@ import { career } from './ui/pages/career.ts'
 import { classes } from './ui/pages/classes.ts'
 import { credits } from './ui/pages/credits.ts'
 import { draft } from './ui/pages/draft.ts'
+import { friends } from './ui/pages/friends.ts'
 import { home } from './ui/pages/home.ts'
 import { lobby } from './ui/pages/lobby.ts'
 import { veto } from './ui/pages/veto.ts'
@@ -63,7 +64,7 @@ const FIRST = 'lesson'
 const ALL = 8
 /** Where the moves of somebody go who only looks at a film. */
 const NOWHERE: Link = { commands: () => true, arm() {}, mark() {}, stuck: false }
-const PAGES: Record<string, (app: App) => Page> = { home, play, ranked, draft, veto, lobby, classes, locker, settings: settingsPage, credits, career, match, account, recovery, pause, practice, results, theater }
+const PAGES: Record<string, (app: App) => Page> = { home, play, ranked, draft, veto, lobby, classes, locker, settings: settingsPage, credits, career, friends, match, account, recovery, pause, practice, results, theater }
 /** What the game counts of its own accord, for the page after the match. */
 export type Story = { medals: Map<string, number>; streak: number; longest: number; shots: number; hits: number; heads: number }
 
@@ -76,7 +77,7 @@ export class App {
   /** How the match went, once it is over. */
   ended: { winner: number; result: Result; until: number; then: { map: string; mode: number } | null; series: Series | null; /** The number the match is kept under, or 0. */ game: number; ready: [number, number]; alone: boolean } | null = null
   /** Which tab each page was left on, and what the leaderboard shows. */
-  readonly tab: Record<string, number> = {}; /** A new recovery code, for as long as its page is up. */ code = ''; readonly board: { queue: Queue | null; input: InputKind | null } = { queue: null, input: null }
+  readonly tab: Record<string, number> = {}; /** A new recovery code, for as long as its page is up. */ code = ''; readonly board: { queue: Queue | null; input: InputKind | null; /** Only our friends and ourselves. */ friends: boolean } = { queue: null, input: null, friends: false }
   /** True while the focus moves by buttons or arrow keys, not by the mouse. */
   steered = false
   private ui = h('div', { class: 'ui', role: 'main' }); private bits = new ByBit(this.ui); private toastBox = h('div', { class: 'toasts', role: 'status' }); private load = new Loading(); private strip = new ClassStrip(this); private searching = new Searching(this); private typer = new Typer(name => this.sound.play(name, { gain: 0.5 }))
@@ -347,6 +348,8 @@ export class App {
   private inviting = false
   /** Into a friend's party or private match. */
   join(code: string) { this.catchUp(); this.net.say({ t: 'join', code }) }
+  /** To where a friend is. */
+  follow(name: string) { this.full(); this.catchUp(); this.net.say({ t: 'follow', name }) }
   /** Out of the party, or out of the private match one is a guest in. */
   part() { this.net.say({ t: 'leave', party: true }); this.parted(); this.queue = null; this.stage.party(null); this.stack = []; this.show('home') }
   /** We have said that we leave our lobby. What is still on its way from there is old, until the server answers. Without a line it never does, so not for long. */
@@ -374,7 +377,7 @@ export class App {
     if (performance.now() < this.deaf && (m.t === 'lobby' || m.t === 'party' || m.t === 'veto')) return
     switch (m.t) {
       // On a new line all of it is said again: what has changed while there was none went nowhere.
-      case 'welcome': this.lastMe = ''; this.tellMe(); this.mates.ask(); if ((m.account ? m.name : '') !== (this.me?.name ?? '')) this.whoNow(); return
+      case 'welcome': this.lastMe = ''; this.tellMe(); this.mates.arrived(); if ((m.account ? m.name : '') !== (this.me?.name ?? '')) this.whoNow(); return
       // A newer server cannot talk to this page. One reload brings the new one, unless something in between keeps handing out the old.
       // Whoever is in the Range or looks at a film finishes that first: we hear it again every few seconds.
       case 'old': if (this.apart || this.coming === 'range') return; if (lately('old', 60_000)) this.toast('Slamtastic was updated. Reload the page.'); else location.reload(); return
@@ -390,7 +393,9 @@ export class App {
         if (['draft', 'veto', 'lobby'].includes(this.screen)) { this.stack = []; this.show('home') } else if (this.screen) this.fresh()
         return
       }
-      case 'mates': return this.mates.told(m.mates)
+      case 'mates': return this.mates.told(m)
+      case 'friend': return this.mates.heard(m)
+      case 'chat': return this.mates.said(m)
       case 'invited': return this.mates.invited(m)
       case 'say': this.load.none(); this.shut(m.wait); this.toast(m.why); if (m.mine) this.counted(); return
       case 'back': this.wayBack = performance.now() + m.left * 1000; if (this.screen === 'home' || this.screen === 'ranked') this.fresh(); return
@@ -412,7 +417,7 @@ export class App {
         this.load.none()
         if (m.lobby.check && !this.lobby?.check) { this.sound.call(); this.sound.play('found') }
         this.mates.moved(this.lobby, m.lobby)
-        const open = !!this.lobby?.room, l = this.lobby = m.lobby, was = this.screen === 'draft' || this.screen === 'veto'; this.queue = this.draft = this.veto = null; this.checkEnds = performance.now() + l.check * 1000; this.sayWhy(); if (!this.game && !this.coming) this.stage.party(l)
+        const open = !!this.lobby?.room && this.lobby.code === m.lobby.code, l = this.lobby = m.lobby, was = this.screen === 'draft' || this.screen === 'veto'; this.queue = this.draft = this.veto = null; this.checkEnds = performance.now() + l.check * 1000; this.sayWhy(); if (!this.game && !this.coming) this.stage.party(l)
         if (this.inviting) { this.inviting = false; this.invite() }
         // The page after a match stays up until its reader has seen enough, and comes up even if the last scenes took longer than the server waits. The range is nobody else's.
         if (this.ended && !l.room) { this.ended.alone = true; if (this.screen === 'results') this.fresh(); return }
@@ -420,11 +425,11 @@ export class App {
         if (this.game || this.coming) return this.leave()
         if (was && !this.stage.on) void this.home()
         const to = l.room ? 'lobby' : 'home', begun = l.room && !open
-        // Whoever opened it goes there from any page. The others finish what they are at first.
-        if (this.screen === to) this.fresh(); else if (was || (begun && l.host) || ['home', 'play', 'ranked', 'practice', 'lobby'].includes(this.screen)) { this.stack = l.room ? ['home'] : []; this.show(to, false) } else if (begun) this.toast('The private match is open. Find it under Play.')
+        // Whoever opened it goes there from any page. The others finish what they are at first. Among friends one stays, to ask more of them along, until there is a new place to go to.
+        if (this.screen === to || (this.screen === 'friends' && !begun)) this.fresh(); else if (was || (begun && l.host) || ['home', 'play', 'ranked', 'practice', 'friends', 'lobby'].includes(this.screen)) { this.stack = l.room ? ['home'] : []; this.show(to, false) } else if (begun) this.toast('The private match is open. Find it under Play.')
         return
       }
-      case 'party': if (m.lobby) this.mates.moved(this.lobby, m.lobby); this.lobby = m.lobby; if (!this.game && !this.coming) this.stage.party(m.lobby); if (this.screen === 'home') this.fresh(); this.whyWas = this.why; return
+      case 'party': if (m.lobby) this.mates.moved(this.lobby, m.lobby); this.lobby = m.lobby; if (!this.game && !this.coming) this.stage.party(m.lobby); if (this.screen === 'home' || this.screen === 'friends') this.fresh(); this.whyWas = this.why; return
       case 'veto': {
         const first = !this.veto; this.veto = { ...m.veto, until: performance.now() + m.veto.left * 1000 }
         if (!first) return
@@ -579,7 +584,7 @@ export class App {
     this.show(this.stack.pop() ?? (this.game ? 'pause' : 'home'), false)
   }
   /** One press too many of the button for "back", and a team is one short. The first only says what the second one does. */
-  private unsure(text: string) { const now = performance.now(), again = now < this.parting; this.parting = again ? 0 : now + 5000; if (!again) this.toast(text); return !again }
+  unsure(text: string) { const now = performance.now(), again = now < this.parting; this.parting = again ? 0 : now + 5000; if (!again) this.toast(text); return !again }
   private parting = 0
   /** Stays for as long as somebody needs who reads slowly. */
   toast(text: string) { const t = h('div', {}, text), ms = Math.max(4200, 1800 + text.length * 75); this.toastBox.append(t); setTimeout(() => t.classList.add('old'), ms); setTimeout(() => t.remove(), ms + 500) }

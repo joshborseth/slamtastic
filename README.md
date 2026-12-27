@@ -52,6 +52,8 @@ A private match can be a whole scrim. League rules in one press set a best of fi
 
 Guests can play quick and private matches at once. Ranked needs an account and has separate queues for mouse and controller, each with a rank of its own. A party is in the controller queue if everybody in it plays with a controller, and in the mouse queue if not. An account is a name and a password, no email: a recovery code, shown once at sign-up, sets a new password if the old one is lost.
 
+No two accounts have the same name, so a name is all it takes to add a friend. They are looked up by any part of it, or picked from the people one has just played with, in private matches too. The Friends page shows who is online and what they are doing, and one press goes there: into their party, private match or open match, unless its host has switched that off. Everybody in a party can write to the others, the leaderboard can show friends only, and whoever is blocked cannot ask, invite, join or be heard.
+
 ## Where things are
 
 | | |

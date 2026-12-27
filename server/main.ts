@@ -8,11 +8,12 @@ import { isMode } from '../shared/modes.ts'
 import { Sent } from '../shared/changes.ts'
 import { PROTOCOL, readCommands, type Input, type Queue, type ToServer } from '../shared/net.ts'
 import { Films } from './films.ts'
+import { befriend, chat, follow, greet, tellMates } from './friends.ts'
 import { easy, fold, Gate, mixed, place, Turns } from './guard.ts'
 import { Hall } from './hall.ts'
 import { find, leave } from './keep.ts'
 import { madeFrom } from './made.ts'
-import { invite, mates, part } from './mates.ts'
+import { decline, invite, part } from './mates.ts'
 import { Person, type Wire } from './person.ts'
 import { Practice } from './practice.ts'
 import { classesOf, Store, type Account } from './store.ts'
@@ -73,7 +74,10 @@ async function api(q: Request, path: string, from: string): Promise<Response> {
     if (path === '/api/career') return me ? json(store.history.profile(me.id, true, hall.today())) : json({ error: 'Log in first.' }, 401)
     if (path === '/api/player') { const id = store.find(tidyText(s.get('name'), 16)), p = id === null ? null : known(`profile ${id}`, () => store.history.profile(id, false, hall.today())); return p ? json(p) : json({ error: 'No player has that name.' }, 404) }
     if (path === '/api/match') { const id = Number(s.get('id')), g = Number.isSafeInteger(id) ? store.history.game(id, me?.id ?? null) : null; return g ? json(g) : json({ error: 'That match could not be found.' }, 404) }
-    if (path === '/api/board') { const queue: Queue = s.get('queue') === 'squad' ? 'squad' : 'duel', input: Input = s.get('input') === 'mouse' ? 'mouse' : 'pad'; return json(known(`board ${queue} ${input}`, () => store.ladder.board(queue, input))) }
+    if (path === '/api/find') return me ? json(store.friends.find(tidyText(s.get('name'), 16), me.id)) : json({ error: 'Log in first.' }, 401)
+    if (path === '/api/recent') return me ? json(store.friends.recent(me.id)) : json({ error: 'Log in first.' }, 401)
+    if (path === '/api/board') { const queue: Queue = s.get('queue') === 'squad' ? 'squad' : 'duel', input: Input = s.get('input') === 'mouse' ? 'mouse' : 'pad'; if (s.has('friends')) return me ? json(store.ladder.board(queue, input, [me.id, ...store.friends.of(me.id)])) : json({ error: 'Log in first.' }, 401)
+      return json(known(`board ${queue} ${input}`, () => store.ladder.board(queue, input))) }
     if (path === '/api/runs') { const b = practice.board(s.get('card') ?? '', Number(s.get('gun')) || 0, s.get('input') ?? '', me?.id ?? null); return b ? json(b) : json({ error: 'Not found' }, 404) }
     if (path === '/api/first') return json(practice.first(s.get('card') ?? '', s.get('input') ?? ''))
     return json({ error: 'Not found' }, 404)
@@ -204,7 +208,9 @@ const server = Bun.serve<Data>({
 const open = new Set<Bun.ServerWebSocket<Data>>()
 setInterval(() => { const now = clock(); for (const ws of open) try { if (now - ws.data.heard > 10e3) ws.terminate(); else { ws.data.asked ||= performance.now(); ws.ping() } } catch {} }, 3000)
 /** What messages cost. A player sends about 300 commands in five seconds, and a few words. Those that start a match cost the most, then those that are told to everybody around. */
-const BUDGET = 1200, DEAR = new Map<string, number>([['quick', 100], ['ranked', 100], ['host', 100], ['join', 50], ['start', 100], ['stop', 100], ['leave', 30], ['back', 50], ['me', 30], ['class', 30], ['setup', 20], ['room', 20], ['ready', 15], ['ban', 15], ['kick', 20], ['side', 20], ['move', 20], ['swap', 20], ['pause', 30], ['mates', 40], ['invite', 100], ['part', 50]])
+const BUDGET = 1200, DEAR = new Map<string, number>([['quick', 100], ['ranked', 100], ['host', 100], ['join', 50], ['start', 100], ['stop', 100], ['leave', 30], ['back', 50], ['me', 30], ['class', 30], ['setup', 20], ['room', 20], ['ready', 15], ['ban', 15], ['kick', 20], ['side', 20], ['move', 20], ['swap', 20], ['pause', 30], ['mates', 40], ['invite', 100], ['part', 50], ['friend', 60], ['follow', 100], ['decline', 40], ['doors', 20], ['chat', 60]])
+/** How often in ten minutes an account may ask, drop and block others. */
+const TIES = 60
 function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) {
   const d = ws.data, p = d.person, now = clock(), text = typeof raw === 'string'
   if (now - d.since > 5000) { d.since = now; d.spent = 0 }
@@ -217,7 +223,8 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
   if (m.t === 'hello') {
     if (p) return
     if (m.v !== PROTOCOL || (m.made && m.made !== made)) return void ws.send(JSON.stringify({ t: 'old' }))
-    const account = store.who(d.token), who = hall.back(m.key, account) ?? new Person(null)
+    // Whoever only loads the page again, or comes back on a new line, has not been away.
+    const account = store.who(d.token), fresh = !!account && ![...hall.people.values()].some(o => o.account?.id === account.id), who = hall.back(m.key, account) ?? new Person(null)
     who.account = account; dress(who, m); who.load = tidyLoad(m.load)
     const old = who.line, sent = new Sent()
     d.person = who
@@ -230,6 +237,7 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     who.tell({ t: 'welcome', key: who.key, name: who.name, account: !!account })
     // Whoever was somewhere before, but is not any more, hears that: the match went on without them.
     if (!hall.arrived(who) && m.key) who.tell({ t: 'home', why: hall.elsewhere(who) ? 'You went on in another window.' : undefined })
+    if (fresh) greet(hall, who)
     return
   }
   if (!p) return
@@ -259,9 +267,14 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     case 'veto': return hall.veto(p, m.pick, m.at)
     case 'pause': return hall.pause(p, m.on === true)
     case 'back': return hall.comeBack(p)
-    case 'mates': return p.tell({ t: 'mates', mates: mates(hall, p) })
+    case 'mates': return tellMates(hall, p)
     case 'invite': return invite(hall, p, `${m.name}`)
     case 'part': return part(hall, p, `${m.name}`)
+    case 'decline': return decline(hall, p, `${m.name}`)
+    case 'follow': return follow(hall, p, `${m.name}`)
+    case 'friend': return p.account && count(tries, `tie ${p.account.id}`) > TIES ? p.tell({ t: 'say', why: 'Too many changes to your friends. Wait ten minutes.' }) : befriend(hall, p, tidyText(m.name, 16), m.what)
+    case 'doors': return hall.doors(p, m.open === true)
+    case 'chat': return chat(hall, p, m.text)
     case 'class': p.load = tidyLoad(m.load); p.arena?.arm(p); p.lobby?.spread(); p.draft?.spread(); return
     case 'ready': return hall.ready(p, m.on !== false)
     case 'me': dress(p, m); return hall.dressed(p)

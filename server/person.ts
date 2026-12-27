@@ -35,6 +35,8 @@ export class Person {
   trip = 0
   /** While they see a match later than it is played. */
   behind: Behind | null = null
+  /** When they said something to their party, lately. */
+  talked: number[] = []
   constructor(public line: Wire | null) {}
   /** The gun one sees them with before a match. */
   get gun() { return inHand(this.load).gun }
