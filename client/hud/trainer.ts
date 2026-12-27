@@ -5,11 +5,11 @@ import type { Told } from '../match/lesson.ts'
 import type { Plot } from '../match/wall.ts'
 import type { Beat, Said } from '../../shared/practice/rhythm.ts'
 import type { Action } from '../settings.ts'
-import { ALARM, BLACK, HOT, INK, LEAN, NIGHT, SOFT, WHITE, type Ink } from './ink.ts'
+import { BLACK, HOT, INK, LEAN, NIGHT, SOFT, WHITE, type Ink } from './ink.ts'
 import { ease, say } from './say.ts'
 
-/** The beat of the slides. `a` is how much of it is shown, `rest` what is left of the wait and `legs` of the run at full tilt, in seconds. `trail` is our speed lately, a ring that begins at `head`. */
-export type Rhythmic = { a: number; beat: Beat; since: number; rest: number; legs: number; chain: number; best: number; mean: number; speed: number; said: Said | null; age: number; trail: Float32Array; head: number }
+/** The beat of the slides. `a` is how much of it is shown, `rest` what is left of the wait, in seconds. `trail` is our speed lately, a ring that begins at `head`. */
+export type Rhythmic = { a: number; beat: Beat; since: number; rest: number; chain: number; best: number; mean: number; speed: number; said: Said | null; age: number; trail: Float32Array; head: number }
 export type Training = {
   title: string; time: string; best: string; count: number; pips: [number, number] | null; cells: [string, string][]
   card: { title: string; time: string; medal: number; name: string; best: boolean; line: string; wanted: string; cells: [string, string][] } | null
@@ -23,11 +23,11 @@ const p = new THREE.Vector3(), ZONES = [[0xb9c4ca, 0.92], [WHITE, 1], [HOT, 1.3]
 /** None, bronze, silver, gold, platinum: the face of it and its rim. */
 export const METAL = [[0x3a4248, 0x5b666d], [0xb36a3a, 0xe09a63], [0x9aa6ad, 0xdfe7ea], [0xe0a21a, 0xffdf6b], [0x8fd8e6, 0xf0fdff]] as const
 /** Metres a second at the foot and at the top of the graph, and the pace of a sprint and of slides in rhythm. */
-const LOW = 4.6, HIGH = 9.8, SPRINT = 7.3, PACE = 8.47
+const LOW = 4, HIGH = 8.6, SPRINT = 6.5, PACE = 7
 /** Seconds the bar of the beat shows. */
 const BAR = 3.4
 const WORDS: Record<Said['what'], [string, (by: number) => string]> = {
-  good: ['GOOD', () => ''], early: ['TOO EARLY', by => `Wait ${by.toFixed(2)} s longer`], held: ['TOO LATE', by => `Cancel ${by.toFixed(2)} s sooner`], out: ['TOO LATE', () => 'Cancel before the slide is over'], late: ['TOO LATE', by => `Tactical sprint empty for ${by.toFixed(2)} s`],
+  good: ['GOOD', () => ''], early: ['TOO EARLY', by => `Wait ${by.toFixed(2)} s longer`], held: ['TOO LATE', by => `Cancel ${by.toFixed(2)} s sooner`], out: ['TOO LATE', () => 'Cancel before the slide is over'], hop: ['NO JUMP', () => 'Jump right after the cancel'],
 }
 export class TrainerHud {
   private pool = Array.from({ length: 18 }, () => ({ at: new THREE.Vector3(), n: 0, age: 9, row: 0, y: 0, zone: 1, dead: false })); private next = 0; private card: Training['card'] = null; private age = 0
@@ -96,21 +96,23 @@ export class TrainerHud {
     const { E } = d, a = r.a, w = 27 * E, x = d.W / 2 - w / 2, base = d.H - d.Y - 1.5 * E, h = 3.6 * E, y = base - h - 1.5 * E
     // The graph: the last seconds of our speed, newest at the right, between the pace of a sprint and that of slides in rhythm.
     d.slab(x, y, w, h, NIGHT, 0.6 * a, LEAN)
-    const at = (v: number) => y + h - 0.25 * E - Math.min(1, Math.max(0, (v - LOW) / (HIGH - LOW))) * (h - 0.5 * E), n = r.trail.length, hue = (v: number) => (v > 7.75 ? HOT : v > 6.9 ? INK : SLOW)
+    const at = (v: number) => y + h - 0.25 * E - Math.min(1, Math.max(0, (v - LOW) / (HIGH - LOW))) * (h - 0.5 * E), n = r.trail.length, hue = (v: number) => (v > 6.9 ? HOT : v > 6.2 ? INK : SLOW)
     for (const v of [SPRINT, PACE]) d.line(x + 0.6 * E, at(v), x + w - 0.6 * E, at(v), Math.max(1, 0.05 * E), WHITE, 0.22 * a)
     const step = 3, room = w - 1.2 * E; let px = 0, py = 0
     for (let i = 0; i < n; i += step) { let v = 0; for (let k = 0; k < step; k++) v += r.trail[(r.head + i + k) % n] / step; const qx = x + 0.6 * E + (room * i) / (n - step), qy = at(v); if (i) d.line(px, py, qx, qy, 0.17 * E, hue(v), a * (0.35 + 0.65 * (i / n))); px = qx; py = qy }
     d.arc(px, py, 0, 0.22 * E, 0, 4, WHITE, a)
-    // The bar: from the start of a slide to the end of the legs.
+    // The bar: from the start of a slide to a while after the next one is good.
     const by = base - 1.1 * E, bh = 0.95 * E, sec = (s: number) => x + (w * Math.min(BAR, s)) / BAR, on = r.beat !== 'run', ready = r.beat === 'go'
     d.slab(x, by, w, bh, NIGHT, 0.72 * a, LEAN)
-    const till = Math.min(BAR, r.beat === 'go' ? r.since + r.legs : L.NEXT_SLIDE + 1.15)
+    const till = Math.min(BAR, L.NEXT_SLIDE + 1.15)
     d.slab(sec(L.NEXT_SLIDE), by, sec(till) - sec(L.NEXT_SLIDE), bh, GOOD, a * (ready ? 0.95 : on ? 0.4 : 0.22), LEAN)
-    // Early in it: when it is to be cancelled.
-    d.slab(sec(L.COMMIT), by + bh * 0.62, sec(L.CLEAN) - sec(L.COMMIT), bh * 0.38, r.beat === 'slide' && r.since < L.CLEAN ? WHITE : SOFT, a * (r.beat === 'slide' ? 1 : 0.4), LEAN)
-    if (on && r.since < BAR) d.slab(sec(r.since) - 0.17 * E, by - 0.3 * E, 0.34 * E, bh + 0.6 * E, r.beat === 'empty' ? ALARM : WHITE, a, LEAN)
-    d.slab(x - 0.12 * E, by + bh + 0.1 * E, w, 1.45 * E, NIGHT, 0.72 * a, LEAN); const ly = by + bh + 0.84 * E, ending = r.beat === 'slide' && r.since < L.CLEAN
-    d.text('bold', 'Cancel', sec(L.COMMIT) - 0.1 * E, ly, ending ? WHITE : SOFT, a, 0, 0.92); d.text('bold', 'Slide again', sec(L.NEXT_SLIDE), ly, ready ? GOOD : SOFT, a, 0, 0.92)
+    // Early in it: when it is to be cancelled, and the jump right after.
+    const ending = r.beat === 'slide' && r.since < L.CLEAN, snap = r.beat === 'snap'
+    d.slab(sec(L.COMMIT), by + bh * 0.62, sec(L.CLEAN) - sec(L.COMMIT), bh * 0.38, ending ? WHITE : SOFT, a * (r.beat === 'slide' ? 1 : 0.4), LEAN)
+    d.slab(sec(L.CLEAN), by + bh * 0.62, sec(L.CLEAN + L.FINISH) - sec(L.CLEAN), bh * 0.38, snap ? HOT : SOFT, a * (snap ? 1 : 0.25), LEAN)
+    if (on && r.since < BAR) d.slab(sec(r.since) - 0.17 * E, by - 0.3 * E, 0.34 * E, bh + 0.6 * E, WHITE, a, LEAN)
+    d.slab(x - 0.12 * E, by + bh + 0.1 * E, w, 1.45 * E, NIGHT, 0.72 * a, LEAN); const ly = by + bh + 0.84 * E
+    d.text('bold', 'Cancel, jump', sec(L.COMMIT) - 0.1 * E, ly, ending || snap ? WHITE : SOFT, a, 0, 0.92); d.text('bold', 'Slide again', sec(L.NEXT_SLIDE), ly, ready ? GOOD : SOFT, a, 0, 0.92)
     // Left the chain, right the mean speed.
     const mid = y + h * 0.5, hop = r.said?.what === 'good' ? Math.max(0, 1 - r.age / 0.22) : 0, row = r.best > r.chain ? `In a row, best ${r.best}` : 'In a row', mean = r.beat === 'run' || !r.mean ? 'm/s' : `m/s, average ${r.mean.toFixed(1)}`
     const tall = by + bh - y, gap = 0.15 * E, off = (LEAN * (tall - h)) / 2, wide = (s: string) => Math.max(5.4 * E, d.wide('bold', s, 0.92) + 2.2 * E); d.slab(x - gap - off - wide(row), y, wide(row), tall, NIGHT, 0.6 * a, LEAN); d.slab(x + w + gap + off, y, wide(mean), tall, NIGHT, 0.6 * a, LEAN)

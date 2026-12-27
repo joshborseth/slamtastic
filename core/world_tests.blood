@@ -410,9 +410,9 @@ test "a bullet goes on through a body: the Verdict takes down two in line, a rif
     let (a, b, _) = in_line(2, w)
     assert a <= 0.0 && b <= 0.0
     let (c, d, _) = in_line(0, w)
-    assert std.f32.abs(c - 76.0) < 0.1 && d > 84.0 && d < 90.0
+    assert std.f32.abs(c - 82.0) < 0.1 && d > 88.0 && d < 93.0
     let (e, f, _) = in_line(1, w)
-    assert e < 80.0 && f > 93.0 && f < 97.0
+    assert e < 85.0 && f > 95.0 && f < 98.5
     let (_, h, _) = in_line(5, w)
     assert h == 100.0
 }

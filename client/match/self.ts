@@ -117,7 +117,8 @@ export class Self {
       case L.E_JUMP: s.jump({ hush: this.silent }); eyes.hop(); break
       case L.E_LAND: s.land(this.g.people.floor(at), { hard: v / 110, hush: this.silent }); eyes.landed(v / 10); fx.land(at, rules.under(at), clamp(v / 110)); input.shake(clamp(v / 200), clamp(v / 300), 70); break
       case L.E_SLIDE: s.slide(this.g.people.floor(at), { hush: this.silent }); this.g.people.slid(at, rules.own.f[P.vx], rules.own.f[P.vz]); input.shake(0.1, 0.35, 160); eyes.slid(); hints.did('slide'); break
-      case L.E_CANCEL: s.cancel({ hush: this.silent, rested: v === 1 }); eyes.cancelled(); fx.land(at, rules.under(at), v ? 0.6 : 0.3); input.shake(0.12, 0.4, 45); if (v) hints.did('cancel'); break
+      // Up out of the slide, then the jump that finishes the cancel: it keeps the feet on the floor and is heard as the snap of the whole thing.
+      case L.E_CANCEL: if (v === 2) { s.cancel({ hush: this.silent, rested: true }); fx.land(at, rules.under(at), 0.6); input.shake(0.12, 0.4, 45); hints.did('cancel') } else { s.cancel({ hush: this.silent, rested: false }); eyes.cancelled(); fx.land(at, rules.under(at), 0.3) } break
       case L.E_SWAP: {
         // A rifle put away before its bolt was worked comes back with the rest of that still to do.
         const rest = rules.own.f[P.fire_cd]; this.spent = rest > 0 ? this.stats[G.gap] - rest : 9; s.play('swap'); break

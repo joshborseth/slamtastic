@@ -32,7 +32,7 @@ const BRASS: Record<Surface, string> = { stone: 'hard', tile: 'hard', gravel: 'h
 /** How somebody moves over a floor. */
 export type Gait = { at?: At; foe?: boolean; /** Metres a second. */ speed?: number; /** Tactical sprint. */ flat?: boolean; /** Dead Silence. */ hush?: boolean }
 /** Slower than the first is careful, faster than the second a sprint: only that makes the kit rattle. */
-const CAREFUL = 4.4, SPRINT = 6.3
+const CAREFUL = 3.9, SPRINT = 5.5
 /** What Dead Silence leaves of a slide, a jump or a landing: they can still be heard, from close by. */
 const HUSHED = 0.2
 /** An enemy's feet, their shots, and whatever else their hands do. */
@@ -292,7 +292,7 @@ export class Sound {
   }
   /** It is over, whichever way. */
   slid(who = -1) { const x = this.slides.get(who); if (!x) return; this.slides.delete(who); if (this.live.includes(x)) this.hushed(x, 0.035) }
-  /** Up again before the slide has run out: a short snap of cloth, sling and gun. `rested` is whether it gave the legs their burst back. */
+  /** Up again before the slide has run out: a short snap of cloth, sling and gun. `rested` is whether it was the jump that finished a clean one. */
   cancel(o: { at?: At; foe?: boolean; hush?: boolean; who?: number; rested?: boolean } = {}) {
     this.slid(o.who); this.put('cancel', { at: o.at, foe: o.foe, gain: (o.hush ? HUSHED : 1) * (o.rested === false ? (o.at ? 0.6 : 0.3) : 1) })
   }

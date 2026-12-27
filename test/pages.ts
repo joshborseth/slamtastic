@@ -13,7 +13,7 @@ import { Rules } from '../client/match/rules.ts'
 import { Brain } from '../tools/brain.ts'
 import { Sights } from '../tools/sights.ts'
 import { Squad } from '../tools/squad.ts'
-import { ground, NAMES, rules, wire } from './field.ts'
+import { ground, NAMES, reseed, rules, SEED, wire } from './field.ts'
 
 const P = L.Player
 
@@ -43,9 +43,16 @@ function hitting(id: string, wait: number, steps: number) {
   }
   return said
 }
+/** One match is a thousand hits or so, and a dozen wrong ones is the whole margin: a few matches on dice of their own, counted together, say more than one. */
+const MATCHES = 4
 /** A test for each of these lines. The nearer the server, the sooner the match has seen enough of them. */
 export const confirmed = (waits: readonly number[]) => { for (const wait of waits) test(`a hit shown as the shot leaves the gun is one the server confirms, ${wait * 2} steps away`, () => {
-  const said = hitting('drydock', wait, 60 * (150 + wait * 60)); if (process.env.TELL) console.log(wait, JSON.stringify(said))
-  expect(said.right).toBeGreaterThan(200); expect(said.right / said.shown).toBeGreaterThan(wait ? 0.88 : 0.97)
+  const said = { shown: 0, right: 0, wrong: 0, late: 0 }
+  for (let k = 0; k < MATCHES; k++) {
+    reseed(SEED + k * 1000); const one = hitting('drydock', wait, 60 * (150 + wait * 60)); if (process.env.TELL) console.log(wait, JSON.stringify(one))
+    said.shown += one.shown; said.right += one.right; said.wrong += one.wrong; said.late += one.late
+  }
+  console.log(`${wait * 2} steps away, ${MATCHES} matches:`, JSON.stringify(said))
+  expect(said.right).toBeGreaterThan(200 * MATCHES); expect(said.right / said.shown).toBeGreaterThan(wait ? 0.88 : 0.97)
   expect(said.wrong / said.shown).toBeLessThan(0.012); expect(said.late / said.right).toBeLessThan(0.03)
 }, 240000) }

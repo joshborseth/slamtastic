@@ -32,7 +32,7 @@ fn yard() -> Vec<u32> {
 fn nobody() -> Player {
     Player {
         x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0
-        height: 1.8, ground: 1, slide_t: 0.0, slide_cd: 0.0, slid: 0, burst: 1.0, tired: 0.0, knees: 0.0, coyote: 0.0, held: 0
+        height: 1.8, ground: 1, slide_t: 0.0, slide_cd: 0.0, slid: 0, snap_t: 0.0, tired: 0.0, knees: 0.0, coyote: 0.0, held: 0
         kick_p: 0.0, kick_y: 0.0, loose: 0.0, ads: 0.0, sprint: 0.0
         slot: 0, main: 0, kit: 0, second: SIDEARM, kit_b: 0, perks: 0, ammo_a: 32, ammo_b: 12
         fire_cd: 0.0, bolt_t: 0.0, reload_t: 0.0, swap_t: 0.0, streak: 0, melee_t: 0.0
@@ -76,7 +76,7 @@ test "running is faster than walking, and a slide is faster still" {
     let _ = hold(mut b, w, cmd(SPRINT, 1.0), 40)
     assert len2(b.vx, b.vz) > len2(a.vx, a.vz) + 1.5
     let _ = hold(mut b, w, cmd(CROUCH, 1.0), 2)
-    assert len2(b.vx, b.vz) > 9.0
+    assert len2(b.vx, b.vz) > 8.2
     assert b.slide_t > 0.0
 }
 
@@ -96,52 +96,66 @@ test "a body squeezed between a floor and a ceiling can always walk out again" {
     assert up.y < 0.1
 }
 
-/// Metres a second over `n` steps of a run on open ground, sliding every `every` steps and up again `up` steps later. 0 for `every` never slides.
-fn pace_of(every: u64, up: u64, n: u64) -> f32 {
+/// Metres a second over `n` steps of a run on open ground, sliding every `every` steps, up again `up` steps later and a jump `jump` steps after that. 0 for `every` never slides, 0 for `jump` never jumps.
+fn pace_of(every: u64, up: u64, jump: u64, n: u64) -> f32 {
     let w = packed([box_of(-50.0, -1.0, -200.0, 50.0, 0.0, 200.0)], [], 0, -100.0)
     let p = nobody()
     p.z = 190.0
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 30)
     let from = p.z
     for i in 0..n {
-        let low = every > 0 && i % every < up
-        let _ = hold(mut p, w, cmd(SPRINT | (if low { CROUCH } else { 0 }), 1.0), 1)
+        let t = i % (if every > 0 { every } else { 1 })
+        let low = every > 0 && t < up
+        let hop = every > 0 && jump > 0 && t >= up + jump && t < up + jump + 2
+        let _ = hold(mut p, w, cmd(SPRINT | (if low { CROUCH } else { 0 }) | (if hop { JUMP } else { 0 }), 1.0), 1)
     }
     (from - p.z) / (n.to_f32() * DT)
 }
 
-test "the rhythm of slides pays: ten percent and more for whoever keeps it, nothing for whoever mashes" {
-    let plain = pace_of(0, 0, 900)
-    assert plain > 7.2 && plain < 7.8
-    // One slide every second and a half, up again within a third of a second. Quicker hands do not make it any faster.
-    let good = pace_of(84, 12, 900)
-    assert good > plain * 1.1 && good < plain * 1.18
-    for every in [78u64, 100, 130] { for up in [7u64, 12, 17] { assert pace_of(every, up, 900) > plain * 1.08 && pace_of(every, up, 900) < good * 1.02 } }
+test "the rhythm of slides pays: slide, crouch, jump on the beat is the quickest, leaving out the jump gives most of it away, mashing is slower than running" {
+    let plain = pace_of(0, 0, 0, 900)
+    assert plain > 6.3 && plain < 6.7
+    // One slide every 1.4 seconds, up again within a third of a second and a jump right after. Quicker hands do not make it any faster.
+    let good = pace_of(84, 12, 2, 900)
+    assert good > plain * 1.06 && good < plain * 1.1
+    for every in [80u64, 100, 130] { for up in [7u64, 12, 17] { assert pace_of(every, up, 2, 900) > plain * 1.04 && pace_of(every, up, 2, 900) < good * 1.02 } }
+    // Without the jump, or with one too late to finish the cancel, one has only had the slide.
+    assert pace_of(84, 12, 0, 900) < plain * 1.04 && pace_of(84, 12, 20, 900) < plain * 1.04
     // Up too late, one has only had the slide.
-    assert pace_of(84, 24, 900) < good * 0.97 && pace_of(84, 36, 900) < good * 0.97
+    assert pace_of(84, 24, 2, 900) < good * 0.98 && pace_of(84, 36, 2, 900) < good * 0.98
     // A thumb that comes a moment too soon loses a little, and not the whole chain.
-    for every in [70u64, 72, 74] { assert pace_of(every, 12, 900) > plain * 1.05 && pace_of(every, 12, 900) < good * 1.01 }
+    for every in [76u64, 78, 80] { assert pace_of(every, 12, 2, 900) > plain * 1.02 && pace_of(every, 12, 2, 900) < good * 1.01 }
     // And sliding before the legs are back is slower than not sliding at all, at any speed of the thumb.
-    for every in [8u64, 12, 18, 25, 33, 42, 50, 58, 64] { for up in [2u64, 6, 12, 20] { if up < every { assert pace_of(every, up, 900) < plain } } }
+    for every in [8u64, 12, 18, 25, 33, 42, 50, 58, 64, 70] { for up in [2u64, 6, 12, 20] { if up < every { assert pace_of(every, up, 0, 900) < plain && pace_of(every, up, 2, 900) < plain } } }
 }
 
-test "breaking a slide off gets the gun up at once, and rests the legs if it is early enough and not right after another one" {
+test "breaking a slide off gets the gun up at once, and a jump right after keeps its speed if it was early enough and not right after another one" {
     let w = yard()
     let p = nobody()
     p.x = -3.0
     p.z = 45.0
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 60)
-    assert p.sprint > 1.2 && p.burst < 0.7
+    assert p.sprint == 1.0 && len2(p.vx, p.vz) < 6.6
     let late = p
     // Let go too early: it goes on for as long as it has to.
     let _ = hold(mut p, w, cmd(CROUCH | SPRINT, 1.0), 2)
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 1)
     assert p.slide_t > 0.0
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 4)
-    assert p.slide_t == 0.0 && p.burst > 0.9 && p.sprint < 0.7
+    assert p.slide_t == 0.0 && p.slid == 3 && p.sprint < 0.7 && len2(p.vx, p.vz) < 6.6
+    // The jump that finishes it leaves the feet on the floor and gives the speed back.
+    let hopped = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 2)
+    assert hopped < 0.01 && p.ground == 1 && p.slid == 2 && len2(p.vx, p.vz) > 7.4
     let _ = hold(mut late, w, cmd(CROUCH | SPRINT, 1.0), 24)
     let _ = hold(mut late, w, cmd(SPRINT, 1.0), 2)
-    assert late.slide_t == 0.0 && late.burst < 0.8
+    assert late.slide_t == 0.0 && late.slid == 0
+    let up = hold(mut late, w, cmd(JUMP | SPRINT, 1.0), 2)
+    assert up < 0.01 && len2(late.vx, late.vz) < 6.6
+    // Too late for that, a jump is a jump.
+    let slow = late
+    let _ = hold(mut slow, w, cmd(SPRINT, 1.0), 20)
+    let _ = hold(mut slow, w, cmd(JUMP | SPRINT, 1.0), 6)
+    assert slow.ground == 0
     let q = p
     let ev: Vec<Event> = [none(), none(), none(), none()]
     let log: Vec<u32> = [0]
@@ -149,11 +163,11 @@ test "breaking a slide off gets the gun up at once, and rests the legs if it is 
     q.sprint = 0.0
     assert hands(mut q, cmd(FIRE, 0.0), 0, mut ev, mut log) == 1
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
-    let left = p.burst
     let _ = hold(mut p, w, cmd(CROUCH | SPRINT, 1.0), 10)
     assert p.slide_t > 0.0 && p.slid == 0
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 2)
-    assert p.slide_t == 0.0 && p.burst < left + 0.1
+    let _ = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 2)
+    assert p.slide_t == 0.0 && p.slid == 0 && len2(p.vx, p.vz) < 6.6
 }
 
 test "a slide goes low and fast, and nothing one does makes anybody faster than that" {
@@ -162,7 +176,7 @@ test "a slide goes low and fast, and nothing one does makes anybody faster than 
     p.z = 290.0
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
     let _ = hold(mut p, w, cmd(CROUCH, 1.0), 8)
-    assert p.height < 1.2 && len2(p.vx, p.vz) > 8.8 && len2(p.vx, p.vz) < 10.0
+    assert p.height < 1.2 && len2(p.vx, p.vz) > 7.8 && len2(p.vx, p.vz) < 8.7
     // Any keys at all for ten thousand steps.
     let q = nobody()
     q.z = 290.0
@@ -177,7 +191,7 @@ test "a slide goes low and fast, and nothing one does makes anybody faster than 
         let _ = hold(mut q, w, c, 1)
         most = hi(most, len2(q.vx, q.vz))
     }
-    assert most > 9.0 && most < 10.0
+    assert most > 8.0 && most < 8.7
 }
 
 test "a slide and a jump throw the gun off, more with each jump, and a moment on the feet brings it back" {
@@ -255,7 +269,7 @@ test "a stun keeps one from running and sliding until it has worn off" {
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
     assert len2(p.vx, p.vz) < 3.5
     let _ = hold(mut p, w, cmd(SPRINT, 1.0), 90)
-    assert len2(p.vx, p.vz) > 7.0
+    assert len2(p.vx, p.vz) > 6.2
 }
 
 /// Plays `n` steps with jump tapped whenever `every` steps have gone by, and returns the most speed and height on the way.
@@ -277,7 +291,7 @@ test "tapping jump makes nobody faster, and lifts no higher than holding it" {
     p.x = -3.0
     p.z = 48.0
     let (fast, top) = tap(mut p, w, cmd(SPRINT, 1.0), 3, 600)
-    assert fast > 7.5 && fast < 8.7
+    assert fast > 5.5 && fast < 6.7
     assert top < 1.3
 }
 
@@ -291,7 +305,7 @@ test "a jump out of a slide keeps the speed of the slide" {
     let was = len2(p.vx, p.vz)
     let _ = hold(mut p, w, cmd(JUMP | SPRINT, 1.0), 3)
     assert p.ground == 0
-    assert len2(p.vx, p.vz) > lo(was, 8.6) - 0.4
+    assert len2(p.vx, p.vz) > lo(was, 7.6) - 0.4
 }
 
 test "a jump asked for just above the floor happens on the floor, and one further up not at all" {
@@ -343,8 +357,8 @@ test "a shoulder that just catches on a corner slips past it" {
     p.z = -4.0
     let q = p
     q.x = 1.0
-    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 40)
-    let _ = hold(mut q, w, cmd(SPRINT, 1.0), 40)
+    let _ = hold(mut p, w, cmd(SPRINT, 1.0), 50)
+    let _ = hold(mut q, w, cmd(SPRINT, 1.0), 50)
     assert p.z < -8.0 && p.y < 0.01
     assert q.z > -5.7
 }
@@ -396,9 +410,9 @@ test "a head counts as a head" {
     assert v >= FAR
 }
 
-test "the rifle needs five to the body" {
+test "the rifle needs six to the body" {
     let g = gun(0)
-    assert damage_at(g, 10.0) * 4.0 < 100.0 && damage_at(g, 10.0) * 5.0 >= 100.0
+    assert damage_at(g, 10.0) * 5.0 < 100.0 && damage_at(g, 10.0) * 6.0 >= 100.0
 }
 
 /// Seconds of shooting it takes to drop somebody with every shot on the trunk, after the gun is up.
@@ -409,11 +423,11 @@ fn quickest(id: u32, d: f32) -> f32 {
 }
 
 test "every gun has a range where it is the one to have" {
-    // The shotgun up close, the submachine gun across a room, the marksman rifle over a street: two hits anywhere.
+    // The shotgun up close, the submachine gun across a room, the marksman rifle over a street: three hits anywhere.
     assert quickest(5, 6.0) == 0.0 && quickest(5, 13.0) > quickest(1, 13.0)
     assert quickest(1, 8.0) < quickest(0, 8.0) && quickest(1, 18.0) > quickest(0, 18.0)
-    assert quickest(3, 25.0) < quickest(0, 25.0) && damage_at(gun(3), 25.0) * gun(3).legs * 2.0 >= 100.0
-    assert damage_at(gun(3), 60.0) * 2.0 < 100.0
+    assert quickest(3, 25.0) < quickest(0, 25.0) && damage_at(gun(3), 25.0) * gun(3).legs * 3.0 >= 100.0
+    assert damage_at(gun(3), 60.0) * gun(3).legs * 3.0 < 100.0
     // The rifle with the scope needs one, but takes its time to come up.
     for i in 0..GUNS { assert i == 2 || gun(i).ads < gun(2).ads }
     assert gun(2).near * gun(2).legs < 100.0 && gun(2).far >= 100.0
@@ -432,19 +446,22 @@ fn takes(g: Gun, d: f32, heads: u32) -> u32 {
     n
 }
 
-test "a gunfight is four or five hits and about three tenths of a second, and a head saves one hit at the most" {
+test "a gunfight is six hits and about four tenths of a second, and a head saves one or two of them" {
     for id in [0u32, 1, 7, 8, 6] {
         let g = gun(id)
-        assert takes(g, g.range_a, 0) == 5 && takes(g, g.range_a, 5) == 4
-        let ms = 4.0 * g.gap * 1000.0
+        let heads = takes(g, g.range_a, 6)
+        assert takes(g, g.range_a, 0) == 6 && heads >= 4 && heads <= 5
+        let ms = 5.0 * g.gap * 1000.0
         // The machine gun is behind all of them in a fair fight.
-        assert if id == 6 { ms > 340.0 } else { ms >= 270.0 && ms <= 330.0 }
+        assert if id == 6 { ms > 420.0 } else { ms >= 330.0 && ms <= 410.0 }
     }
-    // Two hits of the Anvil, wherever they land, at its own distance. The Verdict needs one above the waist and two to the legs.
-    assert takes(gun(3), gun(3).range_a, 0) == 2 && takes(gun(3), gun(3).range_a, 1) == 2 && gun(3).gap > 0.26
+    // The rifles that are hardest to hold reward a head the most.
+    assert takes(gun(0), gun(0).range_a, 6) == 4 && takes(gun(7), gun(7).range_a, 6) == 4
+    // Three hits of the Anvil at its own distance, two if both are to the head. The Verdict needs one above the waist and two to the legs.
+    assert takes(gun(3), gun(3).range_a, 0) == 3 && takes(gun(3), gun(3).range_a, 1) == 3 && takes(gun(3), gun(3).range_a, 2) == 2 && gun(3).gap > 0.18
     assert takes(gun(2), 60.0, 0) == 1 && gun(2).near * gun(2).legs < 100.0
-    // Out where it fades every gun takes longer, and none ever needs more than eight.
-    for id in 0..GUNS { assert id == 5 || takes(gun(id), 200.0, 0) <= 8 }
+    // Out where it fades every gun takes longer, and none ever needs more than nine.
+    for id in 0..GUNS { assert id == 5 || takes(gun(id), 200.0, 0) <= 9 }
 }
 
 fn deaths(limit: u32) -> Match {
@@ -1065,7 +1082,7 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
     let ev: Vec<Event> = [none() for _ in 0..32]
     let log: Vec<u32> = [0]
 
-    // Hardpoint: short min wait (~1.5 s), held while WAIT is set, spawns immediately when WAIT clears.
+    // Hardpoint: a minimum wait of three seconds, held while WAIT is set, spawns immediately when WAIT clears.
     let mz = match_of(M_ZONE)
     let ps: Vec<Player> = [nobody() for _ in 0..8]
     ps[0].active = 1
@@ -1074,13 +1091,13 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
     ps[1].team = 1
     hurt(mut mz, mut ps, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
     assert ps[0].alive == 0
-    assert ps[0].spawn_t >= 1.2 && ps[0].spawn_t <= 2.0
+    assert ps[0].spawn_t >= 2.8 && ps[0].spawn_t <= 3.2
     let keys: Vec<u32> = [WAIT, 0, 0, 0, 0, 0, 0, 0]
-    for _ in 0..180 {
+    for _ in 0..240 {
         log[0] = 0
         rules(mut mz, mut ps, mut pr, keys, spots, open(w), mut ev, mut log)
     }
-    // Still dead at 3.0 s because WAIT holds respawn for killcam / class picker.
+    // Still dead at 4.0 s because WAIT holds respawn for killcam / class picker.
     assert ps[0].alive == 0
     // Releasing WAIT brings them back on the very next tick.
     keys[0] = 0
@@ -1097,7 +1114,7 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
     }
     assert ps[0].alive == 1
 
-    // Overload has a longer minimum wait than Hardpoint (~2.5 s).
+    // Overload has a longer minimum wait than Hardpoint (3.5 s).
     let md = match_of(M_DUNK)
     let psd: Vec<Player> = [nobody() for _ in 0..8]
     psd[0].active = 1
@@ -1105,14 +1122,14 @@ test "respawn waits the mode minimum, holds while WAIT is set, and returns at on
     psd[1].active = 1
     psd[1].team = 1
     hurt(mut md, mut psd, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, mut ev, mut log)
-    assert psd[0].spawn_t >= 2.2 && psd[0].spawn_t <= 2.8
+    assert psd[0].spawn_t >= 3.2 && psd[0].spawn_t <= 3.8
     let no_keys: Vec<u32> = [0 for _ in 0..8]
     for _ in 0..120 {
         log[0] = 0
         rules(mut md, mut psd, mut pr, no_keys, spots, open(w), mut ev, mut log)
     }
     assert psd[0].alive == 0
-    for _ in 0..45 {
+    for _ in 0..100 {
         log[0] = 0
         rules(mut md, mut psd, mut pr, no_keys, spots, open(w), mut ev, mut log)
     }
@@ -1356,7 +1373,7 @@ test "a tactical leaves the hand a moment after the press, a stim goes into the 
     assert did == 1 && p.tacs == 0
     let q = nobody()
     q.tac = STIM
-    q.burst = 0.1
+    q.tired = 0.6
     // Guesses wait right before it: only a real move does it.
     let g = cmd(0, 0.0)
     g.guess = 1
@@ -1364,7 +1381,7 @@ test "a tactical leaves the hand a moment after the press, a stim goes into the 
     for i in 0..60 { let _ = hands(mut q, g, 0, mut ev, mut log) }
     assert q.stim_t == 0.0
     for i in 0..3 { let _ = hands(mut q, cmd(0, 0.0), 0, mut ev, mut log) }
-    assert q.stim_t > 0.0 && q.burst == 1.0
+    assert q.stim_t > 0.0 && q.tired == 0.0
     let r = nobody()
     r.tacs = 0
     r.nades = 0
@@ -1401,7 +1418,7 @@ test "with friendly fire a bullet does not ask whose it is, and one of ours is w
         ps[0].score = 200
         ps[0].pitch = -0.05
         ps[1].z = -8.0
-        for _ in 0..5 { shoot(mut m, mut ps, [], open(w), 0, 0.0, mut ev, mut log) }
+        for _ in 0..6 { shoot(mut m, mut ps, [], open(w), 0, 0.0, mut ev, mut log) }
         assert ps[1].alive == 1 - ff.to_u32() && ps[0].kills == 0 && ps[0].score == 200 - ff.to_u32() * 50
     }
 }
