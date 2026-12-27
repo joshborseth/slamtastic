@@ -14,7 +14,7 @@ class Node_ {
   getContext() { return new Proxy({}, { get: () => () => ({ width: 1, addColorStop() {} }), set: () => true }) }
 }
 const { document: real, Path2D: path } = globalThis
-beforeAll(() => { Object.assign(globalThis, { document: { createElement: (tag: string) => new Node_(tag) }, Path2D: class {} }) }); afterAll(() => { Object.assign(globalThis, { document: real, Path2D: path }) })
+beforeAll(() => { Object.assign(globalThis, { document: { createElement: (tag: string) => new Node_(tag), querySelector: () => null }, Path2D: class {} }) }); afterAll(() => { Object.assign(globalThis, { document: real, Path2D: path }) })
 
 const one = (name: string, team: number, score: number, more = {}) => ({ name, team, ours: !team, me: name === 'Ada', away: false, kills: score / 100, deaths: 2, assists: 1, score, objA: 0, objB: 0, look: { patch: team } as never, ...more })
 test('it shows what a new one would show, and makes anew only the lines of those who are new', async () => {

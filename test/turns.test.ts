@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 const real = globalThis.fetch, page = { hidden: false }
 globalThis.fetch = (async (u: string) => new Response(Bun.file(join(import.meta.dir, '../public', u.split('?')[0])))) as unknown as typeof fetch
-Object.assign(globalThis, { document: page, Worker: class { postMessage() {} } })
+Object.assign(globalThis, { document: Object.assign(page, { querySelector: () => null }), Worker: class { postMessage() {} } })
 let picture = 0; globalThis.requestAnimationFrame = f => { waiting.push(f); return 0 }; const waiting: FrameRequestCallback[] = []
 const clock = setInterval(() => { picture++; for (const f of waiting.splice(0)) f(0) }, 1)
 const { spread } = await import('../client/gfx/spread.ts'), { dressed } = await import('../client/gfx/soldier/wardrobe.ts'), { parts } = await import('../client/gfx/soldier/parts.ts'), { plain } = await import('../shared/look.ts')

@@ -1,0 +1,47 @@
+name: CI
+
+# Every pull request, and main itself. When main has passed, the play server is
+# told to fetch it.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - name: Types
+        run: bun run check
+      # The compiled rules are in the repository, so this does not need Blood.
+      - name: Page
+        run: bun run build page
+      # Each file in a process of its own: some leave things behind that others trip over.
+      - name: Tests
+        run: ls test/*.test.ts | xargs -P "$(nproc)" -I{} bun test --timeout 30000 ./{}
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Without -S: what curl says of an error could name the server's address in a public log.
+      - name: Tell the play server
+        env:
+          URL: ${{ secrets.DEPLOY_URL }}
+          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: 'curl -fs -o /dev/null --retry 5 --retry-all-errors -X POST -H "Authorization: Bearer $TOKEN" "$URL" || { echo "The play server did not answer."; exit 1; }'
