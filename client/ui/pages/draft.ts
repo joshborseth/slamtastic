@@ -5,7 +5,7 @@ import type { Draft } from '../../../shared/net.ts'
 import { h, write } from '../kit.ts'
 import { lineup } from '../lineup.ts'
 import { modeMark } from '../marks.ts'
-import { bar, cut, CUT_OFF, halves, picture, type Page } from './page.ts'
+import { bar, CUT_OFF, picture, type Page } from './page.ts'
 
 /** Who banned what, once both teams have. */
 function fell({ bans, maps, team, queue }: Draft) {
@@ -20,7 +20,7 @@ export function draft(app: App): Page {
   const maps = first.maps.map((id, i) => {
     const pips = h('div', { class: 'pips' }, ...Array.from({ length: half }, () => h('i'))), word = h('em')
     const b = h('button', { type: 'button', class: i ? 'ban' : 'ban first', key: `map${i}`, label: `Ban ${mapOf(id).name}`, onclick: () => { if (!d?.map) app.net.say({ t: 'ban', map: i }) } },
-      halves('pic', () => h('i', { style: picture(`map/${id}`) })), h('div', { class: 'say' }, pips, h('b', {}, mapOf(id).name), word))
+      h('div', { class: 'pic' }, h('i', { style: picture(`map/${id}`) })), h('div', { class: 'say' }, pips, h('b', {}, mapOf(id).name), word))
     return { id, b, pips, word }
   })
   const scene = h('div', { class: 'draft-page' }, sides[0], h('div', { class: 'bans up' }, ...maps.map(m => m.b)), sides[1])
@@ -34,7 +34,7 @@ export function draft(app: App): Page {
       const out = now.bans.includes(i), taken = done && (now.map === id || mapOf(now.map).of === id); if (out && was && !was.bans.includes(i)) { app.sound.play('nope'); app.sound.say('banned', 2) }
       b.classList.toggle('out', out); b.classList.toggle('taken', taken); b.classList.toggle('mine', now.mine === i); b.classList.toggle('gone', done && !taken); b.disabled = done
       ;[...pips.children].forEach((p, k) => p.classList.toggle('on', k < now.votes[i])); write(word, out ? 'Banned' : taken ? '' : now.mine === i ? 'Your vote' : '')
-      if (taken && !was?.map) { app.sound.say('picked', 4); b.querySelector('.say b')!.replaceChildren(cut(mapOf(id).name)) }
+      if (taken && !was?.map) { app.sound.say('picked', 4); b.querySelector('.say b')!.replaceChildren(mapOf(id).name) }
     })
     if (!was || was.people.some((p, i) => p.away !== now.people[i]?.away)) sides.forEach((s, i) => { const t = i ? 1 - mine : mine; s.replaceChildren(lineup(TEAMS[t], !i, now.people.filter(p => p.team === t).map(p => ({ ...p, me: p.id === now.you })))) })
   }

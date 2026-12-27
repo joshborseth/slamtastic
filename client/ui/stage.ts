@@ -20,6 +20,7 @@ import { settings } from '../settings.ts'
 import { sticks } from './kit.ts'
 import { Motes } from './motes.ts'
 import { Studio } from './studio.ts'
+import { word, type Word } from './word.ts'
 
 type V3 = readonly [number, number, number]
 /** From where, at what, how wide across. `key` is the soft light beside the camera. `aside` says where on the screen the thing stands, from -1 to 1 to the right and up, else in the middle. */
@@ -29,7 +30,7 @@ const SPOT = new THREE.Vector3(0.1, 0, -1.5), BENCH = new THREE.Vector3(2.98, 1.
 /** On the mat before the cradle of the gun stands what is thrown, two of them this far apart. */
 const MAT = new THREE.Vector3(2.81, 0.904, 2.3), APART = 0.1
 const SHOTS: Record<string, Shot> = {
-  home: { eye: [-0.9, 1.12, 1.8], at: [-0.42, 1.31, -1.5], fov: 64 }, side: { eye: [-1.9, 1.75, 4.7], at: [0.1, 1.5, -2.5], fov: 64 },
+  home: { eye: [-0.9, 1.12, 1.8], at: [-0.03, 1.31, -1.5], fov: 62 }, side: { eye: [-1.9, 1.75, 4.7], at: [0.1, 1.5, -2.5], fov: 64 },
   body: { eye: [3.45, 1.15, 0.05], at: [0.25, 0.94, -0.55], fov: 66 }, chest: { eye: [2.6, 1.45, -0.62], at: [0.25, 1.28, -0.85], fov: 58 }, face: { eye: [1.85, 1.68, -0.95], at: [0.25, 1.62, -1.07], fov: 48 },
   card: { eye: [2.8, 1.5, -0.45], at: [0.25, 1.3, -0.72], fov: 58 }, gun: { eye: [1, 1.4, 1.8], at: [2.98, 1.05, 2.12], fov: 44, key: 0.6 }, class: { eye: [1, 1.4, 1.8], at: [2.98, 1.05, 2.12], fov: 44, key: 0.6 },
   gear: { eye: [1, 1.4, 1.8], at: [2.81, 0.97, 2.12], fov: 44, key: 0.6 },
@@ -39,7 +40,7 @@ const SHOTS: Record<string, Shot> = {
   kit: { eye: [1.2, 1.5, 2.1], at: [0.1, 1.36, -1.5], fov: 52, aside: [0.55, 0.4] },
 }
 /** Where the first three of the party stand, and which way they turn away from the camera. */
-const SQUAD: [number, number, number][] = [[1.45, -2.6, 0.35], [-0.35, -3, -0.3], [2.35, -2.2, 0.6]]
+const SQUAD: [number, number, number][] = [[1.22, -2.5, 0.3], [-0.3, -2.7, -0.3], [0.62, -3.3, 0.05]]
 /** From where a gun is looked at, and how far to the right of the middle it lies, because the lists are on the left. */
 const BESIDE = new THREE.Vector3(-1, 0.2, -0.27).normalize(), ASIDE = 0.4
 /** For each slot of a kit: the place on the gun it belongs to, how far the gun turns to show it, how much of the way is left between it and the eye, and how high it hangs on the screen. */
@@ -64,6 +65,7 @@ export class Stage {
   private heard = new MoveSounds(what => this.play(`${what}_${voiceOf(settings.look.face)}`), () => this.play('clap'))
   private spin = 0; private want = 0; private turn = 0.18; private speed = 0; private zoom = 0; private drag = false; private lean = new THREE.Vector2(); private pointer = new THREE.Vector2(); private time = 0; private pose = { move: -1, until: 0 }
   private racked: Gun3D[] = []; private taken = -9; private rackedAt = 0; private studio: Studio; private samples: Gun3D[] = []; private dummy: Soldier | null = null; private place: World | null = null; private hoarded: (() => void) | null = null; private glide = 0
+  private word: Word | null = null
   on = false
   /** True while the camera, a turn or locker swatches are moving quickly enough to warrant 60 fps instead of 30. */
   get busy() { return this.on && (this.drag || Math.abs(this.speed) > 0.15 || Math.abs(this.want - this.spin) > 0.04 || this.time < this.glide || this.time < this.taken + 1.7 || this.studio.busy) }
@@ -90,11 +92,12 @@ export class Stage {
       await Promise.race([this.hero.man.wear(settings.look), new Promise(r => { setTimeout(r, 2500); off.addEventListener('abort', r) })])
     }
     if (off.aborted) return
+    void word('RANKED').then(w => { if (this.on && !this.word) this.word = w; else w.map.dispose() })
     this.view.scene.add(this.group); this.on = true; this.jump(); this.show()
   }
   /** Before a match: everybody and everything here gives its place on the graphics card back. */
   close() {
-    this.clear(); this.shots.clear(); this.hoarded?.(); this.on = false; this.view.scene.remove(this.group); shared.flares.value = 0; this.view.look.focus = 0
+    this.clear(); this.shots.clear(); this.hoarded?.(); this.on = false; this.view.scene.remove(this.group); shared.flares.value = 0; const k = this.view.look; k.focus = k.grey = k.bare = k.word = 0; this.view.written(null); this.word?.map.dispose(); this.word = null
     for (const m of [this.hero, ...this.guests.values()]) m?.man.dispose()
     free(this.hung); this.dummy?.dispose(); for (const g of this.racked) g.dispose(); this.gun?.dispose(); this.motes?.dispose(); this.item(null)
     this.hero = this.dummy = this.gun = this.motes = null; this.racked = []; this.guests.clear(); this.gunKey = ''; this.stand.clear(); this.hung.clear(); this.group.clear()
@@ -285,6 +288,14 @@ export class Stage {
       .forEach(([x, y, z, far, r, g, b], i) => { at.set([x, y, z, far], i * 4); tint.set([r, g, b, 1], i * 4) })
     shared.flares.value = 5
   }
+  /** The room is black and white everywhere. On the first page and behind the lists the people in it are too; where one dresses or builds something, that has its colours. */
+  private print(k: number, aspect: number) {
+    const look = this.view.look, home = this.shot === 'home', bare = home || this.shot === 'side', far = this.view.look.focus || this.eye.distanceTo(this.at)
+    look.grey += (1 - look.grey) * (look.grey ? k : 1); look.bare += ((bare ? 1 : 0) - look.bare) * k; look.room += ((bare ? 5.6 : this.tight ? far + 0.45 : far + 0.7) - look.room) * k; look.word += ((home && this.word ? 1 : 0) - look.word) * (home ? k * 0.5 : Math.min(1, k * 4))
+    const w = this.word; if (!w) return
+    // It moves a little against the soldier when the camera sways: so it stands behind, not on the glass.
+    const high = 0.185, wide = (high * w.wide) / aspect; this.view.written(w.map, 0.527 + this.lean.x * 0.006, 0.655 + this.lean.y * -0.004, wide, high)
+  }
   frame(dt: number) {
     if (!this.on) return
     this.time += dt; shared.time.value = this.time
@@ -325,7 +336,7 @@ export class Stage {
     this.stand.visible = !gear; this.mat.visible = gear; this.mat.position.copy(MAT); this.mat.rotation.y = spin
     this.view.look.focus = this.shot === 'sight' ? 0 : gun ? this.eye.distanceTo(gear ? MAT : BENCH) : this.eye.distanceTo(new THREE.Vector3(SPOT.x, 1.4, SPOT.z))
     this.hung.rotation.set(Math.sin(this.time * 1.35) * 0.035 + Math.sin(this.time * 0.41) * 0.02, this.time * 0.02, Math.cos(this.time * 1.21) * 0.02)
-    this.lamps(s.key ?? 1)
+    this.lamps(s.key ?? 1); this.print(near(5, dt), cam.aspect)
     this.studio.frame()
     this.motes?.update(this.time, this.view.renderSize.height, cam.fov)
   }

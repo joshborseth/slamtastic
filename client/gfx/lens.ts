@@ -109,7 +109,7 @@ const soften = () => pass(/* glsl */ `uniform sampler2D uTex; uniform highp samp
 const EVEN = [0.36, 1.9, 0.29, 0.45] as const
 const print = () => new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
-  uniforms: { uTex: none(), uGlow: none(), uEye: none(), uSoft: none(), uDirt: none(), uDeep: none(), uNear2: none(), uFilm: { value: null as THREE.Data3DTexture | null }, uPart: v2(), uTexel: v2(), uPartG: v2(), uTexelG: v2(), uPart2: v2(), uTexel2: v2(), uSize2: v2(), uSunAt: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFocus: { value: new THREE.Vector3() }, uExposure: num(1), uAspect: num(1), uTime: num(), uAdapt: num(1), uHurt: num(), uNearDeath: num(), uFlash: num(), uDark: num(), uWater: num(), uDazed: { value: 0 }, uGone: num(), uSlow: num(), uCine: num(), uBlur: num(), uDrops: num(), uWarp: none(), uBlood: none(), uRain: none(), uWarps: num(), uAround: none(), uPartA: v2(), uEven: { value: new THREE.Vector4(...EVEN) } },
+  uniforms: { uTex: none(), uGlow: none(), uEye: none(), uSoft: none(), uDirt: none(), uDeep: none(), uNear2: none(), uFilm: { value: null as THREE.Data3DTexture | null }, uPart: v2(), uTexel: v2(), uPartG: v2(), uTexelG: v2(), uPart2: v2(), uTexel2: v2(), uSize2: v2(), uSunAt: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uFocus: { value: new THREE.Vector3() }, uExposure: num(1), uAspect: num(1), uTime: num(), uAdapt: num(1), uHurt: num(), uNearDeath: num(), uFlash: num(), uDark: num(), uWater: num(), uDazed: { value: 0 }, uGone: num(), uSlow: num(), uCine: num(), uBlur: num(), uDrops: num(), uWarp: none(), uBlood: none(), uRain: none(), uWarps: num(), uAround: none(), uPartA: v2(), uWord: none(), uWordAt: { value: new THREE.Vector4( 0.5, 0.5, 1, 1 ) }, uGrey: { value: new THREE.Vector4() }, uSplit: { value: new THREE.Vector2( 5, 6 ) }, uEven: { value: new THREE.Vector4(...EVEN) } },
   vertexShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uEye; uniform highp sampler2D uDeep; uniform vec3 uSunAt; uniform vec2 uPart; uniform float uExposure, uAdapt, uAspect;
     void main() {
       ${OVER}
@@ -122,7 +122,7 @@ const print = () => new THREE.ShaderMaterial({
       }
       vSun *= uSunAt.z;
     }`,
-  fragmentShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uTex, uGlow, uSoft, uDirt, uWarp, uBlood, uRain, uAround; uniform highp sampler2D uNear2; uniform vec2 uPartA; uniform vec4 uEven; uniform vec2 uPart, uTexel, uPartG, uTexelG, uPart2, uTexel2, uSize2; uniform vec3 uSunAt, uSunC, uFocus;
+  fragmentShader: /* glsl */ `varying vec2 vUv; varying float vBright, vSun; uniform sampler2D uTex, uGlow, uSoft, uDirt, uWarp, uBlood, uRain, uAround, uWord; uniform highp sampler2D uNear2; uniform vec2 uPartA, uSplit; uniform vec4 uGrey, uWordAt; uniform vec4 uEven; uniform vec2 uPart, uTexel, uPartG, uTexelG, uPart2, uTexel2, uSize2; uniform vec3 uSunAt, uSunC, uFocus;
     uniform float uAspect, uTime, uHurt, uDazed, uNearDeath, uFlash, uDark, uWater, uGone, uSlow, uCine, uBlur, uDrops, uWarps;
     ${FILM} ${WHOLE}
     float rimAt( vec2 p ) { p *= p; p *= p * p; return pow( max( p.x + p.y, 1e-8 ), 0.16667 ); }
@@ -190,6 +190,14 @@ const print = () => new THREE.ShaderMaterial({
       }
       c = mix( c, vec3( l ) * vec3( 0.86, 0.95, 1.06 ), uGone * 0.72 );
       c = mix( c, c * c * ( 3.0 - 2.0 * c ), uSlow * 0.5 );
+      // The menus are black and white. What stands nearer than uSplit is lit up, or keeps its colours; all behind it goes dark, and may have a word written on it.
+      if ( uGrey.x + uGrey.y > 0.0 ) {
+        vec2 q = vUv * uSize2 - 0.5, f = fract( q ); ivec2 lo = ivec2( floor( q ) ), top = ivec2( uSize2 ) - 1;
+        vec4 z = abs( vec4( texelFetch( uNear2, clamp( lo, ivec2( 0 ), top ), 0 ).r, texelFetch( uNear2, clamp( lo + ivec2( 1, 0 ), ivec2( 0 ), top ), 0 ).r, texelFetch( uNear2, clamp( lo + ivec2( 0, 1 ), ivec2( 0 ), top ), 0 ).r, texelFetch( uNear2, clamp( lo + ivec2( 1, 1 ), ivec2( 0 ), top ), 0 ).r ) );
+        z = smoothstep( vec4( uSplit.x ), vec4( uSplit.y ), z ); float far = smoothstep( 0.0, 0.7, mix( mix( z.x, z.y, f.x ), mix( z.z, z.w, f.x ), f.y ) ), g = dot( c, vec3( 0.299, 0.587, 0.114 ) );
+        c = mix( mix( c, vec3( clamp( g * 1.24 - 0.08, 0.0, 1.0 ) ), uGrey.y ), mix( c, vec3( clamp( g * 0.65 - 0.1, 0.0, 1.0 ) ), uGrey.x ), far );
+        if ( uGrey.z > 0.0 ) { vec2 w = ( vUv - uWordAt.xy ) / uWordAt.zw + 0.5; if ( w.x > 0.0 && w.x < 1.0 && w.y > 0.0 && w.y < 1.0 ) { vec4 t = textureLod( uWord, w, 0.0 ); c = mix( c, t.rgb / max( t.a, 0.001 ), t.a * far * uGrey.z ); } }
+      }
       gl_FragColor = vec4( c * ( 1.0 - uDark ), 1.0 );
     }`,
 })

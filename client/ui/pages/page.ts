@@ -1,12 +1,13 @@
 /** What every page is made of, and the lines at the top and bottom that they share. */
 import type { App } from '../../app.ts'
 import { asset } from '../../file.ts'
+import { rankName } from '../../../shared/ranks.ts'
 import type { PadButton } from '../../input.ts'
 import { wordmark } from '../brand.ts'
 import { patch } from '../card.ts'
 import { keyGlyph, padGlyph, stickGlyph } from '../glyphs.ts'
 import { h } from '../kit.ts'
-import { badge } from '../ranks.ts'
+import { badge, thousands } from '../ranks.ts'
 
 export type Page = {
   body: (HTMLElement | null)[]
@@ -32,18 +33,22 @@ const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8
 
 /** The pages one goes to and fro between, in the order of the line at the top. */
 export const SECTIONS: readonly (readonly [page: string, name: string])[] = [['home', 'Play'], ['classes', 'Classes'], ['locker', 'Locker'], ['ranked', 'Ranked'], ['career', 'Career'], ['settings', 'Settings']]
+const COG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 1.800v3.200M12 19v3.200M1.800 12H5M19 12h3.200M4.800 4.800l2.200 2.200M17 17l2.200 2.200M4.800 19.200 7 17M17 7l2.200-2.200"/></svg>'
 function sections(app: App) {
   const pad = app.input.using === 'pad', turn = (b: 'lb' | 'rb') => h('i', {}, pad ? padGlyph(b) : keyGlyph(b === 'lb' ? 'KeyQ' : 'KeyE'))
-  return h('nav', { class: 'sections', label: 'Pages' }, turn('lb'), ...SECTIONS.map(([page, name]) => h('button', { type: 'button', key: `to:${page}`, class: page === app.at ? 'on' : '', onclick: () => app.go(page) }, name)), turn('rb'))
+  return h('nav', { class: 'sections', label: 'Pages' }, turn('lb'), ...SECTIONS.slice(0, -1).map(([page, name]) => h('button', { type: 'button', key: `to:${page}`, class: page === app.at ? 'on' : '', onclick: () => app.go(page) }, name)), turn('rb'))
 }
-/** Who one is here. */
+/** The settings are the last of them, and have a sign at the other end of the line. */
+function cog(app: App) { const [page, name] = SECTIONS.at(-1)!, b = h('button', { type: 'button', class: `cog ${page === app.at ? 'on' : ''}`, key: `to:${page}`, label: name, title: name, onclick: () => app.go(page) }); b.innerHTML = COG; return b }
+/** Who one is here, and where one stands. */
 function chip(app: App) {
-  return h('button', { type: 'button', class: 'chip', key: 'me', label: app.me ? 'Your account' : 'Log in or sign up', onclick: () => app.show('account') }, ...(app.me ? [patch(app.settings.look.patch, 72), h('b', {}, app.name), badge(app.best()?.sr ?? null, 44)] : [h('b', {}, 'Log in or sign up')]))
+  const sr = app.best()?.sr ?? null
+  return h('button', { type: 'button', class: 'chip', key: 'me', label: app.me ? 'Your account' : 'Log in or sign up', onclick: () => app.show('account') }, ...(app.me ? [patch(app.settings.look.patch, 72), h('div', {}, h('b', {}, app.name), h('span', {}, sr === null ? 'No rank yet' : `${rankName(sr)}, ${thousands(sr)}`)), badge(sr, 44)] : [h('b', {}, 'Log in or sign up')]))
 }
 /** The top of a page: where one can go from here on the pages everybody goes to, or the way back and a title on all others. */
 export function top(app: App, title: string, sub = '', ...end: (Node | null | false)[]) {
   const main = !app.inMatch && SECTIONS.some(([p]) => p === app.at), line = sub && h('p', {}, sub)
-  if (main) return h('header', { class: 'cap' }, h('button', { type: 'button', class: 'home-mark', key: 'mark', tabIndex: -1, label: 'Slamtastic', onclick: () => app.go('home') }, wordmark()), sections(app), h('div', { class: 'aside' }, line, ...end, chip(app)))
+  if (main) return h('header', { class: 'cap' }, h('button', { type: 'button', class: 'home-mark', key: 'mark', tabIndex: -1, label: 'Slamtastic', onclick: () => app.go('home') }, wordmark()), sections(app), h('div', { class: 'aside' }, line, ...end, cog(app), chip(app)))
   const back = h('button', { class: 'back', type: 'button', label: 'Back', key: 'back', onclick: () => app.back() }); back.innerHTML = ARROW
   return h('header', { class: 'cap titled' }, back, h('h2', {}, title), line, end.length > 0 && h('div', { class: 'aside' }, ...end))
 }
@@ -69,7 +74,3 @@ export function inTurn<T extends HTMLElement>(box: T): T { box.classList.add('in
 export const picture = (name: string) => `--pic:url(${asset(`/ui/${name}.webp`)})`
 /** Said in place of what one can do, for as long as nothing one presses gets through. */
 export const CUT_OFF = 'Connection lost. Getting back in.'
-/** Big words cut once from side to side, like the name of the game. */
-export const cut = (text: string, cls = '') => { const c = h('span', { class: `cut ${cls}` }, text); c.dataset.t = text; return c }
-/** The same thing twice, one above the cut and one below it, so the two can slide along it. */
-export function halves(cls: string, make: (low: boolean) => HTMLElement) { return h('div', { class: `halves ${cls}` }, make(false), make(true)) }

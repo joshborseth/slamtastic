@@ -20,7 +20,7 @@ export const wears = (c: Class) => { const { gun, kit } = inHand(c); return part
 /** Both guns by name. */
 const held = (c: Class) => [c.gun, c.second].filter(g => g !== L.NO_GUN).map(g => GUN_NAMES[g]).join(', ')
 /** Writes the name of a class there, and how wide it is, so that a long one is set smaller. */
-export function writeName(e: HTMLElement, c: Class) { const name = className(c); write(e, name); e.style.setProperty('--w', `${wide(name)}`); return e }
+export function writeName(e: HTMLElement, c: Class) { const name = className(c); write(e, name); e.style.setProperty('--w', `${wide(name.toUpperCase(), '800 100px Slam')}`); return e }
 /** Everything in it that is not a gun, as pictures: perks, then what one throws. */
 export const extras = (c: Class) => h('i', { class: 'extras' }, h('i', {}, ...bits(c.perks).map(i => icon('perk', i))), h('i', {}, ...Array.from({ length: c.lethals }, () => icon('lethal', c.lethal)), ...Array.from({ length: c.tacs }, () => icon('tac', c.tac))))
 /** Five plates. Without `take` they are only to look at. */

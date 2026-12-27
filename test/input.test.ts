@@ -197,7 +197,7 @@ test('dead zones count from their own edge, and southpaw changes hands', () => {
   pad([], [0, 0, 1, 0]); expect(input.mx).toBe(0); settings.southpaw = true; pad([], [0, 0, 1, 0]); expect(input.mx).toBeCloseTo(1, 6)
 })
 test('friends and enemies never get the same colour', () => {
-  expect(sides()).toEqual(['#4db8ff', '#ff4a33']); settings.enemy = 2; expect(sides()[1]).toBe('#ffe11a'); settings.enemy = 99; expect(sides()[1]).toBe('#ff4a33')
+  expect(sides()).toEqual(['#4f8dff', '#ff4d6d']); settings.enemy = 2; expect(sides()[1]).toBe('#ffe11a'); settings.enemy = 99; expect(sides()[1]).toBe('#ff4d6d')
 })
 test('ping: middle mouse and controller cross, two quick presses mark danger, and both can be changed', () => {
   // Default middle mouse: single press = spot (1), quick second press = danger (2).

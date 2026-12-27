@@ -177,8 +177,10 @@ A voice made on our own machine. The model itself is not part of the game.
 Licence: [SIL Open Font License 1.1](public/font/OFL.txt).
 Changed by us: only the signs we need, at the weights we need.
 
-- [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type
-- [Anybody](https://github.com/Etcetera-Type-Co/Anybody) by Tyler Finck, Etcetera Type Company
+- [Hubot Sans](https://github.com/github/hubot-sans) by GitHub: the headings, cut down and renamed Slam Display
+- [Mona Sans](https://github.com/github/mona-sans) by GitHub: their numbers, cut down and renamed Slam Digits
+- [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) by Cadson Demak
+- [Martian Mono](https://github.com/evilmartians/mono) by Evil Martians
 - [Barlow Condensed](https://github.com/jpt/barlow) by Jeremy Tribby
 - [Bungee](https://github.com/djrrb/Bungee) by David Jonathan Ross, [Pacifico](https://github.com/googlefonts/Pacifico) by Vernon Adams and others, [Righteous](https://fonts.google.com/specimen/Righteous) by Astigmatic: only as shapes in the shop signs of Lowtown
 

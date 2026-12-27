@@ -41,17 +41,17 @@ export function trial(rumble: () => void, play: (name: string) => void) {
   document.addEventListener('pointerlockchange', lock); document.addEventListener('webkitpointerlockchange', lock)
   const draw = () => {
     const sky = g.createLinearGradient(0, 0, 0, H), rim = H / 2 + Math.tan(pitch) * focal
-    g.globalAlpha = 1; g.fillStyle = '#0c1117'; g.fillRect(0, 0, W, H)
-    sky.addColorStop(0, '#0c1219'); sky.addColorStop(Math.min(1, Math.max(0.01, rim / H)), '#2b3b49'); g.fillStyle = sky; g.fillRect(0, 0, W, Math.max(0, rim))
-    g.lineWidth = 2; g.strokeStyle = 'rgba(244,241,234,.13)'; g.beginPath(); for (let i = -20; i <= 20; i += 2) { line([i, 0, -40], [i, 0, 2]); line([-20, 0, i - 20], [20, 0, i - 20]) } g.stroke()
-    g.lineWidth = 7; g.strokeStyle = 'rgba(244,241,234,.2)'; g.beginPath(); for (const [x, z] of [[-9, -12], [-4, -17], [4, -17], [9, -12]]) line([x, 0, z], [x, 5.5, z]); line([-9, 5.5, -12], [-4, 5.5, -17]); line([-4, 5.5, -17], [4, 5.5, -17]); line([4, 5.5, -17], [9, 5.5, -12]); g.stroke()
+    g.globalAlpha = 1; g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, W, H)
+    sky.addColorStop(0, '#0d0d0f'); sky.addColorStop(Math.min(1, Math.max(0.01, rim / H)), '#333338'); g.fillStyle = sky; g.fillRect(0, 0, W, Math.max(0, rim))
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.13)'; g.beginPath(); for (let i = -20; i <= 20; i += 2) { line([i, 0, -40], [i, 0, 2]); line([-20, 0, i - 20], [20, 0, i - 20]) } g.stroke()
+    g.lineWidth = 7; g.strokeStyle = 'rgba(255,255,255,.2)'; g.beginPath(); for (const [x, z] of [[-9, -12], [-4, -17], [4, -17], [9, -12]]) line([x, 0, z], [x, 5.5, z]); line([-9, 5.5, -12], [-4, 5.5, -17]); line([-4, 5.5, -17], [4, 5.5, -17]); line([4, 5.5, -17], [9, 5.5, -12]); g.stroke()
     for (const t of list) {
       const p = look(t.at); if (p[2] < NEAR) continue
       const [x, y] = put(p), k = t.hit >= 0 ? (time - t.hit) / 0.28 : 0, grow = Math.min(1, (time - t.born) / 0.14), r = (SIZE / p[2]) * focal * grow
-      g.globalAlpha = Math.max(0, 1 - k); g.fillStyle = '#ffe11a'; g.beginPath(); g.arc(x, y, r * (1 - k * 0.5), 0, 7); g.fill(); g.fillStyle = '#0b0f14'; g.beginPath(); g.arc(x, y, r * 0.62 * (1 - k * 0.5), 0, 7); g.fill(); g.fillStyle = '#ffe11a'; g.beginPath(); g.arc(x, y, r * 0.24, 0, 7); g.fill()
-      if (k > 0) { g.lineWidth = 4 * (1 - k) + 1; g.strokeStyle = '#f4f1ea'; g.beginPath(); g.arc(x, y, r * (1 + k * 1.3), 0, 7); g.stroke() }
+      g.globalAlpha = Math.max(0, 1 - k); g.fillStyle = '#3ef2c8'; g.beginPath(); g.arc(x, y, r * (1 - k * 0.5), 0, 7); g.fill(); g.fillStyle = '#0a0a0b'; g.beginPath(); g.arc(x, y, r * 0.62 * (1 - k * 0.5), 0, 7); g.fill(); g.fillStyle = '#3ef2c8'; g.beginPath(); g.arc(x, y, r * 0.24, 0, 7); g.fill()
+      if (k > 0) { g.lineWidth = 4 * (1 - k) + 1; g.strokeStyle = '#f7f8f8'; g.beginPath(); g.arc(x, y, r * (1 + k * 1.3), 0, 7); g.stroke() }
     }
-    g.globalAlpha = 1; g.strokeStyle = '#f4f1ea'; g.lineWidth = 3; g.beginPath(); const gap = 7 + flash * 9 - ads * 4; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(W / 2 + x * gap, H / 2 + y * gap); g.lineTo(W / 2 + x * (gap + 11), H / 2 + y * (gap + 11)) } g.stroke()
+    g.globalAlpha = 1; g.strokeStyle = '#f7f8f8'; g.lineWidth = 3; g.beginPath(); const gap = 7 + flash * 9 - ads * 4; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(W / 2 + x * gap, H / 2 + y * gap); g.lineTo(W / 2 + x * (gap + 11), H / 2 + y * (gap + 11)) } g.stroke()
   }
   return {
     root, fire,

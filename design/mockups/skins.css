@@ -1,0 +1,205 @@
+/* Skins: the same screens in different looks. Black Ice, at the end, is the chosen one and the default.
+   The rest are earlier trials, still there with ?skin=blackout, bone, field, ice, or kit for tokens.css alone.
+   A skin sets colours, how panels are made, how the menu scene is graded, and how much decoration shows. */
+
+/* Shared by every skin: less decoration than the field kit. No corner marks, no brackets, no halftone. */
+[data-skin] .reg, [data-skin] .halftone { display: none }
+[data-skin] .brk::after { display: none }
+[data-skin] .grain { opacity: .06 }
+/* The menu scene behind Home is graded per skin. In the game this is a colour grade on the menu camera. */
+[data-skin] .stage.menu::before { content: ""; position: absolute; inset: 0; background: inherit; filter: var(--grade, none) }
+[data-skin] .soldier { filter: var(--soldier, none) drop-shadow(0 0 40px rgba(0, 0, 0, .45)) }
+[data-skin] .word .giant { color: var(--giant); text-shadow: none }
+[data-skin] .word .giant::before { -webkit-text-stroke: 1.5px var(--giant-edge, transparent) }
+[data-skin] .plate { background: var(--panel); backdrop-filter: blur(18px) }
+[data-skin] .plate::before { background: var(--panel-edge) }
+[data-skin] .hazard { background: var(--accent) }
+
+
+/* ===== Blackout: a black and white world, one signal orange. ===== */
+[data-skin=blackout] {
+  --bg: #050505; --shade: 5 5 5;
+  --ink: #f4f4f1; --ink-2: rgba(244, 244, 241, .7); --ink-3: rgba(244, 244, 241, .42); --on-ink: #0a0a0a;
+  --accent: #ff5a1f; --on-accent: #0a0a0a;
+  --ours: #4aa3ff; --theirs: #ff2f55;
+  --line: rgba(255, 255, 255, .14); --line-hi: rgba(255, 255, 255, .32); --wash: rgba(255, 255, 255, .05); --wash-hi: rgba(255, 255, 255, .09);
+  --panel: rgba(8, 8, 8, .82); --panel-edge: rgba(255, 255, 255, .14);
+  --grade: grayscale(1) brightness(.42) contrast(1.25);
+  --soldier: grayscale(.85) contrast(1.1);
+  --giant: #f4f4f1;
+  --cut: 0px;
+}
+/* Square, flat, ruled: rows are lines on the page, not slabs. */
+[data-skin=blackout] .row { background: transparent; border-bottom: 1px solid var(--line); clip-path: none }
+[data-skin=blackout] .row.on { background: var(--ink); border-color: transparent }
+[data-skin=blackout] .list .row.big .go { clip-path: none }
+[data-skin=blackout] .plate, [data-skin=blackout] .ibtn, [data-skin=blackout] .btn, [data-skin=blackout] .tag { clip-path: none }
+[data-skin=blackout] .tab.on::after { width: 100%; height: 2px; bottom: 22px; clip-path: none }
+[data-skin=blackout] .chevs { animation: none }
+[data-skin=blackout] .climb .fill { background: var(--accent); box-shadow: none }
+[data-skin=blackout] .strip { box-shadow: none }
+
+
+/* ===== Bone: light paper panels and black type, an acid accent. ===== */
+[data-skin=bone] {
+  --bg: #0d0c0a; --shade: 14 12 9;
+  --ink: #f1ede3; --ink-2: rgba(241, 237, 227, .74); --ink-3: rgba(241, 237, 227, .48); --on-ink: #111;
+  --accent: #c8ff2e; --on-accent: #111;
+  --ours: #2f7bff; --theirs: #ff3d24;
+  --panel: rgba(233, 228, 214, .96); --panel-edge: transparent;
+  --grade: grayscale(.9) sepia(.35) brightness(.5) contrast(1.15);
+  --soldier: grayscale(.5) sepia(.15);
+  --giant: #e9e4d6;
+  --cut: 0px;
+}
+/* Inside a bone panel the ink flips to black. */
+[data-skin=bone] .plate { color: #111; --ink: #111; --ink-2: rgba(17, 17, 17, .7); --ink-3: rgba(17, 17, 17, .5); --on-ink: #e9e4d6;
+  --line: rgba(17, 17, 17, .16); --line-hi: rgba(17, 17, 17, .4); --wash: rgba(17, 17, 17, .06); --wash-hi: rgba(17, 17, 17, .1); clip-path: none; backdrop-filter: none }
+[data-skin=bone] .plate .ticks { filter: invert(1) }
+[data-skin=bone] .plate .key { box-shadow: none }
+[data-skin=bone] .seg { background: rgba(17, 17, 17, .08) }
+[data-skin=bone] .seg span.on { clip-path: none }
+[data-skin=bone] .climb .track { background: rgba(17, 17, 17, .12) }
+[data-skin=bone] .climb .fill { background: #111; box-shadow: none }
+[data-skin=bone] .standing .badge img { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)) }
+[data-skin=bone] .maps figcaption { color: #fff }
+[data-skin=bone] .tag { background: rgba(17, 17, 17, .07); clip-path: none }
+[data-skin=bone] .tag.empty { background: repeating-linear-gradient(-45deg, rgba(17, 17, 17, .07) 0 6px, transparent 6px 12px) }
+[data-skin=bone] .tag .serial { color: #111 }
+[data-skin=bone] .tag .lead { background: #111; box-shadow: none }
+[data-skin=bone] .chip span { color: rgba(17, 17, 17, .6) }
+[data-skin=bone] .form .w { background: #111; color: var(--accent) } [data-skin=bone] .form .l { background: rgba(17, 17, 17, .1); color: #111 }
+[data-skin=bone] .stats div + div { border-color: rgba(17, 17, 17, .16) }
+[data-skin=bone] .row { background: rgba(241, 237, 227, .08); clip-path: none; border-left: 2px solid rgba(241, 237, 227, .2) }
+[data-skin=bone] .row.on { background: #e9e4d6; border-left-color: #111 }
+[data-skin=bone] .row.on::after { display: none }
+[data-skin=bone] .list .row.big .go { clip-path: none }
+[data-skin=bone] .ibtn { clip-path: none }
+[data-skin=bone] .tab.on::after { width: 100%; height: 3px; bottom: 22px; clip-path: none }
+[data-skin=bone] .chevs { animation: none }
+
+
+/* ===== Field: olive, sand and amber, like gear that has been used. ===== */
+[data-skin=field] {
+  --bg: #0c0d08; --shade: 12 13 8;
+  --ink: #ece5d2; --ink-2: rgba(236, 229, 210, .72); --ink-3: rgba(236, 229, 210, .46); --on-ink: #14140e;
+  --accent: #ffad33; --on-accent: #14140e;
+  --ours: #6cb8ff; --theirs: #ff5a3c;
+  --line: rgba(236, 229, 210, .14); --line-hi: rgba(236, 229, 210, .34); --wash: rgba(236, 229, 210, .05); --wash-hi: rgba(236, 229, 210, .1);
+  --panel: linear-gradient(170deg, rgba(40, 43, 30, .9), rgba(18, 19, 13, .92)); --panel-edge: linear-gradient(170deg, rgba(236, 229, 210, .3), rgba(236, 229, 210, .05) 40%);
+  --grade: sepia(.55) saturate(.7) hue-rotate(18deg) brightness(.5) contrast(1.15);
+  --soldier: saturate(.75) sepia(.12);
+  --giant: rgba(236, 229, 210, .92); --giant-edge: rgba(255, 173, 51, .6);
+}
+[data-skin=field] .row { background: linear-gradient(90deg, rgba(236, 229, 210, .08), rgba(236, 229, 210, .02)) }
+[data-skin=field] .row.on { background: var(--ink) }
+[data-skin=field] .climb .fill { background: linear-gradient(90deg, #c77a12, var(--accent)); box-shadow: 0 0 12px rgba(255, 173, 51, .45) }
+[data-skin=field] .hazard { background: repeating-linear-gradient(-45deg, var(--accent) 0 9px, #14140e 9px 18px) }
+
+
+/* ===== Ice: night ops. Deep blue black, cold white, a mint signal, soft glass. ===== */
+[data-skin=ice] {
+  --bg: #060a12; --shade: 5 9 17;
+  --ink: #eef5ff; --ink-2: rgba(238, 245, 255, .7); --ink-3: rgba(238, 245, 255, .44); --on-ink: #06101c;
+  --accent: #3ef2c8; --on-accent: #04130f;
+  --ours: #4f8dff; --theirs: #ff4d6d;
+  --line: rgba(170, 205, 255, .14); --line-hi: rgba(170, 205, 255, .34); --wash: rgba(170, 205, 255, .06); --wash-hi: rgba(170, 205, 255, .11);
+  --panel: rgba(9, 16, 30, .62); --panel-edge: linear-gradient(170deg, rgba(170, 205, 255, .38), rgba(170, 205, 255, .08) 45%);
+  --grade: grayscale(1) brightness(.5) sepia(1) hue-rotate(175deg) saturate(1.8) brightness(.75) contrast(1.15);
+  --soldier: saturate(.6) brightness(.95) hue-rotate(-6deg);
+  --giant: transparent; --giant-edge: transparent;
+  --cut: 0px;
+}
+[data-skin=ice] .word .giant { -webkit-text-stroke: 2px rgba(238, 245, 255, .85); background: linear-gradient(rgba(62, 242, 200, .35), rgba(62, 242, 200, 0) 85%); -webkit-background-clip: text; background-clip: text }
+[data-skin=ice] .plate, [data-skin=ice] .row, [data-skin=ice] .ibtn, [data-skin=ice] .tag, [data-skin=ice] .btn, [data-skin=ice] .list .row.big .go { clip-path: none; border-radius: 6px }
+[data-skin=ice] .plate { backdrop-filter: blur(24px) saturate(1.3) }
+[data-skin=ice] .row { background: rgba(170, 205, 255, .07) }
+[data-skin=ice] .row.on { background: var(--ink) }
+[data-skin=ice] .row.on::after { display: none }
+[data-skin=ice] .list .row.big .go { border-radius: 0 6px 6px 0 }
+[data-skin=ice] .chevs { animation: none }
+[data-skin=ice] .climb .fill { background: linear-gradient(90deg, #1ec8a6, var(--accent)) }
+
+
+/* ===== Black Ice, the chosen look: Blackout's black and white world, Ice's glass and colours. =====
+   Everything is neutral black, white or grey. Mint means "chosen" or "now", blue is us, pink is them.
+   Nothing else has a colour except rank badges and player emblems, which people earn and pick. */
+[data-skin=blackice] {
+  --bg: #050506; --shade: 7 7 8;
+  --ink: #f7f8f8; --ink-2: rgba(247, 248, 248, .74); --ink-3: rgba(247, 248, 248, .52); --on-ink: #0a0a0b;
+  --accent: #3ef2c8; --on-accent: #04130f;
+  --ours: #4f8dff; --theirs: #ff4d6d; --good: #3ef2c8; --warn: #f7f8f8;
+  --line: rgba(255, 255, 255, .12); --line-hi: rgba(255, 255, 255, .3); --wash: rgba(255, 255, 255, .06); --wash-hi: rgba(255, 255, 255, .1);
+  --panel: rgba(9, 9, 10, .74); --panel-edge: linear-gradient(170deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .08) 45%);
+  --grade: grayscale(1) brightness(.5) contrast(1.3);
+  --soldier: grayscale(1) contrast(1.15) brightness(1.08);
+  --cut: 0px; --round: 6px;
+}
+[data-skin=blackice] :is(.plate, .row, .ibtn, .btn, .tag, .list .row.big .go) { clip-path: none; border-radius: var(--round) }
+[data-skin=blackice] .plate::before { clip-path: none; border-radius: inherit }
+[data-skin=blackice] .strip { box-shadow: none }
+[data-skin=blackice] .chevs { animation: none; border-radius: 2px }
+[data-skin=blackice] .tab.on::after { width: 100%; height: 2px; bottom: 22px; clip-path: none }
+
+/* Home */
+[data-skin=blackice] .word .giant { font-family: "Slam Outline"; font-weight: 400; font-stretch: normal; color: transparent; -webkit-text-stroke: 2.5px #fff;
+  background: linear-gradient(rgba(255, 255, 255, 0) 20%, rgba(62, 242, 200, .5)); -webkit-background-clip: text; background-clip: text }
+[data-skin=blackice] .word .giant::before { display: none }
+[data-skin=blackice] .row { background: rgba(255, 255, 255, .065) }
+[data-skin=blackice] .row.on { background: var(--ink); transform: none }
+[data-skin=blackice] .row.on::after { display: none }
+[data-skin=blackice] .list .row.big .go { bottom: 0; border-radius: 0 var(--round) var(--round) 0 }
+[data-skin=blackice] .dossier .hz { display: none }
+[data-skin=blackice] .seg { border-radius: 4px } [data-skin=blackice] .seg span.on { clip-path: none; border-radius: 3px }
+[data-skin=blackice] .standing .badge img { filter: none }
+[data-skin=blackice] .climb .track { clip-path: none; border-radius: 2px; overflow: hidden }
+[data-skin=blackice] .climb .fill { background: var(--accent); box-shadow: none }
+[data-skin=blackice] .form i { clip-path: none; border-radius: 3px }
+[data-skin=blackice] .form .w { background: rgba(62, 242, 200, .16); color: var(--accent) } [data-skin=blackice] .form .l { background: rgba(255, 255, 255, .07); color: var(--ink-3) }
+[data-skin=blackice] .maps figure { clip-path: none; border-radius: 3px; overflow: hidden; filter: grayscale(1) contrast(1.1) }
+[data-skin=blackice] .tag .lead { box-shadow: none } [data-skin=blackice] .tag { overflow: hidden }
+[data-skin=blackice] .tutorial .pill { clip-path: none; border-radius: 3px }
+
+/* Match HUD: see-through black, no blur (too dear to draw every frame), round corners, the clock in white. */
+[data-skin=blackice] .hud .glass { backdrop-filter: none; background: rgb(var(--shade) / .88) }
+[data-skin=blackice] .map { clip-path: none; border-radius: var(--round); box-shadow: inset 0 0 0 1px var(--line) }
+[data-skin=blackice] .map::after { background: none; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16) }
+[data-skin=blackice] .score { gap: 0; border-radius: var(--round); overflow: hidden; background: rgb(var(--shade) / .7) }
+[data-skin=blackice] .score .team { background: none; clip-path: none } [data-skin=blackice] .score .team .strip { height: 3px }
+[data-skin=blackice] .score .clock { background: var(--ink); color: var(--on-ink) }
+[data-skin=blackice] .score .clock * { text-shadow: none } [data-skin=blackice] .score .clock span { color: rgba(10, 10, 11, .66) }
+[data-skin=blackice] :is(.alive i, .cells i, .rounds i) { clip-path: none; border-radius: 1.5px; box-shadow: none }
+[data-skin=blackice] .obj { clip-path: none; border-radius: var(--round); overflow: hidden; background: rgb(var(--shade) / .7) }
+[data-skin=blackice] .kill { clip-path: none; border-radius: 4px; overflow: hidden; background: rgb(var(--shade) / .62) }
+[data-skin=blackice] .kill .b { color: color-mix(in srgb, var(--ours) 62%, #fff) } [data-skin=blackice] .kill .r { color: color-mix(in srgb, var(--theirs) 62%, #fff) }
+[data-skin=blackice] .kill.mine { background: var(--ink) }
+[data-skin=blackice] .kill.mine * { text-shadow: none }
+[data-skin=blackice] .kill.mine .b { color: color-mix(in srgb, var(--ours) 72%, #000) } [data-skin=blackice] .kill.mine .r { color: color-mix(in srgb, var(--theirs) 76%, #000) }
+[data-skin=blackice] .hit i { box-shadow: 0 0 2px rgba(0, 0, 0, .6) }
+[data-skin=blackice] .banner { width: 560px; border-radius: var(--round); overflow: hidden }
+[data-skin=blackice] .banner .hz { display: none } [data-skin=blackice] .banner .band { background: rgb(var(--shade) / .74) }
+[data-skin=blackice] .banner .fuse { width: 100% } [data-skin=blackice] .banner .fuse i { background: var(--accent); box-shadow: none }
+[data-skin=blackice] .site .d { border-radius: 5px } [data-skin=blackice] .site.hot .d { box-shadow: 0 2px 10px rgba(0, 0, 0, .4) }
+[data-skin=blackice] .eq div { clip-path: none; border-radius: var(--round); background: rgb(var(--shade) / .62) }
+[data-skin=blackice] .mag i { border-radius: 1px }
+
+/* Scoreboard: the match behind it goes black and white too. */
+[data-skin=blackice] .board { background: rgb(var(--shade) / .76); backdrop-filter: blur(12px) grayscale(1) }
+[data-skin=blackice] .wm { font-family: "Slam Outline"; font-weight: 400; font-stretch: normal; -webkit-text-stroke: 2px rgba(255, 255, 255, .13); background: none }
+[data-skin=blackice] .big .nums :is(.o, .t) { text-shadow: none }
+[data-skin=blackice] tr { clip-path: none }
+[data-skin=blackice] td { background: rgba(255, 255, 255, .055) } [data-skin=blackice] tr.me td { background: var(--ink) }
+[data-skin=blackice] td:first-child { border-radius: var(--round) 0 0 var(--round) } [data-skin=blackice] td:last-child { border-radius: 0 var(--round) var(--round) 0 }
+
+/* Versus: the map in black and white, each team's colour as light coming in from its own side. */
+[data-skin=blackice] .tint { backdrop-filter: grayscale(1) brightness(.5) contrast(1.25) }
+[data-skin=blackice] .half { opacity: .9 }
+[data-skin=blackice] .half.o { -webkit-mask: linear-gradient(90deg, #000, transparent 44%); mask: linear-gradient(90deg, #000, transparent 44%) }
+[data-skin=blackice] .half.t { -webkit-mask: linear-gradient(270deg, #000, transparent 44%); mask: linear-gradient(270deg, #000, transparent 44%) }
+[data-skin=blackice] .seam { width: 3px; box-shadow: none; -webkit-mask: linear-gradient(transparent 21%, #000 26% 64%, transparent 80%); mask: linear-gradient(transparent 21%, #000 26% 64%, transparent 80%) }
+[data-skin=blackice] .vs .label { display: table; margin: 18px auto 0; padding: 8px 12px; border-radius: 4px; background: rgb(var(--shade) / .85) }
+[data-skin=blackice] .vs { font-family: "Slam Outline"; font-weight: 400; font-stretch: normal }
+[data-skin=blackice] .team:is(.o, .t) .giant { text-shadow: none }
+[data-skin=blackice] .crest .ghost { display: none } [data-skin=blackice] .crest::after { display: none }
+[data-skin=blackice] .card { overflow: hidden } [data-skin=blackice] .card.me { background: var(--ink) }
+[data-skin=blackice] .go .bar i { box-shadow: none }

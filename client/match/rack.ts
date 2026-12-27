@@ -51,7 +51,7 @@ export class Rack {
       gun.root.rotation.y = -Math.PI / 2
       // Each hangs in the forks by the middle of its body.
       const b = new THREE.Box3().setFromObject(gun.root), mid = (b.min.x + b.max.x) / 2; gun.root.position.set(p.x - mid, TOP + 0.2, p.z); await fitKit(gun, kitFor(p.id)); if (this.gone) { gun.dispose(); return } this.group.add(gun.root); this.guns.push({ gun, ...p })
-    }), Promise.all([document.fonts.load('800 italic 60px Slam'), document.fonts.load('600 38px Slam')]).then(() => { if (!this.gone) { this.shown = ''; this.write() } })]).then(() => {})
+    }), Promise.all([document.fonts.load('800 60px Slam'), document.fonts.load('600 38px Slam')]).then(() => { if (!this.gone) { this.shown = ''; this.write() } })]).then(() => {})
   }
   /** The stand of the gun in our hands is empty. */
   take(id: number) { this.pushed = 0; for (const s of this.guns) s.gun.root.visible = s.id !== id }
@@ -74,13 +74,13 @@ export class Rack {
   write() {
     const run = this.run, id = this.g.self?.gun ?? 0, card = run?.card ?? cardOf(lastDrill())!, best = bestOf(card, id), done = run ? Math.floor(run.drill.done) : 0, many = run?.drill.many ?? 1, key = `${!!run}${done}${id}${best}${card.id}`; if (key === this.shown) return; this.shown = key
     const c = this.canvas.getContext('2d')!, text = (s: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left', wide = 600) => { c.font = font; c.fillStyle = color; c.textAlign = align; c.fillText(s, x, y, wide) }
-    c.fillStyle = '#0b1013'; c.fillRect(0, 0, 640, 384); c.fillStyle = '#ffe11a'; c.fillRect(0, 0, 640, 10); c.fillStyle = 'rgba(255,255,255,.05)'; for (let y = 14; y < 384; y += 8) c.fillRect(0, y, 640, 2)
-    text(card.name.toUpperCase(), 34, 104, 'italic 800 84px Slam', '#f4f1ea', 'left', 570)
-    if (run) { text(`${done}`, 34, 290, 'italic 800 170px Slam', '#ffe11a'); text(`OF ${many}`, 606, 286, 'italic 800 84px Slam', '#9fb0ba', 'right') } else {
+    c.fillStyle = '#0b1013'; c.fillRect(0, 0, 640, 384); c.fillStyle = '#3ef2c8'; c.fillRect(0, 0, 640, 10); c.fillStyle = 'rgba(255,255,255,.05)'; for (let y = 14; y < 384; y += 8) c.fillRect(0, y, 640, 2)
+    text(card.name.toUpperCase(), 34, 104, '800 84px Slam', '#f7f8f8', 'left', 570)
+    if (run) { text(`${done}`, 34, 290, '800 170px Slam', '#3ef2c8'); text(`OF ${many}`, 606, 286, '800 84px Slam', '#9fb0ba', 'right') } else {
       text(best !== null ? 'BEST' : 'NO RESULT YET', 34, 176, '600 36px Slam', '#9fb0ba'); if (card.guns) text(GUN_NAMES[id].toUpperCase(), 606, 176, '600 36px Slam', '#9fb0ba', 'right')
-      text(best !== null ? shown(card, best) : 'PRESS TO GO', 34, best !== null ? 300 : 278, `italic 800 ${best !== null ? 130 : 92}px Slam`, best !== null ? '#ffe11a' : '#f4f1ea', 'left', 570)
+      text(best !== null ? shown(card, best) : 'PRESS TO GO', 34, best !== null ? 300 : 278, `800 ${best !== null ? 130 : 92}px Slam`, best !== null ? '#3ef2c8' : '#f7f8f8', 'left', 570)
     }
-    c.fillStyle = 'rgba(244,241,234,.16)'; c.fillRect(34, 338, 572, 14); if (run) { c.fillStyle = '#ffe11a'; c.fillRect(34, 338, 572 * Math.min(1, run.drill.done / many), 14) }
+    c.fillStyle = 'rgba(244,241,234,.16)'; c.fillRect(34, 338, 572, 14); if (run) { c.fillStyle = '#3ef2c8'; c.fillRect(34, 338, 572 * Math.min(1, run.drill.done / many), 14) }
     this.picture.needsUpdate = true
   }
   dispose() { this.gone = true; this.group.removeFromParent(); for (const s of this.guns) s.gun.dispose(); for (const p of this.parts) p.dispose(); this.metal.dispose(); this.picture.dispose(); (this.screen.material as THREE.Material).dispose() }

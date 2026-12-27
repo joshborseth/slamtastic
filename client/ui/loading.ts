@@ -7,7 +7,6 @@ import { h } from './kit.ts'
 import { lineup } from './lineup.ts'
 import { modeMark } from './marks.ts'
 import { scene } from './scene.ts'
-import { cut } from './pages/page.ts'
 
 /** True of every match. No keys are named, for they differ. */
 const TIPS: [string, string][] = [
@@ -46,7 +45,7 @@ export class Loading {
     const map = mapOf(info.map), tips = [...(MODE_TIPS[info.mode] ?? []), ...TIPS], team = info.who.find(w => w.seat === info.seat)?.team ?? 0, ranked = info.kind === 'ranked'
     const side = (t: number) => lineup((info.teams ?? TEAMS)[t], t === team, info.who.filter(w => w.team === t).slice(0, 4).map(w => ({ name: w.name, look: w.look, gun: w.gun, sr: ranked ? w.sr ?? null : undefined, me: w.seat === info.seat })))
     this.fill('', `/ui/map/${info.map}.webp`, info.kind === 'range' ? h('div') : h('div', { class: 'left' }, side(team)),
-      h('div', { class: 'name' }, h('div', { class: 'what' }, modeMark(info.mode), h('b', {}, MODES[info.mode].name)), h('h1', {}, cut(map.name)), h('p', { class: 'where' }, `${scene(info.map)} ${told(MODES[info.mode].line, info.mode, info.limit)}`)),
+      h('div', { class: 'name' }, h('div', { class: 'what' }, modeMark(info.mode), h('b', {}, MODES[info.mode].name)), h('h1', {}, map.name), h('p', { class: 'where' }, `${scene(info.map)} ${told(MODES[info.mode].line, info.mode, info.limit)}`)),
       info.kind === 'range' ? h('div') : h('div', { class: 'right' }, side(1 - team)), this.foot(tips[Math.floor(Math.random() * tips.length)]))
     this.since = performance.now()
     const { have, all, speed } = ahead.far(info.map), left = all - have, wait = left ? left / Math.max(1, speed) : 0
@@ -62,7 +61,7 @@ export class Loading {
   /** Before we know where it goes. */
   find(mode: number) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)]
-    this.fill('finding', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div'), h('div', { class: 'name' }, h('h1', {}, cut('Finding a match')), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div'), this.foot(tip))
+    this.fill('finding', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div'), h('div', { class: 'name' }, h('h1', {}, 'Finding a match'), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div'), this.foot(tip))
   }
   /** The server has said something else than where it goes: there is no match for us, and the page is wanted again. */
   none() { if (this.root.classList.contains('finding')) void this.hide() }
@@ -74,6 +73,8 @@ export class Loading {
     if (!this.up || n < this.now) return
     this.now = n; const at = `${Math.floor(n * 100)}%`
     this.root.querySelector<HTMLElement>('.meter')?.style.setProperty('--at', at)
+    // The place takes on its colours as it gets nearer.
+    this.root.querySelector<HTMLElement>('.pic')?.style.setProperty('--near', n.toFixed(2))
     this.root.querySelector('.foot em')?.replaceChildren(h('small', {}, more), at)
   }
   /** A file did not arrive and is asked for again. */
