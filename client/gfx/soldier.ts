@@ -6,6 +6,7 @@ import { gun3D, knife3D, type Gun3D } from './guns.ts'
 import { fitKit } from './kit3d.ts'
 import { legsAhead } from './hands/shins.ts'
 import { FOE, FRIEND } from './sides.ts'
+import { sight } from './angle.ts'
 import { Badge } from './soldier/badge.ts'
 import { Fall, type Blow, type Cast, type Cause } from './soldier/fall.ts'
 import { camo, HITS, paint } from './soldier/paint.ts'
@@ -21,8 +22,8 @@ export type { Cast, Cause } from './soldier/fall.ts'
 const V = THREE.Vector3, AHEAD = new V(0, 0, -1)
 /** From the left wrist to the middle of the fist. */
 const PALM = new V().subVectors(rest[I.middleL1], rest[I.handL]).multiplyScalar(0.75).add(new V(0.045, -0.045, 0))
-/** Up to which distance each of the lists of triangles is drawn. */
-const NEAR = [7, 20], BIG = new Set(['mag', 'slide', 'pump', 'kit'])
+/** Up to which distance each of the lists of triangles is drawn. A sight brings them nearer. */
+const NEAR = [8, 22], BIG = new Set(['mag', 'slide', 'pump', 'kit'])
 const unseen = () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), bodyUnseen = unseen(), gunUnseen = unseen()
 // Bodies bend, so they need their own shadow material: one shared with stiff things would be rebuilt every frame.
 const bodyDepth = new THREE.MeshDepthMaterial()
@@ -81,7 +82,7 @@ export class Soldier {
   ready: Promise<void>
   wear(look: Look) {
     const key = JSON.stringify(look)
-    if (key !== this.wish) { this.wish = key; this.look = look; this.paint.wear(look, this.side); this.badge.draw(look, this.ours, this.plays); this.frame.build = look.build * 2 - 1; this.ready = this.dress(look, ++this.asked) }
+    if (key !== this.wish) { this.wish = key; this.look = look; this.paint.wear(look, this.side); this.badge.draw(look, this.ours, this.plays); this.frame.build = look.build * 1.3 - 0.2; this.ready = this.dress(look, ++this.asked) }
     return this.ready
   }
   private async dress(look: Look, turn: number) {
@@ -169,7 +170,7 @@ export class Soldier {
     const slung = !this.fall && !!gun && rig.slung > 0.3
     if (slung && !this.strap) this.root.add((this.strap = new Strap()).mesh)
     if (this.strap) { this.strap.mesh.visible = slung; if (slung) { const tie = (z: number) => new V(0, 0, z).applyQuaternion(rig.gunRot).add(rig.gunAt); this.strap.lay(rig, tie(rig.butt - 0.02), tie(gun.at.fore.z - 0.03)) } }
-    const d = this.close ? 0 : eye.distanceTo(this.root.position), step = d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2
+    const d = this.close ? 0 : eye.distanceTo(this.root.position) / sight.zoom, step = d < NEAR[0] ? 0 : d < NEAR[1] ? 1 : 2
     if (step !== this.step && this.ranges.length) { this.step = step; this.mesh.geometry.setDrawRange(...this.ranges[step]); for (const o of this.small) o.visible = o.name !== 'shell' && step === 0 }
   }
   private spot(bone: number, p: THREE.Vector3, out: THREE.Vector3) { return out.copy(p).sub(rest[bone]).applyQuaternion(this.rig.rot[bone]).add(this.rig.pos[bone]).applyMatrix4(this.root.matrixWorld) }

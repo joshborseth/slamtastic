@@ -34,14 +34,26 @@ export const COLORS = ['#5b5f45', '#8a7a57', '#3b4149', '#22262a', '#6b3a2e', '#
 export const plain = (): Look => ({
   face: 1, build: 0.5, head: 1, mask: 0, kit: 1, pack: 0, cloth: '#5b5f45', vest: '#3b4149', gear: '#22262a', camo: 1, gun: '#3b4149', gunCamo: 0, sideCamo: 0, patch: 2, tag: '', win: 0, card: 0, title: 0,
 })
+/** What goes together: cloth, vest, gear and patterns of one place and one trade. A soldier who was drawn from a hat looks like nobody. */
+const DRESS: readonly { cloth: readonly string[]; vest: readonly string[]; gear: readonly string[]; camo: readonly number[] }[] = [
+  { cloth: ['#4d5a3c', '#5b5f45'], vest: ['#5b5f45', '#8a7a57'], gear: ['#22262a', '#5b5f45'], camo: [1, 1, 5, 3, 0] },
+  { cloth: ['#a59d8a', '#8a7a57'], vest: ['#8a7a57', '#5b5f45'], gear: ['#5b5f45', '#8a7a57', '#3b4149'], camo: [2, 5, 6, 0] },
+  { cloth: ['#22262a', '#3b4149'], vest: ['#22262a', '#3b4149'], gear: ['#22262a'], camo: [0, 0, 7, 3] },
+  { cloth: ['#2f4d5f', '#3b4149'], vest: ['#22262a', '#3b4149'], gear: ['#22262a'], camo: [0, 2, 4] },
+  { cloth: ['#d9d6cd', '#a59d8a'], vest: ['#3b4149', '#a59d8a'], gear: ['#3b4149', '#22262a'], camo: [4, 6, 2] },
+]
+/** Head and face, in the order of `HEADS` and `MASKS`: what soldiers wear together. */
+const TOPS = [[1, 0], [1, 1], [1, 4], [1, 5], [2, 0], [2, 1], [3, 3], [3, 4], [3, 2], [4, 0], [4, 4], [4, 1], [5, 4], [5, 0], [6, 1], [6, 0], [6, 5], [7, 1], [8, 0], [9, 0]] as const
 const pick = <T,>(l: readonly T[], r: () => number) => l[Math.floor(r() * l.length)]
+/** Somebody new, dressed so that it goes together. Everything else is there to be chosen by hand. */
 export function anyLook(seed = Math.random()): Look {
   let n = Math.floor(seed * 2147483646) + 1
   const r = () => (n = (n * 48271) % 2147483647) / 2147483647
   r()
   const at = (l: readonly unknown[]) => Math.floor(r() * l.length)
+  const dress = pick(DRESS, r), [head, mask] = pick(TOPS, r)
   return {
-    face: at(FACES), build: r(), head: at(HEADS), mask: r() < 0.45 ? 0 : at(MASKS), kit: at(KITS), pack: at(PACKS), cloth: pick(COLORS, r), vest: pick(COLORS, r), gear: pick(COLORS.slice(0, 8), r), camo: at(CAMOS),
+    face: at(FACES), build: r(), head, mask, kit: at(KITS), pack: at(PACKS), cloth: pick(dress.cloth, r), vest: pick(dress.vest, r), gear: pick(dress.gear, r), camo: pick(dress.camo, r),
     gun: pick(COLORS, r), gunCamo: at(GUN_CAMOS), patch: at(PATCHES), tag: '', win: at(WINS), card: at(CARDS), title: at(TITLES), sideCamo: at(GUN_CAMOS),
   }
 }

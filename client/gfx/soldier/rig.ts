@@ -95,6 +95,8 @@ const LEFT: readonly { f: readonly [number, number, number]; n: readonly [number
 ]
 const LIMB = { armR: dirOf('armR', 'foreR'), foreR: dirOf('foreR', 'handR'), armL: dirOf('armL', 'foreL'), foreL: dirOf('foreL', 'handL'), legR: dirOf('legR', 'shinR'), shinR: dirOf('shinR', 'footR'), legL: dirOf('legL', 'shinL'), shinL: dirOf('shinL', 'footL') }
 const LEN = { arm: far('armR', 'foreR'), fore: far('foreR', 'handR'), leg: far('legR', 'shinR'), shin: far('shinR', 'footR') }
+/** How much of its length the left arm uses to hold a gun, wrist to shoulder. */
+const EASY = 0.8
 /** The lowest the middle of a knee gets above the ground they stand on. */
 const KNEE = 0.075
 /** Which way elbows and knees point while the arms are held out. */
@@ -362,6 +364,11 @@ export class Rig {
     const wrist = (p: V, f: V, n: V, long: number, off: number) => vec().copy(p).addScaledVector(f, -long).addScaledVector(n, -off)
     const fR = dir(-0.16, -0.12, -1), nR = dir(-1, 0.05, 0.16), wR = wrist(world(mark ? a1.copy(mark.grip) : a1.set(0, -0.03, 0.06)), fR, nR, 0.062, 0.03)
     const way = LEFT[gun?.fist ?? 0], fL = pistol ? dir(0.5, -0.1, -0.8) : dir(...way.f), nL = pistol ? dir(1, 0.05, 0.6) : dir(...way.n), hold = pistol ? world(a1.set(-0.012, -0.045, 0.035)) : world(mark ? a1.copy(mark.fore) : a1.set(0, 0, -0.27))
+    // Nobody holds a rifle with a locked elbow: a short arm takes the fore end further back, as far as the magazine lets it.
+    if (!pistol && mark && !gun?.fist) {
+      const [x, y, z] = REST[I.armL], over = hold.distanceTo(from(x, y, z)) - (LEN.arm + LEN.fore) * EASY
+      if (over > 0) hold.addScaledVector(dir(0, 0, 1), Math.min(over, 0.13, Math.max(0, mark.well.z - 0.1 - mark.fore.z)))
+    }
     const wL = wrist(hold, fL, nL, pistol ? 0.075 : way.long, pistol ? 0.045 : way.off)
     const poleR = vec(0.62, -1, 0.35).lerp(a1.set(1, -0.55, 0.35), aim * 0.8).applyQuaternion(chest), poleL = vec(-0.55, -1, 0.15).applyQuaternion(chest)
     let gR: Grip = 'trigger', gL: Grip = pistol ? 'over' : way.grip
