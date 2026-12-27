@@ -1,5 +1,5 @@
 """Builds the sounds and packs them: pack.py <out folder> <pack>...
-Packs: menu, theme and night (the other menu theme), then what every match needs: moves (feet and bodies), guns, hush (the same with a suppressor), game (hands, hits and what the match says without words) and score, and coast reef storm iron docks forge field, of which each map takes what it needs.
+Packs: menu and theme, then what every match needs: moves (feet and bodies), guns, hush (the same with a suppressor), game (hands, hits and what the match says without words) and score, and coast reef storm iron docks forge field, of which each map takes what it needs.
 A pack is one file: four bytes with the length of an index, the index as JSON, then every sound as Ogg Opus. The index says for each name where its
 takes lie, how loud they are and, for loops, how much of them runs on past both ends so the seam stays clean. What is long is cut into pieces of a few
 seconds, each a file of its own that begins a little early, so the page can fetch them one after another out of memory instead of holding all of it unpacked."""
@@ -66,13 +66,10 @@ def theme():
 def score():
     import score as s
     war = s.war(); all_ = {**{k: [v] for k, v in war.items()}, 'win': [s.triumph()], 'lose': [s.gloom()], 'heroes': [s.heroes()], 'fallen': [s.fallen()], 'last_kill': [s.last_kill()], 'round_won': [s.round_won()], 'round_lost': [s.round_lost()]}; return dict(sounds=all_, loops=set(war), long=set(all_), rates={'war_low': 28, '': 44})
-def night():
-    import night as n
-    return dict(sounds={'late_watch': [n.late_watch()]}, loops={'late_watch'}, long={'late_watch'}, rates={'': 48})
 def menu():
     import cues
     return dict(sounds=cues.menu(), rates={'': 72})
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'night', 'guns', 'moves', 'gear', 'game', 'score', 'hush') else place(name)))
+    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'guns', 'moves', 'gear', 'game', 'score', 'hush') else place(name)))
     print('from:', '; '.join(f'{k} ({len(v)})' for k, v in sorted(USED.items())))

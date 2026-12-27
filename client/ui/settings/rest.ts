@@ -5,7 +5,6 @@ import { CAPS, defaults, ENEMIES, FRIENDS, save, settings as s, type Plain } fro
 import { h, later } from '../kit.ts'
 import { flag, keyLayout, num, handOnly, pct, pick, some, type Group } from './rows.ts'
 import { sight } from './sight.ts'
-import { THEME_NAMES } from '../../sound/score.ts'
 
 const off = (v: number) => (v ? pct(v) : 'Off'), QUALITIES: Quality[] = ['competitive', 'balanced', 'cinematic']
 export const video = (app: App): Group[] => {
@@ -40,7 +39,6 @@ export const audio = (app: App): Group[] => {
       num('ambient', 'Ambience', 0, 1, 0.05, 'Wind, water, machines.', off, { also: 'surroundings volume' }),
       num('voice', 'Announcer', 0, 1, 0.05, 'Calls the hill, the bomb, the score.', off, { also: 'voice volume', after: hear('voice', () => app.sound.say('found', 4)) }),
       num('music', 'Music', 0, 1, 0.05, 'Menus, the last thirty seconds and the end of a round.', off),
-      pick('menuMusic', 'Menu music', THEME_NAMES, 'Late Watch: slow and hazy, for late nights.\nAnthem: strings, horns and drums.', { also: 'theme song soundtrack', after: () => { if (!app.game) app.sound.music('theme') } }),
     ] },
     { group: 'Mix', rows: [flag('competitive', 'Competitive mix', 'Enemy footsteps are louder. Wind, machines and your own team are quieter.', { also: 'footsteps enhancer ranked ambience', after: around })] },
     { group: 'Output', rows: [flag('headphones', '3D sound for headphones', 'With headphones you hear whether footsteps are in front, behind, above or below you. Turn it off for speakers.', { also: 'spatial', after: around })] },

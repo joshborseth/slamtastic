@@ -95,7 +95,7 @@ const LEVELS: Record<string, Partial<Level>> = {
   clang: stray(-25, 24, 140), chain: stray(-28, 14, 70), steam: stray(-27, 10, 60), weld: stray(-27, 7, 40), grind: stray(-28, 8, 50), winch: stray(-28, 20, 110), horn: stray(-28, 110, 500), press: stray(-25, 22, 100), spit: stray(-31, 4, 24), bird: stray(-30, 16, 100),
   thunder_near: { loud: -14, near: 100, far: 4000, rank: 4, most: 2, vary: 0.06, wet: -20 }, thunder_far: { loud: -21, near: 100, far: 4000, rank: 3, most: 2, vary: 0.08, wet: -20 },
   // Music, as loud as this with its slider all the way up; it stands at 45 percent to begin with, 7 dB below. `war` is all four layers together.
-  theme: { loud: -14 }, late_watch: { loud: -14 }, war: { loud: -15 }, win: { loud: -7 }, lose: { loud: -9 }, heroes: { loud: -8 }, fallen: { loud: -12 }, last_kill: { loud: -13 }, round_won: { loud: -9 }, round_lost: { loud: -10 },
+  theme: { loud: -14 }, war: { loud: -15 }, win: { loud: -7 }, lose: { loud: -9 }, heroes: { loud: -8 }, fallen: { loud: -12 }, last_kill: { loud: -13 }, round_won: { loud: -9 }, round_lost: { loud: -10 },
   // The menu.
   hover: told(-38, 2), select: told(-28), back: told(-29), toggle: told(-29), nope: told(-29), open: told(-28),
 }
