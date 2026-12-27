@@ -4,6 +4,6 @@ import { join } from 'node:path'
 
 export async function madeFrom(root: string) {
   const all = new Bun.CryptoHasher('sha256')
-  for (const name of ['public/slam.wasm', ...[...new Bun.Glob('shared/**/*').scanSync(root)].sort()]) all.update(await Bun.file(join(root, name)).bytes())
+  for (const name of ['public/slam.wasm', ...[...new Bun.Glob('shared/**/*').scanSync(root)].map(f => f.replaceAll('\\', '/')).sort()]) all.update(await Bun.file(join(root, name)).bytes())
   return all.digest('hex').slice(0, 12)
 }

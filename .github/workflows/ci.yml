@@ -32,3 +32,54 @@ jobs:
       # Each file in a process of its own: some leave things behind that others trip over.
       - name: Tests
         run: ls test/*.test.ts | xargs -P "$(nproc)" -I{} bun test --timeout 30000 ./{}
+
+  # The page as players get it, for the browsers below.
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build page
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page
+          path: dist
+          retention-days: 3
+
+  # Every map in a real browser, and every shader through the compiler of that
+  # system. Windows is the one that matters most: its compiler is Microsoft's,
+  # most players have it, and nothing on Linux can tell what it will refuse.
+  browser:
+    needs: page
+    name: ${{ matrix.on }}, ${{ matrix.browser }}, ${{ matrix.part }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-latest]
+        browser: [chromium]
+        part: [1/4, 2/4, 3/4, 4/4]
+        include:
+          - { on: ubuntu-latest, browser: chromium, part: 1/2 }
+          - { on: ubuntu-latest, browser: chromium, part: 2/2 }
+          - { on: ubuntu-latest, browser: firefox, part: 1/1 }
+          - { on: macos-latest, browser: webkit, part: 1/1 }
+    steps:
+      # The server tells pages of another release by what is in the files, to the byte.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: page
+          path: dist
+      - run: bun x playwright install --with-deps ${{ matrix.browser }}
+      - run: bun run browser --project ${{ matrix.browser }} --shard ${{ matrix.part }}
