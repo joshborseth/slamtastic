@@ -49,7 +49,9 @@ async function page(lab = false) {
   await bundle(['client/helper/work.ts', 'client/helper/carry.ts']); for (const f of ['work.js', 'carry.js']) await count('dist', f)
   for (const f of ['style.css', 'loadout.css', 'front.css', 'practice.css', 'hud.css', 'settings.css', 'theater.css']) { await named(`client/${f}`, f); await count('dist', f) }
   await bundle(['client/main.ts', ...(lab ? ['tools/lab/lab.ts', 'tools/lab/pilot.ts', 'tools/lab/place.ts', 'tools/lab/fx.ts', 'tools/lab/hud.ts', 'tools/lab/booth.ts'] : [])], files, await needs(Object.keys(files)), await madeFrom(root)); await count('dist', 'main.js')
-  await named('client/index.html', 'index.html')
+  // Which commit this is, so somebody who likes a build can say which one to promote. In the page itself, so that a new commit alone changes no other file.
+  const commit = (await $`git rev-parse --short=8 HEAD`.nothrow().quiet().text()).trim()
+  await named('client/index.html', 'index.html'); if (commit) await Bun.write('dist/index.html', (await Bun.file('dist/index.html').text()).replace('<head>', `<head>\n  <meta name="slam-build" content="${commit}">`))
   if (lab) await $`cp tools/lab/lab.html tools/lab/place.html tools/lab/fx.html tools/lab/hud.html tools/lab/booth.html dist/`
 }
 
