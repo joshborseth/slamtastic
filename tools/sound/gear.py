@@ -1,35 +1,34 @@
 """What is thrown, stuck and injected, and what tells us that we hit. Each has a sound of its own in every moment of its life, so one knows by ear which it is: a frag is a lump of steel, stun and smoke are light cans, the semtex is wet and then beeps."""
 from dsp import *
 from guns import match, snapped, widen
-from foley import cut, click, every, tone, loop, shaped, match_
-def can(at, dur, k):
-    """A light can that falls and bounces on: a real one, a little larger, with something in it."""
-    x = rate(starts(cut(['Aluminum Can Drop'], at, dur, 0.0003, 0.4)), k); return limit(norm(mix((norm(hp(mono(x), 200)), 0), (thump(0.06, 380, 220, 0.012, 0.06), -9))), 0.95)
-def beep(f, d): return shaped(tone(f, d, 3, 0.0015, ((1, 1), (2, 0.35), (3, 0.2))), 0, d * 0.8, d * 0.3)
-def spray(at, dur):
-    """Gas through a small hole, from a real spray can."""
-    return norm(match_(take(['props deodorant spray'], at, dur), [-60, -50, -42, -32, -19, -10, -4, 0, -3, -13]))
-def pop(crack, body, i):
-    n = int(0.42 * R); x = mix((norm(hp(wide(rate(crack, 1.25 + 0.1 * i)), 180)), 0), (norm(hp(wide(rate(body, 1.5)), 250)), -4), (click(4200, 0.02, i), 0), (thump(0.12, 210, 90, 0.02, 0.12), -5), n=n) * env(n, 0, 0.02, 0.5)
-    return snapped(press(norm(match(x, [-24, -14, -6, -3, -1, 0, 0, -1, -4, -10], 0.85, 14)), -14, 3, 0.002, 0.06), 1.1)
+from foley import cut, click, every, loop, shaped, match_
+from slams import k, sub, pip, room, hard
+def pop(i):
+    """A stun: a bang with a hard edge, a push behind it, and a sizzle left hanging in the air."""
+    crack, body, fc = cut(['Boomy Crack'], 0.055, 0.6, 0.0004), cut(['EXPLReal_Medium'], 0.012, 0.7, 0.0004), starts(cut(['Firecracker, Medium Distance 07'], 0, 0.7, 0.0003)); arc = cut(['electrical_arc_crackling_002'], 0.06 + 0.98 * i, 0.6, 0.02, 0.8); n = int(0.75 * R)
+    x = mix((norm(wide(rate(fc, 1.05 + 0.08 * i))), 0), (norm(wide(rate(crack, 1.1 + 0.08 * i))), -1), (norm(wide(rate(body, 1.25))), -3), (k('punch', 1.2, 0.4), -4), (click(4200, 0.02, i), -3), (sub(0.35, 190, 58, 0.03), -2), n=n) * env(n, 0, 0.04, 0.8)
+    return snapped(press(norm(mix((norm(match(x, [-16, -8, -2, -1, -1, 0, 0, -2, -5, -11], 0.8, 14)), 0), (norm(hp(wide(arc), 1800)) * env(len(arc), 0.02, 0.1, 0.8), -15, 0.05))), -14, 3, 0.002, 0.06), 1.15)
 def gear():
-    out = {}; out['can'] = [can(*c) for c in ((0.1, 0.75, 0.86), (2.236, 0.75, 0.9), (4.046, 0.75, 0.84), (5.916, 0.8, 0.88))]
+    out = {}; drum = starts(cut(['heavy_metal_impact_steel_barrel_01'], 0, 0.9, 0.0003)); fell = starts(cut(['Metal Iron Steel Drop Concrete 23'], 0.165, 0.6, 0.0003), 0.1)
+    # A steel canister: hollow, thin in the wall, and it knocks once more as it rolls on its rim.
+    def ping(x, v, low, hold, fall): y = hp(mono(rate(x, v)), low); return norm(y * env(len(y), 0, hold, fall))
+    def can(i, v): return limit(hard(mix((ping(fell, 2.0 * v, 400, 0.04, 0.22), 0), (ping(drum, 3.0 * v, 260, 0.03, 0.26), -3), (sub(0.07, 330, 190, 0.012), -7), (ping(drum, 3.9 * v, 500, 0.01, 0.1), -11, 0.085 + 0.012 * i))), 0.95)
+    out['can'] = [can(i, v) for i, v in enumerate((1.0, 1.07, 0.95, 1.12))]
     wet = [cut(['Splatter_Splat'], 0.03, 0.16), cut(['Bloody_Squish'], 0.17, 0.18)]
-    # It lands like a fist of clay and stays there.
-    out['stick'] = [limit(norm(mix((norm(hp(mono(w), 250)), 0), (thump(0.1, 190, 85, 0.018, 0.1), -2), (norm(hp(mono(cut(['IMPACT_LOW_THUD'], 0, 0.15)), 120)), -4), (click(2300, 0.012, i), -8), (norm(hp(mono(rate(cut(['Fabric,Glove'], 0, 0.2, 0.004), 1.3)), 900)), -9, 0.015))), 0.95) for i, w in enumerate(wet)]
-    out['arm'] = [limit(norm(mix((beep(2093, 0.042), 0), (click(3600, 0.006), -8))), 0.95)]
-    # A stun: all edge and no weight, and gone at once. From afar only the slap of it.
-    crack, body = cut(['Boomy Crack'], 0.055, 0.6, 0.0004), cut(['EXPLReal_Medium'], 0.012, 0.7, 0.0004)
-    out['stunpop'] = [pop(crack, body, i) for i in (0, 1)]
-    out['stunfar'] = [limit(norm(hp(lp(wide(rate(crack, 1.1)), 2600), 120) * env(len(rate(crack, 1.1)), 0.001, 0.03, 0.7)), 0.95)]
+    # It slaps on like clay round a stone, and the charge inside locks.
+    out['stick'] = [limit(hard(mono(mix((norm(wide(hp(w, 200))), 0), (norm(wide(cut(['IMPACT_LOW_THUD'], 0, 0.15))), -2), (norm(wide(hp(rate(cut(['Fabric,Glove'], 0, 0.2, 0.004), 1.3), 700))), -8), (k('bolt', 1.15), -2, 0.028), (k('snap', 1.1, 0.08), -5, 0.075), (sub(0.12, 170, 80, 0.02), -4)))), 0.95) for w in wet]
+    out['arm'] = [limit(norm(mono(mix((k('snap', 1.0, 0.09), 0), (k('bolt', 1.3, 0.1), -3, 0.004), (pip(1.5, 0.05), -8, 0.05)))), 0.95)]
+    out['stunpop'] = [pop(i) for i in (0, 1)]
+    far = mix((norm(wide(starts(cut(['Firecracker, Medium Distance 07'], 0, 0.8, 0.0003)))), 0), (norm(wide(cut(['Boomy Crack'], 0.055, 0.8, 0.0004))), -2)); out['stunfar'] = [limit(norm(room(hp(lp(far, 2400), 110) * env(len(far), 0.001, 0.05, 0.8), 0.9, -11)), 0.95)]
     # What is left in the ears: two tones that beat against each other, for as long as the game wants them.
     n = int(4 * R); t = np.arange(n) / R; ring = lambda f: np.sin(2 * np.pi * np.round(f * 4) / 4 * t); out['ringing'] = [norm(np.stack([ring(2950) + 0.5 * ring(4417) + 0.22 * ring(2956), ring(2952.5) + 0.5 * ring(4413) + 0.22 * ring(2947)], 1))]
-    # Smoke: a cork, then gas for as long as the can lasts.
-    cork = lambda i: mix((thump(0.22, 170, 62, 0.03, 0.2), 0), (norm(lp(wide(rate(body, 1.1 + 0.1 * i)), 900) * env(len(rate(body, 1.1 + 0.1 * i)), 0, 0.02, 0.3)), -4), (click(1500, 0.02, i), -6), (spray(17.45 + 1.2 * i, 1.1) * env(int(1.1 * R), 0.02, 0.15, 1.1), -9, 0.02))
-    out['smokepop'] = [limit(norm(cork(i)), 0.95) for i in (0, 1)]; out['gas'] = [norm(mono(loop(spray(17.42, 2.56), 2.2)))]
-    # The needle: a cap, a spring, a breath of gas, and a man who feels it.
-    cap = norm(hp(mono(cut(['vintage_radio_button'], 0.065, 0.12, 0.0003)), 500)); spring = norm(hp(mono(cut(['lever_switch_small'], 0.075, 0.2, 0.0003)), 400)); air = spray(17.5, 0.28) * env(int(0.28 * R), 0.004, 0.08, 0.3); breath = norm(hp(mono(take(['voice_male_breathing_mask_loop'], 0.2, 0.7)), 300)) * env(int(0.7 * R), 0.15, 0.1, 0.9)
-    out['stim'] = [limit(norm(mix((cap, -4), (spring, 0, 0.09), (mono(air), -5, 0.1 + 0.01 * i), (thump(0.05, 260, 150, 0.01, 0.05), -6, 0.09), (breath, -9, 0.3))), 0.95) for i in (0, 1)]
+    # Smoke: the charge kicks inside the can, the pressure bursts out, and it goes on for as long as the can lasts.
+    burst = wide(cut(['demolisher_pneumatic_texture_007'], 0.0, 1.25, 0.001, 0.7)); gl = wide(cut(['smoke_grenade_launcher_003'], 0.0, 0.9, 0.0004, 0.8))
+    out['smokepop'] = [limit(hard(mix((k('drop', 1.0 + 0.12 * i), 0), (norm(rate(gl, 1 + 0.08 * i)), -3), (norm(lp(hp(rate(burst, 0.9 + 0.08 * i), 180), 7500)), -6, 0.015), (can(i, 0.9), -9), (sub(0.3, 150, 52, 0.04), -3))), 0.95) for i in (0, 1)]
+    out['gas'] = [norm(mono(loop(match_(take(['Hydraulics', 'Machine_6_mono_06'], 0.8, 2.56), [-50, -36, -25, -16, -10, -6, -2, 0, -4, -13]), 2.2)))]
+    # The needle: a cap, a spring that fires, the gas behind it, then the heart that takes it and the breath.
+    hiss = norm(lp(hp(mono(cut(['Compressed Air 06'], 0.02, 0.36, 0.003, 0.5)), 900), 9000)); breath = norm(hp(mono(take(['voice_male_breathing_mask_loop'], 0.2, 0.7)), 220)) * env(int(0.7 * R), 0.12, 0.12, 0.9)
+    out['stim'] = [limit(norm(mono(mix((k('snap', 1.1, 0.09), -5), (k('bolt', 1.05), 0, 0.08), (k('drop', 1.5, 0.2), -4, 0.08), (hiss, -4, 0.09 + 0.01 * i), (sub(0.2, 85, 48, 0.03), -3, 0.36), (sub(0.2, 75, 44, 0.03), -6, 0.55), (breath, -7, 0.28)))), 0.95) for i in (0, 1)]
     return out
 def marks():
     """Heard a thousand times an evening, right on top of a gun: so short, dry and round, with nothing sharp above 6 kHz, and never quite the same twice. A hit taps, a head rings, a kill closes with something heavy.

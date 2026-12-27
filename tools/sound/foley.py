@@ -89,6 +89,7 @@ def loop(x, dur, w=0.35):
     n, m = int(dur * R), int(w * R); y = x[:n + m].copy(); f = (np.sin(np.linspace(0, np.pi / 2, m)) ** 2)[:, None]; y[:m] = y[:m] * np.sqrt(f) + y[n:n + m] * np.sqrt(1 - f); return y[:n]
 
 def hands():
+    import slams
     out = {}; dry = lambda x, lo=160, z=0.0: hp(mono(x), lo)
     grab = [cut(['foley_object_grab'], 0, 0.12, 0.0005), cut(['foley_sports_bag'], 0, 0.16, 0.0005)]; cloth = [cut(['CLOTHING_MATERIAL'], 0.04, 0.28, 0.02), cut(['shake_clothing'], 0.06, 0.35, 0.02)]; tick = every(['AR-15 M4 Charging'], 0.12, 8, 0.12, 0.15)
     # Metal that means business: the recorded part, a short low knock for weight, and cloth around it.
@@ -131,15 +132,14 @@ def hands():
     stab = [cut(['CLEAN_STABS'], 0.095, 0.4, 0.0005), cut(['Stab_Punch_Hit'], 0.045, 0.45, 0.0005), cut(['Slice_Crunchy'], 0.69, 0.4, 0.0005)]; hitb = cut(['body_impact_03'], 0.005, 0.35, 0.0005)
     out['knifehit'] = [limit(press(norm(mix((norm(wide(s)), 0), (norm(wide(hitb)), -3), (thump(0.2, 140, 60, 0.03, 0.2), -4), (norm(wide(cut(['Splatter_Splat'], 0.03, 0.4))), -8, 0.03))), -14, 2.5), 0.95) for s in stab]
     out['knifespin'] = [limit(norm(mix(*[(norm(hp(mono(rate(swing[0], 1.5)), 700)), -i * 2, i * 0.1) for i in range(4)], (norm(mono(blade)), -9, 0.42))), 0.95)]
-    # Thin steel that springs away and sings for a moment.
-    spring = norm(hp(mono(cut(['large metal knife ring - 8'], 0.262, 0.45, 0.0005, 0.7)), 2500, 4)); pin = cut(['cylinder_open'], 0.45, 0.25, 0.0005)
-    out['pin'] = [limit(norm(mix((metal(cut(['TT33', 'Clearing'], 0.22, 0.16, 0.0005), weight=-20), 0), (norm(hp(mono(pin), 1200)), -5, 0.03), (spring, -14, 0.02))), 0.95)]
-    out['throw'] = [limit(norm(mix((norm(mono(cloth[1])), 0), (norm(mono(rate(swing[1], 0.85))), -5, 0.05), (norm(dry(grab[1])), -10))), 0.95)]; out['spoon'] = [limit(norm(mix((metal(cut(['cartridge_case_handling'], 0.4, 0.28, 0.0005), weight=-20), -2), (rate(spring, k), -3, 0.004))), 0.95) for k in (1, 0.92)]
+    # The ring is torn out with a clack, and the lever springs away and sings.
+    ring_ = lambda v, d: slams.shine(v, d); snap = starts(cut(['Latchlocker,steel,lever,small'], 0.135, 0.2, 0.0004))
+    out['pin'] = [limit(slams.hard(mono(mix((slams.k('snap', v, 0.09), -1), (slams.k('gate', 1.5 * v, 0.2), -5, 0.004), (slams.k('gears', 1.7 * v, 0.12), -9), (ring_(1.12 * v, 0.28), -10, 0.02)))), 0.95) for v in (1, 1.07)]
+    out['throw'] = [limit(norm(mix((norm(mono(cloth[1])), 0), (norm(mono(rate(swing[1], 0.85))), -5, 0.05), (norm(dry(grab[1])), -10))), 0.95)]; out['spoon'] = [limit(norm(mono(mix((norm(hp(mono(snap), 300)), 0), (slams.k('snap', 1.25 * v, 0.06), -5), (ring_(1.25 * v, 0.4), -4, 0.003)))), 0.95) for v in (1, 0.93)]
     drop = every(['Bullet SFX', 'Land_Concrete'], 0.5, 1, 0.5, 0.3)
-    # A grenade is a fist of steel: a real lump of it that falls, knocks and touches down again.
-    def nade(at, k, dur=0.62):
-        x = rate(starts(cut(['Drop metal handle'], at, dur, 0.0003, 0.5)), k); return limit(press(norm(mix((shelf(hp(mono(x), 180), 1800, 3), 0), (thump(0.09, 240, 140, 0.015, 0.09), -6))), -12, 2, 0.002, 0.05), 0.95)
-    out['clink'] = [nade(*n) for n in ((0.05, 1.22), (3.72, 1.28), (6.03, 1.2), (3.72, 1.14))]
+    # A grenade is a fist of steel: heavy iron that lands on concrete, rings for a moment in the open, and rattles as it settles.
+    def lump(w, at, v, low, hold, fall): y = hp(mono(rate(starts(cut(w, at, 0.6, 0.0003, 0.3), 0.1), v)), low); return norm(y * env(len(y), 0, hold, fall))
+    fell, rattle, bar = ['Metal Iron Steel Drop Concrete 23'], ['Weight Metal Plate 10kg_Dropped'], ['stone_impact_steel_bar']; out['clink'] = [limit(slams.hard(mix((lump(fell, at, v, 150, 0.05, 0.42), 0), (lump(rattle, 2.9, 1.4 * v, 200, 0.05, 0.4), g), (lump(bar, 0, v, 300, 0.02, 0.14), -5), (slams.sub(0.1, 240, 130, 0.014), -6))), 0.95) for at, v, g in ((0.165, 1.0, -9), (0.165, 1.2, -3), (0.59, 1.08, -6), (0.59, 1.26, -12))]
     # Spent brass on what it lands on.
     c1 = every(['7 62 x 39', 'Tile Floor'], 0.5, 6, 0.4, 0.15, rise=2.0); c2 = every(['9 mm x 21', 'Concrete'], 0.5, 5, 0.4, 0.15, rise=2.0); c3 = every(['Wooden Floor - Outdoor'], 0.45, 5, 0.3, 0.12); c4 = every(['drop on Carpeted'], 0.3, 4, 0.4, 0.15)
     out['brass_hard'] = [norm(hp(mono(x), 500)) for x in vary(c1[:4] + c2[:4], 8, 0.08)]; out['brass_wood'] = [norm(hp(mono(x), 250)) for x in vary(c3, 5, 0.08)]; out['brass_soft'] = [norm(hp(mono(x), 200)) for x in vary(c4, 4, 0.1)]
@@ -153,6 +153,7 @@ def hands():
     return out
 
 def hits():
+    import slams
     out = {}; r = np.random.default_rng(2)
     plate = cut(['Plate_Impact_Hard'], 0.048, 0.3, 0.0004); low = cut(['PUNCH_PERCUSSIVE'], 0, 0.3, 0.0003)
     # What hits us.
@@ -166,7 +167,7 @@ def hits():
     out['heart'] = [limit(norm(drive(mix((thump(0.26, 78, 46, 0.03, 0.2), 0), (norm(lp(mono(cut(['IMPACT_LOW_THUD'], 0, 0.19)), 240)), -7), (thump(0.24, 66, 40, 0.03, 0.18), -5, 0.21), (norm(lp(mono(cut(['IMPACT_LOW_THUD'], 0, 0.19)), 180)), -13, 0.21)), 1.4)), 0.95)]
     out['breath'] = [norm(hp(mono(fade(take(['voice_male_breathing_mask_loop'], t, 1.1), 0.06, 0.3)), 180)) for t in (0.2, 1.6)]
     # The fuse of a grenade, each time its light comes on.
-    out['fuse'] = [norm(mix((tone(3100, 0.05, 0.05, 0.0006, ((1, 1), (2, 0.3))), 0), (click(4600, 0.01), -8)))]
+    out['fuse'] = [norm(mix((slams.pip(1.7, 0.05), 0), (mono(slams.k('tick')), -9)))]
     out['ears'] = [fade(widen(tone(3150, 2.6, 5, 0.05) + tone(4210, 2.6, 4, 0.05) * 0.4), 0.02, 1.8)]
     # Bullets on things.
     con, met = cut(['bullet_impact_concrete_brick'], 0.075, 0.27, 0.0003), cut(['bullet_impact_metal_heavy'], 0.065, 0.6, 0.0003); rk = [cut(['Bullet rock Impact'], 0, 0.5, 0.0003), cut(['stone_impact_015'], 0, 0.6, 0.0003), cut(['stone_impact_041'], 0.0, 0.6, 0.0003), cut(['stone_impact_hammer'], 0, 0.3, 0.0003)]
@@ -181,13 +182,12 @@ def hits():
     sd = cut(['Bullet_Impact_Dirt'], 0.33, 0.5, 0.001); out['dirt'] = [limit(norm(mix((norm(hp(mono(rate(sd, 1 + 0.1 * i)), 160)), 0), (thump(0.08, 210, 110, 0.015, 0.08), -5), (norm(bp(noise(0.25, i), 1200, 7000)) * env(int(0.25 * R), 0.002, 0.01, 0.2), -9))), 0.95) for i in range(4)]
     out['pool'] = [limit(norm(mix((norm(hp(mono(rate(starts(take(['GS projectile splash'], 0, 0.7)), 1.5 + 0.15 * i)), 350)), 0), (click(1500, 0.02, i), -7))), 0.95) for i in range(3)]
     gl = cut(['Bullet_Impact_Glass'], 0.155, 0.7, 0.0003); out['glass'] = [limit(norm(hp(mono(rate(gl, 1 + 0.08 * i)), 300)), 0.95) for i in range(2)]
-    # Ricochets: a blow, and then the bullet itself, which tumbles, whines and falls in pitch as it leaves. Real ones that went by a microphone, let go slower and slower.
-    def leaves(at, dur, a, b):
-        x = mono(take(['Passby_Whizzby'], at, dur)); v = np.linspace(a, b, int(dur * R * 2 / (a + b))); i = np.cumsum(v); i = i[i < len(x) - 1]; y = np.interp(i, np.arange(len(x)), shelf(hp(x, 700, 4), 2500, 5)[:, 0])[:, None]; return fade(norm(y), 0.012, 0.55 * len(y) / R)
-    rk_ = [starts(cut(['Bullet rock Impact'], 0, 0.3, 0.0003)), starts(cut(['bullet_impact_metal_heavy'], 0.065, 0.4, 0.0003)), starts(cut(['stone_impact_steel_bar'], 0, 0.3, 0.0003))]; out['rico'] = []
-    for i, (at, dur, a, b) in enumerate(((1.57, 0.25, 1.5, 0.34), (22.33, 0.28, 1.6, 0.4), (25.75, 0.27, 1.35, 0.32), (34.39, 0.29, 1.4, 0.34), (39.05, 0.21, 1.2, 0.27), (3.05, 0.19, 1.1, 0.25))):
-        blow = rate(rk_[i % 3], 1.45); whine = leaves(at, dur, a, b)
-        out['rico'].append(limit(norm(mix((norm(hp(mono(blow), 500)) * env(len(blow), 0, 0.006, 0.12), -2), (press(whine, -14, 2.5, 0.004, 0.08), 0, 0.008))), 0.95))
+    # Ricochets: a blow, and then the bullet itself, bent and tumbling, that tears the air and falls in pitch as it goes.
+    jet = hp(mono(take(['2 Jet Sharp Ricochet'], 0.36, 2.4)), 700, 4); rk_ = [starts(cut(['bullet_impact_metal_heavy'], 0.065, 0.4, 0.0003)), starts(cut(['Bullet rock Impact'], 0, 0.3, 0.0003)), starts(cut(['stone_impact_steel_bar'], 0, 0.3, 0.0003))]; out['rico'] = []
+    def slide(dur, a, b): i = np.cumsum(b + (a - b) * np.exp(-2.4 * np.linspace(0, 1, int(dur * R)))); return norm(np.interp(i[i < len(jet) - 1], np.arange(len(jet)), jet[:, 0])[:, None])
+    for i, (dur, a, b, spin) in enumerate(((0.6, 1.3, 0.8, 0), (0.5, 1.5, 0.85, 70), (0.7, 1.15, 0.65, 0), (0.45, 1.65, 1.0, 85), (0.65, 1.4, 0.7, 55), (0.55, 1.2, 0.75, 0))):
+        blow = rate(rk_[i % 3], 1.25); y = slide(dur, a, b); t = np.arange(len(y)) / R; y = y * env(len(y), 0.008, dur * 0.15, dur * 1.2) * (0.8 + 0.2 * np.cos(2 * np.pi * spin * t * (1 - 0.4 * t / dur)))[:, None]
+        out['rico'].append(limit(norm(mix((norm(hp(mono(blow), 300)) * env(len(blow), 0, 0.012, 0.16), 0), (y, -2, 0.004))), 0.95))
     # Bullets going by: a tight crack when it is close, air when it is not.
     by = take(['Passby_Whizzby']); m = np.abs(hp(by, 1500)).max(1); w = R // 100; e = m[:len(m) // w * w].reshape(-1, w).max(1); ps = [i for i in range(30, len(e) - 40) if e[i] == e[i - 30:i + 31].max() and e[i] > 0.12]; ps = sorted(ps, key=lambda i: -e[i])[:8]
     airs = [norm(fade(mono(by[int((i / 100 - 0.14) * R):][:int(0.36 * R)]), 0.05, 0.14)) for i in ps]; wz = every(['warfare_t3_mg_whizzes'], 0.4, 8, 0.4, 0.4)

@@ -10,7 +10,7 @@ def pitch(s):
 SEATS = {
     'basses_short': ('Spic__BKCtbss', .45, 0), 'cellos_short': ('spic__spic_', .3, 0), 'violas_short': ('spic__Violas', .1, 1), 'violins_short': ('Spic__VlnEns', -.4, 1),
     'basses': ('SusVib__BKCtbss', .45, 0), 'cellos': ('susvib__susvib', .3, 0), 'violas': ('susvib__ViolaEns', .1, 1), 'violins': ('susVib__VlnEns', -.4, 1), 'tremolo': ('Trem__VlnEns', -.35, 2),
-    'horns': ('sus__MOHorn', -.25, 4), 'horns_short': ('stac__MOHorn', -.25, 4), 'bones': ('sus__tenortbn', .35, 3), 'bones_short': ('stac__tenortbn', .35, 3), 'tubas': ('sus__Tuba3', .2, 3), 'trumpets_short': ('stac__Sum_SHTrumpet', .1, 3),
+    'horns': ('sus__MOHorn', -.25, 4), 'horns_short': ('stac__MOHorn', -.25, 4), 'bones': ('sus__tenortbn', .35, 3), 'bones_short': ('stac__tenortbn', .35, 3), 'tubas': ('sus__Tuba3', .2, 3),
 }
 SHORT = ('_short',)
 @functools.lru_cache(None)
@@ -43,13 +43,6 @@ def note(inst, midi, dur, vel=.8, turn=0, bend=1.0):
     if vel < .75: x = shelf(x, 2600, -9 * (.75 - vel) / .75)
     elif inst == 'horns': x = shelf(x, 1100, 8 * (vel - .75) / .25)
     return x * db(-16 * (1 - vel))
-# Bars that are struck: how their files start, and how far off their pitch is, in semitones.
-BARS = {'vibes': ('Hard_Mallets__Vibes_hard', 0), 'glock': ('Glockenspiel__glock_loud', .12), 'marimba': ('Marimba__Marimba_hit_Outrigger', 0)}
-def bar(inst, midi, dur):
-    """One bar of a mallet instrument from the moment it is struck, `dur` seconds long and always equally loud."""
-    head, off = BARS[inst]; have = [(NAMES[g[1]] + 12 * (int(g[2]) + 2) + off, f) for f in sorted(os.listdir(f'{HOME}/vcsl')) if f.startswith(head) and (g := re.search(r'_([A-G]#?)(\d)_', f[len(head):]))]
-    p, f = min(have, key=lambda h: abs(h[0] - midi)); k = 2 ** ((midi - p) / 12); x = rate(hp(starts(load(f'{HOME}/vcsl/{f}'), .1), 80)[:int((dur + .1) * k * R)], k)[:int(dur * R)]
-    return fade(x, 0, dur * .6) * db(-20 - loudest(x))
 @functools.lru_cache(100)
 def struck(path):
     """A hit from its first moment on, always equally loud."""
