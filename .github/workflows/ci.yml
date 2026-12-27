@@ -44,7 +44,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run build page
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: page
           path: dist
@@ -77,9 +77,10 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: page
           path: dist
       - run: bun x playwright install --with-deps ${{ matrix.browser }}
-      - run: bun run browser --project ${{ matrix.browser }} --shard ${{ matrix.part }}
+      # Firefox needs a screen for 3D on Linux, even one that nobody sees.
+      - run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a' || '' }} bun run browser --project ${{ matrix.browser }} --shard ${{ matrix.part }}

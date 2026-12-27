@@ -9,7 +9,8 @@ export default defineConfig({
   // Every map in Chromium. The other two have a compiler of their own as well, but nobody plays differently there: one map says whether the game runs at all.
   projects: [
     { name: 'chromium', use: { browserName: 'chromium', channel: 'chromium', launchOptions: { args: [...draws, '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--mute-audio'] } } },
-    { name: 'firefox', grep: /^.*stormbreak, balanced/, use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } } } },
+    // Firefox has no 3D on Linux without a screen. Where there is none: `xvfb-run -a bun run browser --project firefox`.
+    { name: 'firefox', grep: /^.*stormbreak, balanced/, use: { browserName: 'firefox', headless: false, launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } } } },
     { name: 'webkit', grep: /^.*stormbreak, balanced/, use: { browserName: 'webkit' } },
   ],
   webServer: { command: 'bun server/main.ts', url: `http://127.0.0.1:${PORT}/api/me`, env: { PORT: `${PORT}`, SLAM_DB: ':memory:' }, stdout: 'ignore', stderr: 'pipe' },

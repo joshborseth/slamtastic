@@ -8,7 +8,7 @@ type Hall = { app: { net: { say(m: object): void }; lobby: { code: string } | nu
 const WINDOWS = process.platform === 'win32'
 /** Alone in a private match, once it is drawn. */
 async function play(page: Page, map: string, hour: string, quality: string) {
-  await page.addInitScript(keep); await page.goto(`/?quality=${quality}&cap=0`); await page.waitForFunction(() => 'ready' in window)
+  await page.addInitScript(keep); await page.goto(`/?quality=${quality}&cap=0`); await page.waitForFunction(() => 'ready' in window, null, { timeout: 120_000 })
   await page.evaluate(() => (window as unknown as Hall).app.net.say({ t: 'host' })); await page.waitForFunction(() => (window as unknown as Hall).app.lobby?.code)
   await page.evaluate(([map, hour]) => { const { net } = (window as unknown as Hall).app; net.say({ t: 'setup', setup: { map, hour, mode: 0, limit: 250, minutes: 5 } }); net.say({ t: 'start' }) }, [map, hour])
   await page.waitForFunction(() => { const { app } = window as unknown as Hall; return app.game?.ready && !app.load.up }, null, { polling: 300 }); await page.waitForTimeout(2000)
