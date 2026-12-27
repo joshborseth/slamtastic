@@ -73,7 +73,7 @@ const LEVELS: Record<string, Partial<Level>> = {
   stim: { ...hand(-24, 3), foe: { loud: -22, near: 2.5, far: 18 } },
   brass: { loud: -35, near: 1.4, far: 12, rank: 0, most: 4, vary: 0.08, wet: -20, back: true }, mag: { loud: -25, near: 1.6, far: 20, rank: 1, most: 3, vary: 0.07, wet: -17, back: true }, hull: { loud: -31, near: 1.4, far: 13, rank: 0, most: 3, vary: 0.08, wet: -20, back: true },
   // What we hit and what hits us.
-  hit: told(-21, 4, 0.03), friend: told(-19.5), head: told(-18.5, 5, 0.015), kill: told(-15, 5), headkill: told(-14, 5), hurt: { ...told(-19, 5, 0.05), told: false }, down: told(-14, 5), heart: told(-24, 4), ears: told(-34, 3), ringing: told(-30, 5),
+  hit: told(-20, 4, 0.03), friend: told(-20.5), head: told(-18.5, 5, 0.015), kill: told(-15, 5), headkill: told(-14, 5), hurt: { ...told(-19, 5, 0.05), told: false }, down: told(-14, 5), heart: told(-24, 4), ears: told(-34, 3), ringing: told(-30, 5),
   // Soldiers' own voices. Nobody screams over a fight; one hears that somebody was hurt, and where.
   cry_hurt: { loud: -21, near: 3, far: 34, most: 2, wet: -15 }, cry_die: { loud: -18, near: 3.5, far: 48, rank: 3, most: 3, wet: -13 }, cry_effort: { loud: -27, near: 2, far: 18, rank: 1, most: 2, wet: -18 },
   cry_cheer: { loud: -17, near: 5, far: 60, rank: 3, wet: -11 }, cry_laugh: { loud: -18, near: 5, far: 40, rank: 3, wet: -12 }, clap: { loud: -23, near: 5, far: 40, rank: 3, most: 4, vary: 0.05, wet: -11 },
@@ -85,7 +85,7 @@ const LEVELS: Record<string, Partial<Level>> = {
   blast: { loud: -4, near: 6, far: 130, fall: 0.95, rank: 5, most: 4, vary: 0.05, wet: -12 }, blastfar: { loud: -12, near: 14, far: 300, fall: 0.8, rank: 4, most: 3, vary: 0.05, wet: -14 }, boom: { loud: -3.5, near: 14, far: 500, fall: 0.6, rank: 5, most: 2, wet: -14 },
   // The match.
   count: told(-22), tick: told(-24), go: told(-16), zone: told(-21), enemypoint: told(-20), contest: told(-21), objective: told(-19), grab: told(-23), plant: told(-19), defuse: told(-19), score: told(-15.5), found: told(-16),
-  key: { loud: -25, near: 2.5, far: 26, rank: 4, vary: 0 }, beep: { loud: -19, near: 4, far: 60, rank: 4, vary: 0 }, toss: { loud: -20, near: 3, far: 42, rank: 3 }, goal: { loud: -15, near: 6, far: 120, rank: 4 }, spawn: told(-24, 3), medal1: told(-20), medal2: told(-18.5), medal3: told(-17), streak: told(-17), hint: told(-28, 3), mark: told(-28, 3, 0.02), danger: told(-24, 4, 0.01),
+  key: { loud: -25, near: 2.5, far: 26, rank: 4, vary: 0 }, beep: { loud: -19, near: 4, far: 60, rank: 4, vary: 0 }, toss: { loud: -20, near: 3, far: 42, rank: 3 }, goal: { loud: -15, near: 6, far: 120, rank: 4 }, spawn: told(-24, 3), medal1: told(-18.5), medal2: told(-17), medal3: told(-15.5), streak: told(-17), hint: told(-28, 3), mark: told(-28, 3, 0.02), danger: told(-24, 4, 0.01),
   replay: told(-22), slow: told(-18), final: told(-13, 5), stage: told(-14, 5), plates: { loud: -19, near: 4, far: 80, rank: 3, vary: 0.04 }, drill: told(-19), drillend: told(-19),
   // Places. Beds and hums are measured over their whole length, everything else over its loudest moment.
   surf: { loud: -37 }, seawind: { loud: -41 }, harbour: { loud: -40 }, works: { loud: -40 }, meadow: { loud: -41 }, rain: { loud: -35 }, roof: { loud: -36 },
