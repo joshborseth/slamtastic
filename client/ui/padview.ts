@@ -43,9 +43,9 @@ export function curveView() {
   const turn = (l: number) => (l < settings.dead ? 0 : bend(Math.min(1, (l - settings.dead) / (settings.edge - settings.dead))))
   return { root: c, update(g: Gamepad | null) {
     const q = c.getContext('2d')!, x = (k: number) => 14 + k * 612, y = (k: number) => 286 - k * 262, [, , sx, sy] = hands(g?.axes ?? []), l = Math.min(1, Math.hypot(sx, sy))
-    q.clearRect(0, 0, 640, 300); q.fillStyle = 'rgba(12,17,23,.84)'; q.fillRect(0, 0, 640, 300); q.fillStyle = 'rgba(255,74,51,.22)'; q.fillRect(x(0), 0, 612 * settings.dead, 300)
-    q.strokeStyle = 'rgba(244,241,234,.12)'; q.lineWidth = 2; for (let i = 1; i < 4; i++) { q.beginPath(); q.moveTo(x(i / 4), 0); q.lineTo(x(i / 4), 300); q.moveTo(0, y(i / 4)); q.lineTo(640, y(i / 4)); q.stroke() }
-    q.strokeStyle = '#ffe11a'; q.lineWidth = 5; q.lineJoin = 'round'; q.beginPath(); for (let i = 0; i <= 120; i++) q.lineTo(x(i / 120), y(turn(i / 120))); q.stroke()
-    q.fillStyle = '#f4f1ea'; q.beginPath(); q.arc(x(l), y(turn(l)), 11, 0, 7); q.fill()
+    q.clearRect(0, 0, 640, 300); q.fillStyle = 'rgba(12,17,23,.84)'; q.fillRect(0, 0, 640, 300); q.fillStyle = 'rgba(255,77,109,.22)'; q.fillRect(x(0), 0, 612 * settings.dead, 300)
+    q.strokeStyle = 'rgba(255,255,255,.12)'; q.lineWidth = 2; for (let i = 1; i < 4; i++) { q.beginPath(); q.moveTo(x(i / 4), 0); q.lineTo(x(i / 4), 300); q.moveTo(0, y(i / 4)); q.lineTo(640, y(i / 4)); q.stroke() }
+    q.strokeStyle = '#3ef2c8'; q.lineWidth = 5; q.lineJoin = 'round'; q.beginPath(); for (let i = 0; i <= 120; i++) q.lineTo(x(i / 120), y(turn(i / 120))); q.stroke()
+    q.fillStyle = '#f7f8f8'; q.beginPath(); q.arc(x(l), y(turn(l)), 11, 0, 7); q.fill()
   } }
 }

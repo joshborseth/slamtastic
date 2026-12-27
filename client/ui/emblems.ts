@@ -180,4 +180,4 @@ export function emblem(id: EmblemId | Emblem, size: number, colours?: readonly s
   return c
 }
 /** A faction as it stands in a match: white like its name, with only a stroke of the colour its side has for the reader. Whoever plays for Redline is blue, and a blue "Redline" reads like a mistake. */
-export const crest = (team: number, size: number, side: string) => emblem(team ? 'redline' : 'vanguard', size, ['#f4f1ea', side, '#0b0c0f', '#ffffff'])
+export const crest = (team: number, size: number, side: string) => emblem(team ? 'redline' : 'vanguard', size, ['#f7f8f8', side, '#0a0a0b', '#ffffff'])

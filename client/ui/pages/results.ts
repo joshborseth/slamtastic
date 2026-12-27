@@ -8,7 +8,7 @@ import { dueLater } from '../bybit.ts'
 import { button, h, write } from '../kit.ts'
 import { thousands } from '../ranks.ts'
 import { Scores } from '../scores.ts'
-import { bar, cut, inTurn, picture, type Page } from './page.ts'
+import { bar, inTurn, picture, type Page } from './page.ts'
 
 const share = (a: number, b: number) => `${Math.round((100 * a) / Math.max(1, b))}%`
 export function results(app: App): Page {
@@ -47,7 +47,7 @@ export function results(app: App): Page {
   return {
     late: [[yours], [all]],
     body: [
-      h('header', { class: `cap outcome ${won === 1 ? '' : won ? 'even' : 'bad'}` }, h('h2', {}, cut(won === 0.5 ? 'Draw' : casts && !g.coach ? `${g.teams[e.winner].name} won` : won ? 'Victory' : 'Defeat')), h('p', { class: 'tally' }, h('b', {}, `${tally[mine]}`), h('b', {}, `${tally[1 - mine]}`)), h('div', { class: 'aside' }, series && !then ? h('p', { class: 'whole' }, 'Series', h('b', {}, `${ours} : ${others}`)) : null, h('p', {}, `${ranked ? 'Ranked ' : ''}${MODES[g.mode].name}, ${g.map.name}`), e.result && e.result.input !== app.input.using ? h('p', {}, `Counts for your ${e.result.input === 'pad' ? 'controller' : 'mouse'} rank`) : null, e.game ? button('Details', () => app.openGame(e.game)) : null)),
+      h('header', { class: `cap outcome ${won === 1 ? '' : won ? 'even' : 'bad'}` }, h('h2', {}, won === 0.5 ? 'Draw' : casts && !g.coach ? `${g.teams[e.winner].name} won` : won ? 'Victory' : 'Defeat'), h('p', { class: 'tally' }, h('b', {}, `${tally[mine]}`), h('b', {}, `${tally[1 - mine]}`)), h('div', { class: 'aside' }, series && !then ? h('p', { class: 'whole' }, 'Series', h('b', {}, `${ours} : ${others}`)) : null, h('p', {}, `${ranked ? 'Ranked ' : ''}${MODES[g.mode].name}, ${g.map.name}`), e.result && e.result.input !== app.input.using ? h('p', {}, `Counts for your ${e.result.input === 'pad' ? 'controller' : 'mouse'} rank`) : null, e.game ? button('Details', () => app.openGame(e.game)) : null)),
       h('div', { class: 'results-page' }, yours, all),
       h('div', { class: 'next up' }, next, h('p', { class: 'when' }, time, say), h('div', { class: 'pair' }, ranked && app.led ? null : button(ranked ? 'Home' : 'Leave', () => app.quit()), casts ? null : go), bar(app, [], false)),
     ],

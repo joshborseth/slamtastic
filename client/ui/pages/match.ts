@@ -14,7 +14,7 @@ import { badge, thousands } from '../ranks.ts'
 import { mapName } from '../series.ts'
 import { asText, copy, totals } from '../sheet.ts'
 import { ago, KINDS } from './career.ts'
-import { bar, cut, picture, type Hint, type Page } from './page.ts'
+import { bar, picture, type Hint, type Page } from './page.ts'
 
 export function match(app: App): Page {
   const id = app.gameId, k = matchKnown(id)
@@ -40,12 +40,12 @@ export function match(app: App): Page {
   if (whole) {
     const box = h('div', { class: 'tables' }); void all().then(l => box.replaceChildren(totals(l, front)), (e: Error) => box.replaceChildren(empty('Not all of it could be loaded', e.message)))
     const [us, them] = [wins[front], wins[1 - front]]
-    return { shot: 'side', pad, body: [h('header', { class: `cap outcome ${us === them ? 'even' : us < them ? 'bad' : ''}` }, h('h2', {}, cut('Series')), h('p', { class: 'tally' }, h('b', {}, `${us}`), h('b', {}, `${them}`)), h('div', { class: 'aside' }, h('p', {}, `${chain.length} matches`), button('Copy stats', sheet))), h('div', { class: 'match-page scroll up' }, strip!, box), foot()] }
+    return { shot: 'side', pad, body: [h('header', { class: `cap outcome ${us === them ? 'even' : us < them ? 'bad' : ''}` }, h('h2', {}, 'Series'), h('p', { class: 'tally' }, h('b', {}, `${us}`), h('b', {}, `${them}`)), h('div', { class: 'aside' }, h('p', {}, `${chain.length} matches`), button('Copy stats', sheet))), h('div', { class: 'match-page scroll up' }, strip!, box), foot()] }
   }
   return {
     shot: 'side', pad,
     body: [
-      h('header', { class: `cap outcome ${k.winner > 1 ? 'even' : own?.left || k.winner !== mine ? 'bad' : ''}` }, h('h2', {}, cut(won)), h('p', { class: 'tally' }, h('b', {}, `${k.score[mine]}`), h('b', {}, `${k.score[1 - mine]}`)), h('div', { class: 'aside' }, h('p', {}, `${KINDS[k.kind] ?? ''}, ${ago(k.at)}, ${time}`), button('Copy stats', sheet), film && button('Watch the film', film, 'big'))),
+      h('header', { class: `cap outcome ${k.winner > 1 ? 'even' : own?.left || k.winner !== mine ? 'bad' : ''}` }, h('h2', {}, won), h('p', { class: 'tally' }, h('b', {}, `${k.score[mine]}`), h('b', {}, `${k.score[1 - mine]}`)), h('div', { class: 'aside' }, h('p', {}, `${KINDS[k.kind] ?? ''}, ${ago(k.at)}, ${time}`), button('Copy stats', sheet), film && button('Watch the film', film, 'big'))),
       h('div', { class: 'match-page scroll up' }, strip ?? null, h('div', { class: 'where', style: picture(`map/${k.map}`) }, h('span', {}, MODES[k.mode].name), h('b', {}, mapOf(k.map)?.name ?? k.map)), h('table', { class: 'list sheet' }, side(mine), side(1 - mine)), k.legs.length ? parts(k, mine, k.film ? s => void app.watch(k.film!, s) : null) : null,
         k.film ? h('section', { class: 'film-of' }, h('h3', {}, 'Map'), matchMap(k.film, { mine, seat: own?.seat, open: (s, seat) => void app.watch(k.film!, s, seat) })) : null),
       foot(),
