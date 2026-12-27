@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slamtastic UI mockups</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="icons.js"></script>
+<script src="brand.js"></script>
+<style>
+html, body { overflow: auto; background: var(--bg) }
+main { max-width: 1240px; margin: 0 auto; padding: 56px 32px 96px }
+.logo { width: 220px } .logo svg { width: 100%; display: block }
+h1.title { font-size: 72px; margin: 28px 0 14px }
+h2.title { font-size: 34px; margin: 56px 0 18px }
+p.body { max-width: 760px; margin-bottom: 10px }
+.shots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 28px }
+.shot { display: block; color: inherit; text-decoration: none; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden }
+.shot:hover { border-color: var(--line-hi) }
+.shot iframe { width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none }
+.shot .frame { width: 100%; aspect-ratio: 16 / 9; overflow: hidden }
+.shot .cap { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px }
+.shot .cap b { font: 700 22px/1 var(--f); font-stretch: 75%; text-transform: uppercase }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px }
+.sw { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden }
+.sw i { display: block; height: 64px; background: var(--c) }
+.sw div { padding: 10px 12px; font: 500 13px/1.4 var(--f); color: var(--ink-2) }
+.sw b { display: block; color: var(--ink); font-weight: 650 }
+.spec { display: grid; gap: 18px; padding: 28px; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r) }
+.spec > div { display: grid; grid-template-columns: 220px 1fr; align-items: baseline; gap: 20px }
+.parts { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 28px; background: url(img/bg-home.webp) center / cover; border-radius: var(--r); position: relative }
+.parts::before { content: ""; position: absolute; inset: 0; background: rgba(4, 5, 7, .6) }
+.parts > * { position: relative }
+.demo-rows { display: grid; gap: 6px; width: 420px }
+.demo-rows .row { height: 70px } .demo-rows .t { font-size: 30px }
+.demo-rows .sub { display: block; margin-top: 5px; font: 500 13px/1 var(--f); color: var(--ink-2) }
+.demo-rows .row.on .sub { color: rgba(12, 14, 17, .66) }
+.icons { display: flex; gap: 18px; color: var(--ink) } .icons i { width: 34px; height: 34px; display: block }
+ul.body { margin: 0 0 0 20px; max-width: 820px } ul.body li { margin: 6px 0 }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo" data-wordmark></div>
+  <h1 class="title">UI direction: modern COD</h1>
+  <p class="body">Mockups for the UI overhaul. The backgrounds are real frames from the game, and the badges, emblem, gun and equipment icons are the game's own. Nothing in the game has been changed yet. Every screen is drawn at 1920 by 1080 and scales to the window.</p>
+
+  <div class="shots">
+    <a class="shot" href="home.html"><div class="frame"><iframe src="home.html" loading="lazy"></iframe></div><div class="cap"><b>Home</b><span class="label">Menus</span></div></a>
+    <a class="shot" href="hud.html"><div class="frame"><iframe src="hud.html" loading="lazy"></iframe></div><div class="cap"><b>HUD, live</b><span class="label">Press 1, 2, 3 or Tab</span></div></a>
+    <a class="shot" href="hud.html#event"><div class="frame"><iframe src="hud.html#event" loading="lazy"></iframe></div><div class="cap"><b>HUD, a kill and the plant</b><span class="label">In match</span></div></a>
+    <a class="shot" href="hud.html#board"><div class="frame"><iframe src="hud.html#board" loading="lazy"></iframe></div><div class="cap"><b>Scoreboard</b><span class="label">Tab and pause menu</span></div></a>
+  </div>
+
+  <h2 class="title">The rules</h2>
+  <ul class="body">
+    <li><b>One font family.</b> Archivo, which the game already ships. Narrow and heavy for titles and numbers, wide and spaced for small labels, normal for reading. The slanted Anybody headings go away, and with them the N and M that read as "IN" and "IM". The logo stays as it is.</li>
+    <li><b>Nothing leans.</b> No skewed slabs or slashes through words.</li>
+    <li><b>Yellow means "this one" or "now".</b> It marks the selection, the active tab, what's new, and points just earned. Everything else is white text on dark glass.</li>
+    <li><b>The same highlight everywhere.</b> The chosen row turns white with dark text and a yellow edge, whether you use a mouse, keyboard or controller.</li>
+    <li><b>Words never sit straight on the 3D scene.</b> Menu text gets a dark gradient where it sits, or a glass panel. HUD text gets a shadow, and gets a backing only when the scene behind it can be bright.</li>
+    <li><b>The HUD stays in the corners.</b> Map, score and objective top left; kill feed top right; you bottom left; your gun bottom right. The middle stays clear for the crosshair, hit markers, points and big moments like a bomb plant.</li>
+    <li><b>One scoreboard.</b> The Tab board and the pause menu show the same table, in the same column order, with the same team names.</li>
+  </ul>
+
+  <h2 class="title">Colours</h2>
+  <div class="swatches">
+    <div class="sw" style="--c:var(--ink)"><i></i><div><b>Ink</b>Text, chosen row</div></div>
+    <div class="sw" style="--c:var(--accent)"><i></i><div><b>Yellow</b>Selection and "now"</div></div>
+    <div class="sw" style="--c:var(--ours)"><i></i><div><b>Ours</b>Your team</div></div>
+    <div class="sw" style="--c:var(--theirs)"><i></i><div><b>Theirs</b>Enemy team</div></div>
+    <div class="sw" style="--c:var(--good)"><i></i><div><b>Good</b>Online, wins</div></div>
+    <div class="sw" style="--c:var(--warn)"><i></i><div><b>Warn</b>Low ammo, contested</div></div>
+    <div class="sw" style="--c:rgba(10,12,15,.72)"><i style="background-image:linear-gradient(var(--c),var(--c)),url(img/bg-home.webp);background-size:cover"></i><div><b>Glass</b>Panels</div></div>
+    <div class="sw" style="--c:var(--ink-2)"><i></i><div><b>Ink 2 and 3</b>Secondary and quiet text</div></div>
+  </div>
+
+  <h2 class="title">Type</h2>
+  <div class="spec">
+    <div><span class="label">Title, 750 narrow</span><span class="title" style="font-size:56px">Ranked play</span></div>
+    <div><span class="label">Number, 800 narrow</span><span class="title num" style="font-size:56px">24 / 32 · 7,840</span></div>
+    <div><span class="label">Label, 600 wide</span><span class="label" style="color:var(--ink)">Map pool · Season 1 · 35 playing</span></div>
+    <div><span class="label">Name, 600</span><span class="name">Halloran · Vasquez · Okafor</span></div>
+    <div><span class="label">Body, 400</span><span class="body">Hardpoint, Search and Destroy, Control and Overload on six maps. Your five placement matches decide your division.</span></div>
+  </div>
+
+  <h2 class="title">Pieces</h2>
+  <div class="parts">
+    <div class="demo-rows">
+      <div class="row on"><div><div class="t title">Ranked play</div><span class="sub">Chosen row</span></div></div>
+      <div class="row"><div><div class="t title">Quick play</div><span class="sub">Row</span></div></div>
+    </div>
+    <div style="display:grid;gap:14px">
+      <div style="display:flex;gap:10px"><span class="btn primary">Find match</span><span class="btn">Invite</span></div>
+      <div class="hints"><span><span class="key">ENTER</span>Select</span><span><span class="key">ESC</span>Back</span></div>
+      <div class="tabs"><span class="tab on" style="padding:14px 0">Play</span><span class="tab" style="padding:14px 0">Classes</span><span class="tab" style="padding:14px 0">Locker</span></div>
+      <div class="icons"><i data-icon="frag"></i><i data-icon="stun"></i><i data-icon="flak"></i><i data-icon="fasthands"></i><i data-icon="awareness"></i></div>
+    </div>
+  </div>
+
+  <h2 class="title">Building it in the game</h2>
+  <ul class="body">
+    <li>The menus are web pages (<code>client/*.css</code>, <code>client/ui</code>). The colours, type and pieces above become one stylesheet, and every page is redone with them.</li>
+    <li>The match HUD isn't a web page: <code>client/hud/ink.ts</code> draws it with the game's own renderer to keep frames steady. The HUD design moves over by changing those drawing parts (<code>top.ts</code>, <code>radar.ts</code>, <code>ticker.ts</code>, <code>body.ts</code>, <code>board.ts</code>) and the letters they use, not CSS.</li>
+    <li>Found while capturing: the minimap fills only part of its box. That gets fixed as part of the HUD work.</li>
+  </ul>
+</main>
+<script>
+const size = () => { for (const f of document.querySelectorAll('.frame')) f.firstElementChild.style.transform = `scale(${f.clientWidth / 1920})` }
+addEventListener('resize', size); size()
+for (const e of document.querySelectorAll('[data-icon]')) e.innerHTML = window.ICON[e.dataset.icon]; for (const e of document.querySelectorAll('[data-wordmark]')) e.innerHTML = window.WORDMARK</script>
+</body>
+</html>

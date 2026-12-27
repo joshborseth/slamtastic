@@ -1,0 +1,76 @@
+/* Slamtastic UI, modern COD direction: the shared pieces every screen is built from.
+   One family (Archivo, already shipped in public/font), upright, no lean. Yellow only marks what is chosen or what matters now. */
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap");
+
+:root {
+  /* Surfaces */
+  --bg: #07080a;
+  --glass: rgba(10, 12, 15, .72);
+  --glass-hi: rgba(10, 12, 15, .86);
+  --wash: rgba(255, 255, 255, .06);
+  --wash-hi: rgba(255, 255, 255, .11);
+  --line: rgba(255, 255, 255, .12);
+  --line-hi: rgba(255, 255, 255, .28);
+  /* Text */
+  --ink: #f2f1ec;
+  --ink-2: rgba(242, 241, 236, .70);
+  --ink-3: rgba(242, 241, 236, .46);
+  --on-ink: #0c0e11;
+  /* Meaning */
+  --accent: #ffe11a;
+  --on-accent: #0c0e11;
+  --ours: #4db8ff;
+  --theirs: #ff4a33;
+  --good: #5fe08a;
+  --warn: #ffb02e;
+  /* Shape and space */
+  --r: 2px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  /* Type */
+  --f: "Archivo", system-ui, sans-serif;
+  --quick: .14s cubic-bezier(.2, .8, .2, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { height: 100%; background: #000; color: var(--ink); font-family: var(--f); -webkit-font-smoothing: antialiased; overflow: hidden }
+img { display: block }
+.num { font-variant-numeric: tabular-nums }
+
+/* ---- Type: four voices ---- */
+/* Small wide capitals: section names, column heads, chips. */
+.label { font-weight: 600; font-size: 12px; line-height: 1; font-stretch: 125%; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2) }
+/* Big narrow capitals: screen titles, menu rows, numbers that matter. */
+.title { font-weight: 750; font-stretch: 72%; text-transform: uppercase; letter-spacing: .01em; line-height: .95 }
+/* Body text. */
+.body { font-weight: 400; font-size: 15px; line-height: 1.4; color: var(--ink-2) }
+/* Names and values in lists. */
+.name { font-weight: 600; font-size: 17px; font-stretch: 92% }
+
+/* ---- Key hints ---- */
+.key { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border: 1px solid var(--line-hi); border-radius: 3px; background: var(--wash-hi); font: 600 12px/1 var(--f); font-stretch: 100%; letter-spacing: .04em; color: var(--ink) }
+.hints { display: flex; gap: var(--s5); align-items: center }
+.hints span { display: flex; gap: var(--s2); align-items: center; font: 600 12px/1 var(--f); font-stretch: 125%; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2) }
+
+/* ---- Panels ---- */
+.panel { background: var(--glass); backdrop-filter: blur(14px) saturate(1.1); border: 1px solid var(--line); border-radius: var(--r) }
+.rule { height: 1px; background: var(--line) }
+
+/* ---- Menu rows: the main way to choose anything ---- */
+.row { position: relative; display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s5); background: var(--wash); border: 1px solid transparent; border-radius: var(--r); transition: background var(--quick), color var(--quick) }
+.row:hover { background: var(--wash-hi); border-color: var(--line) }
+.row.on { background: var(--ink); color: var(--on-ink) }
+.row.on::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 5px; background: var(--accent) }
+.row.on .sub, .row.on .label { color: rgba(12, 14, 17, .66) }
+
+/* ---- Buttons ---- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 44px; padding: 0 var(--s5); border-radius: var(--r); border: 1px solid var(--line-hi); background: var(--wash); font: 650 14px/1 var(--f); font-stretch: 115%; letter-spacing: .12em; text-transform: uppercase; color: var(--ink) }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+
+/* ---- Tabs ---- */
+.tabs { display: flex; align-items: center; gap: var(--s6) }
+.tab { position: relative; font: 650 15px/1 var(--f); font-stretch: 118%; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); padding: 34px 0 }
+.tab.on { color: var(--ink) }
+.tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent) }
+
+/* ---- Stage: every mockup is drawn at 1920 by 1080 and scaled to the window ---- */
+.stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--bg) center / cover no-repeat }

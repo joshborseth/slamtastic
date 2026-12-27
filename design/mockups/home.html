@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, modern COD mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<script src="icons.js"></script>
+<script src="brand.js"></script>
+<script src="stage.js"></script>
+<style>
+.stage { background-image: url(img/bg-home.webp) }
+/* Darken where words sit, leave the soldier bright. */
+.scrim { position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(4, 5, 7, .88) 0, rgba(4, 5, 7, .62) 26%, rgba(4, 5, 7, 0) 46%),
+    linear-gradient(270deg, rgba(4, 5, 7, .80) 0, rgba(4, 5, 7, .45) 20%, rgba(4, 5, 7, 0) 34%),
+    linear-gradient(180deg, rgba(4, 5, 7, .75) 0, rgba(4, 5, 7, 0) 14%),
+    linear-gradient(0deg, rgba(4, 5, 7, .85) 0, rgba(4, 5, 7, 0) 16%) }
+
+/* Top line */
+.top { position: absolute; left: 64px; right: 64px; top: 0; height: 88px; display: flex; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, .08) }
+.logo { width: 190px; color: var(--ink) }
+.logo svg { width: 100%; display: block }
+.top .tabs { margin-left: 88px }
+.top .tabs .key { margin: 0 -8px }
+.me { margin-left: auto; display: flex; align-items: center; gap: var(--s3) }
+.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink-2) }
+.icon-btn svg { width: 20px; height: 20px }
+.friends { width: auto; padding: 0 14px; gap: 10px; display: flex; font: 600 13px var(--f); font-stretch: 110%; letter-spacing: .08em }
+.friends i { width: 8px; height: 8px; border-radius: 50%; background: var(--good) }
+.chip { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 16px 0 6px; background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); margin-left: 6px }
+.chip img.patch { width: 44px; height: 44px }
+.chip .who b { display: block; font: 650 17px/1.1 var(--f); font-stretch: 92% }
+.chip .who span { font: 600 11px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: var(--ink-2); text-transform: uppercase }
+.chip img.rank { width: 46px; height: 46px; margin-left: 4px }
+
+/* Left: what to play */
+.play { position: absolute; left: 64px; top: 176px; width: 540px }
+.play .eyebrow { display: flex; gap: 14px; align-items: baseline; margin-bottom: 22px }
+.play .eyebrow .title { font-size: 64px }
+.play .eyebrow .label { color: var(--ink-3) }
+.list { display: grid; gap: 6px }
+.list .row { height: 84px }
+.list .row .t { font-size: 34px }
+.list .row .sub { display: block; margin-top: 6px; font: 500 14px/1 var(--f); color: var(--ink-2) }
+.list .row .end { margin-left: auto; text-align: right }
+.list .row.big { height: 128px }
+.list .row.on .sub { color: rgba(12, 14, 17, .66) }
+.go { display: flex; align-items: center; gap: 8px; margin-top: 10px; justify-content: flex-end; font: 700 11px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: rgba(12, 14, 17, .7) }
+.go .key { color: var(--on-ink); border-color: rgba(12, 14, 17, .35); background: rgba(12, 14, 17, .06); height: 22px; font-size: 11px }
+.list .row.big .t { font-size: 46px }
+.list .row.big img { width: 64px; height: 64px; margin-left: auto }
+.live { display: flex; align-items: center; gap: 8px; font: 600 12px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: var(--ink-2) }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 10px var(--good) }
+.chev { width: 14px; height: 14px; opacity: .55 }
+.tutorial { display: flex; align-items: center; gap: 12px; margin-top: 22px; font: 500 15px var(--f); color: var(--ink-2) }
+.tutorial b { font-weight: 650; color: var(--ink) }
+.tutorial .pill { font: 700 11px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; padding: 5px 8px; border-radius: 2px; background: var(--accent); color: var(--on-accent) }
+
+/* Right: the focused choice, then the party */
+.side { position: absolute; right: 64px; top: 182px; width: 470px; display: grid; gap: 14px }
+.pair { display: flex; gap: 6px; margin-top: 6px }
+.pair .mate.empty { margin-top: 0 }
+.ranked { padding: 24px 26px 26px }
+.ranked .head { display: flex; justify-content: space-between; align-items: center }
+.seg { display: flex; margin-top: 18px; background: rgba(0, 0, 0, .35); border: 1px solid var(--line); border-radius: var(--r); padding: 3px }
+.seg span { flex: 1; text-align: center; padding: 10px 0; font: 650 13px/1 var(--f); font-stretch: 118%; letter-spacing: .14em; color: var(--ink-3) }
+.seg span.on { background: var(--ink); color: var(--on-ink); border-radius: 1px }
+.standing { display: flex; gap: 20px; align-items: center; margin: 18px 0 16px }
+.standing img { width: 96px; height: 96px; filter: drop-shadow(0 6px 18px rgba(120, 255, 220, .18)) }
+.standing .title { font-size: 44px }
+.standing .sr { font: 650 18px/1 var(--f); font-stretch: 95%; margin-top: 8px; color: var(--ink-2) }
+.standing .sr b { color: var(--ink); font-weight: 750 }
+.bar { position: relative; height: 6px; background: rgba(255, 255, 255, .12); border-radius: 1px; overflow: hidden }
+.bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #39c9a6, #7ef0cf) }
+.under { display: flex; justify-content: space-between; margin-top: 10px; font: 500 13px var(--f); color: var(--ink-3) }
+.form { display: flex; gap: 4px; margin-top: 20px }
+.form i { flex: 1; height: 22px; display: grid; place-items: center; font: 700 11px/1 var(--f); font-stretch: 110%; border-radius: 1px; font-style: normal }
+.form .w { background: rgba(95, 224, 138, .22); color: var(--good) }
+.form .l { background: rgba(255, 74, 51, .2); color: #ff7a66 }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px }
+.stats div + div { border-left: 1px solid var(--line); padding-left: 18px }
+.stats b { display: block; font: 750 28px/1 var(--f); font-stretch: 75%; margin-top: 8px }
+.pool { margin-top: 18px }
+.maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px }
+.maps figure { position: relative; height: 50px; border-radius: var(--r); overflow: hidden; background: center / cover }
+.maps figure::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, .75), rgba(0, 0, 0, 0) 70%) }
+.maps figcaption { position: absolute; left: 8px; bottom: 7px; z-index: 1; font: 650 12px/1 var(--f); font-stretch: 118%; letter-spacing: .12em; text-transform: uppercase }
+.modes { margin-top: 12px; font: 500 14px var(--f); color: var(--ink-2) }
+
+.party { padding: 18px 18px 14px }
+.party .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 4px }
+.mate { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 12px 0 6px; border-radius: var(--r); background: var(--wash) }
+.mate + .mate { margin-top: 4px }
+.mate img.patch { width: 40px; height: 40px }
+.mate .name { font-size: 16px }
+.mate .label { font-size: 10px; margin-top: 4px; color: var(--ink-3) }
+.mate img.rank { width: 34px; height: 34px; margin-left: auto }
+.mate.empty { flex: 1; height: 44px; background: transparent; border: 1px dashed var(--line-hi); color: var(--ink-2); justify-content: center; font: 650 12px/1 var(--f); font-stretch: 120%; letter-spacing: .14em }
+.mate .lead { font: 700 10px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: var(--accent); margin-left: 8px }
+
+/* Bottom line */
+.foot { position: absolute; left: 64px; right: 64px; bottom: 30px; display: flex; align-items: center }
+.foot .end { margin-left: auto; display: flex; gap: 28px; align-items: center; font: 600 12px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: var(--ink-3); text-transform: uppercase }
+.foot .ping i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-right: 8px }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="scrim"></div>
+
+  <header class="top">
+    <div class="logo" data-wordmark></div>
+    <nav class="tabs">
+      <span class="key">Q</span>
+      <span class="tab on">Play</span>
+      <span class="tab">Classes</span>
+      <span class="tab">Locker</span>
+      <span class="tab">Ranked</span>
+      <span class="tab">Career</span>
+      <span class="key">E</span>
+    </nav>
+    <div class="me">
+      <span class="icon-btn friends"><i></i>3 ONLINE</span>
+      <span class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
+      <div class="chip">
+        <img class="patch" src="img/patch-skull.png" alt="">
+        <div class="who"><b>Halloran</b><span>Iridium II</span></div>
+        <img class="rank" src="img/rank-iridium.png" alt="">
+      </div>
+    </div>
+  </header>
+
+  <section class="play">
+    <div class="eyebrow"><h1 class="title">Multiplayer</h1><span class="label">4v4 · Season 1</span></div>
+    <div class="list">
+      <div class="row big on">
+        <div><div class="t title">Ranked play</div><span class="sub">Hardpoint · Search and Destroy · Control · Overload</span></div>
+        <div class="end"><div class="go"><span class="key">ENTER</span>Find match</div></div>
+      </div>
+      <div class="row">
+        <div><div class="t title">Quick play</div><span class="sub">Unranked. Join and leave any time</span></div>
+        <div class="end live"><i></i>35 PLAYING</div>
+      </div>
+      <div class="row">
+        <div><div class="t title">Private match</div><span class="sub">Scrims, map veto, casters and coaches</span></div>
+        <svg class="chev end" viewBox="0 0 16 16"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      </div>
+      <div class="row">
+        <div><div class="t title">Practice</div><span class="sub">Range, aim drills and the timed course</span></div>
+        <svg class="chev end" viewBox="0 0 16 16"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      </div>
+      <div class="row">
+        <div><div class="t title">Theater</div><span class="sub">Films of your ranked and private matches</span></div>
+        <svg class="chev end" viewBox="0 0 16 16"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      </div>
+    </div>
+    <div class="tutorial"><span class="pill">NEW</span><span>First time? <b>The tutorial takes 90 seconds</b></span></div>
+  </section>
+
+  <aside class="side">
+    <div class="panel ranked">
+      <div class="head"><span class="label">Ranked · Season 1</span><span class="label" style="color:var(--ink-3)">34 days left</span></div>
+      <div class="seg"><span class="on">4v4</span><span>1v1</span></div>
+      <div class="standing">
+        <img src="img/rank-iridium.png" alt="">
+        <div>
+          <div class="title">Iridium II</div>
+          <div class="sr num"><b>7,840</b> SR · Mouse and keyboard</div>
+        </div>
+      </div>
+      <div class="bar"><i style="width:62%"></i></div>
+      <div class="under num"><span>Iridium I at 8,333</span><span>493 to go</span></div>
+      <div class="form"><i class="w">W</i><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="w">W</i><i class="w">W</i><i class="l">L</i><i class="w">W</i></div>
+      <div class="stats num">
+        <div><span class="label">Win rate</span><b>58%</b></div>
+        <div><span class="label">K/D</span><b>1.24</b></div>
+        <div><span class="label">Best</span><b>8,120</b></div>
+      </div>
+      <div class="pool">
+        <span class="label">Map pool</span>
+        <div class="maps">
+          <figure style="background-image:url(img/map-stormbreak.webp)"><figcaption>Stormbreak</figcaption></figure>
+          <figure style="background-image:url(img/map-drydock.webp)"><figcaption>Drydock</figcaption></figure>
+          <figure style="background-image:url(img/map-foundry.webp)"><figcaption>Foundry</figcaption></figure>
+          <figure style="background-image:url(img/map-medina.webp)"><figcaption>Medina</figcaption></figure>
+          <figure style="background-image:url(img/map-halden.webp)"><figcaption>Halden</figcaption></figure>
+          <figure style="background-image:url(img/map-lowtown.webp)"><figcaption>Lowtown</figcaption></figure>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel party">
+      <div class="head"><span class="label">Party 1/4</span><span class="hints"><span><span class="key">P</span>Invite</span></span></div>
+      <div class="mate">
+        <img class="patch" src="img/patch-skull.png" alt="">
+        <div><div class="name">Halloran<span class="lead">LEADER</span></div><div class="label">Anchor · Ripsaw</div></div>
+        <img class="rank" src="img/rank-iridium.png" alt="">
+      </div>
+      <div class="pair"><div class="mate empty">+ INVITE</div><div class="mate empty">JOIN WITH CODE</div></div>
+    </div>
+  </aside>
+
+  <footer class="foot">
+    <div class="hints">
+      <span><span class="key">ENTER</span>Find match</span>
+      <span><span class="key">ESC</span>Back</span>
+      <span><span class="key">TAB</span>Season details</span>
+    </div>
+    <div class="end"><span class="ping"><i></i>6 ms</span><span>Credits</span><span>Full screen</span></div>
+  </footer>
+</div>
+</body>
+</html>
