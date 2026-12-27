@@ -5,6 +5,8 @@ import { file } from './file.ts'
 import { ago, settings } from './settings.ts'
 
 const rules = file('/slam.wasm', Infinity).then(b => WebAssembly.compile(b))
+// Names are measured before they are set, so the letters for them come first.
+for (const face of ['700 20px "Slam Text"', '800 20px Slam']) void document.fonts.load(face).catch(() => [])
 const canvas = document.getElementById('view') as HTMLCanvasElement
 canvas.addEventListener('webglcontextlost', () => oops('lost', 'The graphics card gave up'))
 try {

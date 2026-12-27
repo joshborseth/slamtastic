@@ -6,7 +6,7 @@ import { h, write } from '../kit.ts'
 import { lineup } from '../lineup.ts'
 import { modeMark } from '../marks.ts'
 import { mapName, plan } from '../series.ts'
-import { bar, CUT_OFF, halves, picture, type Page } from './page.ts'
+import { bar, CUT_OFF, picture, type Page } from './page.ts'
 
 /** One line of what has happened. */
 const told = (t: Turn, sideOf: (team: number) => string) => { const mode = MODES[t.mode].name, map = mapName(t.map); return t.what === 'ban' ? `${sideOf(t.team)} ban ${map} for ${mode}` : t.what === 'pick' ? (t.team === 2 ? `${map} is the last map for ${mode}` : `${sideOf(t.team)} pick ${map} for ${mode}`) : inRounds(t.mode) ? `${sideOf(t.team)} ${t.end ? 'defend' : 'attack'} first on ${map}` : `${sideOf(t.team)} start ${mode} at ${endsOf(t.map)[t.end]}` }
@@ -17,7 +17,7 @@ export function veto(app: App): Page {
   const first = app.veto, sideOf = (team: number) => first.teams[team]?.name ?? '', mark = h('div', { class: 'mode' }), time = h('b'), what = h('h2'), say = h('p'), choices = h('div', { class: 'bans up' }), sides = [h('div', { class: 'left up' }), h('div', { class: 'right up' })], legs = h('div', { class: 'legs up' }), log = h('p', { class: 'line' })
   const scene = h('div', { class: 'draft-page' }, sides[0], choices, sides[1])
   const card = (id: string, name: string, pic: string, i: number, go: () => void) => {
-    const word = h('em'), b = h('button', { type: 'button', class: i ? 'ban' : 'ban first', key: `turn${i}`, label: name, onclick: go }, halves('pic', () => h('i', { style: picture(`map/${pic}`) })), h('div', { class: 'say' }, h('b', {}, name), word))
+    const word = h('em'), b = h('button', { type: 'button', class: i ? 'ban' : 'ban first', key: `turn${i}`, label: name, onclick: go }, h('div', { class: 'pic' }, h('i', { style: picture(`map/${pic}`) })), h('div', { class: 'say' }, h('b', {}, name), word))
     return { id, b, word }
   }
   // The second of two quick presses is not meant for a turn that has only just come up: often it is of the same captain.

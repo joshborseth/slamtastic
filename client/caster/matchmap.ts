@@ -26,7 +26,7 @@ export function told(id: string): Promise<Told> {
   known.set(id, p); p.catch(() => known.delete(id)); if (known.size > 4) known.delete(known.keys().next().value!); return p
 }
 export type Seen = 'heat' | 'ways' | 'kills'
-const NAMES: [Seen, string][] = [['heat', 'Time spent'], ['ways', 'Paths'], ['kills', 'Kills and deaths']], SIDE = ['#4db8ff', '#ff4a33'], HOT = '#ffe11a', CELL = 0.5
+const NAMES: [Seen, string][] = [['heat', 'Time spent'], ['ways', 'Paths'], ['kills', 'Kills and deaths']], SIDE = ['#4f8dff', '#ff4d6d'], HOT = '#3ef2c8', CELL = 0.5
 /** How long somebody was at each place, as a cloud: thin where they passed, thick where they stayed. */
 export function cloud(rows: readonly (readonly number[])[], [x0, z0, x1, z1]: readonly number[]) {
   const w = Math.ceil((x1 - x0) / CELL), d = Math.ceil((z1 - z0) / CELL); let a = new Float32Array(w * d), b = new Float32Array(w * d)

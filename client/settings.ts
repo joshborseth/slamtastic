@@ -15,8 +15,8 @@ export const KEYS: Keys = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 
 export const KEYS2: Keys = { forward: '', back: '', left: '', right: '', jump: '', crouch: '', sprint: '', fire: '', ads: '', reload: '', swap: 'WheelDown', first: 'WheelUp', second: '', melee: 'Mouse3', nade: 'Mouse4', tac: '', use: '', ping: 'KeyZ', inspect: '', scores: '', map: '', lookLeft: '', lookRight: '', lookUp: '', lookDown: '' }
 export const CURVES = ['Linear', 'Standard', 'Dynamic'] as const
 /** What each side can be painted in: names a player reads, and the colour. Yellow and orange tell enemies from blue friends for eyes that take red for green, pink from green for eyes that take blue for green. */
-export const FRIENDS = [['Blue', '#4db8ff'], ['Cyan', '#3df0ff'], ['Green', '#5ee87a'], ['White', '#f2f5f8']] as const
-export const ENEMIES = [['Red', '#ff4a33'], ['Orange', '#ff9a1f'], ['Yellow', '#ffe11a'], ['Pink', '#ff5ec8']] as const
+export const FRIENDS = [['Blue', '#4f8dff'], ['Cyan', '#3df0ff'], ['Green', '#5ee87a'], ['White', '#f2f5f8']] as const
+export const ENEMIES = [['Red', '#ff4d6d'], ['Orange', '#ff9a1f'], ['Yellow', '#ffe11a'], ['Pink', '#ff5ec8']] as const
 /** The most frames a second. 0 is as many as the screen shows. */
 export const CAPS = [0, 30, 60, 72, 90, 120, 144, 165, 240] as const
 /** From which zoom on a sight counts as a short scope, and as a long one. Each has its own speed. */
