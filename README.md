@@ -70,11 +70,14 @@ Guests can play quick and private matches at once. Ranked needs an account and h
 bun run build            # rules and page, needs Blood 0.0.21, clang and wasm-ld
 bun run check            # types
 bun test                 # whole matches, prediction, the server
+bun run browser --project chromium   # every map and every shader in a real browser, after `bun run build page` (once: `bun x playwright install chromium`)
 cd core && blood test    # the rules on their own
 bun run bake [map]       # after moving walls or lights in shared/maps
 ```
 
-GitHub checks every pull request and `main` the same way (`.github/workflows/ci.yml`), each test file in a process of its own.
+GitHub checks every pull request and `main` the same way (`.github/workflows/ci.yml`), each test file in a process of its own. It also opens every map in Chrome on Windows and Linux, and one in Firefox and WebKit, and builds and draws with every shader the game uses. Windows has a shader compiler of its own that refuses things all others take, and whoever plays there then sees nothing but white.
+
+When something breaks in the page of a player, the page tells the server: what broke and where in the code, the release, the map, the browser and the graphics card, and nothing about who it was. `bun tools/oops.ts` lists it, the latest first (`SLAM_DB` as for the server).
 
 `tools/build.ts` reads `BLOOD_CC` and `BLOOD_WASM_LD` if clang and wasm-ld are not where it looks. The light baker takes another compiler from `CC`.
 
