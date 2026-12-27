@@ -20,7 +20,7 @@ export function results(app: App): Page {
   const yours = dueLater(h('section', { class: 'yours in' }), box => {
     if (e.result) rank = climb(app, e.result, won)
     const n = (v: string | number, what: string) => h('div', {}, h('b', {}, `${v}`), h('span', {}, what))
-    const sums = me ? [n(`${me.kills} / ${me.deaths} / ${me.assists}`, 'Kills, deaths, assists'), n(thousands(me.score), 'Score'), ...cols.map(c => n(c.value(me.objA, me.objB), c.label)), ...(story?.shots ? [n(share(story.hits, story.shots), 'Accuracy'), n(share(story.heads, story.hits), 'Hits to the head'), n(story.streak, 'Best killstreak'), n(`${Math.round(story.longest)} m`, 'Longest kill')] : [])] : []
+    const sums = me ? [n(`${me.kills} / ${me.deaths} / ${me.assists}`, 'Kills, deaths, assists'), n(thousands(me.score), 'Score'), ...cols.map(c => n(c.value(me.objA, me.objB), c.label)), ...(story?.shots ? [n(share(story.hits, story.shots), 'Accuracy'), n(share(story.heads, story.hits), 'Headshots'), n(story.streak, 'Best killstreak'), n(`${Math.round(story.longest)} m`, 'Longest kill')] : [])] : []
     // The rarest thing one did is the best play. The rest stands beside it in small.
     const ids = Object.keys(MEDALS) as Medal[], medals = [...(story?.medals ?? [])].flatMap(([name, k]) => { const id = ids.find(x => MEDALS[x][0] === name); return id ? [{ id, k }] : [] }).sort((a, b) => MEDALS[b.id][2] - MEDALS[a.id][2] || b.k - a.k).slice(0, 7)
     const art = (id: Medal) => { const m = h('i'); m.innerHTML = medalArt(id); return m }
