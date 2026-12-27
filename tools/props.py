@@ -19,7 +19,7 @@ What an entry in a table can say (all but `from` optional):
   light   texels a metre for its own patch of the light map, for props a map marks as baked
   wind    "tree", "plant" or "hang"
   grain   a surface of the game whose grain shows on it close by, for big things with one small picture: "cliff"
-  double  shows back faces
+  double  shows back faces: true, or a pattern for the materials that do
 """
 import json
 import math
@@ -468,7 +468,8 @@ def materials(o, e, size):
         if m.name == 'plain':
             for n in [n for n in m.node_tree.nodes if n.type not in ('BSDF_PRINCIPLED', 'OUTPUT_MATERIAL')]:
                 m.node_tree.nodes.remove(n)
-        m.use_backface_culling = not e.get('double') and not e.get('alpha')
+        both = e.get('double'); both = bool(re.search(both, m.name)) if isinstance(both, str) else both
+        m.use_backface_culling = not both and not e.get('alpha')
         for n in m.node_tree.nodes:
             if n.type != 'BSDF_PRINCIPLED':
                 continue

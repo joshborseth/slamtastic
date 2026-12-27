@@ -40,8 +40,8 @@ test('out of a cancelled slide the gun is where the shots go within a tenth of a
     g.cancel(1); for (let t = 0; t < 0.1; t += dt) g.step(dt, { ...body, sprint: 0, slide: false }, 1, 0)
     const at = new THREE.Vector3(...HOLDS[0].hip), e = new THREE.Euler(...HOLDS[0].turn, 'YXZ'); g.lie(at, e, HOLDS[0], 1, 1, 0, 0)
     expect(g.slid).toBeLessThan(0.1); expect(Math.abs(e.x - HOLDS[0].turn[0])).toBeLessThan(0.09); expect(Math.abs(e.y - HOLDS[0].turn[1])).toBeLessThan(0.06); expect(at.y).toBeLessThan(HOLDS[0].hip[1] + 0.03); ends.push(at.y)
-    for (let t = 0; t < 1; t += dt) g.step(dt, { ...body, sprint: Math.min(L.FLAT_OUT, t / 0.12), flat: 1, slide: false }, 1, 0)
-    expect(g.run).toBeGreaterThan(0.99); expect(g.high).toBeGreaterThan(0.95)
+    for (let t = 0; t < 1; t += dt) g.step(dt, { ...body, sprint: Math.min(1, t / 0.12), flat: 0, slide: false }, 1, 0)
+    expect(g.run).toBeGreaterThan(0.99)
   }
   expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(0.002); expect(LONG.high[0][0]).toBeGreaterThan(0.2)
 })

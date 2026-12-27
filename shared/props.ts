@@ -3,6 +3,7 @@ import common from './props/common.json'
 import front from './props/front.json'
 import halden from './props/halden.json'
 import island from './props/island.json'
+import lined from './props/lined.json'
 import lowtown from './props/lowtown.json'
 import medina from './props/medina.json'
 import range from './props/range.json'
@@ -24,3 +25,5 @@ export type PropInfo = {
   boxes: number[][]
 }
 export const PROPS = { ...common, ...front, ...halden, ...island, ...lowtown, ...medina, ...range, ...yards } as unknown as Record<string, PropInfo>
+/** What was made with a back of its own, by prop and surface (tools/lined.ts): the page paints both sides of everything else. */
+export const LINED: ReadonlySet<string> = new Set(lined)

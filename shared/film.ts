@@ -30,7 +30,7 @@ const SEEN: readonly Row<Seen>[] = [
 type Word = keyof typeof L.Player
 const OWN: readonly (readonly [Word, number, 1 | 2])[] = [
   ...(['slot', 'main', 'kit', 'second', 'kit_b', 'perks', 'ammo_a', 'ammo_b', 'lethal', 'nades_of', 'nades', 'tac', 'tacs_of', 'tacs', 'run', 'damage'] as const).map((n): [Word, number, 1] => [n, 1, 1]),
-  ...(['burst', 'work', 'cook', 'stim_t', 'stun_t'] as const).map((n): [Word, number, 2] => [n, 240, 2]),
+  ...(['snap_t', 'work', 'cook', 'stim_t', 'stun_t'] as const).map((n): [Word, number, 2] => [n, 240, 2]),
 ]
 const SAME: readonly (readonly [Word, keyof Seen])[] = [
   ...(['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'ads', 'sprint', 'hp', 'ground', 'alive', 'team', 'carry', 'dummy', 'kills', 'deaths', 'assists', 'score'] as const).map((n): [Word, keyof Seen] => [n, n]),

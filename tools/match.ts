@@ -44,7 +44,7 @@ export type Facts = {
   /** By seat: kills, deaths, assists, and what they did for the mode. */
   people: [number, number, number, number][]
   /** What everybody did with their feet and hands. */
-  did: { slides: number; cancels: number; jumps: number; lethals: number; tacticals: number; stood: number; flat: number; looks: number }
+  did: { slides: number; cancels: number; finished: number; jumps: number; lethals: number; tacticals: number; stood: number; looks: number }
 }
 
 const kit = (sight: number, muzzle: number, grip: number, mag: number) => sight | (muzzle << 4) | (grip << 8) | (mag << 12), load = (l: Partial<Load>) => strict(tidyLoad({ second: L.SIDEARM, ...l }))
@@ -69,7 +69,7 @@ function play(rules: WebAssembly.Module, ground: Ground, mode: number, seed: num
   // Everybody plays for both sides by turns, so nobody's place at the table counts.
   NAMES.forEach((_, i) => sim.sit(i, team0(i), bring(i >> 1, seed), false)); sim.start(mode, set.limit, set.minutes * 60, 12345 + seed * 977)
   const grid = () => new Uint16Array(ground.spots.length / 3), axis = axisOf(map), hills = map.spots.filter(s => s.kind === 2), goals = map.spots.filter(s => s.kind === 4), rounds = inRounds(mode)
-  const out: Facts = { map: map.id, mode, seed, secs: 0, score: [0, 0], over: false, sight: [], contact: [], walked: [grid(), grid()], core: grid(), lives: [], kills: [], turns: [], holds: [], rounds: [], runs: [], passes: [], pinned: 0, stabs: 0, people: [], did: { slides: 0, cancels: 0, jumps: 0, lethals: 0, tacticals: 0, stood: 0, flat: 0, looks: 0 } }
+  const out: Facts = { map: map.id, mode, seed, secs: 0, score: [0, 0], over: false, sight: [], contact: [], walked: [grid(), grid()], core: grid(), lives: [], kills: [], turns: [], holds: [], rounds: [], runs: [], passes: [], pinned: 0, stabs: 0, people: [], did: { slides: 0, cancels: 0, finished: 0, jumps: 0, lethals: 0, tacticals: 0, stood: 0, looks: 0 } }
   const at = (i: number): V3 => { const o = i * W; return [f[o], f[o + 1], f[o + 2]] }, is = (i: number, k: number) => u[i * W + k], team = (i: number) => is(i, P.team), side = (i: number) => (rounds ? (team(i) === sim.get('attack') ? 0 : 1) : (team(i) as 0 | 1)), looks = (i: number) => f[i * W + P.yaw], flat = (a: V3, b: readonly number[]) => Math.hypot(a[0] - b[0], a[2] - b[2])
   const now: (Life | null)[] = NAMES.map(() => null), born = NAMES.map(() => 0), row = [0, 0], where = NAMES.map(() => -1), alone = [0, 0]
   let live = -1, seen = false, hit = false, zone = -1, turn = null as Turn | null, hold = null as Hold | null, round = null as Round | null, run = null as (Run & { by: number; n: number }) | null, n = 0
@@ -102,7 +102,7 @@ function play(rules: WebAssembly.Module, ground: Ground, mode: number, seed: num
         if (e.kind === L.E_SCORE) drop(true)
         if (e.kind === L.E_DROP || e.kind === L.E_TOSS) drop(false)
       }
-      if (e.kind === L.E_SLIDE) out.did.slides++; if (e.kind === L.E_CANCEL) out.did.cancels++; if (e.kind === L.E_JUMP) out.did.jumps++
+      if (e.kind === L.E_SLIDE) out.did.slides++; if (e.kind === L.E_CANCEL && e.v === 2) out.did.finished++; else if (e.kind === L.E_CANCEL) out.did.cancels++; if (e.kind === L.E_JUMP) out.did.jumps++
       if (e.kind === L.E_THROW) { if (e.v === L.T_STUN || e.v === L.T_SMOKE) out.did.tacticals++; else out.did.lethals++ }
       if (e.kind === L.E_STIM) out.did.tacticals++
     }
@@ -119,7 +119,7 @@ function play(rules: WebAssembly.Module, ground: Ground, mode: number, seed: num
       for (let i = 0; i < 8; i++) if (is(i, P.alive)) {
         const p = at(i), t = team(i), c = ground.under(...p), carries = !!is(i, P.carry), a = axis.along(p[0], p[2]), part = CUTS.filter(k => a > k).length
         if (c >= 0) { out.walked[side(i)][c]++; if (carries) out.core[c]++ } out.did.looks++
-        if (Math.hypot(f[i * W + P.vx], f[i * W + P.vz]) < 0.5) out.did.stood++; if (f[i * W + P.sprint] > 1) out.did.flat++
+        if (Math.hypot(f[i * W + P.vx], f[i * W + P.vz]) < 0.5) out.did.stood++
         if (where[i] >= 0 && Math.abs(part - where[i]) === 1) out.passes.push({ cut: Math.min(part, where[i]), side: axis.side(p[0], p[2]), y: p[1], team: t, core: carries })
         where[i] = part
         if (!seen && t === 0) for (let j = 0; j < 8; j++) if (is(j, P.alive) && team(j) === 1) { const q = at(j); if (ground.see([p[0], p[1] + EYE, p[2]], [q[0], q[1] + 1.3, q[2]])) { seen = true; out.sight.push((n - live) / 60); break } }

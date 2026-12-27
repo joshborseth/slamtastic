@@ -29,7 +29,7 @@ export function goods(b: Kit) {
     const T = Y + 1.05
     for (const [n, x, z, yaw] of [
       ['sb_oranges', 12.5, -6.9, 0.05], ['sb_limes', 13.3, -6.86, -0.04], ['sb_mangoes', 14.1, -6.92, 0.08],
-      ['sb_fish', 14.36, -3, W], ['sb_fish', 14.42, -2.45, W + 0.06], ['basket_b', 14.4, -1.9, 0.4], ['sb_coconuts', 14.4, -1.35, W],
+      ['sb_fish', 13.86, -3, W], ['sb_fish', 13.92, -2.45, W + 0.06], ['basket_b', 13.9, -1.9, 0.4], ['sb_coconuts', 13.9, -1.35, W],
       ['bananas', 7.4, -2.7, 0.4], ['bananas', 7.8, -2.5, 2.2], ['jug', 8.3, -2.8, 1], ['vase', 8.65, -2.6, 0], ['basket_a', 9.05, -2.7, 0.3],
     ] as const) at(n, x, T, z, yaw)
     stand('sb_spices', 11.2, -7.65, 0.1, Y); stand('sb_pots', 15.45, -7.5, 0.6, Y); stand('cask', 15.65, 0, 0.4, Y); at('sb_oranges', 12.9, Y - 0.02, -7.7, 0.1); at('sb_mangoes', 13.7, Y - 0.02, -7.72, -0.1); at('sb_basket', 10.2, Y - 0.02, -2.4, 0.7); at('sb_coconuts', 6.5, Y - 0.02, -3.2, 0.5)
@@ -43,7 +43,7 @@ export function goods(b: Kit) {
     stand('arms_b', -25.7, -4.8, 0.3); at('arms_a', -25.6, height(-25.6, -4.8) + 0.44, -4.8, 0.5); stand('sb_box_b', -29.9, 0.1, 1.5); at('jerry', -26.1, height(-26.1, -3.9), -3.9, 1.1); at('jerry', -26.3, height(-26.3, -3.6), -3.6, 0.7)
     on('sb_aerial', -30.2, 2.4, 0.4); stand('sb_compressor', -19.2, 3.6, 0.05); at('toolbox', -19.3, height(-19.3, 2.4), 2.4, 0.6); at('jerry', -19.6, height(-19.6, 4.8), 4.8, 2)
     stand('sb_raft', -28.9, -13.9, -1.2); at('sb_raft', -33.4, 0.02, -19.6, 0.6, { move: { kind: 'bob', far: 0.09, every: 4.2 } })
-    for (const [x, z, yaw] of [[-31.6, -16.8, 0.4], [-26, -17.3, 1.3], [-13.2, -15.4, 2.2], [-19.4, -16.9, 0.9]] as const) stand('sb_hedgehog', x, z, yaw, height(x, z) - 0.2)
+    for (const [x, z, yaw] of [[-31.6, -16.8, 0.4], [-26, -17.3, 1.3], [-13.2, -15.4, 2.2], [-20.2, -15.9, 0.9]] as const) stand('sb_hedgehog', x, z, yaw, height(x, z) - 0.2)
     // The gun post in the yard, under a net.
     at('sb_camo', -11.6, Y - 0.05, -5.7, 0.06, { stretch: [0.82, 0.95, 0.82], baked: true }); stand('arms_b', -12.4, -7.75, 0.02, Y); at('radio', -12.6, Y + 0.45, -7.7, 0.2); stand('sb_box_b', -14.6, -7.55, 0.06, Y); at('ammo', -11.4, Y, -7.8, 0.3); at('ammo', -11.15, Y, -7.75, 0.1); at('case', -13.4, Y, -7.8, 0.05)
   }
@@ -62,18 +62,18 @@ export function goods(b: Kit) {
   /** The pier, the wreck and the cove. */
   function harbour() {
     const P = PIER
-    stand('cask', -7.5, -18.35, 0.3, P); at('sb_coil', -10.1, P, -20, 0.6); at('sb_coil', -20.2, P, -19.8, 2.4); at('sb_basket', -10.7, P, -18.9, 0.3); at('sb_fish', -18.4, P, -19.9, 0.2); at('sb_fish', -17.9, P + 0.01, -19.4, 0.9); stand('sb_box_b', -22.9, -14.4, W, P); at('bucket', -21.5, P, -15.2, 0.4)
+    stand('cask', -10.25, -20, 0.3, P); at('sb_coil', -8.2, P, -18.25, 0.6); at('sb_coil', -20.2, P, -19.8, 2.4); at('sb_basket', -10.7, P, -18.9, 0.3); at('sb_fish', -18.4, P, -19.9, 0.2); at('sb_fish', -17.9, P + 0.01, -19.4, 0.9); stand('sb_box_b', -22.9, -14.4, W, P); at('bucket', -21.5, P, -15.2, 0.4)
     // The net hut.
     stand('table', -12.15, -20.6, W, P); at('sb_fish', -12.15, P + 0.8, -20.6, W); stand('cask', -16, -21.7, 0.8, P); at('sb_rug_a', -13.9, 3.9, -21.98, N); at('sb_basket', -15.9, P, -17.4, 0.4); lantern(-12.2, P + 0.8, -21.1, 1.3, 7); b.light(-14.1, 3.9, -19.4, [2.6, 1.5, 0.7], 8, false, 0.4); at('sb_lantern', -14.1, 3.62, -19.4, 1)
     // The hold of the wreck, and the captain's cabin.
     // Stores under the ramp.
     at('sb_pallet', 9.05, 0.24, -19.75, 0); at('sb_box_b', 8.4, 1.4, -19.75, 0.1)
-    stand('cask', 11.9, -15, 0.4, 0.22); stand('cask', 11.95, -15.85, 2, 0.22); at('cask', 11.9, 1.12, -15.4, 1.1); at('staves', 4.9, 0.3, -19.9, 0.5); stand('chest', 9.2, -14.9, 0.1, 0.28); at('sb_coil', 7.2, 0.3, -14.9, 1); lantern(10.4, 0.28, -14.9, 2.6, 9); lantern(6.4, 0.3, -20.1, 2.6, 9); at('staves', -0.4, 0.3, -19.4, 2.2)
-    stand('sb_charts', 11.9, -19.6, W, 3.5); lantern(11.8, 4.3, -20.1, 1.8, 7); at('chest', 10, 3.5, -20.1, 0.1); stand('anchor', -3.3, -13.5, 0.8, height(-3.3, -13.5) - 0.12)
+    stand('cask', 2.5, -20.2, 0.4, 0.22); stand('cask', 3.35, -20.2, 2, 0.22); at('cask', 2.9, 1.12, -20.2, 1.1); at('staves', 4.9, 0.3, -19.9, 0.5); stand('chest', 9.2, -14.9, 0.1, 0.28); at('sb_coil', 7.2, 0.3, -14.9, 1); lantern(10.4, 0.28, -14.9, 2.6, 9); lantern(6.4, 0.3, -20.1, 2.6, 9); at('staves', -0.4, 0.3, -19.4, 2.2)
+    stand('sb_charts', 11.9, -19.6, W, 3.5); lantern(11.8, 4.3, -20.1, 1.8, 7); stand('chest', 12.25, -17.3, W, 3.5); stand('anchor', -3.3, -13.5, 0.8, height(-3.3, -13.5) - 0.12)
     // The boathouse and the cove.
     const F = 1.35
     stand('cask', 19.15, -14.2, 0.4, F); stand('cask', 19.2, -15.05, 1.6, F); stand('sb_rack', 24, -13.22, S + Math.PI, height(24, -13.2), { size: 0.9 }); at('ladder', 25.1, F, -18.2, E); at('sb_coil', 24.7, F, -16.2, 0.7); at('jerry', 19, F, -18.8, 1.2); at('toolbox', 19.1, F, -18.2, 0.2); b.light(22, 3.9, -16.6, [6.6, 4.1, 1.9], 9, false, 0.5); at('sb_lantern', 22, 3.6, -16.6, 0.4)
-    stand('anchor', 17.2, -12.4, 2.2, height(17.2, -12.4) - 0.1); at('pebbles', 13.2, height(13.2, -14.4) - 0.16, -14.4, 1); at('pebbles', -20, height(-20, -11.6) - 0.16, -11.6, 2); at('pebbles', 1.6, height(1.6, -11.4) - 0.16, -11.4, 0.4); at('log', 20.7, height(20.7, -10.3) - 0.1, -10.3, 0.5, { size: 0.55 })
+    stand('anchor', 14.3, -10.7, 2.2, height(14.3, -10.7) - 0.1); at('pebbles', 13.2, height(13.2, -14.4) - 0.16, -14.4, 1); at('pebbles', -20, height(-20, -11.6) - 0.16, -11.6, 2); at('pebbles', 1.6, height(1.6, -11.4) - 0.16, -11.4, 0.4); at('log', 20.7, height(20.7, -10.3) - 0.1, -10.3, 0.5, { size: 0.55 })
   }
 
   /** The gallery, the chapel, and the lighthouse. */

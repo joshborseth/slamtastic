@@ -19,8 +19,8 @@ export function yards(b: Builder) {
   block(b, 'crate12', -4.3, 0, 3.7, 0, [1.2, 1.2, 1.2], 'planks')
   // Nobody may look from one end to the other: in every lane loads higher than a head stand off from each other, so one runs a bend and meets the other side in the middle.
   b.thing('truck', -0.4, 0, -11.6, Math.PI / 2 + 0.05, { tint: 0xffffff, solid: true })
-  block(b, 'skip', -12.2, 0, 7.2, 0, [5.1, 2.4, 2.46], 'metal', { size: 0.86, tint: P.gold }); block(b, 'winch', 11, 0, 6.1, 0, [3.8, 2.2, 1.9], 'painted', { tint: P.teal })
-  block(b, 'bigtarp', -3, 0, -7.65, 0, [2.75, 2.08, 1.6], 'planks', { tint: P.gold, stretch: [1, 1.09, 0.95] }); block(b, 'bigtarp', 0.5, 0, 7.5, 0, [2.75, 2.08, 1.6], 'planks', { tint: P.slate, stretch: [1, 1.09, 0.95] })
+  block(b, 'skip', -12.2, 0, 7.2, 0, [5.1, 2.4, 2.46], 'metal', { size: 0.86, tint: P.gold }); block(b, 'winch', 11, 0, 6.1, 0, [3.24, 2.2, 1.9], 'painted', { tint: P.teal })
+  block(b, 'bigtarp', -3, 0, -7.65, 0, [2.75, 2.08, 1.6], 'planks', { tint: P.gold, stretch: [1, 1.09, 0.95] }); block(b, 'bigtarp', 0.5, 0, 7.2, 0, [2.75, 2.08, 1.6], 'planks', { tint: P.slate, stretch: [1, 1.09, 0.95] })
   block(b, 'pipes', -4.8, 0, 0.6, Math.PI / 2, [2.2, 1.15, 0.8], 'painted', { stretch: [1, 1.1, 1] }); block(b, 'tarp', 5.7, 0, -2.2, 0, [2.2, 1.15, 0.8], 'planks', { tint: P.teal })
 
   for (const s of [-1, 1]) {
@@ -29,7 +29,7 @@ export function yards(b: Builder) {
     // Something to hold the yard's hill from: concrete, for boards let rounds through.
     block(b, 'jersey', s * 13.9, 0, -0.4, s < 0 ? 0 : Math.PI, [2.8, 1.2, 0.8], 'concrete')
     container(b, q + 3, s * 16.6, 0, -1.6, 'z', c[2]); tunnel(b, s * 24.2, 1.8, 'z', c[3]); container(b, q + 1, s * 24.2, 2.6, 1.8, 'z', c[4], -1)
-    block(b, 'jersey', s * 20.6, 0, 4.8, 0, [2.8, 1.2, 0.8], 'concrete'); block(b, 'bigtarp', s * 13.1, 0, -6, 0, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? P.white : P.orange, stretch: [1, 1.09, 0.95] }); if (s < 0) for (const y of [0, 1.2]) block(b, 'crate34', -10, y, -9.9, y ? Math.PI : 0, [3.4, 1.2, 1.2], 'planks'); else block(b, 'bigtarp', 10, 0, -9.9, 0, [2.75, 2.08, 1.6], 'planks', { tint: P.green, stretch: [1, 1.09, 0.95] })
+    block(b, 'jersey', s * 20.6, 0, 4.8, 0, [2.8, 1.2, 0.8], 'concrete'); block(b, 'bigtarp', s * 13.1, 0, -6, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? P.white : P.orange, stretch: [1, 1.09, 0.95] }); if (s < 0) for (const y of [0, 1.2]) block(b, 'crate34', -10, y, -9.9, y ? Math.PI : 0, [3.4, 1.2, 1.2], 'planks'); else block(b, 'bigtarp', 10, 0, -9.9, 0, [2.75, 2.08, 1.6], 'planks', { tint: P.green, stretch: [1, 1.09, 0.95] })
     // Higher than a head, in the line of the warehouse's two side doors: without it one sees from one team's end to the other's.
     block(b, 'bigtarp', s * 18.4, 0, 14.8, Math.PI / 2, [2.75, 2.08, 1.6], 'planks', { tint: s < 0 ? P.teal : P.wine, stretch: [1, 1.09, 0.95] })
     // Behind the ends: stacks too high to leave by.
@@ -50,10 +50,10 @@ export function yards(b: Builder) {
   }
 
   // What people left standing about. Bright boxes stand high and calm ones low, where players run past them.
-  b.thing('forklift', -17.4, 0, 11.6, 0.35, { solid: true }); b.thing('genset', -22.6, 0, 11.6, 1.9, { solid: true }); b.thing('palletjack', 11.6, 0, 4.6, 0.5)
+  b.thing('forklift', -18.3, 0, 11, 0.35, { solid: true }); b.thing('genset', -22.6, 0, 11.6, 1.9, { solid: true }); b.thing('palletjack', 12.4, 0, 8.6, Math.PI / 2)
   // Where a team starts in Search and Destroy the ground stays free: goods stand along the walls there.
   block(b, 'bigtarp', -28.3, 0, 21.9, 0, [2.5, 1.85, 1.5], 'planks', { tint: P.blue }); block(b, 'dumpster', 19.6, 0, 21.6, 0, [1.84, 1.36, 1.08], 'container')
-  for (const [x, z, r] of [[-13.2, -12, 0.3], [-14.6, -11.8, 1.9], [29.5, 21.8, 0.8]] as const) b.thing('cabledrum', x, 0, z, r, { solid: true, size: 0.8, tint: x < 0 ? P.dark : P.orange })
+  for (const [x, z, r] of [[-13.2, -12, 0.3], [-25.9, 22.2, 1.9], [29.5, 21.8, 0.8]] as const) b.thing('cabledrum', x, 0, z, r, { solid: true, size: 0.8, tint: x < 0 ? P.dark : P.orange })
   for (const [x, z] of [[14.6, 8.7], [31.3, 19.2]] as const) b.prop('drum', x, 0, z, x)
   for (const [x, z] of [[14.5, 8], [30.7, 19.4], [-31.2, 20.2]] as const) b.prop('barrel', x, 0, z, z)
   block(b, 'tote', -31, 0, 19, 0.0, [1.2, 1.16, 1], 'plastic'); block(b, 'tote', 30.6, 0, 18, 0, [1.2, 1.16, 1], 'plastic')

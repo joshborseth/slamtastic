@@ -49,6 +49,11 @@ function laundrette(b: Builder) {
   hang(b, 'lt_neon_bubble', 'x', -7.4, 1, -16, 3.62); hang(b, 'lt_flat_open', 'x', -7.42, 1, -18.2, 2.1)
   b.sign('WASH 4   DRY 2', -20.25, 3.5, -16.98, 0, 3, 0.4, '#1f7f80'); b.sign('NO SHOES IN THE DRYERS', -12.92, 3.35, -10.7, -Math.PI / 2, 2.4, 0.3, '#1f7f80')
 }
+/** A worn step of granite in every doorway: the street ends at the wall and the shop's floor begins behind it. */
+function sills(b: Builder, along: 'x' | 'z', p: number, face: 1 | -1, holes: readonly Hole[]) {
+  const p0 = Math.min(p, p - face * 0.4), p1 = Math.max(p, p - face * 0.4)
+  for (const [h0, h1, y0] of holes) if (!y0) along === 'x' ? paving(b, 'granite', h0, p0, h1, p1, 0xb8bcc0) : paving(b, 'granite', p0, h0, p1, h1, 0xb8bcc0)
+}
 /** The outside of a house with a shop in it: a coat as high as the hip, frames around the holes, a ledge, windows above. Holes come as north, south, west, east. */
 function house(b: Builder, x0: number, x1: number, [n, s, w, e]: readonly Hole[][], coat: string, tint: number, frame: number, ledge: number, balcony: number) {
   const sides = [['x', -17.4, -1, x0, x1, n], ['x', -7.4, 1, x0, x1, s], ['z', x0, -1, -17.4, -7.4, w], ['z', x1, 1, -17.4, -7.4, e]] as const
@@ -56,6 +61,7 @@ function house(b: Builder, x0: number, x1: number, [n, s, w, e]: readonly Hole[]
     skin(b, coat, along, p, face, a0, a1, 0, 1, { holes, tint, thick: 0.03 }); skin(b, 'concrete', along, p, face, a0 - 0.1, a1 + 0.1, 3.9, 4.12, { tint: 0xb4ada0, thick: 0.12 })
     facade(b, along, p, face, a0, a1, [5.9, 8.9, 11.7], { balcony: along === 'x' && face > 0 ? 0 : balcony, tint: frame })
     for (const [h0, h1, y0, y1] of holes) b.opening(along, Math.min(p, p - face * 0.4), Math.max(p, p - face * 0.4), h0, h1, y0, y1, ledge)
+    sills(b, along, p, face, holes)
     skin(b, 'concrete', along, p, face, a0 - 0.16, a1 + 0.16, 12.86, 13.1, { tint: 0xb4ada0, thick: 0.16 })
   }
 }
@@ -77,6 +83,7 @@ function arcade(b: Builder) {
   for (const [along, p, face, a0, a1, holes] of [['x', -17.4, -1, x0, x1, n], ['x', -7.4, 1, x0, x1, s], ['z', x0, -1, -17.4, -7.4, w], ['z', x1, 1, -17.4, -7.4, w]] as const) {
     skin(b, 'tiles', along, p, face, a0, a1, 0, 1, { holes, tint: 0x9a3a74, thick: 0.03 }); skin(b, 'concrete', along, p, face, a0 - 0.12, a1 + 0.12, 7, 7.36, { tint: 0x6a6474, thick: 0.14 }); skin(b, 'lamp', along, p, face, a0, a1, 6.86, 6.9, { tint: PINK, thick: 0.05 })
     for (const [h0, h1, y0, y1] of holes) b.opening(along, Math.min(p, p - face * 0.4), Math.max(p, p - face * 0.4), h0, h1, y0, y1, 0x3a2a4a)
+    sills(b, along, p, face, holes)
   }
   // Inside: lilac paint that lets every colour of armour stand out, dark skirting, bright lines.
   for (const [along, p, face, a0, a1, holes] of [['x', -17, 1, -8.1, 8.1, n], ['x', -7.8, -1, -8.1, 8.1, s], ['z', -8.1, 1, -17, -7.8, w], ['z', 8.1, -1, -17, -7.8, w]] as const) {
@@ -93,7 +100,7 @@ function arcade(b: Builder) {
   b.box('lamp', -5.2, UP - 0.2, -10.42, 5.4, UP - 0.14, -10.4, { flags: GHOST, tint: TEAL }); b.box('lamp', -5.2, UP - 0.2, -15, -5.18, UP - 0.14, -10.4, { flags: GHOST, tint: TEAL }); b.box('lamp', 5.4, UP - 0.2, -10.4, 5.42, UP - 0.14, -7.8, { flags: GHOST, tint: TEAL })
   for (const [u0, v0, u1, v1] of [[-5.2, -15, -5.2, -10.4], [-5.2, -10.4, 5.4, -10.4], [5.4, -10.4, 5.4, -7.8]] as const) b.rail(u0, UP, v0, u1, v1, 0xd8d4e8)
   // Machines one climbs by, and rows of them for cover.
-  stand(b, 'lt_cabpair', 5.4, 0, -9.46, 7, 1.9, -8.63, 'painted', Math.PI); stand(b, 'lt_prizes', -4.1, 0, -9.8, -1.7, 1.2, -8.6, 'metal'); stand(b, 'lt_pushers', -8, 0, -15.4, -6.4, 1.3, -13.4, 'metal')
+  stand(b, 'lt_cabpair', 7.24, 0, -9.9, 8.07, 1.9, -8.3, 'painted', -Math.PI / 2); stand(b, 'lt_prizes', -4.1, 0, -10.35, -1.7, 1.2, -9.15, 'metal'); stand(b, 'lt_pushers', -8, 0, -15.4, -6.4, 1.3, -13.4, 'metal')
   // Three in the way of a look from door to door: both sides stood in it after four seconds.
   stand(b, 'lt_cabs', -5.2, 0, -13.6, -3.6, 1.9, -11.6, 'painted'); stand(b, 'lt_cabs', 3.6, 0, -12.7, 5.2, 1.9, -10.7, 'painted'); stand(b, 'lt_cabtrio', -1.05, 0, -10.73, 1.05, 1.9, -9.92, 'painted')
   hang(b, 'lt_neon_comet', 'x', -7.4, 1, -5.1, 5.1, { size: 0.8 }); hang(b, 'lt_flat_arrow', 'x', -7.4, 1, 3.1, 4.6, { size: 1.3 }); hang(b, 'lt_flat_open', 'x', -7.42, 1, 3.4, 2.1)
@@ -110,9 +117,9 @@ function noodles(b: Builder) {
   paving(b, 'tiles', x0 + 0.4, -17, x1 - 0.4, -7.8, 0x9aa89c); b.box('timber', x0 + 0.4, 3.94, -17, x1 - 0.4, 4, -7.8, { flags: GHOST, tint: 0x9a6a48 })
   for (let z = -16; z < -8; z += 1.6) b.box('timber', x0 + 0.4, 3.74, z - 0.08, x1 - 0.4, 3.96, z + 0.08, { flags: GHOST, tint: 0x6a3a24, soft: 0.01 })
   // The kitchen behind its counter, tables by the window.
-  stand(b, 'lt_noodlebar', 16, 0, -12.9, 20.8, 1.15, -12, 'timber'); stand(b, 'lt_kitchen', 17.6, 0, -17, 23, 1.9, -16.2, 'metal'); stand(b, 'lt_table', 14.6, 0, -9.8, 16.4, 0.9, -8.6, 'timber')
+  stand(b, 'lt_noodlebar', 16, 0, -12.9, 20.8, 1.15, -12, 'timber'); stand(b, 'lt_kitchen', 17.6, 0, -17, 23, 1.9, -16.2, 'metal'); stand(b, 'lt_table', 14.6, 0, -10.3, 16.4, 0.9, -9.1, 'timber')
   for (const x of [16.6, 17.8, 19, 20.2]) b.thing('lt_pendant', x, 3.94, -12.4, x, { tint: x % 2 > 1 ? 0xd8501f : 0xd89040, move: { kind: 'swing', far: 0.02, every: 5 + x % 3 } })
-  b.thing('lt_pendant', 15.5, 3.94, -9.2, 0, { tint: 0xd89040 })
+  b.thing('lt_pendant', 15.5, 3.94, -9.7, 0, { tint: 0xd89040 })
   tubes(b, [[19, 3.74, -15], [21.6, 3.74, -15]], 0xfff0d8)
   hang(b, 'lt_neon_noodles', 'x', -7.4, 1, 16, 3.62); hang(b, 'lt_flat_open', 'x', -7.42, 1, 18.2, 2.1)
   b.sign('BROTH SINCE DUSK', 17.2, 3.25, -16.98, 0, 2.8, 0.42, '#7a2f22'); b.box('lamp', 13.7, 2.62, -7.6, 17.3, 2.66, -7.56, { flags: GHOST, tint: WARM })

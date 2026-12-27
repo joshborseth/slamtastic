@@ -6,7 +6,7 @@ import type { Place } from '../../shared/practice/bench.ts'
 import type { Said } from '../../shared/practice/rhythm.ts'
 import { TRACK } from '../../shared/practice/yard.ts'
 import type { Game } from '../game.ts'
-import { ALWAYS, LET_GO, PRESSED } from '../input/legs.ts'
+import { ALWAYS, PRESSED } from '../input/legs.ts'
 import { settings, type Action } from '../settings.ts'
 import type { Alone } from './alone.ts'
 import type { V } from './util.ts'
@@ -24,8 +24,8 @@ export class Lesson {
     this.steps = [
       { title: 'Sprint', text: sprint === ALWAYS ? 'Run forward. Sprint is automatic' : sprint === PRESSED || pad ? 'Press it and run along the track' : 'Hold it and run along the track', keys: pad ? ['sprint'] : ['forward', 'sprint'], at: TRACKS, part: () => this.ran / 1.2 },
       { title: 'Slide', text: 'Tap it while you sprint', keys: ['crouch'], part: () => this.slides },
-      { title: 'Slide cancel', text: settings.slideEnd === LET_GO ? 'Slide, and let go early. You come out faster than you went in' : 'Slide, and tap it again early. You come out faster than you went in', keys: ['crouch'], part: () => this.good },
-      { title: 'Three in a row', text: 'When the bar lights up, slide and cancel again', keys: ['crouch'], part: () => link.rhythm.chain / 3 },
+      { title: 'Slide cancel', text: 'Slide, tap it again early, and jump at once. You keep the speed of the slide', keys: ['crouch', 'jump'], part: () => this.good },
+      { title: 'Three in a row', text: 'When the bar lights up, slide, cancel and jump again', keys: ['crouch', 'jump'], part: () => link.rhythm.chain / 3 },
       { title: 'Aim', text: 'Aim, and knock down three targets', keys: ['ads', 'fire'], at: { x: 0, z: 0, yaw: 0 }, part: () => this.downs / 3 },
       ...(throws ? [{ title: 'Throw', text: 'Look up until the dotted line ends in the room, and throw', keys: [lethal ? 'nade' : 'tac'] as Action[], at: { x: KICK.x, z: KICK.wall - 1.6, yaw: 0 }, part: () => +this.landed }] : []),
       { title: 'Plant', text: 'Stand on the site in the room and hold it until the bomb is planted', keys: ['use'], at: { x: KICK.x - 1.9, z: KICK.wall - 4, yaw: 0 }, part: () => this.held / L.PLANT },

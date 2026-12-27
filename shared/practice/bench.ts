@@ -39,7 +39,7 @@ export class Bench extends Sim {
   put(seat: number, at: Place) {
     const o = seat * W, { u, f } = this.ps, kept = KEPT.map(k => u[o + k]), mag = (gun: number, kit: number) => (gun === L.NO_GUN ? 0 : this.arsenal.of(gun, kit)[L.Gun.mag])
     u.fill(0, o, o + W); KEPT.forEach((k, i) => { u[o + k] = kept[i] })
-    f[o + P.x] = at.x; f[o + P.y] = at.y ?? 0; f[o + P.z] = at.z; f[o + P.yaw] = at.yaw; f[o + P.height] = 1.8; f[o + P.burst] = 1; f[o + P.hp] = 100; u[o + P.held] = ~0; u[o + P.slot] = +(u[o + P.main] === L.NO_GUN); u[o + P.ground] = u[o + P.alive] = 1
+    f[o + P.x] = at.x; f[o + P.y] = at.y ?? 0; f[o + P.z] = at.z; f[o + P.yaw] = at.yaw; f[o + P.height] = 1.8; f[o + P.hp] = 100; u[o + P.held] = ~0; u[o + P.slot] = +(u[o + P.main] === L.NO_GUN); u[o + P.ground] = u[o + P.alive] = 1
     u[o + P.ammo_a] = mag(u[o + P.main], u[o + P.kit]); u[o + P.ammo_b] = mag(u[o + P.second], u[o + P.kit_b]); u[o + P.nades] = u[o + P.nades_of]; u[o + P.tacs] = u[o + P.tacs_of]
   }
   /** Nothing in the air, nobody about but us. */

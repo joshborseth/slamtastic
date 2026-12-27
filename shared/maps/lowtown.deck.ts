@@ -35,7 +35,7 @@ export function deck(b: Builder) {
   for (const x of [-19.7, -18.3]) stand(b, 'lt_crates', x - 0.7, 0, 10.4, x + 0.7, 1.3, 12, 'timber', x < -19 ? 0 : Math.PI)
   stand(b, 'lt_freezers', 18.2, 0, 10, 21, 1.3, 11.6, 'metal', 0, { stretch: [1, 1, 0.8] })
   // A van between the yard and the deck: whoever holds the yard is not shot from the road, the lower door and the upper floor at once.
-  stand(b, 'lt_van', 14.6, 0, 9, 16.8, 2.1, 13.7, 'metal', 0, { tint: 0x9cc4b8 })
+  stand(b, 'lt_van', 14.8, 0, 9.25, 16.6, 2.1, 13.45, 'metal', 0, { tint: 0x9cc4b8 })
 }
 
 /** Everything flat: bands of colour, bays, numbers as high as a man, strips of light under the slab. */

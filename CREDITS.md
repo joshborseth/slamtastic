@@ -136,7 +136,7 @@ Changed by us: a small piece, turned into our own mountains.
 Licence: [Sonniss GDC licence](https://sonniss.com/gdc-bundle-license), royalty-free in games.
 Changed by us: cut, layered and reworked into our own sounds.
 Guns, handling, footsteps, water, cloth, impacts, explosions, weather, harbours, factories and tone colours. The packs in `public/sound/` are licensed for this game only: they may not be taken out and passed on as sounds.
-By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Levan Nadashvili, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan, Prismo Sound.
+By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Levan Nadashvili, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan, Prismo Sound, SmartSoundFX, Rescopic Sound, Doex Studio, Bottle Rocket Fx, Membrans, Fascinated Sound, Christophe Davaille.
 
 - [GDC Audio Bundles, 2015 to 2024](https://sonniss.com/gameaudiogdc) by Sonniss and the makers named above
 
@@ -155,10 +155,10 @@ Changed by us: cut, pitched and mixed with other recordings.
 - [Male grunts and yells](https://opengameart.org/content/male-gruntyelling-sounds) by HaelDB
 - [Female hurt grunts and groans](https://opengameart.org/content/female-hurt-grunts-groans) by Pixel Level Beginner
 
-### Strings, horns and drums
+### Strings, brass, bars and drums
 
 Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-Changed by us: single notes our own score is played on.
+Changed by us: single notes our own score and the signals of a match are played on.
 
 - [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios
 - [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios

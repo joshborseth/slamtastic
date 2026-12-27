@@ -54,7 +54,7 @@ export class News {
       case L.E_JUMP: if (!mine) s.jump({ at, foe, hush }); break
       case L.E_LAND: if (!mine) { s.land(g.people.floor(at), { at, foe, hush, hard: e.v / 100 }); fx.land(at, g.rules.under(at), clamp(e.v / 110)) } break
       case L.E_SLIDE: if (!mine) { s.slide(g.people.floor(at), { with: o?.at ?? at, foe, hush, who: e.a }); g.people.slid(at, o?.seen?.vx ?? 0, o?.seen?.vz ?? 0) } break
-      case L.E_CANCEL: if (!mine) { s.cancel({ at, foe, hush, who: e.a, rested: e.v === 1 }); fx.land(at, g.rules.under(at), e.v ? 0.6 : 0.3) } break
+      case L.E_CANCEL: if (!mine) { s.cancel({ at, foe, hush, who: e.a, rested: e.v === 2 }); fx.land(at, g.rules.under(at), e.v === 2 ? 0.6 : 0.3) } break
       case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at, foe }); else reloading(s, e.b, at, foe, g.rules.arsenal.of(e.b, o?.seen?.kit)[L.Gun.reload], e.nx > 0) } break
       case L.E_MELEE: if (!mine) s.play('knifeswing', { at, foe }); g.people.cry(e.a, 'effort', eyes); break
       case L.E_THROW: this.thrown[e.b] = foe; if (!mine) { s.play(e.v === L.T_SEMTEX ? 'arm' : 'pin', { at, foe }); s.play('throw', { at, foe }) } break

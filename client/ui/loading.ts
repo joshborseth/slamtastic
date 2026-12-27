@@ -11,7 +11,7 @@ import { cut } from './pages/page.ts'
 
 /** True of every match. No keys are named, for they differ. */
 const TIPS: [string, string][] = [
-  ['Slide cancel', 'Slide, then crouch again to stop it. Your gun is ready at once and your tactical sprint is full again.'], ['Tactical sprint', 'The fast first seconds of a sprint. Your gun takes longer to come up after it, so stop before the corner.'], ['Slide', 'A slide round a corner makes you hard to hit. Do it before the shots, not after.'],
+  ['Slide cancel', 'Slide, crouch again, and jump at once. Your gun is ready and you keep the speed of the slide.'], ['Sprint', 'Your gun takes a moment to come up after a sprint, so stop before the corner.'], ['Slide', 'A slide round a corner makes you hard to hit. Do it before the shots, not after.'],
   ['Grenades', 'Hold a frag and the fuse burns in your hand. Let go to throw.'], ['Trade', 'Stay close enough to your teammate to kill whoever kills them.'], ['Aiming (ADS)', 'Your shots go where the sight points only once it is all the way up.'], ['Headshots', 'Every gun does more damage to the head.'],
   ['Footsteps', 'Enemies hear you run. Walk or crouch when they are close.'], ['Health', 'It comes back after a few seconds without a hit. Break the line of sight first.'], ['Secondary', 'Switching to it is faster than any reload.'], ['Pick 10', 'Every class has ten points. An empty slot is a point for something else.'], ['Ping', 'Mark what you see. Your team sees the mark through walls.'],
 ]

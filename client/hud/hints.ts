@@ -5,7 +5,7 @@ import { ease, part } from './say.ts'
 
 type Lesson = { action: Action; text: string }
 export const LESSONS = {
-  slide: { action: 'crouch', text: 'While sprinting: slide' }, cancel: { action: 'crouch', text: 'Again in the slide: cancel it and sprint on' }, flat: { action: 'sprint', text: 'Tactical sprint. A slide cancel refills it' }, mantle: { action: 'jump', text: 'At a ledge: climb it' },
+  slide: { action: 'crouch', text: 'While sprinting: slide' }, cancel: { action: 'crouch', text: 'Again in the slide, then jump: cancel it and keep its speed' }, mantle: { action: 'jump', text: 'At a ledge: climb it' },
   nade: { action: 'nade', text: 'Lethal. Hold a frag to cook it' }, tac: { action: 'tac', text: 'Tactical' }, melee: { action: 'melee', text: 'Melee' }, ping: { action: 'ping', text: 'Mark a spot, twice for danger' }, scores: { action: 'scores', text: 'Hold for the scoreboard and the map' },
 } as const satisfies Record<string, Lesson>
 export type LessonName = keyof typeof LESSONS

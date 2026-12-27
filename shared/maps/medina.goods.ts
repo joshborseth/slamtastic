@@ -26,15 +26,16 @@ export function goods(b: Kit) {
     const T = MID + 1.05
     // On the counters: fruit in the west, spices and pots in the east.
     for (const [n, x, y, z, yaw] of [
-      ['sb_oranges', -15.1, T, -1.3, 0.05], ['sb_limes', -14.4, T, -1.26, -0.05], ['sb_mangoes', -13.7, T, -1.34, 0.06], ['basket_a', -11.2, MID + 1.2, -1.1, 0.4], ['bananas', -10.8, MID + 1.2, -0.8, 1.2], ['basket_b', -22.5, MID + 1.2, 1.3, 0.3], ['sb_limes', -22.5, MID + 1.2, 1.75, 0],
-      ['sb_spices', 14.4, T, -1.28, 0], ['jug', 13.5, T, -1.4, 1], ['vase', 15.3, T, -1.2, 0], ['jug', 11, MID + 1.2, -1.2, 0.4], ['vase', 10.8, MID + 1.2, -0.8, 1], ['basket_a', 22.4, MID + 1.2, 1.2, 1], ['vase', 22.7, MID + 1.2, 1.8, 0], ['jug', 22.3, MID + 1.2, 1.7, 2],
+      ['sb_oranges', -15.1, T, -1.12, 0.05], ['sb_limes', -14.4, T, -1.1, -0.05], ['sb_mangoes', -13.7, T, -1.14, 0.06], ['basket_a', -11.2, MID + 1.2, -1.1, 0.4], ['bananas', -10.8, MID + 1.2, -0.8, 1.2], ['basket_b', -22.5, MID + 1.2, 1.3, 0.3], ['sb_limes', -22.5, MID + 1.2, 1.75, 0],
+      ['sb_spices', 14.4, T, -1.12, 0], ['jug', 13.5, T, -1.2, 1], ['vase', 15.3, T, -1.1, 0], ['jug', 11, MID + 1.2, -1.2, 0.4], ['vase', 10.8, MID + 1.2, -0.8, 1], ['basket_a', 22.4, MID + 1.2, 1.2, 1], ['vase', 22.7, MID + 1.2, 1.8, 0], ['jug', 22.3, MID + 1.2, 1.7, 2],
     ] as const) at(n, x, y, z, yaw)
     // Before the booths and between the pillars.
     for (const [n, x, z, yaw] of [
       ['sb_pots', -17.1, 2.9, 0.4], ['sb_basket', -13.4, 3.1, 0.2], ['sb_oranges', -12.8, 3.15, 0.1], ['sb_basket', -20.6, -5.4, 1], ['sb_coconuts', -20, -5.5, 0.3], ['sb_mangoes', -12.9, -5.5, 0],
       ['sb_pots', 13.6, 3, 1.4], ['sb_spices', 17.4, 3, 0.1], ['sb_basket', 20.6, -5.5, 0.5], ['sb_pots', 13, -5.3, 2.2], ['sb_basket', 24.5, -5.4, 2],
     ] as const) stand(n, x, z, yaw)
-    stand('sb_cart', -20.2, 2.95, 0, MID, { tint: BLUE }); stand('sb_cart', 20, 2.95, Math.PI, MID, { tint: BRICK })
+    // The carts wait by the sea: between the market's pillars nobody would get past them.
+    stand('sb_cart', -26.4, -20.05, 0, 0, { tint: BLUE }); stand('sb_cart', 26.4, -20.05, Math.PI, 0, { tint: BRICK })
     for (const s of [-1, 1]) {
       // Striped canopies over the seaside fish kiosks, and cloth roofs before the market booths.
       awning(s * 16.9, 2.6, -18.85, N, 2.75, 1.3, s < 0 ? TEAL : SUN, 0.32)
@@ -87,7 +88,7 @@ export function goods(b: Kit) {
       at('md_line', x, 4.75, 17.5, E, { stretch: [1.4, 1, 1] }); for (const z of at_) at('md_skeins', x, 4.62, z, E + 0.03)
     }
     for (const z of [5.4, 12.4]) { at('md_line', 12.3, 5, z, 0, { stretch: [0.7, 1, 1] }); at('md_skeins', 12.5, 4.88, z, 0.04) }
-    stand('table', 15.6, 8.8, 0, MID); at('basket_b', 15.6, MID + 0.8, 8.8, 0.2); stand('sb_pots', 19.6, 13, 0.3, MID); stand('bucket', 20, 8.6, 1, MID); at('md_skeins', 17.5, 4.6, 12.9, 0); at('md_skeins', 17.4, 4.6, 9.2, 0.05); stand('cask', 15.1, 9.3, 0.3, MID); lantern(17.5, 4.95, 10.8, 1.2, 9)
+    stand('table', 15.6, 8.8, 0, MID); at('basket_b', 15.6, MID + 0.8, 8.8, 0.2); stand('sb_pots', 16.9, 13.05, 0.3, MID); stand('bucket', 20, 8.6, 1, MID); at('md_skeins', 17.5, 4.6, 12.9, 0); at('md_skeins', 17.4, 4.6, 9.2, 0.05); stand('cask', 15.1, 9.3, 0.3, MID); lantern(17.5, 4.95, 10.8, 1.2, 9)
     at('bucket', 14.9, MID, 15.6, 0.4); at('bucket', 19.9, MID, 15.2, 2); stand('sb_basket', 22.6, 18.9, 0.3, MID)
   }
 

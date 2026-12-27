@@ -16,12 +16,13 @@ const P = L.Player, G = L.Gun, { SPRINT, FIRE, ADS, RELOAD, SWAP } = L, GUNS = A
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), p = new Feet(Core.now(rules)), shot = (q: Feet) => q.heard.includes(L.E_SHOT)
 beforeEach(() => { p.fresh() })
 
-test('a slide cancelled in rhythm crosses a map a tenth faster than a held sprint, and mashing is slower than that', () => {
-  const { hold, chain } = crossing(p), more = (every: number, low: number) => chain(every, low) / hold - 1
-  for (const every of [80, 100, 130]) for (const low of [7, 12, 17]) expect(more(every, low)).toBeWithin(0.08, 0.125)
-  for (let every = 8; every < 66; every += 3) for (const low of [2, 6, 12]) if (low < every) expect(more(every, low)).toBeLessThan(0)
+test('slide, cancel, jump in rhythm crosses a map a twentieth faster than a held sprint, without the jump hardly, and mashing is slower than that', () => {
+  const { hold, chain } = crossing(p), more = (every: number, low: number, jump = 2) => chain(every, low, jump) / hold - 1
+  for (const every of [84, 100, 130]) for (const low of [7, 12, 17]) expect(more(every, low)).toBeWithin(0.035, 0.1)
+  for (const every of [84, 100]) expect(more(every, 12, -1)).toBeLessThan(more(every, 12) - 0.02)
+  for (let every = 8; every < 72; every += 3) for (const low of [2, 6, 12]) if (low < every) expect(more(every, low)).toBeLessThan(0)
   // A thumb that is a moment early now and then keeps its chain.
-  for (const every of [70, 72, 74]) expect(more(every, 12)).toBeWithin(0.05, 0.125)
+  for (const every of [76, 78, 80]) expect(more(every, 12)).toBeWithin(0.015, 0.1)
 })
 test('a slide is a way into a fight: the gun is ready when it is broken off, and the sights are up by the time it ends', () => {
   for (const id of GUNS) {
@@ -40,7 +41,7 @@ test('a shot at a leg counts where the page sees the leg', () => {
 })
 test('a shot asked for in a run comes as soon as the gun is up, however short the press', () => {
   for (const id of GUNS) {
-    const h = handling(p, id), out = Math.ceil(p.gun(id).f[G.out] * L.FLAT_OUT * 60)
+    const h = handling(p, id), out = Math.ceil(p.gun(id).f[G.out] * 60)
     expect(h['sprint to a shot, trigger tapped']).toBe(h['sprint to a shot, trigger held'])
     expect(h['sprint to a shot, trigger tapped']).toBeWithin(1, out + 2)
   }

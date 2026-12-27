@@ -21,7 +21,7 @@ export function rails(h: Half) {
   tunnel(h)
 
   // On the platform: a hut, goods, a bench. Nothing lets anybody look along all of it.
-  h.block('timber', -9, P, -7, -6.4, 3.7, -4.7).block('timber', 9, P, -3.5, 10.7, 2.25, -1.75).block('timber', 15, P, -6.8, 16.8, 2.3, -4.6).block('timber', -13.6, P, -7.9, -12, 2.25, -6)
+  h.block('timber', -9, P, -7, -6.4, 3.7, -4.7).block('timber', 9, P, -3.5, 10.7, 2.25, -1.75).block('timber', 15, P, -6.8, 16.8, 2.3, -4.6).block('timber', -13.6, P, -7.45, -12, 2.25, -5.55)
   // Hard cover for whoever holds the platform's hill: trunks by the train, a grit box by the wall. The bench lets bullets through.
   h.block('timber', -2.9, P, -4.5, -1.2, 2.25, -2.75).block('metal', 1.5, P, -9.3, 2.9, 2.3, -7.5)
   h.block('timber', 2.4, P, -5.9, 4.6, 1.95, -5.1).block('timber', -18.5, P, -5.1, -17.3, 3.4, -1.7).block('timber', 19.6, P, -9.5, 20.8, 3.4, -7.1)
