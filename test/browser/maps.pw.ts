@@ -14,11 +14,11 @@ async function play(page: Page, map: string, hour: string, quality: string) {
   await page.waitForFunction(() => { const { app } = window as unknown as Hall; return app.game?.ready && !app.load.up }, null, { polling: 300 }); await page.waitForTimeout(2000)
   return page.evaluate(() => (window as unknown as { programs(): Program[] }).programs())
 }
-/** What is wrong with each of them, on an empty page: the game would draw meanwhile. */
+/** What is wrong with each of them, on a page of its own: in the game's page `keep` has taken drawing away, and going somewhere else with it does not bring that back. */
 async function check(page: Page, list: Program[]) {
-  const out: string[] = []; await page.goto('/icon.svg'); await page.goto('about:blank')
-  for (let i = 0; i < list.length; i += 10) out.push(...await page.evaluate(build, list.slice(i, i + 10)))
-  return out
+  const out: string[] = [], clean = await page.context().newPage(); await page.close()
+  for (let i = 0; i < list.length; i += 10) out.push(...await clean.evaluate(build, list.slice(i, i + 10)))
+  await clean.close(); return out
 }
 const named = (p: Program) => /#define SHADER_NAME (\S+)/.exec(p.frag)?.[1] ?? p.frag.replace(/\s+/g, ' ').slice(-160)
 

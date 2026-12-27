@@ -16,6 +16,7 @@ export function keep() {
  *  Says for each what is wrong with it, or ''. Pictures and blocks are there but empty: this is about whether it compiles, not what it looks like. */
 export async function build(list: Program[]) {
   const said: string[] = []
+  if (!String(WebGL2RenderingContext.prototype.drawArraysInstanced).includes('[native code]')) throw new Error('This page does not really draw, so nothing would be found here')
   for (const { vert, frag } of list) {
     // One context for each: what one program breaks must not be blamed on the next.
     const gl = new OffscreenCanvas(4, 4).getContext('webgl2', { antialias: false }), wrong: string[] = []
