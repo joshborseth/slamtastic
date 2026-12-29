@@ -84,7 +84,8 @@ export function classes(app: App): Page {
     const { whole, cats } = rack(ed.now, open - RACK), at = slots().find(s => s.key === from)?.at, home = Math.max(0, cats.findIndex(c => c.things.some(t => t.key === at))); if (line < 0 || line >= cats.length) line = home
     const things = (whole ? cats.flatMap(c => c.things) : cats[line].things).map(instead), first = (i: number) => cats.slice(0, i).reduce((n, c) => n + c.things.length, 0), on = things.findIndex(t => t.key === at)
     const list = h('nav', { class: 'cats', label: 'Kinds' }); list.dataset.at = '0'; list.dataset.group = 'cats'
-    const turn = (i: number) => { if (whole) return strip.show(first(i)); line = i; draw(); mark(page.querySelector<HTMLElement>('.card.on')?.dataset.key ?? rack(ed.now, open - RACK).cats[i].things[0].key) }
+    // The class may have changed in another window since: then there are other kinds, or this rack is gone altogether.
+    const turn = (i: number) => { if (whole) return strip.show(first(i)); line = i; draw(); mark(page.querySelector<HTMLElement>('.card.on')?.dataset.key ?? (open < RACK ? from : rack(ed.now, open - RACK).cats[line].things[0].key)) }
     /** The kind one looks at stands on top, in large letters, and the others follow in turn. */
     const kinds = () => { const n = cats.length, held = list.contains(document.activeElement); list.replaceChildren(...cats.map((_, k) => { const i = (line + k) % n; return h('button', { type: 'button', key: `cat:${cats[i].key}`, class: k ? '' : 'on', onclick: () => turn(i) }, cats[i].name) })); if (held) (list.firstElementChild as HTMLElement).focus({ preventScroll: true }) }
     const strip = carousel(app, album, {
