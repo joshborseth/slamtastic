@@ -41,7 +41,8 @@ export class Typer {
     else if (b === 'b') { this.play('back'); this.close(); return }
     else if (b === 'r3') this.bare = !this.bare
     else { const what = same(b); if (what) this.does(what) }
-    if (this.to) this.draw()
+    // What was typed may have been all the page waited for, and the field is gone.
+    if (this.to?.isConnected) this.draw(); else this.close()
   }
   private does(what: Does) {
     if (what === 'space') this.type(' ')

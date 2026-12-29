@@ -5,7 +5,7 @@ import { file, turn } from '../file.ts'
 export const RATE = 48000
 /** What every match needs, wherever it is. */
 export const MATCH = ['moves', 'guns', 'hush', 'gear', 'game'] as const
-const ALWAYS: readonly string[] = ['menu', ...MATCH, 'voice', 'van', 'red', 'crew']
+const ALWAYS: readonly string[] = ['menu', ...MATCH, 'voice', 'van', 'red', 'crew', 'benny']
 /** One recording: how loud it is, how long, and for a loop how much of it runs on past both ends. `n` says which of its takes it is. */
 export type Take = { buffer: AudioBuffer; loud: number; secs: number; lead: number; n: number }
 /** Something long, in pieces of a few seconds. Each begins `lead` seconds before its time. `at` says when piece `i` begins. */

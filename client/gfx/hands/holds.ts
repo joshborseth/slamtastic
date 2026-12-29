@@ -82,6 +82,9 @@ export const HOLDS: Hold[] = [
   acts: { reload: [[0, 'reload', 0], [0.22, 'reload', 14], [0.67, 'reload', 41], [1, 'reload', 54]], empty: [[0, 'empty', 0], [0.17, 'empty', 14], [0.46, 'empty', 41], [0.63, 'empty', 61], [0.78, 'empty', 72], [1, 'empty', 88]], raise: [[0, 'empty', 52], [1, 'empty', 88]], check: [[0, 'empty', 48], [1, 'empty', 88]] } },
   { set: 'smg2', cup: 'carbine', rest: { at: [-0.012, -0.014, -0.012], turn: [0.1, 0.25, -0.42], arm: [0.15, 0.8, -0.75], thumb: [[-0.664, 0.191, -0.066], [0.079, -0.251, -0.01]], curl: [1.23, 1.68, 2.16] }, fit: { grip: [0, 0.015, -0.003] }, hip: [0.115, -0.152, -0.365], turn: [0.045, 0.11, -0.09], eye: 0.075, show: LIFT, kick: { back: 0.02, up: 0.032, side: 0.016, twist: 0.034, home: 0.072, push: 0.0024, calm: 0.062 },
   acts: { reload: [[0, 'reload', 0], [0.23, 'reload', 13], [0.68, 'reload', 32], [1, 'reload', 47]], empty: [[0, 'empty', 0], [0.17, 'empty', 13], [0.48, 'empty', 32], [0.68, 'empty', 49], [0.8, 'empty', 58], [1, 'empty', 73]], raise: [[0, 'empty', 38], [1, 'empty', 73]], check: [[0, 'raise', 0], [1, 'raise', 41]] } },
+  // Benny lies on the arm, and hands/perch.ts says where the hands are. The moves of the pistol run underneath and are not seen.
+  { set: 'pistol', hip: [0.175, -0.235, -0.32], turn: [0.04, 0.42, -0.03], eye: 0.52, show: [[-0.03, 0.03, -0.03], [0.02, 0.12, 0]], kick: { back: 0.05, up: 0.09, side: 0.02, twist: 0.05, home: 0.26, push: 0.008, calm: 0.3 },
+  acts: { reload: [[0, 'reload', 0], [1, 'reload', 0]], empty: [[0, 'reload', 0], [1, 'reload', 0]], raise: [[0, 'reload', 0], [1, 'reload', 0]], check: [[0, 'reload', 0], [1, 'reload', 0]] } },
 ]
 /** The left hand on a grip under the fore end: a fist round an upright one, or laid against an angled one. The same on every gun, for the grip is. */
 export const FISTS: Rest[] = [

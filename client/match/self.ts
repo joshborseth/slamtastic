@@ -9,7 +9,7 @@ import { BREAKER, clamp, ease, mix, V } from './util.ts'
 
 const P = L.Player, G = L.Gun, FLOATS = new Set(L.PlayerFloats)
 /** How each gun feels in the hand of somebody with a controller: strong, weak, milliseconds. By gun id. */
-const KICK = [[0.28, 0.38, 50], [0.16, 0.32, 38], [0.95, 0.45, 180], [0.55, 0.42, 90], [0.32, 0.48, 55], [1, 0.65, 200], [0.48, 0.55, 65], [0.24, 0.36, 45], [0.18, 0.33, 40]] as const
+const KICK = [[0.28, 0.38, 50], [0.16, 0.32, 38], [0.95, 0.45, 180], [0.55, 0.42, 90], [0.32, 0.48, 55], [1, 0.65, 200], [0.48, 0.55, 65], [0.24, 0.36, 45], [0.18, 0.33, 40], [0.85, 0.6, 150]] as const
 /** So many of our moves without an answer, beyond the usual, and we stand still: the server lets nobody go on longer than a quarter of a second without hearing from them, and would only put us back.
  *  A line that often wavers as much as that gets a little more, up to a limit. And after so many the server has given up on what it did not hear in time. */
 const SILENT = 20, WAVERS = 30, LOST = 21
@@ -112,6 +112,8 @@ export class Self {
         const [strong, weak, ms] = KICK[id] ?? KICK[0]; input.shake(strong, weak, ms); if (id === 2 || id === BREAKER) fx.shake = Math.max(fx.shake, 0.3 - aimed * 0.1)
         break
       }
+      // Benny: what he says is seen and heard at once.
+      case L.E_MEOW: { const big = !!u[o + 2]; fx.roar(at, big, hands.muzzle(new V(), this.g.view.camera, this.g.view.near), true); s.meow(at, big); input.shake(big ? 1 : 0.6, 0.7, big ? 320 : 140); if (big) fx.shake = Math.max(fx.shake, 0.5); this.g.benny.fired(big); break }
       case L.E_PELLET: this.g.rounds.fly(false, this.g.me, u[o + 2], v, hands.muzzle(new V(), this.g.view.camera, this.g.view.near), at, new V(f[o + 7], f[o + 8], f[o + 9]), false, true); break
       case L.E_HIT: this.g.hits.guess(this.seq, u[o + 2], v, at.x, at.y, at.z, f[o + 7]); break
       case L.E_JUMP: s.jump({ hush: this.silent }); eyes.hop(); break
@@ -123,7 +125,7 @@ export class Self {
         // A rifle put away before its bolt was worked comes back with the rest of that still to do.
         const rest = rules.own.f[P.fire_cd]; this.spent = rest > 0 ? this.stats[G.gap] - rest : 9; s.play('swap'); break
       }
-      case L.E_MELEE: input.shake(0.3, 0.3, 80); hints.did('melee'); break
+      case L.E_MELEE: input.shake(0.3, 0.3, 80); if (this.gun === L.BENNY) { const c = this.g.view.camera; fx.claws(c.position, c.getWorldDirection(new V()), hands.cuts % 2 ? 1 : -1); this.g.benny.clawed() } hints.did('melee'); break
       case L.E_TOSS: this.left = u[o + 2] ? 'pass' : 'toss'; s.play('toss'); break
       case L.E_THROW: this.threw = u[o + 2]; input.shake(0.15, 0.3, 70); hints.did(u[o + 2] === 6 ? 'tac' : 'nade'); break
       case L.E_STIM: hints.did('tac'); break

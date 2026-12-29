@@ -52,8 +52,8 @@ function needs(l: Load) {
 /** The class as somebody wishes it, with the wildcards that takes. It may cost more than there are points: `over` says how much, and `offers` what could go. */
 export function wish(l: Load, x: Partial<Load>): Load {
   const o = { ...l, ...x }
-  // The gun from the second place comes first: the two change places.
-  if (x.gun !== undefined && x.gun === l.second && l.second !== L.NO_GUN) { o.kit = l.kit2; o.second = l.gun; o.kit2 = l.gun === L.NO_GUN ? 0 : atMost(l.kit, roomFor(l).kit2) }
+  // The gun from the second place comes first: the two change places. Benny does not go second. He goes.
+  if (x.gun !== undefined && x.gun === l.second && l.second !== L.NO_GUN) { o.kit = l.kit2; o.second = l.gun === L.BENNY ? L.SIDEARM : l.gun; o.kit2 = l.gun === L.NO_GUN ? 0 : atMost(l.kit, roomFor(l).kit2) }
   return { ...o, wild: o.wild | needs(o) }
 }
 /** The perks after a press on one of them: off if it was on, else in, and where its place is full it takes the place of another. */

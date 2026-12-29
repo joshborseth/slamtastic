@@ -11,7 +11,7 @@ import { BREAKER, clamp, V } from './util.ts'
 /** From this close, in metres, a load of shot takes somebody off their feet. */
 const CLOSE = 9
 /** What a death looks like, by what the rules say about it. */
-const causeOf = (e: Happening): Cause => e.v === L.HOW_FRAG || e.v === L.HOW_SEMTEX || e.v === L.HOW_BOMB ? 'blast' : e.v === L.HOW_BLOW ? 'blade' : e.nx === 2 ? 'head' : e.v === BREAKER && e.nz < CLOSE ? 'shell' : 'shot'
+const causeOf = (e: Happening): Cause => e.v === L.HOW_FRAG || e.v === L.HOW_SEMTEX || e.v === L.HOW_BOMB || e.v === L.BENNY ? 'blast' : e.v === L.HOW_BLOW ? 'blade' : e.nx === 2 ? 'head' : e.v === BREAKER && e.nz < CLOSE ? 'shell' : 'shot'
 /** Sideways and up, metres a second. */
 const PUSH: Record<Cause, [number, number]> = { shot: [3, 1], head: [2.4, 0.4], blast: [5.5, 4.6], shell: [5.2, 1.5], blade: [1.6, 0] }
 const pushed = (cause: Cause, way: V) => { const [far, up] = PUSH[cause]; return way.setY(0).normalize().multiplyScalar(far).setY(up) }
@@ -56,9 +56,10 @@ export class News {
       case L.E_SLIDE: if (!mine) { s.slide(g.people.floor(at), { with: o?.at ?? at, foe, hush, who: e.a }); g.people.slid(at, o?.seen?.vx ?? 0, o?.seen?.vz ?? 0) } break
       case L.E_CANCEL: if (!mine) { s.cancel({ at, foe, hush, who: e.a, rested: e.v === 2 }); fx.land(at, g.rules.under(at), e.v === 2 ? 0.6 : 0.3) } break
       case L.E_RELOAD: if (!mine) { if (e.v) s.play('shell', { at, foe }); else reloading(s, e.b, at, foe, g.rules.arsenal.of(e.b, o?.seen?.kit)[L.Gun.reload], e.nx > 0) } break
-      case L.E_MELEE: if (!mine) s.play('knifeswing', { at, foe }); g.people.cry(e.a, 'effort', eyes); break
+      case L.E_MELEE: if (!mine) { if (o?.seen?.gun === L.BENNY) { s.play('cat_hiss', { at, foe }); fx.claws(at.clone().setY(at.y + 1.3), new V(-Math.sin(o.seen.yaw), 0, -Math.cos(o.seen.yaw)), 1) } else s.play('knifeswing', { at, foe }) } g.people.cry(e.a, 'effort', eyes); break
       case L.E_THROW: this.thrown[e.b] = foe; if (!mine) { s.play(e.v === L.T_SEMTEX ? 'arm' : 'pin', { at, foe }); s.play('throw', { at, foe }) } break
       case L.E_BOUNCE: if (g.things.own.has(e.a)) break; if (e.b === L.T_SEMTEX) s.play('stick', { at, foe: this.thrown[e.a] }); else s.bounce(g.people.floor(at), at, clamp(e.v / 9, 0.15, 1), this.thrown[e.a], e.a === 90, e.b === L.T_STUN || e.b === L.T_SMOKE); break
+      case L.E_MEOW: { this.burst.copy(at); if (mine) break; const big = !!e.b; fx.roar(at, big, o?.man.muzzle(new V())); s.meow(at, big, o?.at, foe); const d = at.distanceTo(g.view.camera.position); if (big && d < 7) s.daze((7 - d) / 12); if (d < 12) g.input.shake((1 - d / 12) * (big ? 1 : 0.4), 0.5, big ? 260 : 120); break }
       case L.E_BLAST: { this.burst.copy(at); g.smoke.push({ at: at.clone().setY(at.y + 1), wide: 2, till: g.time + 0.9 }); fx.explosion(at, 1, g.rules.under(at) || undefined); s.blast(at); const d = at.distanceTo(g.view.camera.position); if (d < 9) s.daze((9 - d) / 9); if (d < 14) g.input.shake(1 - d / 14, 0.6, 260); break }
       case L.E_POP: if (e.b === L.T_STUN) { fx.stun(at); s.pop(at) } else if (e.b === L.T_SMOKE) { fx.hiss(at); s.play('smokepop', { at }) } break
       case L.E_DAZE: if (e.b === eyes) { s.stun(e.v / 100); g.view.look.flash = Math.max(g.view.look.flash, 0.2 + e.v / 650); fx.shake = Math.max(fx.shake, 0.35); g.input.shake(0.8, 0.5, 220) } break

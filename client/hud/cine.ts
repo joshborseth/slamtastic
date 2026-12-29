@@ -64,13 +64,13 @@ export class Cine {
 
   /** Who it was and how, for the killcam. */
   private card(d: Deed): KillCard {
-    const g = this.g, who = g.who.find(w => w.seat === d.by), gun = d.how < L.GUNS, v = g.calls.duel(d.by)
+    const g = this.g, who = g.who.find(w => w.seat === d.by), gun = d.how <= L.BENNY, v = g.calls.duel(d.by)
     return { name: g.name(d.by), ours: who?.team === g.team, patch: who?.look.patch ?? 0, gun: gun ? d.how : -1, how: GUN_NAMES[d.how] ?? HOW[d.how] ?? '', hot: d.head ? 'Headshot' : '', more: d.far > 2 && gun ? [`${Math.round(d.far)} m`] : [], duel: `${v[0]} : ${v[1]}`, hp: Math.max(0, Math.ceil(d.hp ?? 0)), parts: gun && d.kit ? partNames(d.how, d.kit).join(', ') : '' }
   }
   private killer(d: Deed, play?: Play) {
     const g = this.g, who = g.who.find(w => w.seat === d.by), k = el('div', `killer ${who?.team === g.team ? 'ours' : 'theirs'}`), pic = el('div', 'pic'), txt = el('div', 'txt'), how = el('p'), n = g.table().find(r => r.seat === d.by), s = el('p', 'sum')
     pic.append(patch(who?.look.patch ?? 0, 192, ''))
-    if (d.kind === 'kill') { const pic = el('i', 'arm'); pic.style.setProperty('--gun', `var(--gun${d.how})`); if (d.how < L.GUNS) how.append(pic); how.append(el('b', '', GUN_NAMES[d.how] ?? HOW[d.how] ?? '')); if (d.head) how.append(el('span', 'hot', 'Headshot')); if (d.far > 2 && d.how < L.GUNS) how.append(el('span', '', `${Math.round(d.far)} m`)) }
+    if (d.kind === 'kill') { const pic = el('i', 'arm'); pic.style.setProperty('--gun', `var(--gun${d.how})`); if (d.how <= L.BENNY) how.append(pic); how.append(el('b', '', GUN_NAMES[d.how] ?? HOW[d.how] ?? '')); if (d.head) how.append(el('span', 'hot', 'Headshot')); if (d.far > 2 && d.how <= L.BENNY) how.append(el('span', '', `${Math.round(d.far)} m`)) }
     else how.append(el('b', '', d.kind === 'safe' ? 'Defused the bomb' : 'Goal'))
     if (play) { const { deeds } = play, kills = deeds.filter(x => x.kind === 'kill').length; s.append(el('b', '', `${kills} ${kills === 1 ? 'kill' : 'kills'}${kills < deeds.length ? ` and a ${DEEDS[deeds.find(x => x.kind !== 'kill')!.kind]}` : ''}`), el('span', '', `in ${Math.max(1, Math.round((deeds[deeds.length - 1].tick - deeds[0].tick) / 60))} s`)) }
     else if (d.kind === 'kill') s.append(el('span', '', 'took down'), el('b', '', g.name(d.to))); if (n && !play) s.append(el('span', '', `${n.kills} kills, ${n.deaths} deaths`))

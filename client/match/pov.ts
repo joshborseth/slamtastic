@@ -61,7 +61,7 @@ export class Pov {
     this.hands.update(dt, h, this.look, cam); this.noise.frame(dt, h); this.mags.frame(this.hands, h, t1.set(s.vx, s.vy, s.vz), dark)
     g.eyes.scoped = dark; g.eyes.lens(ads)
     // Until their gun is here there is nothing to hold.
-    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(s.kit, s)) g.people.lasers.own(o.seat, s.team)
+    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && d.gun === L.BENNY && this.shot > 0.15) g.fx.gather(ads, dt); if (g.view.handsOn && lit(s.kit, s)) g.people.lasers.own(o.seat, s.team)
   }
   /** A picture through somebody's eyes behind the loading screen, with the gun that is here already. */
   rehearse(o: Other) { const { guns } = this, d = o.man.doing, id = d.gun; this.guns = [[o.seen!.gun, o.seen!.kit]]; d.gun = 0; this.seat = o.seat; try { this.frame(1 / 60, o) } finally { d.gun = id; this.guns = guns } }
@@ -82,6 +82,7 @@ export class Pov {
         s.shot(e.b, { hush: quiet(o?.seen?.kit ?? 0) }); g.rounds.fly(true, e.a, e.b, e.v, from, at, new V(e.nx, e.ny, e.nz), false, true)
         break
       }
+      case L.E_MEOW: { const big = !!e.b; g.fx.roar(at, big, this.hands.muzzle(new V(), g.view.camera, g.view.near), true); s.meow(at, big); break }
       case L.E_PELLET: g.rounds.fly(false, e.a, e.b, e.v, this.hands.muzzle(new V(), g.view.camera, g.view.near), at, new V(e.nx, e.ny, e.nz), false, true); break
       case L.E_RELOAD: if (!e.v) this.dry = e.nx > 0; break
       case L.E_SWAP: s.play('swap'); break

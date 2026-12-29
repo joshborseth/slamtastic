@@ -1,9 +1,15 @@
 /** The class one works on. Every press is a wish: it is granted at once if there are points for it, and else waits until something has made room. */
 import type { App } from '../../app.ts'
 import { cost, type Class, type Classes, type Load } from '../../../shared/classes.ts'
+import * as L from '../../../shared/layout.ts'
 import { over, spare, type Piece, wish, without } from '../../../shared/pieces.ts'
 
 const FAR_BACK = 40
+/** Puts this camouflage on a gun, in every class that has it. */
+export function paint(app: App, gun: number, camo: number) {
+  const s = app.settings; s.camos[gun] = camo
+  if (gun === L.SIDEARM) s.look.sideCamo = camo; else if (gun === s.gun) s.look.gunCamo = camo
+}
 export class Editor {
   /** What there is no room for yet. */
   want: Load | null = null

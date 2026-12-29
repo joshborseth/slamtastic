@@ -1,4 +1,4 @@
-/** Small live pictures for the tiles in the locker: the thing itself, drawn in the light of the gun room and copied into a canvas of the page. */
+/** Small live pictures for the tiles in the locker and the class editor: the thing itself, drawn in the light of the gun room and copied into a canvas of the page. */
 import * as THREE from 'three'
 import { FILM } from '../gfx/film.ts'
 import { shared } from '../gfx/materials.ts'
@@ -9,8 +9,8 @@ import type { World } from '../gfx/world.ts'
 /** What is on one picture. `live` ones move, the others are drawn once. `once` is a thing that several pictures share: each is drawn as soon as it is made. `bright` turns the lamps up for dark things. `size` is for pictures that are kept, whatever canvas they were made for. `done` is told when it has been drawn, and `gone` gives back what it took. */
 export type Subject = { thing: THREE.Object3D; eye: THREE.Vector3; at: THREE.Vector3; fov: number; bright?: number; live?: boolean; once?: boolean; size?: [number, number]; done?: () => void; gone?: () => void }
 type Tile = { canvas: HTMLCanvasElement; make: () => Promise<Subject>; ink: CanvasRenderingContext2D; subject: Subject | null; due: boolean; drawn?: () => void }
-/** How many are drawn in one frame, and how big one may get. */
-const AT_ONCE = 3, MOST = 320
+/** How many are drawn in one frame, how big one may get, and the sheet they are drawn on, which is the most for those that say their own size. */
+const AT_ONCE = 3, MOST = 320, SHEET = [640, 400] as const
 /** Where the lamps stand as seen from the camera, in parts of its distance, then their strength and colour. */
 const LAMPS = [[-0.75, 0.7, 0.8, 5, 1, 0.93, 0.84], [0.8, 0.6, -0.8, 7, 0.6, 0.8, 1]]
 
@@ -35,11 +35,11 @@ export class Studio {
       if (this.tiles !== mine) { s?.gone?.(); return }
       if (!s) { t.due = false; continue }
       s.thing.visible = false; this.group.add(s.thing); t.subject = s
-      if (s.once) { await new Promise<void>(r => { t.drawn = r }); t.subject = null }
+      if (s.once) { await new Promise<void>(r => { t.drawn = r }); if (t.subject) { t.subject = null; if (s.gone) { this.group.remove(s.thing); s.gone() } } }
     }
   }
   close() {
-    for (const t of this.tiles) { t.subject?.gone?.(); t.drawn?.() }
+    for (const t of this.tiles) { t.subject?.gone?.(); t.subject = null; t.drawn?.() }
     this.tiles = []; this.group.clear(); this.view.scene.remove(this.group)
     this.paper?.dispose(); this.paper = null
     print.uniforms.uTex.value = print.uniforms.uFilm.value = null
@@ -56,7 +56,7 @@ export class Studio {
       if (!s || !(t.due || s.live)) continue
       const box = t.canvas.getBoundingClientRect(), frame = t.canvas.closest('.shelf')?.getBoundingClientRect()
       if (box.width < 4 || (!s.once && frame && (box.bottom < frame.top || box.top > frame.bottom))) continue
-      const sharp = Math.min(devicePixelRatio, 2), [w, h] = (s.size ?? [box.width * sharp, box.height * sharp]).map((n, i) => Math.min(MOST, i ? screen.height : screen.width, Math.round(n)))
+      const sharp = Math.min(devicePixelRatio, 2), [w, h] = (s.size ?? [box.width * sharp, box.height * sharp]).map((n, i) => Math.min(s.size ? SHEET[i] : MOST, i ? screen.height : screen.width, Math.round(n)))
       if (t.canvas.width !== w || t.canvas.height !== h) { t.canvas.width = w; t.canvas.height = h }
       this.shoot(s, w, h)
       t.ink.clearRect(0, 0, w, h); t.ink.drawImage(screen, 0, screen.height - h, w, h, 0, 0, w, h)
@@ -65,7 +65,7 @@ export class Studio {
   }
   private shoot(s: Subject, w: number, h: number) {
     const r = this.view.renderer, { cam, light } = this
-    const caps = probeTargets(r), paper = (this.paper ??= new THREE.WebGLRenderTarget(MOST, MOST, { ...(caps.half ? FULL : {}), samples: Math.min(4, caps.half ? Math.max(0, caps.msaaHalf) : caps.msaaByte) }))
+    const caps = probeTargets(r), paper = (this.paper ??= new THREE.WebGLRenderTarget(...SHEET, { ...(caps.half ? FULL : {}), samples: Math.min(4, caps.half ? Math.max(0, caps.msaaHalf) : caps.msaaByte) }))
     cam.position.copy(s.eye); cam.lookAt(s.at); cam.fov = s.fov; cam.aspect = w / h; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
     // Its own lamps, the same for every picture: a warm one over the shoulder, a cold one behind.
     const at = shared.flareAt.value, tint = shared.flareTint.value, was = [at.slice(), tint.slice(), shared.flares.value] as const, far = s.eye.distanceTo(s.at)
@@ -75,7 +75,7 @@ export class Studio {
     paper.viewport.set(0, 0, w, h); r.setRenderTarget(paper); r.setClearColor(0, 0); r.clear(); r.render(this.view.scene, cam)
     s.thing.visible = this.group.visible = false
     at.set(was[0]); tint.set(was[1]); shared.flares.value = was[2]
-    print.uniforms.uTex.value = paper.texture; print.uniforms.uCut.value.set(0, 0, w / MOST, h / MOST)
+    print.uniforms.uTex.value = paper.texture; print.uniforms.uCut.value.set(0, 0, w / SHEET[0], h / SHEET[1])
     r.setViewport(0, 0, w, h); this.painter.draw(print, null); r.setViewport(0, 0, r.domElement.width, r.domElement.height)
   }
 }

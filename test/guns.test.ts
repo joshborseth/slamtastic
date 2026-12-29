@@ -15,7 +15,7 @@ function model(name: string) {
 const guns = GUN_FILES.map((file, id) => ({ file, id, whole: model(file), far: model(`${file}_far`) }))
 
 test('every gun of the rules has a body of its own and a name', () => {
-  expect(GUN_FILES.length).toBe(L.GUNS); expect(GUN_NAMES.length).toBe(L.GUNS); expect(new Set(GUN_FILES).size).toBe(L.GUNS)
+  expect(GUN_FILES.length).toBe(L.GUNS); expect(GUN_NAMES.length).toBe(L.GUNS + 1); expect(GUN_NAMES[L.BENNY]).toBe('Benny'); expect(new Set(GUN_FILES).size).toBe(L.GUNS)
   for (const { file } of guns) for (const far of ['', '_far']) for (const sheet of ['base', 'nor', 'arm']) expect(existsSync(`${DIR}${file}${far}_${sheet}.webp`)).toBe(true)
 })
 test('hands, shells and shots find their places on every gun', () => {

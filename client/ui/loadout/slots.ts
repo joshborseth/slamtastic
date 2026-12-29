@@ -7,17 +7,16 @@ import { MAINS } from '../../../shared/modes.ts'
 import { over, pressed, wish, without, type Piece } from '../../../shared/pieces.ts'
 import { GUN_NAMES } from '../../gfx/guns.ts'
 import { GUN_LINES } from '../bars.ts'
-import type { Kind } from '../../gfx/things.ts'
 import type { iconArt } from '../icons.ts'
 
 export type IconKind = Parameters<typeof iconArt>[0]
-/** The pages of one class. */
+/** What a class is filled from. */
 export const SHELVES = ['Primary', 'Secondary', 'Perks', 'Equipment', 'Wildcards'] as const
+/** And after those the parts of either gun, which lie on the shelf of their gun but have a page of their own. */
+export const PARTS_1 = SHELVES.length, PARTS_2 = PARTS_1 + 1
 /** `pic` is an icon, `gun` a gun from the side, `shot` a picture of a part. `first` says whether it is about the first gun or the second one. */
 export type Thing = {
   key: string; kind: string; name: string; gives: string; takes?: string; pic?: [IconKind, number]; gun?: number; shot?: { gun: number; slot: number; part: number }
-  /** What to stand on the bench for it, and how many. */
-  item?: [Kind, number]
   /** In the class, or there is nothing in this place. */
   on: boolean; none?: boolean; off?: boolean
   /** Which of the two guns it changes, how that gun looks with it, and what that is held against: the part that is on now, by name, or the gun as issued. */
@@ -27,10 +26,11 @@ export type Thing = {
 export type Row = { title: string; key: string; things: Thing[]; /** The wildcard that gives this row one more. */ more?: Thing }
 
 const item = (list: readonly Item[], i: number) => list[i]
-const THROWN = ['frag', 'semtex'] as const, HELPS = ['stun', 'smoke', 'stim'] as const
 const wild = (l: Load, bit: number): Thing => { const i = Math.log2(bit), on = !!(l.wild & bit); return { key: `wild${i}`, kind: 'Wildcard', ...item(WILDCARDS, i), pic: ['wild', i], on, ask: on ? without(l, { kind: 'wild', i }) : { wild: l.wild | bit } } }
 const gunThing = (l: Load, first: boolean, g: number): Thing => {
   const on = (first ? l.gun : l.second) === g, kit = on ? (first ? l.kit : l.kit2) : tidyKit(g, first ? l.kit : l.kit2)
+  // He has no numbers: he does not hold with them.
+  if (g === L.BENNY) return { key: 'benny', kind: 'Wonder weapon', name: GUN_NAMES[g], gives: GUN_LINES[g], gun: g, on: true }
   return { key: `${first ? 'gun' : 'second'}${g}`, kind: first ? 'Primary' : 'Secondary', name: GUN_NAMES[g], gives: GUN_LINES[g], gun: g, on, off: bannedGun(g), arm: { gun: g, kit, was: kit, slot: -1 }, ask: first ? { gun: g, kit } : { second: g, kit2: kit } }
 }
 const partThing = (l: Load, first: boolean, slot: number, part: number): Thing => {
@@ -39,9 +39,9 @@ const partThing = (l: Load, first: boolean, slot: number, part: number): Thing =
 }
 const nothing = (key: string, kind: string, on: boolean, ask: Partial<Load>, name = 'None'): Thing => ({ key, kind, name, gives: 'Saves a point.', on, none: true, ask })
 const perkThing = (l: Load, i: number): Thing => ({ key: `perk${i}`, kind: `Perk ${Math.floor(i / 4) + 1}`, ...item(PERKS, i), pic: ['perk', i], on: !!((l.perks >> i) & 1), off: bannedPerk(i), ask: { perks: pressed(l, i) } })
-const lethal = (l: Load, i: number): Thing => (i ? { key: `lethal${i}`, kind: 'Lethal', ...item(LETHALS, i), pic: ['lethal', i], item: [THROWN[i - 1], 1], on: l.lethal === i, ask: { lethal: i, lethals: Math.max(1, l.lethals) } } : nothing('lethal0', 'Lethal', !l.lethal, { lethal: 0, lethals: 0 }))
-const tac = (l: Load, i: number): Thing => (i ? { key: `tac${i}`, kind: 'Tactical', ...item(TACTICALS, i), pic: ['tac', i], item: [HELPS[i - 1], 1], on: l.tac === i, ask: { tac: i, tacs: Math.max(1, l.tacs) } } : nothing('tac0', 'Tactical', !l.tac, { tac: 0, tacs: 0 }))
-const twice = (key: string, name: string, gives: string, on: boolean, ask: Partial<Load>, pic: [IconKind, number], kind: Kind): Thing => ({ key, kind: 'Upgrade', name, gives, on, ask, pic, item: [kind, 2] })
+const lethal = (l: Load, i: number): Thing => (i ? { key: `lethal${i}`, kind: 'Lethal', ...item(LETHALS, i), pic: ['lethal', i], on: l.lethal === i, ask: { lethal: i, lethals: Math.max(1, l.lethals) } } : nothing('lethal0', 'Lethal', !l.lethal, { lethal: 0, lethals: 0 }))
+const tac = (l: Load, i: number): Thing => (i ? { key: `tac${i}`, kind: 'Tactical', ...item(TACTICALS, i), pic: ['tac', i], on: l.tac === i, ask: { tac: i, tacs: Math.max(1, l.tacs) } } : nothing('tac0', 'Tactical', !l.tac, { tac: 0, tacs: 0 }))
+const twice = (key: string, name: string, gives: string, on: boolean, ask: Partial<Load>, pic: [IconKind, number]): Thing => ({ key, kind: 'Upgrade', name, gives, on, ask, pic })
 const parts = (l: Load, first: boolean): Row[] => { const g = first ? l.gun : l.second; return g === L.NO_GUN ? [] : SLOTS.flatMap((title, slot) => { const all = partsFor(g, slot); return all.length > 1 ? [{ title, key: `slot${slot}`, things: all.map(p => partThing(l, first, slot, p)) }] : [] }) }
 
 /** Everything that can go in, by the number of its page. */
@@ -53,10 +53,21 @@ export function shelf(l: Load, n: number): Row[] {
   }
   if (n === 2) return Array.from({ length: PLACES }, (_, p) => ({ title: `Perk ${p + 1}`, key: `perks${p}`, things: perksIn(p).map(i => perkThing(l, i)), more: wild(l, GREED << p) }))
   if (n === 3) return [
-    { title: 'Lethal', key: 'lethals', things: LETHALS.map((_, i) => lethal(l, i)), more: { ...twice('lethals', 'Two lethals', 'Needs the wildcard Danger Close.', l.lethals > 1, l.lethals > 1 ? { lethals: 1, wild: l.wild & ~DANGER } : { lethal: l.lethal || 1, lethals: 2 }, ['lethal', l.lethal || 1], THROWN[(l.lethal || 1) - 1]) } },
-    { title: 'Tactical', key: 'tacs', things: TACTICALS.map((_, i) => tac(l, i)), more: twice('tacs', 'Two tacticals', 'Costs one more point.', l.tacs > 1, l.tacs > 1 ? { tacs: 1 } : { tac: l.tac || 1, tacs: 2 }, ['tac', l.tac || 1], HELPS[(l.tac || 1) - 1]) },
+    { title: 'Lethal', key: 'lethals', things: LETHALS.map((_, i) => lethal(l, i)), more: { ...twice('lethals', 'Two lethals', 'Needs the wildcard Danger Close.', l.lethals > 1, l.lethals > 1 ? { lethals: 1, wild: l.wild & ~DANGER } : { lethal: l.lethal || 1, lethals: 2 }, ['lethal', l.lethal || 1]) } },
+    { title: 'Tactical', key: 'tacs', things: TACTICALS.map((_, i) => tac(l, i)), more: twice('tacs', 'Two tacticals', 'Costs one more point.', l.tacs > 1, l.tacs > 1 ? { tacs: 1 } : { tac: l.tac || 1, tacs: 2 }, ['tac', l.tac || 1]) },
   ]
   return [{ title: 'Wildcards', key: 'wilds', things: WILDCARDS.map((_, i) => wild(l, 1 << i)) }]
+}
+/** One line of a page: what lies side by side in it. */
+export type Cat = { key: string; name: string; things: Thing[] }
+const FAMILIES: readonly (readonly [string, readonly number[]])[] = [['Pistols', [L.SIDEARM]], ['Assault rifles', [0, 7]], ['Submachine guns', [1, 8]], ['Sniper rifles', [2, 3]], ['Shotguns', [5]], ['Light machine guns', [6]]]
+/** The pages, by the number of a slot's `page`. On a page that is `whole` all lines lie one after the other, and one goes from each into the next: there are only one or two guns of a kind. */
+export function rack(l: Load, page: number): { title: string; whole: boolean; cats: Cat[] } {
+  const line = (r: Row): Cat => ({ key: r.key, name: r.title, things: r.things })
+  if (page >= PARTS_1) return { title: `${SHELVES[page - PARTS_1]} attachments`, whole: false, cats: shelf(l, page - PARTS_1).slice(1).map(line) }
+  const rows = shelf(l, page), title = SHELVES[page]
+  if (page < 2) return { title, whole: true, cats: [...rows[0].things.filter(t => t.none).map((t): Cat => ({ key: t.key, name: 'No secondary', things: [t] })), ...FAMILIES.map(([name, of]): Cat => ({ key: name, name, things: rows[0].things.filter(t => t.gun !== undefined && of.includes(t.gun)) })).filter(c => c.things.length)] }
+  return { title, whole: false, cats: rows.map(r => ({ ...line(r), things: [...r.things, ...(page === 3 && r.more ? [r.more] : [])] })) }
 }
 /** One place on the board: what is in it, which page it opens and what is marked there. */
 export type Slot = { key: string; page: number; at: string; title: string; thing: Thing | null; /** What an empty one says. */ free?: string; /** The point it takes. */ piece?: Piece }
@@ -68,7 +79,7 @@ export function board(l: Load): Group[] {
       { key: first ? 'gun' : 'second', page, at: on ? `${first ? 'gun' : 'second'}${g}` : first ? 'gun0' : 'second99', title: first ? 'Primary' : 'Secondary', thing: on ? gunThing(l, first, g) : null, free: first ? 'No primary' : 'No secondary', piece: on ? { kind: first ? 'gun' : 'second', i: 0 } : undefined },
       ...SLOTS.map((title, slot): Slot => {
         const part = on ? partOf(kit, slot) : 0, fits = on && partsFor(g, slot).length > 1, key = `${first ? 'part' : 'other'}${slot}`
-        return { key, page, at: fits ? `${key}${part}` : first ? `gun${g}` : `second${g}`, title, thing: part ? partThing(l, first, slot, part) : null, free: fits ? 'Empty' : '', piece: part ? { kind: first ? 'part' : 'part2', i: slot } : undefined }
+        return { key, page: PARTS_1 + page, at: fits ? `${key}${part}` : first ? `gun${g}` : `second${g}`, title, thing: part ? partThing(l, first, slot, part) : null, free: fits ? 'Empty' : '', piece: part ? { kind: first ? 'part' : 'part2', i: slot } : undefined }
       }),
     ] }
   }

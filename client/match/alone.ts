@@ -1,5 +1,5 @@
 /** A match against nobody: the rules run in the page, step for step as on the server. While a drill goes on it keeps every move, so that the run can be played again. */
-import type { Load } from '../../shared/classes.ts'
+import { catless, type Load } from '../../shared/classes.ts'
 import type { Core } from '../../shared/core.ts'
 import * as L from '../../shared/layout.ts'
 import type { GameMap } from '../../shared/map.ts'
@@ -22,7 +22,9 @@ export class Alone implements Link {
   onSnapshot: (s: Snapshot, raw: ArrayBuffer) => void = () => {}
   onMark: (m: Extract<ToClient, { t: 'mark' }>) => void = () => {}
   private pings = new Pings()
-  constructor(core: Core, map: GameMap, public load: Load) { this.bench = new Bench(core, map, load) }
+  /** What is in the class, also while a drill leaves the cat out. */
+  private own: Load
+  constructor(core: Core, map: GameMap, public load: Load) { this.own = load; this.bench = new Bench(core, map, load) }
 
   commands(list: Command[]) {
     const { bench } = this
@@ -31,13 +33,15 @@ export class Alone implements Link {
     for (const [, d] of bench.news(seat => !seat)) this.onSnapshot(readSnapshot(d.buffer as ArrayBuffer), d.buffer as ArrayBuffer)
     return true
   }
-  arm(load: Load) { this.load = load; this.bench.arm(0, load) }
+  arm(load: Load) { this.load = this.own = load; this.bench.arm(0, load) }
   /** Everybody goes to their places, and the clock counts down. */
   begin(card: Card, seed: number) {
+    // Nobody sets a record with a cat.
+    if (this.load.gun === L.BENNY) this.bench.arm(0, (this.load = catless(this.load)))
     const { bench } = this, tape: Tape = { card: card.id, load: this.load, seed, tick: bench.now, moves: [] }, drill = card.make(bench, seed)
     bench.going = drill; this.run = { card, drill, tape }; return drill
   }
-  end() { this.run = null; this.bench.going = null; this.bench.clear() }
+  end() { this.run = null; this.bench.going = null; this.bench.clear(); if (this.load !== this.own) this.arm(this.own) }
   mark(yaw: number, pitch: number, danger: boolean, call = 0) {
     const hit = this.pings.take(performance.now(), danger, () => this.bench.castMark(0, yaw, pitch, danger))
     if (hit) this.onMark({ t: 'mark', by: 0, ...hit, call })

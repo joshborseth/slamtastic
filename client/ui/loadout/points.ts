@@ -2,12 +2,13 @@
 import { cost, POINTS, type Load } from '../../../shared/classes.ts'
 import * as L from '../../../shared/layout.ts'
 import { pieces, same, type Piece } from '../../../shared/pieces.ts'
+import { gunSide } from '../classcard.ts'
 import { icon } from '../icons.ts'
 import { h } from '../kit.ts'
 import type { IconKind } from './slots.ts'
 
 const art = (l: Load, p: Piece): [IconKind, number] => (p.kind === 'gun' ? ['gun', 0] : p.kind === 'second' ? ['gun', l.second === L.SIDEARM ? 1 : 0] : p.kind === 'part2' ? ['part', p.i] : p.kind === 'lethal' ? ['lethal', l.lethal] : p.kind === 'tac' ? ['tac', l.tac] : [p.kind, p.i])
-export const pieceIcon = (l: Load, p: Piece) => icon(...art(l, p))
+export const pieceIcon = (l: Load, p: Piece) => (p.kind === 'gun' && l.gun === L.BENNY ? gunSide(L.BENNY) : icon(...art(l, p)))
 export class Points {
   readonly root = h('div', { class: 'points' }); private ten = h('div', { class: 'ten' }); private said = h('b')
   constructor() { this.root.append(this.ten, this.said) }

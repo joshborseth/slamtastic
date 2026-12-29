@@ -28,6 +28,8 @@ const WAYS: readonly (readonly Stop[])[] = [
   way([[0.12, [-0.075, 0.02, -0.06], [1.18, 0.1, -1.25]], [0.28, [-0.07, 0.025, -0.06], [1.24, 0.05, -1.45]], [0.46, [-0.065, 0.03, -0.06], [1.24, 0.0, 1.0]], [0.64, [-0.06, 0.035, -0.06], [1.12, 0.05, 1.35]]]),
   // Stiletto: thrown from one side to the other.
   way([[0.1, [-0.06, 0.06, -0.01], [0.3, 0.95, -0.3]], [0.27, [-0.055, 0.066, -0.01], [0.36, 1.05, -0.42]], [0.36, [-0.02, 0.06, -0.01], [0.42, -0.62, 0.35]], [0.5, [-0.015, 0.065, -0.01], [0.48, -0.72, 0.45]], [0.58, [-0.045, 0.055, 0.0], [0.95, 0.0, -0.7]], [0.67, [-0.045, 0.06, 0.0], [0.9, 0.05, -0.8]]]),
+  // Benny: brought across in front of the face, where he looks back.
+  way([[0.14, [-0.1, 0.03, -0.09], [0.04, 0.95, 0.02]], [0.45, [-0.105, 0.036, -0.085], [0.06, 1.05, -0.02]], [0.7, [-0.1, 0.03, -0.09], [0.03, 0.98, 0.03]]], [-0.09, 0.03, -0.08], [0.03, 0.9, 0]),
 ]
 const pose = (stops: readonly Stop[], t: number): Pose => {
   let i = 1; while (i < stops.length - 1 && t > stops[i][0]) i++
@@ -35,7 +37,7 @@ const pose = (stops: readonly Stop[], t: number): Pose => {
   return [at(p, q), at(e, f)]
 }
 /** Seconds for a look at the gun, and for the knife, and how much longer or shorter it is for each gun. */
-const LOOK = 4.4, SPIN = 2.3, PACE = [1, 0.92, 1.12, 1.04, 0.88, 1, 1.12, 1, 0.9]
+const LOOK = 4.4, SPIN = 2.3, PACE = [1, 0.92, 1.12, 1.04, 0.88, 1, 1.12, 1, 0.9, 1.15]
 export class Inspect {
   /** What is looked at, and how far through we are, 0 to 1. */
   what: 'gun' | 'knife' | null = null; t = 0

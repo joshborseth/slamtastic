@@ -64,7 +64,7 @@ export class Book {
     const l = this.leg; if (l && foe) { l.kills[sim.player(by, 'team')]++; l.first ??= [by, of] }
     if (foe && this.fresh) { this.fresh = false; if (m) m.firsts++; if (dead) dead.falls++ }
     if (m) {
-      const g = how < L.GUNS ? this.line(m, how) : null
+      const g = how < L.GUNS || how === L.BENNY ? this.line(m, how) : null
       if (g) g[1]++; if (head) { m.heads++; if (g) g[4]++ }
       m.streak = Math.max(m.streak, run); m.row = now - m.last <= CHAIN ? m.row + 1 : 1; m.last = now; m.multi = Math.max(m.multi, m.row)
       if (this.debts.paid(by, of, now)) m.trades++

@@ -93,6 +93,7 @@ export class Things {
     const [a, b, k, late] = around(snaps, tick), over = now ? Math.min(late, 6) * TICK : 0, seen = new Set<number>(); this.g.fx.thin = this.bare ? 0.3 : 1
     for (const n of b.nades) {
       if (n.kind === L.T_CLOUD) { this.g.fx.smoke(n.k, at.set(n.x, n.y, n.z), n.left); this.hiss(n.k, at, n.left); continue }
+      if (n.kind === L.T_FIRE) { this.g.fx.embers(at.set(n.x, n.y, n.z), n.left, dt); continue }
       // What has burst is told at once, before the picture gets there.
       if (now && (this.own.has(n.k) || !s.nades.some(x => x.k === n.k))) continue
       const o = a.nades.find(x => x.k === n.k), p = o && Math.abs(o.x - n.x) + Math.abs(o.z - n.z) < 3 ? o : n; seen.add(n.k); at.set(mix(p.x, n.x, k) + n.vx * over, mix(p.y, n.y, k) + n.vy * over, mix(p.z, n.z, k) + n.vz * over)

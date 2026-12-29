@@ -97,7 +97,9 @@ export function steer(root: HTMLElement, b: PadButton): boolean {
   for (const e of all) {
     if (e === now) continue
     const q = box(e), x = (q.left + q.right) / 2, y = (q.top + q.bottom) / 2, gap = b === 'left' ? r.left - q.right : b === 'right' ? q.left - r.right : b === 'up' ? r.top - q.bottom : q.top - r.bottom
-    if (gap < -Math.min(r.height, r.width) * 0.4 - 4 || (b === 'left' ? x >= cx - 2 : b === 'right' ? x <= cx + 2 : b === 'up' ? y >= cy - 2 : y <= cy + 2)) continue
+    // What stands on something larger that can be pressed too: up and to the left one is back on that.
+    const on = q.left <= r.left && q.right >= r.right && q.top <= r.top && q.bottom >= r.bottom && (b === 'up' || b === 'left')
+    if ((!on && gap < -Math.min(r.height, r.width) * 0.4 - 4) || (b === 'left' ? x >= cx - 2 : b === 'right' ? x <= cx + 2 : b === 'up' ? y >= cy - 2 : y <= cy + 2)) continue
     const over = side ? Math.max(0, Math.max(q.top - r.bottom, r.top - q.bottom)) : Math.max(0, Math.max(q.left - r.right, r.left - q.right))
     if (side && over > q.height && e.closest(UNDER)) continue
     const off = side ? Math.abs(y - cy) : Math.abs(x - cx), s = Math.max(0, gap) + over * 3 + off * (over ? 0.35 : 0.1) + (e.closest('[data-group]') === home ? 0 : 24)

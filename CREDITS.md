@@ -156,6 +156,21 @@ Changed by us: cut, pitched and mixed with other recordings.
 - [Male grunts and yells](https://opengameart.org/content/male-gruntyelling-sounds) by HaelDB
 - [Female hurt grunts and groans](https://opengameart.org/content/female-hurt-grunts-groans) by Pixel Level Beginner
 
+### Cats
+
+Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changed by us: cut, filtered and pitched.
+
+- [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) by Kerzoven
+- [Cat hissing](https://commons.wikimedia.org/wiki/File:Cat_hissing_-_Zabuhailo.wav) by Zabuhailo
+
+### Angry cats
+
+Licence: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Changed by us: cut, pitched, distorted and mixed with other sounds.
+
+- [Cat SFX](https://opengameart.org/content/cat-sfx) by SteveSmith
+
 ### Strings, brass, bars and drums
 
 Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

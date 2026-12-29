@@ -101,6 +101,6 @@ export class Director {
     if (c) replay.ahead(c); if (d) this.dress(...(p ? p.deeds : [d]))
   }
   /** Their hands, with the gun it was done with: what they hold by now may be another one. */
-  private dress(...deeds: Deed[]) { const o = this.g.people.get(deeds[0].by); if (o) this.g.pov.dress(o, deeds.filter(d => d.how < L.GUNS).map(d => [d.how, d.kit ?? 0])) }
+  private dress(...deeds: Deed[]) { const o = this.g.people.get(deeds[0].by); if (o) this.g.pov.dress(o, deeds.filter(d => d.how <= L.BENNY).map(d => [d.how, d.kit ?? 0])) }
   dispose() { this.cut(null); LIGHT.value = 1 }
 }

@@ -74,7 +74,7 @@ export const settings = load()
 /** The colours of our side and of theirs, as the player chose them: `sides()[0]` is ours. `onSettings` says when they may have changed, until what it answers is called. */
 export const sides = (): readonly [ours: string, theirs: string] => [(FRIENDS[settings.friend] ?? FRIENDS[0])[1], (ENEMIES[settings.enemy] ?? ENEMIES[0])[1]]
 /** Takes these classes, and the gun of the one in hand with its camouflage. */
-export function hold(c: Classes) { Object.assign(settings, held(c)); settings.look.gunCamo = settings.camos[settings.gun]; settings.look.sideCamo = settings.camos[4] }
+export function hold(c: Classes) { Object.assign(settings, held(c)); settings.look.gunCamo = settings.camos[settings.gun] ?? 0; settings.look.sideCamo = settings.camos[4] }
 /** What is on our own gun of this kind: the class in hand says it, else the first class that has one. */
 export const kitFor = (gun: number) => (gun === settings.gun ? settings.kit : settings.classes.list.find(c => c.gun === gun)?.kit ?? 0)
 const ears = new Set<() => void>()

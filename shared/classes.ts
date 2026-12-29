@@ -16,7 +16,7 @@ export type Classes = { at: number; list: Class[] }
 export const POINTS = 10, MOST_WILD = 3
 /** How many letters a name may have. */
 export const CLASS_NAME = 14
-const TRADES: Record<number, string> = { 0: 'Anchor', 1: 'Entry', 2: 'Sniper', 3: 'Marksman', [L.SIDEARM]: 'Pistol', 5: 'Breacher', 6: 'Gunner', 7: 'Flex', 8: 'Slayer' }
+const TRADES: Record<number, string> = { 0: 'Anchor', 1: 'Entry', 2: 'Sniper', 3: 'Marksman', [L.SIDEARM]: 'Pistol', 5: 'Breacher', 6: 'Gunner', 7: 'Flex', 8: 'Slayer', [L.BENNY]: 'Cat person' }
 /** The gun in the hands when a life begins, and what is on it. */
 export const inHand = (l: Load) => (l.gun === L.NO_GUN ? { gun: l.second, kit: l.kit2 } : { gun: l.gun, kit: l.kit })
 export const className = (c: Class) => c.name || TRADES[inHand(c).gun]
@@ -52,9 +52,11 @@ function lighter(l: Load): Load {
   return { ...l, kit: atMost(l.kit, partsOn(l.kit) - 1) }
 }
 const whole = (x: unknown, below: number, or = 0) => (Number.isInteger(x) && (x as number) >= 0 && (x as number) < below ? (x as number) : or)
-/** Whatever somebody sent, as a class that keeps to the rules. */
+/** The same class for wherever cats are not allowed: with a plain rifle in his place. */
+export const catless = <T extends Load>(l: T): T => (l.gun === L.BENNY ? { ...l, gun: MAINS.find(g => g !== l.second)!, kit: 0 } : l)
+/** Whatever somebody sent, as a class that keeps to the rules. Benny can only be the first gun, and nothing can be put on him. */
 export function tidyLoad(x: unknown): Load {
-  const o = (x && typeof x === 'object' ? x : {}) as Record<keyof Load, unknown>, gun = MAINS.includes(o.gun as number) || o.gun === L.NO_GUN ? (o.gun as number) : MAINS[0]
+  const o = (x && typeof x === 'object' ? x : {}) as Record<keyof Load, unknown>, gun = MAINS.includes(o.gun as number) || o.gun === L.NO_GUN || o.gun === L.BENNY ? (o.gun as number) : MAINS[0]
   let l = within({
     gun, kit: whole(o.kit, 65536), second: o.second === L.SIDEARM || MAINS.includes(o.second as number) ? (o.second as number) : L.NO_GUN, kit2: whole(o.kit2, 65536), perks: whole(o.perks, 1 << PERKS.length),
     lethal: whole(o.lethal, LETHALS.length), lethals: whole(o.lethals, 3), tac: whole(o.tac, TACTICALS.length), tacs: whole(o.tacs, 3), wild: whole(o.wild, 1 << WILDCARDS.length),

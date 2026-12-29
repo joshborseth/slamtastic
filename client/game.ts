@@ -29,6 +29,7 @@ import type { Link } from './link.ts'
 import { drawArms } from './hud/arms.ts'
 import { Cine } from './hud/cine.ts'
 import { callOf } from './hud/wheel.ts'
+import { Company } from './match/benny.ts'
 import { Calls } from './match/calls.ts'
 import { Clock } from './match/clock.ts'
 import { Cold } from './match/cold.ts'
@@ -62,7 +63,7 @@ export class Game {
   /** A pause: nobody moves. */
   still = false
   readonly rules: Rules; readonly cast; readonly fx: Effects; readonly group = new THREE.Group()
-  readonly self: Self; readonly people: People; readonly eyes: Eyes; readonly news: News; readonly calls: Calls; readonly hits = new Hits(this); readonly rounds = new Rounds(this); readonly things: Things; readonly screen: Screen
+  readonly self: Self; readonly people: People; readonly eyes: Eyes; readonly news: News; readonly calls: Calls; readonly hits = new Hits(this); readonly rounds = new Rounds(this); readonly benny = new Company(this); readonly things: Things; readonly screen: Screen
   readonly tape = new Tape(); readonly pov: Pov; readonly replay: Replay; readonly director: Director; readonly cine: Cine
   /** Where it freezes. */
   private readonly cold: Cold | null
@@ -178,7 +179,7 @@ export class Game {
     this.hits.settle(s); this.things.own.heard(s); let blast = false
     for (const e of s.events) {
       const by = e.kind === L.E_KILL ? s.seen.find(x => x.seat === e.a) : undefined
-      this.tape.note(e, s.tick, seat => this.side(seat), by); this.calls.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
+      this.tape.note(e, s.tick, seat => this.side(seat), by); this.calls.heard(e); this.benny.heard(e); blast = e.kind === L.E_BLAST || e.kind === L.E_BOOM || blast && (e.kind === L.E_HIT || e.kind === L.E_KILL)
       if ((blast || this.near(e)) && this.ready && !this.director.on && !document.hidden) this.news.shown(e, this.me); else this.late.push({ tick: s.tick, e })
     }
   }
@@ -205,7 +206,7 @@ export class Game {
     if (pm && self.alive && !this.over && !this.director.on) this.link.mark(Math.fround(input.yaw + self.P(P.kick_y)), Math.fround(input.pitch + self.P(P.kick_p)), pm === 2, this.calls.meant())
     const way = input.called(), call = way ? callOf(way.x, way.y) : 0
     if (call && self.alive && !this.over && !this.director.on) this.link.mark(Math.fround(input.yaw + self.P(P.kick_y)), Math.fround(input.pitch + self.P(P.kick_p)), false, call)
-    this.trainer?.frame(dt)
+    this.trainer?.frame(dt); this.benny.frame()
     if (this.director.frame(dt)) { if (this.replay.on) this.miss(); this.eyes.dead?.leave(); this.eyes.rest(dt) }
     else {
       this.eyes.dead?.pick()

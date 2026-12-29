@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs'
 import { Player } from '../client/sound/long.ts'
 import { GUN_SOUND } from '../client/sound/mix.ts'
 import { Bank, type Take } from '../client/sound/pack.ts'
-import { GUNS } from '../shared/layout.ts'
+import { BENNY, GUNS } from '../shared/layout.ts'
 
 type Row = [number, number, number, number, number?]
 type Cut = { loud: number; secs: number; pieces: [number, number][] }
@@ -30,8 +30,13 @@ test('every pack is there twice, with the same sounds in it', async () => {
 })
 
 test('every gun is heard in the hand, near by, from afar and through a suppressor', async () => {
-  const guns = (await open('guns.pack')).index, hush = (await open('hush.pack')).index; expect(GUN_SOUND.length).toBe(GUNS)
-  expect(GUN_SOUND.flatMap(n => [n, `${n}_near`, `${n}_far`].filter(k => !guns[k]).concat(hush[`${n}_hush`] ? [] : `${n}_hush`))).toEqual([])
+  const guns = (await open('guns.pack')).index, hush = (await open('hush.pack')).index; expect(GUN_SOUND.length).toBe(GUNS + 1)
+  expect(GUN_SOUND.slice(0, GUNS).flatMap(n => [n, `${n}_near`, `${n}_far`].filter(k => !guns[k]).concat(hush[`${n}_hush`] ? [] : `${n}_hush`))).toEqual([])
+})
+
+test('Benny has a voice for everything he does', async () => {
+  const has = (await open('benny.pack')).index; expect(GUN_SOUND[BENNY]).toBe('benny')
+  for (const n of ['benny', 'benny_near', 'benny_far', 'cat_meow', 'cat_mrrp', 'cat_purr', 'cat_hiss', 'cat_charge', 'cat_zap', 'cat_roar']) expect([n, !!has[n]]).toEqual([n, true])
 })
 
 const was = { fetch: globalThis.fetch, Off: globalThis.OfflineAudioContext }
