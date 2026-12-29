@@ -560,7 +560,7 @@ export class App {
   private get lined() { return this.screen !== 'settings' && !!this.ui.querySelector('.sections') }
   /** Q and E do one or the other: with a mouse in hand both are a click away. */
   private turnTab(d: number) {
-    const t = this.ui.querySelector<HTMLElement>('.tabs'); if (!t) return this.turnPage(d)
+    const t = this.ui.querySelector<HTMLElement>('.tabs,.cats'); if (!t) return this.turnPage(d)
     const n = t.children.length; (t.children[(+(t.dataset.at ?? 0) + d + n) % n] as HTMLElement).click()
   }
   private turnPage(d: number) { const at = SECTIONS.findIndex(([p]) => p === this.screen), n = SECTIONS.length; if (at >= 0 && !this.inMatch) this.go(SECTIONS[(at + d + n) % n][0]) }

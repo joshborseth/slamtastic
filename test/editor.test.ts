@@ -1,8 +1,8 @@
 /** The class editor without its page: every press is granted, or waits until something makes room, and everything can be undone. */
 import { expect, test } from 'bun:test'
 import type { App } from '../client/app.ts'
-import { Editor } from '../client/ui/loadout/editor.ts'
-import { board, price, shelf, SHELVES } from '../client/ui/loadout/slots.ts'
+import { Editor, paint } from '../client/ui/loadout/editor.ts'
+import { board, price, rack, shelf, SHELVES } from '../client/ui/loadout/slots.ts'
 import { cost, MOST_WILD, POINTS, READY, tidyLoad, type Classes, type Load } from '../shared/classes.ts'
 import { fromCode, codeOf } from '../shared/code.ts'
 import { many } from '../shared/gear.ts'
@@ -48,8 +48,12 @@ test('a wish that is dropped leaves no trace', () => {
   ed.ask({ wild: 1 }); expect(ed.want).not.toBe(null); ed.drop(); expect(ed.want).toBe(null); expect(JSON.stringify(ed.all)).toBe(was); expect(ed.undoable).toBe(false)
 })
 
-test('on the bench stands what the marked tile names, and two of them beside "Two of them"', () => {
-  const two = { ...bare(READY[0]), lethal: 2, tac: 3 }, rows = shelf(two, SHELVES.indexOf('Equipment'))
-  for (const t of rows.flatMap(r => r.things)) expect([t.name, t.item]).toEqual([t.name, t.none ? undefined : [t.name.toLowerCase() as never, 1]])
-  expect(rows.map(r => r.more?.item)).toEqual([['semtex', 2], ['stim', 2]])
+test('every place on the board opens a page that has what is in it, or what could be', () => {
+  for (const c of READY) for (const s of board(bare(c)).flatMap(g => g.slots).filter(s => s.thing || s.free)) { const r = rack(bare(c), s.page); expect([s.key, r.cats.flatMap(c => c.things).filter(t => t.key === s.at).length]).toEqual([s.key, 1]); expect(r.title.length).toBeGreaterThan(0) }
+})
+test('a page of guns has each gun once, and those without a family are not left out', () => {
+  for (const page of [0, 1]) { const l = bare(READY[0]), have = rack(l, page).cats.flatMap(c => c.things.map(t => t.key)); expect([...have].sort()).toEqual(shelf(l, page)[0].things.map(t => t.key).sort()) }
+})
+test('a camo goes on the gun it was chosen for and on no other', () => {
+  const settings = { camos: [0, 0, 0, 0] }, app = { settings, changed() {} }; paint(app as unknown as App, 2, 6); expect(settings.camos).toEqual([0, 0, 6, 0])
 })

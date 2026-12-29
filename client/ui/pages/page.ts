@@ -49,6 +49,10 @@ function chip(app: App) {
 export function top(app: App, title: string, sub = '', ...end: (Node | null | false)[]) {
   const main = !app.inMatch && SECTIONS.some(([p]) => p === app.at), line = sub && h('p', {}, sub)
   if (main) return h('header', { class: 'cap' }, h('button', { type: 'button', class: 'home-mark', key: 'mark', tabIndex: -1, label: 'Slamtastic', onclick: () => app.go('home') }, wordmark()), sections(app), h('div', { class: 'aside' }, line, ...end, cog(app), chip(app)))
+  return titled(app, title, line || null, ...end)
+}
+/** The way back and a title, for a page behind another one. */
+export function titled(app: App, title: string, line: Node | null = null, ...end: (Node | null | false)[]) {
   const back = h('button', { class: 'back', type: 'button', label: 'Back', key: 'back', onclick: () => app.back() }); back.innerHTML = ARROW
   return h('header', { class: 'cap titled' }, back, h('h2', {}, title), line, end.length > 0 && h('div', { class: 'aside' }, ...end))
 }
