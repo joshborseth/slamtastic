@@ -1,7 +1,7 @@
 /** The picture: draws the world, then the hands on top, then what light does in air and in corners, movement, glow, film, and what being hurt does to the eyes. */
 import * as THREE from 'three'
 import { AIRY, deep, eyes } from './air.ts'
-import { upright } from './angle.ts'
+import { sighted, upright } from './angle.ts'
 import { DEFAULT_FIT, renderDimensions } from './auto.ts'
 import { breath } from './breath.ts'
 import { compose, Lens, glassReady } from './lens.ts'
@@ -38,7 +38,9 @@ export class View {
   readonly near = new THREE.PerspectiveCamera(56, 1, 0.01, 12)
   /** What the eyes feel, each from 0 to 1. `dying` is being close to it, `gone` is being dead, `dazed` a stun, `slow` is slow motion, `cine` a filmed moment, `aim` looking down the sights,
    *  `water` having the head under it, `drops` rain on the lens. `focus` is how many metres away things are sharp when the rest should be soft, 0 is everything. */
-  readonly look = { hurt: 0, dying: 0, flash: 0, exposure: 1, dark: 0, blur: 0, gone: 0, dazed: 0, slow: 0, cine: 0, aim: 0, water: 0, drops: 0, focus: 0 }
+  readonly look = { hurt: 0, dying: 0, flash: 0, exposure: 1, dark: 0, blur: 0, gone: 0, dazed: 0, slow: 0, cine: 0, aim: 0, water: 0, drops: 0, focus: 0, /** The menus in black and white: how much of its colour the room has lost, and how much whoever stands in it, how far away the room begins, and how plain the word on it is. */ grey: 0, bare: 0, room: 5, word: 0 }
+  /** The word behind the soldier, and where it stands on the picture: its middle, and how wide and high it is. */
+  written(what: THREE.Texture | null, x = 0.5, y = 0.5, w = 1, h = 1) { const u = this.lens.print.uniforms; u.uWord.value = what; u.uWordAt.value.set(x, y, w, h) }
   /** Set for one frame when the camera jumps to another place, so nothing smears from there to here. */
   cut = false
   /** Draws a small picture of how far heat and shock push the picture aside, red across and green up, as parts of its size. */
@@ -129,7 +131,7 @@ export class View {
   }
   /** A field of view across the screen, as players set it, for a 16:9 screen. */
   setFov(across: number, zoom = 1) {
-    const up = upright(across, zoom)
+    const up = upright(across, zoom); sighted(up)
     if (Math.abs(this.camera.fov - up) > 0.01) { this.camera.fov = up; this.camera.updateProjectionMatrix() }
   }
   /** Tells the picture where it is: its air, light, weather and colours. Null while there is no place. */
@@ -251,6 +253,7 @@ export class View {
     const u = this.lens.print.uniforms, k = this.look, cam = this.camera
     u.uExposure.value = k.exposure; u.uHurt.value = k.hurt; u.uNearDeath.value = k.dying; u.uFlash.value = settings.dimFlashes ? Math.min(0.05, k.flash * 0.2) : k.flash; u.uDark.value = k.dark; u.uBlur.value = k.blur
     u.uWarp.value = this.warp; u.uWarps.value = this.warp ? 1 : 0; u.uCine.value = k.cine; u.uGone.value = k.gone; u.uDazed.value = k.dazed; u.uSlow.value = k.slow; u.uWater.value = k.water; u.uDrops.value = Math.max(k.drops, this.place?.falls.drops ?? 0); u.uAspect.value = cam.aspect; u.uFocus.value.copy(this.focus)
+    u.uGrey.value.set(k.grey, k.bare, k.word, 0); u.uSplit.value.set(k.room, k.room * 1.25)
     if (!this.place) { u.uSunAt.value.set(0, 0, 0); return }
     const dir = this.sunAt.set(...this.place.map.sun).normalize(), ahead = -dir.dot(this.back.setFromMatrixColumn(cam.matrixWorld, 2))
     dir.multiplyScalar(500).add(cam.position).project(cam)

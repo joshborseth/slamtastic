@@ -53,7 +53,7 @@ export class Pov {
     this.tap = d.work ? this.tap - dt : 0; if (d.work && this.tap <= 0) { this.tap = 0.2 + Math.random() * 0.2; g.sound.play('key') }
     this.held = s.cook ? Math.max(0, this.held) + dt : -1
     this.climb = s.climb ? Math.max(0, this.climb) + dt / 0.4 : -1
-    const h: HandsState = { gun: d.gun, kit: s.kit, ads, sprint: d.sprint + this.flat * (L.FLAT_OUT - 1), flat: s.flat ? 1 : 0, stun: this.daze, bob: settings.bob, speed, ground: d.ground, slide: d.slide, carry: d.carry, work: this.work, reload: d.reload, empty: this.dry, melee: d.melee, nade: d.nade, item: s.tac ? (s.stim ? 'stim' : s.other ? 'smoke' : 'stun') : s.other ? 'semtex' : 'frag', cook: this.held, swap: d.swap, shot: this.shot, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, ahead: d.forward, beat: this.beat, mantle: Math.min(1, this.climb), team: s.team, cut, readout: shown }
+    const h: HandsState = { gun: d.gun, kit: s.kit, ads, sprint: d.sprint, flat: 0, stun: this.daze, bob: settings.bob, speed, ground: d.ground, slide: d.slide, carry: d.carry, work: this.work, reload: d.reload, empty: this.dry, melee: d.melee, nade: d.nade, item: s.tac ? (s.stim ? 'stim' : s.other ? 'smoke' : 'stun') : s.other ? 'semtex' : 'frag', cook: this.held, swap: d.swap, shot: this.shot, turnX, turnY, low: d.h < 1.5 ? 1 : 0, up: s.vy, side: d.side, ahead: d.forward, beat: this.beat, mantle: Math.min(1, this.climb), team: s.team, cut, readout: shown }
     this.hands.legs(o.man.worn)
     // What is on their second gun shows when they take it.
     if (s.alive && !this.guns.some(p => p[0] === s.gun && p[1] === s.kit)) this.dress(o, this.guns.filter(p => p[0] !== L.SIDEARM).slice(0, 2))
@@ -61,7 +61,7 @@ export class Pov {
     this.hands.update(dt, h, this.look, cam); this.noise.frame(dt, h); this.mags.frame(this.hands, h, t1.set(s.vx, s.vy, s.vz), dark)
     g.eyes.scoped = dark; g.eyes.lens(ads)
     // Until their gun is here there is nothing to hold.
-    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(s.kit, s)) g.people.lasers.own(o.seat, s.team)
+    g.view.handsOn = this.hands.root.visible = s.alive && !dark && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && d.gun === L.BENNY && this.shot > 0.15) g.fx.gather(ads, dt); if (g.view.handsOn && lit(s.kit, s)) g.people.lasers.own(o.seat, s.team)
   }
   /** A picture through somebody's eyes behind the loading screen, with the gun that is here already. */
   rehearse(o: Other) { const { guns } = this, d = o.man.doing, id = d.gun; this.guns = [[o.seen!.gun, o.seen!.kit]]; d.gun = 0; this.seat = o.seat; try { this.frame(1 / 60, o) } finally { d.gun = id; this.guns = guns } }
@@ -82,6 +82,7 @@ export class Pov {
         s.shot(e.b, { hush: quiet(o?.seen?.kit ?? 0) }); g.rounds.fly(true, e.a, e.b, e.v, from, at, new V(e.nx, e.ny, e.nz), false, true)
         break
       }
+      case L.E_MEOW: { const big = !!e.b; g.fx.roar(at, big, this.hands.muzzle(new V(), g.view.camera, g.view.near), true); s.meow(at, big); break }
       case L.E_PELLET: g.rounds.fly(false, e.a, e.b, e.v, this.hands.muzzle(new V(), g.view.camera, g.view.near), at, new V(e.nx, e.ny, e.nz), false, true); break
       case L.E_RELOAD: if (!e.v) this.dry = e.nx > 0; break
       case L.E_SWAP: s.play('swap'); break
@@ -89,7 +90,7 @@ export class Pov {
       case L.E_JUMP: s.jump({ hush: o?.seen?.hush }); this.hands.hop(); this.feel.hop(); break
       case L.E_LAND: s.land(g.people.floor(at), { hard: e.v / 110, hush: o?.seen?.hush }); this.hands.landed(e.v / 10); this.feel.landed(e.v / 10); break
       case L.E_SLIDE: s.slide(g.people.floor(at), { hush: o?.seen?.hush }); this.hands.slid(settings.bob); this.feel.slid(o?.man.doing.side ?? 0); g.people.slid(at, o?.seen?.vx ?? 0, o?.seen?.vz ?? 0); break
-      case L.E_CANCEL: s.cancel({ hush: o?.seen?.hush, rested: e.v === 1 }); this.hands.cancelled(settings.bob); this.feel.cancelled(); g.fx.land(at, g.rules.under(at), e.v ? 0.6 : 0.3); break
+      case L.E_CANCEL: s.cancel({ hush: o?.seen?.hush, rested: e.v === 2 }); if (e.v !== 2) { this.hands.cancelled(settings.bob); this.feel.cancelled() } g.fx.land(at, g.rules.under(at), e.v === 2 ? 0.6 : 0.3); break
     }
   }
 }

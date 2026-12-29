@@ -7,7 +7,7 @@ import type { Team } from './modes.ts'
 import type { Note, Part } from './ranks.ts'
 
 /** Goes up when an old page can no longer talk to the server. What else both have to have in common, the rules, the maps and all the rest of shared/, is in `made` of `hello` (server/made.ts). */
-export const PROTOCOL = 24
+export const PROTOCOL = 25
 export const TICK = 1 / 60
 
 export type Input = 'pad' | 'mouse'
@@ -170,7 +170,7 @@ export type Seen = {
   kills: number; deaths: number; assists: number; score: number; team: number; spawn: number; objA: number; objB: number
 }
 export type Happening = { kind: number; a: number; b: number; v: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; /** The page has shown this hit, or this semtex on somebody, already. */ told?: boolean }
-/** Something thrown. `kind` is one of `T_FRAG` and so on, and `left` how long a cloud still stands. */
+/** Something thrown. `kind` is one of `T_FRAG` and so on, and `left` how long a cloud still stands or a fire still burns. */
 export type Thrown = { k: number; kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number }
 export type Snapshot = {
   /** `ack` is the last of our moves the server has made, `queued` how many wait there, and `owed` how many it still waits for: the others see us as many steps further on. */
@@ -215,12 +215,12 @@ export function packHappening(f: Float32Array, u: Uint32Array, o: number) {
   for (let i = 0; i < 6; i++) d.setInt16(5 + i * 2, q(f[o + 4 + i]), true)
   return new Uint8Array(d.buffer)
 }
-/** A cloud goes nowhere, so where its speed would be stands how long it is still there. */
+/** A cloud and a fire go nowhere, so where their speed would be stands how long they are still there. */
 export function packNade(f: Float32Array, u: Uint32Array, o: number, k: number) {
   const d = new DataView(new ArrayBuffer(NADE)), kind = u[o + L.Proj.kind]
   d.setUint8(0, k | (kind << 5))
   for (let i = 0; i < 3; i++) { d.setInt16(1 + i * 2, q(f[o + L.Proj.x + i]), true); d.setInt8(7 + i, Math.max(-127, Math.min(127, Math.round(f[o + L.Proj.vx + i] * 4)))) }
-  if (kind === L.T_CLOUD) d.setInt8(7, Math.round(f[o + L.Proj.t] * 4))
+  if (kind === L.T_CLOUD || kind === L.T_FIRE) d.setInt8(7, Math.round(f[o + L.Proj.t] * 4))
   return new Uint8Array(d.buffer)
 }
 /** Writes a whole number of four bytes. A view for these few would cost more than the rest of a snapshot. */
@@ -283,7 +283,7 @@ export function readSnapshot(buf: ArrayBuffer): Snapshot {
     events.push({ kind: d.getUint8(o), a: d.getUint8(o + 1), b: d.getUint8(o + 2), v: d.getUint16(o + 3, true), x: n(0), y: n(1), z: n(2), nx: n(3), ny: n(4), nz: n(5) })
   }
   for (let i = 0; i < nn; i++, o += NADE) {
-    const b = d.getUint8(o), kind = b >> 5, v = (k: number) => d.getInt8(o + 7 + k) / 4, cloud = kind === L.T_CLOUD
+    const b = d.getUint8(o), kind = b >> 5, v = (k: number) => d.getInt8(o + 7 + k) / 4, cloud = kind === L.T_CLOUD || kind === L.T_FIRE
     nades.push({ k: b & 31, kind, x: d.getInt16(o + 1, true) / 256, y: d.getInt16(o + 3, true) / 256, z: d.getInt16(o + 5, true) / 256, vx: cloud ? 0 : v(0), vy: v(1), vz: v(2), left: cloud ? v(0) : 0 })
   }
   return { tick: d.getUint32(4, true), ack: d.getUint32(8, true), queued: d.getUint8(12), owed: d.getUint8(13), own, match, seen, events, nades, ...(everyone && { everyone }) }

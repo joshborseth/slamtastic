@@ -1,5 +1,5 @@
 /** A class as twelve letters to send to a friend: XXXX-XXXX-XXXX. It holds everything but the name, and a slip of the finger is noticed. */
-import { tidyLoad, type Load } from './classes.ts'
+import { catless, tidyLoad, type Load } from './classes.ts'
 import { SLOTS } from './kits.ts'
 import { NO_GUN } from './layout.ts'
 
@@ -11,7 +11,9 @@ const pack = (kit: number) => SLOTS.reduce((k, _, slot) => k | (((kit >> (slot *
 const gun = (g: number) => (g === NO_GUN ? NONE : g), gunOf = (g: number) => (g === NONE ? NO_GUN : g)
 const check = (x: bigint) => { let c = 0x5a; for (let v = x; v; v >>= 8n) c = ((c * 31) ^ Number(v & 255n)) & 255; return BigInt(c) }
 
-export function codeOf(l: Load) {
+/** A code never gives Benny away: there is a plain rifle in his place. */
+export function codeOf(was: Load) {
+  const l = catless(was)
   const all = [KIND, gun(l.gun), pack(l.kit), gun(l.second), pack(l.kit2), l.perks, l.lethal, +(l.lethals > 1), l.tac, +(l.tacs > 1), l.wild], x = all.reduce((sum, v, i) => (sum << BigInt(WIDTHS[i])) | BigInt(v), 0n)
   const whole = (x << BigInt(CHECK)) | check(x)
   return Array.from({ length: LONG }, (_, i) => LETTERS[Number((whole >> BigInt((LONG - 1 - i) * 5)) & 31n)]).join('').replace(/.{4}(?=.)/g, '$&-')
@@ -27,4 +29,6 @@ export function fromCode(text: string): Load | null {
   // One that breaks the rules was not made here.
   return (whole >> BigInt(CHECK)) === (fromBits(codeOf(l)) >> BigInt(CHECK)) ? l : null
 }
+/** The one word that is no code. Whoever types it where codes go has Benny in their class. */
+export const callsBenny = (text: string) => text.trim().toLowerCase() === 'benny'
 const fromBits = (code: string) => [...code.replace(/-/g, '')].reduce((x, c) => (x << 5n) | BigInt(LETTERS.indexOf(c)), 0n)

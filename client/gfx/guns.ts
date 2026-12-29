@@ -8,7 +8,10 @@ import { spread } from './spread.ts'
 import { press } from './squeeze.ts'
 import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
 import { glazed, SIGHTS, splinter, widened, type Sight } from './widen.ts'
+import { inBox, IRONS, ironDot, ironShapes, ironSkin, lowered, type Irons } from './irons.ts'
 import { again } from '../file.ts'
+import { BENNY } from '../../shared/layout.ts'
+import { benny3D } from './benny.ts'
 
 export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler', 'kestrel', 'stiletto'] as const
 export { GUN_NAMES } from '../../shared/arsenal.ts'
@@ -16,7 +19,7 @@ export type Mark = 'eye' | 'muzzle' | 'grip' | 'fore' | 'eject' | 'well' | 'bolt
 /** Where parts of a kit go: on the rail, where the barrel ends, under the fore end and beside it. */
 export type Seat = 'rail' | 'nose' | 'under' | 'side'
 /** `lens` is the glass one looks through. `slide` is the pistol's, `cover` the lid over the `belt`, `handle` what the Ripsaw is charged with, `shell` a loose round for the hand. */
-export type PartName = 'body' | 'bolt' | 'mag' | 'trigger' | 'pump' | 'slide' | 'cover' | 'belt' | 'handle' | 'shell' | 'lens'
+export type PartName = 'body' | 'bolt' | 'mag' | 'trigger' | 'pump' | 'slide' | 'cover' | 'belt' | 'handle' | 'shell' | 'lens' | 'ironRear' | 'ironFront' | 'ironDots'
 /** One stretch of a part's way, for `k` within `of`: a shift, and a turn about a line through `about`. */
 type Step = { part: string; of: [number, number]; by?: [number, number, number]; axis?: [number, number, number]; turn?: number; about?: [number, number, number] }
 export type Shapes = Map<string, THREE.BufferGeometry>
@@ -42,19 +45,21 @@ const forms = new Map<string, Promise<Form>>()
 function form(key: string) {
   const far = key.endsWith('_far'); let p = forms.get(key); if (p) return p
   p = again(() => loader.loadAsync(`/guns/${key}.glb`)).then(async g => {
-    const { at, moves, ride, loose = {} } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Form, 'moves' | 'ride' | 'loose'>
-    return { parts: await shapes(g, far ? undefined : SIGHTS[key]), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride }
+    const { at, moves, ride, loose = {} } = g.scene.userData as { at: Record<string, [number, number, number]> } & Pick<Form, 'moves' | 'ride' | 'loose'>, irons = IRONS[key.replace(/_far$/, '')]
+    const f: Form = { parts: await shapes(g, far || irons ? undefined : SIGHTS[key], irons), loose, at: Object.fromEntries(Object.entries(at).map(([k, p]) => [k, new THREE.Vector3(...p)])), moves, ride }
+    if (irons) ironsOn(f, irons)
+    return f
   })
   if (far) forms.set(key, (p = p.catch(e => { forms.delete(key); throw e })))
   return p
 }
 /** A light gun as it is at rest, in one colour. Its shapes belong to all. */
 export async function bare(id: number, colour: THREE.Material) {
-  const all = new THREE.Group(); for (const [name, g] of (await form(`${GUN_FILES[id]}_far`)).parts) if (name !== 'shell') all.add(new THREE.Mesh(g, colour))
+  const all = new THREE.Group(); for (const [name, g] of (await form(`${GUN_FILES[id]}_far`)).parts) if (name !== 'shell' && name !== 'ironDots') all.add(new THREE.Mesh(g, colour))
   return all
 }
-async function shapes(g: { scene: THREE.Group }, sight?: Sight): Promise<Shapes> {
-  const all = g.scene.children as THREE.Mesh[], work = function* () { for (const m of all) yield* unpack(m, sight) }
+async function shapes(g: { scene: THREE.Group }, sight?: Sight, irons?: Irons): Promise<Shapes> {
+  const all = g.scene.children as THREE.Mesh[], work = function* () { for (const m of all) yield* unpack(m, sight, irons) }
   await spread.whole(work())
   return new Map(all.map(m => [called(m), m.geometry]))
 }
@@ -70,9 +75,9 @@ export function magazines(id: number) {
   return p
 }
 /** Places come as short numbers to load quickly. Everyone else expects metres. Hands back every few milliseconds, for a whole gun may arrive in the middle of a match. */
-function* unpack(m: THREE.Mesh, sight?: Sight) {
+function* unpack(m: THREE.Mesh, sight?: Sight, irons?: Irons) {
   const g = m.geometry, from = g.attributes.position, to = new Float32Array(from.count * 3), k = m.scale.x, v = new THREE.Vector3()
-  for (let i = 0; i < from.count; i++) { v.set(from.getX(i) * k, from.getY(i) * k, from.getZ(i) * k); if (sight) widened(sight, v, m.name !== 'body'); to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z; if (i % 1024 === 1023) yield }
+  for (let i = 0; i < from.count; i++) { v.set(from.getX(i) * k, from.getY(i) * k, from.getZ(i) * k); if (sight) widened(sight, v, m.name !== 'body'); else if (irons) lowered(irons.low, v); to[i * 3] = v.x; to[i * 3 + 1] = v.y; to[i * 3 + 2] = v.z; if (i % 1024 === 1023) yield }
   g.setAttribute('position', new THREE.BufferAttribute(to, 3))
   if (sight?.fold && m.name === 'body') { yield; g.setIndex(new THREE.BufferAttribute(yield* clean(sight, to, g.index!.array as Uint16Array), 1)) }
   if (sight?.rim && (m.name === 'lens' || m.name === 'pane')) { m.geometry = keep(glazed(sight, g, m.name === 'pane')); return }
@@ -92,6 +97,21 @@ function* clean(sight: Sight, p: Float32Array, was: Uint16Array | Uint32Array) {
     if ([0, 1, 2].some(j => splinter(sight, c[j]) || splinter(sight, v.lerpVectors(c[j], c[(j + 1) % 3], 0.5)))) all[t + 1] = all[t + 2] = all[t]
   }
   return all
+}
+/** A gun that comes with iron sights: the glass it was made with goes, every triangle of it shrinks to a point and keeps its place in the list, for `loose` counts by it. The irons come in its place, and the eye on their line. */
+function ironsOn(f: Form, irons: Irons) {
+  const shrink = (part: string, keep: (t: number, ix: THREE.TypedArray, p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => boolean) => {
+    const g = f.parts.get(part); if (!g?.index) return
+    const ix = g.index.array, p = g.attributes.position; for (let t = 0; t < ix.length; t += 3) if (!keep(t, ix, p)) ix[t + 1] = ix[t + 2] = ix[t]
+    g.index.needsUpdate = true
+  }
+  for (const name of ['sight', 'post']) { const l = f.loose[name]; if (l) shrink(l.part, t => t < l.at || t >= l.at + l.n) }
+  const c = [0, 1, 2].map(() => new THREE.Vector3())
+  for (const [part, b] of irons.gone ?? []) shrink(part, (t, ix, p) => !inBox(b, c.map((v, j) => v.fromBufferAttribute(p, ix[t + j]))))
+  for (const name of ['lens', 'pane', 'glass']) { f.parts.get(name)?.dispose(); f.parts.delete(name) }
+  for (const [name, g] of Object.entries(ironShapes(irons))) f.parts.set(name, keep(g))
+  f.ride = { ...f.ride, ironRear: irons.on?.rear ?? 'body', ironFront: irons.on?.front ?? 'body', ironDots: irons.on?.front ?? 'body' }
+  f.at.eye.y = irons.line
 }
 /** Tells every corner of a scope's lenses where it lies on its own round, -1 to 1, so a flat disc can be drawn as a bulging one. */
 function round(g: THREE.BufferGeometry) {
@@ -134,11 +154,12 @@ export type Gun3D = {
 }
 /** `layer` 1 is the player's own hands. `detail` 1 is the light one for other people's hands. */
 export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ? 0 : 1): Promise<Gun3D> {
+  if (id === BENNY) return benny3D(id, look, layer, detail > 0)
   const file = GUN_FILES[id], key = detail ? `${file}_far` : file
   users.set(key, (users.get(key) ?? 0) + 1)
   const k = await kit(file, detail > 0).catch(e => { users.set(key, users.get(key)! - 1); throw e }), paint = { gun: look.gun, gunCamo: camoOf(id, look) }, skin = await gunskin(k.sheets, paint, !detail), root = new THREE.Group(), parts: Record<string, THREE.Object3D> = {}
   for (const [name, geo] of k.parts) {
-    const glass = name === 'lens' ? sightGlass[id] : name === 'pane' ? frontGlass : name === 'glass' ? darkGlass : null, m = new THREE.Mesh(geo, glass ?? skin)
+    const glass = name === 'lens' ? sightGlass[id] : name === 'pane' ? frontGlass : name === 'glass' ? darkGlass : name === 'ironDots' ? ironDot : null, m = new THREE.Mesh(geo, glass ?? (name.startsWith('iron') ? ironSkin : skin))
     m.name = name; m.layers.set(layer); m.castShadow = m.receiveShadow = !glass
     if (glass?.transparent) m.renderOrder = 5
     parts[name] = m

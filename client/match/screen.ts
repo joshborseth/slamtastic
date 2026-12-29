@@ -145,7 +145,7 @@ export class Screen {
     const hp = f[P.hp], reload = f[P.reload_t] > 0 ? clamp(1 - self.remains(P.reload_t) / gun[G.reload]) : -1
     this.shotAge = Math.min(self.shot, g.time); this.hurtAge = hp < this.hp - 0.5 ? 0 : this.hurtAge + dt; this.hp = hp; this.aliveAge = self.alive ? this.aliveAge + dt : 0
     const calm = self.alive && this.aliveAge > 3 && (range || phase !== 0) && this.shotAge > 5 && this.hurtAge > 6 && hp > 99 && ads < 0.05 && reload < 0 && !target && !u[P.carry] && f[P.work] <= 0 && !dots.list.some(p => !p.ours && !p.dead && p.loud > 0.2)
-    if (g.input.scores) hud.hints.did('scores'); if (f[P.mantle_t] > 0) hud.hints.did('mantle'); if (f[P.sprint] > 1.2) hud.hints.did('flat')
+    if (g.input.scores) hud.hints.did('scores'); if (f[P.mantle_t] > 0) hud.hints.did('mantle')
     // In overtime of Team Deathmatch the line below the clock says it already.
     const stake = g.warm || (mode === L.M_TEAM && m[M.overtime]) ? '' : stakeOf(mode, us, them, limit, !!m[M.overtime])
     // The clock is out, but whoever is not ahead may finish the run they are on.
@@ -154,7 +154,7 @@ export class Screen {
       side: team, sides: [g.teams[0].name, g.teams[1].name], on: g.input.playing, calm, camera: g.view.camera, aim: g.eyes.aim, marks, pings: pings.list, tags: tags.list, dots: dots.list, falls: falls.list, frags: this.frags.list, me: here, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : last ? Math.max(0, LAST_RUN - mf[M.phase_t]) : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted || last, stake, status, ours, theirs, hill, field, round: inRounds(mode) ? m[M.round] + 1 : 0, attack: m[M.attack] === team, alone: mode === L.M_FUSE && self.alive && phase === 1 && up(ours) === 1 && ours.length > 1 ? up(theirs) : 0, series: this.series(team),
       alive: self.alive, spawn: self.alive || mode === L.M_FUSE || (lives && !lives[0]) ? 0 : Math.max(0, f[P.spawn_t]), count: range ? (train?.count ?? 0) : phase === 0 ? mf[M.phase_t] : 0, hp, streak: range ? 0 : u[P.run], ammo: self.ammo, mag: gun[G.mag], reload, gun: self.gun, spare: u[P.slot] ? u[P.main] : u[P.second],
       lethal: pouch(LETHAL[u[P.lethal]], u[P.nades], u[P.nades_of]), tac: pouch(TACTICAL[u[P.tac]], u[P.tacs], u[P.tacs_of]), perks: u[P.perks], back: u[P.perks] & L.PK_RESTOCK ? clamp(f[P.back_t] / L.RESTOCK) : 0, cook: f[P.cook] > 0 && u[P.lethal] === L.FRAG ? clamp(self.at(P.cook) / L.FUSE) : -1,
-      legs: clamp(self.at(P.burst)), flat: f[P.sprint] > 1.05, zones, lives, carry: mode === L.M_DUNK && !!u[P.carry], bag: mode === L.M_FUSE && carrier === g.me, prompt: this.prompt(planted, attack, phase),
+      zones, lives, carry: mode === L.M_DUNK && !!u[P.carry], bag: mode === L.M_FUSE && carrier === g.me, prompt: this.prompt(planted, attack, phase),
       spread: g.rules.cone() / Math.tan((g.view.camera.fov * Math.PI) / 360), ads, scope: g.eyes.scoped, over: g.over, sprint: f[P.sprint], board: g.input.scores ? g.table() : null, pad: g.input.using === 'pad', places: this.places, home: inRounds(mode) || range ? null : g.calls.home, clouds: this.clouds.list, place: range && !this.walk.length ? '' : (callAt(g.map.calls, here.x, here.y, here.z)?.name ?? ''), chart: g.input.map, wheel: g.input.wheel,
     }, dt, train?.readout() ?? null)
     g.calls.score(us, them, limit, clock, m)

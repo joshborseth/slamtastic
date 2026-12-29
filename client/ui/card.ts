@@ -18,7 +18,7 @@ export const patch = (i: number, size: number, cls = 'patch') => copied(`${i}:${
 export const sign = (team: number, size: number, side: string) => copied(`t${team}:${size}:${side}`, size, () => crest(team, size, side), '')
 const ruler = document.createElement('canvas').getContext('2d')!
 /** How wide a name is, in its own font size: long ones are set smaller, never cut off. */
-export const wide = (text: string) => { ruler.font = '800 100px Slam'; return ruler.measureText(text).width / 100 + 0.06 }
+export const wide = (text: string, face = '700 100px "Slam Text"') => { ruler.font = face; return ruler.measureText(text).width / 100 + 0.06 }
 /** `team` 0 or 1 puts the team's colour on its edge. It is as wide as its box and 1/4 as high. */
 export function playerCard(p: CardOf, cls = '') {
   const l = p.look, name = p.name || 'Recruit'

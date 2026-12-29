@@ -52,21 +52,23 @@ const lean = (c: THREE.Color, side: number, k: number) => c.lerp(deep.copy(DYES[
 /** In a match the armour is in the side's colour, as light or dark as the player chose it. Cloth and gear keep their own, unless that is the other side's; cloth is never nearly black or white either. That is what one sees first from far away. */
 function sided(look: Look, side: number) {
   const cloth = new THREE.Color(look.cloth), vest = new THREE.Color(look.vest), gear = new THREE.Color(look.gear)
-  if (side < 0) return { cloth, vest, gear }
+  if (side < 0) return { cloth, vest, gear, near: vest }
   // Dark yellow is olive and dark orange brown, so those and white are worn lighter.
   const at = side ? THEIRS : OURS, light = vest.getHSL(hsl).l; at.getHSL(hsl)
   vest.setHSL(hsl.h, 0.75 * (Math.max(at.r, at.g, at.b) - Math.min(at.r, at.g, at.b)), (0.08 + 0.08 * Math.min(1, light * 1.5)) * (1 + 1.4 * at.r * at.g))
+  // Close by it is a deep shade of the same: dyed webbing, not a bright plastic toy. The hue stays pure, or red on sand would be brown and blue on olive grey, and nobody would know whose it is.
+  vest.getHSL(hsl); const near = new THREE.Color().setHSL(hsl.h, hsl.s * 0.9, hsl.l * 0.6)
   const l = lum(cloth); lean(cloth, side, 0.15).multiplyScalar(Math.min(0.08, Math.max(0.02, l)) / Math.max(l, 1e-4)); lean(gear, side, 0)
-  return { cloth, vest, gear }
+  return { cloth, vest, gear, near }
 }
 
 const VERTEX = /* glsl */ `#include <common>
   attribute vec2 cuv; attribute vec4 kind;
-  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar, vEdge; uniform float uLight; ${CALM}`
+  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar, vEdge, vOwn; uniform float uLight; ${CALM}`
 const FRAGMENT = /* glsl */ `#include <common>
-  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar, vEdge; uniform float uSided; uniform vec3 uDye;
+  varying vec2 vSheet, vCut, vMarks; varying vec3 vBody; flat varying ivec2 vKind; flat varying float vCalm, vFar, vEdge, vOwn; uniform float uSided; uniform vec3 uDye;
   uniform highp sampler2DArray uColour, uSlope, uWhat, uCamos; uniform sampler2D uBadge;
-  uniform vec3 uCloth, uVest, uGear, uSkin, uTone, uTeam, uTints[ 3 ]; uniform vec4 uHits[ ${HITS} ]; uniform int uCamo; uniform float uWet, uFlash, uRim, uBare, uLive;
+  uniform vec3 uCloth, uVest, uVestNear, uGear, uSkin, uTone, uTeam, uTints[ 3 ]; uniform vec4 uHits[ ${HITS} ]; uniform int uCamo; uniform float uWet, uFlash, uRim, uBare, uLive;
   /** The pattern's outlines are kept as distances, so its edges stay sharp however close one looks. */
   vec3 dyed( vec2 m ) {
     if ( uCamo == 0 ) return uCloth;
@@ -84,7 +86,7 @@ const COLOUR = /* glsl */ `
   if ( badge ) { raw = ink; what = vec4( 0.0, 0.0, 0.0, 0.78 ); }
   if ( uBare > 0.5 ) { raw = ( type & ${SKIN} ) != 0 ? uTone : vec3( 0.3 ); what = ( type & ${SKIN} ) != 0 ? vec4( 0.0, 0.0, 0.0, 0.6 ) : vec4( 1.0, 0.0, 0.0, 0.8 ); }
   vec3 dye = dyed( vCut );
-  raw = raw * ( 1.0 - min( what.r + what.g + what.b, 1.0 ) ) + raw * 2.0 * ( dye * what.r + uVest * what.g + uGear * what.b );
+  raw = raw * ( 1.0 - min( what.r + what.g + what.b, 1.0 ) ) + raw * 2.0 * ( dye * what.r + mix( uVest, uVestNear, vOwn ) * what.g + uGear * what.b );
   if ( ( type & ${TEAM} ) != 0 ) raw *= bright * 1.6;
   // Knitted: rows of stitches, two legs to each. "knit" is their slope, across and along.
   vec2 knit = vec2( 0.0 );
@@ -121,6 +123,8 @@ const NORMAL = /* glsl */ `
     vec2 m = vCut * 1000.0; float seen = 1.0 - smoothstep( 0.25, 0.9, fwidth( m.x ) + fwidth( m.y ) );
     s += knit * 0.3;
     if ( seen > 0.0 && vKind.x != ${HARD} && ( type & ${SKIN | EYE | METAL | KNIT} ) == 0 ) s += ( vec2( cos( m.x * 5.2 ), cos( m.y * 5.2 ) ) * 0.2 + vec2( step( 0.9, fract( m.x / 6.0 ) ), step( 0.9, fract( m.y / 6.0 ) ) ) * 0.12 * what.r ) * seen * ( badge ? 1.4 : what.r + what.g * 1.3 + what.b * 0.5 );
+    // Seams and folds lie deeper than what is round them, and dirt and shade collect there. Only close by, and by the true distance, not the one through a sight: in a fight nothing may make a side's colour darker.
+    diffuseColor.rgb *= 1.0 - held * ( ( type & ${SKIN | EYE} ) != 0 ? 0.0 : 0.42 * max( vOwn, 1.0 - uSided ) ) * smoothstep( 0.12, 0.75, length( texture( uSlope, spot ).xy * 2.0 - 1.0 ) );
     s *= 1.0 - blood * 0.5;
     vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), a = cross( q1, normal ), b = cross( normal, q0 ); vec2 u0 = dFdx( vSheet ), u1 = dFdy( vSheet );
     vec3 T = a * u0.x + b * u1.x, B = a * u0.y + b * u1.y; float l = max( dot( T, T ), dot( B, B ) );
@@ -137,8 +141,8 @@ const GLOW = /* glsl */ `
 
 /** What one soldier's shader is told. */
 const fresh = () => ({
-  uCloth: { value: new THREE.Color() }, uVest: { value: new THREE.Color() }, uGear: { value: new THREE.Color() }, uSkin: { value: new THREE.Color(1, 1, 1) }, uTone: { value: new THREE.Color(0.3, 0.2, 0.15) }, uTints: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] }, uCamo: { value: 0 },
-  uTeam: { value: new THREE.Color(0.35, 1.6, 4) }, uRim: { value: 0.35 }, uHits: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWet: { value: 0 }, uFlash: { value: 0 }, uBare: { value: 1 }, uLive: { value: 1 }, uSided: { value: 0 }, uDye: { value: new THREE.Color() }, uBadge: { value: null as THREE.Texture | null },
+  uCloth: { value: new THREE.Color() }, uVest: { value: new THREE.Color() }, uVestNear: { value: new THREE.Color() }, uGear: { value: new THREE.Color() }, uSkin: { value: new THREE.Color(1, 1, 1) }, uTone: { value: new THREE.Color(0.3, 0.2, 0.15) }, uTints: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] }, uCamo: { value: 0 },
+  uTeam: { value: new THREE.Color(0.35, 1.6, 4) }, uRim: { value: 0.1 }, uHits: { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWet: { value: 0 }, uFlash: { value: 0 }, uBare: { value: 1 }, uLive: { value: 1 }, uSided: { value: 0 }, uDye: { value: new THREE.Color() }, uBadge: { value: null as THREE.Texture | null },
 })
 export type Paint = THREE.MeshStandardMaterial & { own: ReturnType<typeof fresh>; 
   /** `side` is 0 for ours, 1 for theirs, -1 for a soldier who is only looked at and wears just what was chosen. */
@@ -147,16 +151,16 @@ export type Paint = THREE.MeshStandardMaterial & { own: ReturnType<typeof fresh>
 export function paint(): Paint {
   const own = fresh(), m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }) as Paint
   m.own = own
-  m.wear = (look, side) => { const { cloth, vest, gear } = sided(look, side); own.uCloth.value.copy(cloth); own.uVest.value.copy(vest); own.uGear.value.copy(gear); own.uCamo.value = look.camo; own.uTints.value = tints(cloth, look.camo); own.uSided.value = side < 0 ? 0 : 1; own.uDye.value.copy(DYES[Math.max(0, side)]) }
+  m.wear = (look, side) => { const { cloth, vest, gear, near } = sided(look, side); own.uCloth.value.copy(cloth); own.uVest.value.copy(vest); own.uVestNear.value.copy(near); own.uGear.value.copy(gear); own.uCamo.value = look.camo; own.uTints.value = tints(cloth, look.camo); own.uSided.value = side < 0 ? 0 : 1; own.uDye.value.copy(DYES[Math.max(0, side)]) }
   return lit(m, false, {
     key: 'soldier', uniforms: { ...own, ...eyes, uLight: LIGHT, uColour: { value: sheets.colour }, uSlope: { value: sheets.slope }, uWhat: { value: sheets.what }, uCamos: camos },
-    vertex: [['#include <common>', VERTEX], ['#include <uv_vertex>', `#include <uv_vertex>\nvSheet = uv; vCut = cuv * ${(32767 / 8000).toFixed(5)}; vBody = position; vKind = ivec2( kind.xy + 0.5 ); vMarks = kind.zw / 255.0; vCalm = calm() / uEyesAt;`], ['#include <project_vertex>', `#include <project_vertex>\nfloat off = length( mvPosition.xyz ) * 1.78 / projectionMatrix[ 1 ][ 1 ]; vFar = smoothstep( 4.0, 34.0, off ); vEdge = uLight * mix( 0.5, 1.5, vFar ) * smoothstep( 3.0, 8.0, off );`]],
+    vertex: [['#include <common>', VERTEX], ['#include <uv_vertex>', `#include <uv_vertex>\nvSheet = uv; vCut = cuv * ${(32767 / 8000).toFixed(5)}; vBody = position; vKind = ivec2( kind.xy + 0.5 ); vMarks = kind.zw / 255.0; vCalm = calm() / uEyesAt;`], ['#include <project_vertex>', `#include <project_vertex>\nfloat off = length( mvPosition.xyz ) * 1.78 / projectionMatrix[ 1 ][ 1 ]; vFar = smoothstep( 4.0, 34.0, off ); vOwn = 1.0 - smoothstep( 3.0, 7.0, length( mvPosition.xyz ) ); vEdge = uLight * mix( 0.5, 1.5, vFar ) * smoothstep( 3.0, 8.0, off );`]],
     fragment: [['#include <common>', FRAGMENT], ['#include <map_fragment>', COLOUR],
       ['#include <roughnessmap_fragment>', `float roughnessFactor = ( type & ${EYE} ) != 0 ? 0.12 : mix( what.a, 0.3, blood * 0.8 );`],
       ['#include <metalnessmap_fragment>', `float metalnessFactor = ( type & ${METAL} ) != 0 ? 0.75 : 0.0;`],
       ['#include <normal_fragment_maps>', NORMAL], ['#include <emissivemap_fragment>', GLOW],
       // Of the haze in front of them only a third is drawn: the place may be hidden by it, people may not.
       ['gl_FragColor.rgb = hazed( gl_FragColor.rgb, vWorld, cameraPosition );', 'gl_FragColor.rgb = mix( hazed( gl_FragColor.rgb, vWorld, cameraPosition ), gl_FragColor.rgb, 0.7 * uSided );'],
-      ['#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMarks.y; reflectedLight.indirectSpecular *= vMarks.y;']],
+      ['#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= vMarks.y;\n// Woven things do not mirror the sky at their edges the way plastic does.\nreflectedLight.indirectSpecular *= vMarks.y * ( ( type & ${SKIN | EYE | METAL} ) != 0 || vKind.x == ${HARD} ? 1.0 : 0.35 );`]],
   }) as Paint
 }

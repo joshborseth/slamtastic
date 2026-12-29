@@ -516,6 +516,8 @@ export class App {
     }
     this.searching.frame()
     if (this.screen) { if (setPad(this.input.padName) && this.input.using === 'pad') this.fresh(); this.bits.next(); this.page.frame?.(dt); this.scroll(dt) }
+    // A match behind a page loses about half its colours: the page stands out, and the place is still that place. They come back with the next step.
+    if (g && !this.load.up) { const k = this.view.look, to = inPlay ? 0 : 0.55; k.room = 1e4; k.grey = k.bare = to ? k.bare + (to - k.bare) * Math.min(1, dt * 7) : k.bare < 0.01 ? 0 : k.bare * Math.max(0, 1 - dt * 14) }
     if (this.drawing && !document.hidden) this.view.draw(now / 1000)
     const pressed = this.input.answered(); if (pressed && settings.delay && inPlay) (this.delay ??= new Delay(this.view.renderer.getContext() as WebGL2RenderingContext)).drawn(pressed)
     if (this.tune.inMenu(now, dt, !g) && this.screen === 'settings') this.fresh()
@@ -563,7 +565,7 @@ export class App {
   private get lined() { return this.screen !== 'settings' && !!this.ui.querySelector('.sections') }
   /** Q and E do one or the other: with a mouse in hand both are a click away. */
   private turnTab(d: number) {
-    const t = this.ui.querySelector<HTMLElement>('.tabs'); if (!t) return this.turnPage(d)
+    const t = this.ui.querySelector<HTMLElement>('.tabs,.cats'); if (!t) return this.turnPage(d)
     const n = t.children.length; (t.children[(+(t.dataset.at ?? 0) + d + n) % n] as HTMLElement).click()
   }
   private turnPage(d: number) { const at = SECTIONS.findIndex(([p]) => p === this.screen), n = SECTIONS.length; if (at >= 0 && !this.inMatch) this.go(SECTIONS[(at + d + n) % n][0]) }

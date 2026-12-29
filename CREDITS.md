@@ -53,11 +53,12 @@ Faces, uniforms, a breathing mask, shades, and how people walk, run, cheer and d
 
 - [Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) by Microsoft
 
-### Things for the head
+### Things they wear
 
 Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Changed by us: made to fit our soldiers and repainted.
 
+- [Military Character Kit 1.1](https://sketchfab.com/3d-models/bf37b98b99534ed2b5eb4507f0564e1d) by britdawgmasterfunk: carriers, belts, pouches, knee pads and two helmets
 - [PBR Tactical Helmet](https://sketchfab.com/3d-models/ad5de2de22af429cbcaf2a96e3520b80) by Simon Coenen
 - [Sci Fi Helmet](https://sketchfab.com/3d-models/57c4e5784952425bbe95e5975bbff694) by cenobyte
 - [Respirator](https://sketchfab.com/3d-models/7fb8299219804e5db4baff96dc496d83) by DenisKorablyov
@@ -136,7 +137,7 @@ Changed by us: a small piece, turned into our own mountains.
 Licence: [Sonniss GDC licence](https://sonniss.com/gdc-bundle-license), royalty-free in games.
 Changed by us: cut, layered and reworked into our own sounds.
 Guns, handling, footsteps, water, cloth, impacts, explosions, weather, harbours, factories and tone colours. The packs in `public/sound/` are licensed for this game only: they may not be taken out and passed on as sounds.
-By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Levan Nadashvili, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan, Prismo Sound.
+By: Pole Position Production, Gamemaster Audio, Bluezone, SoundBits, PMSFX, InspectorJ, David Dumais Audio, Coll Anderson, Watson Wu, TS Sound, Wav Junction, Super Thump, Dramatic Cat, FLYSOUND, Audiobeast, SculpTunes, Stuart Duffield, Olivier Girardot, Studio 23, RYK-Sounds, Tovusound, The Sound Pack Tree, Red Libraries, Levan Nadashvili, Joshua Reinhardt, 3maze, Mindful Audio, Rogue Waves, Rzpost, Double Trouble Audio, Mechanical Wave, Soundopolis, SoundMorph, Shapeforms, Mattia Cellotto, Articulated Sounds, Rock The Speakerbox, Stefano Cremona, Lukas Tvrdon, Gladestock Studios, Conor Bradley, Justsoundeffects, Airborne Sound, Digital Rain Lab, Gregor Quendel, Chris Skyes, Alexander Kopeikin, Eiravaein Works, L.A. Sounds, Federico Soler Fernández, 344 Audio, Sergey Eybog, Hzandbits, Jake Fielding, toneglowlibraries, Sonic Bat, 2496SoundEffects, Soundrangers, Detunized, Hear and Now Sound, Ivo Vicic, Wakerone, Alexey Sinitsyn, Mononeshot, AudioDesire, Sound Ex Machina, The Chris Alan, Prismo Sound, SmartSoundFX, Rescopic Sound, Doex Studio, Bottle Rocket Fx, Membrans, Fascinated Sound, Christophe Davaille.
 
 - [GDC Audio Bundles, 2015 to 2024](https://sonniss.com/gameaudiogdc) by Sonniss and the makers named above
 
@@ -155,10 +156,25 @@ Changed by us: cut, pitched and mixed with other recordings.
 - [Male grunts and yells](https://opengameart.org/content/male-gruntyelling-sounds) by HaelDB
 - [Female hurt grunts and groans](https://opengameart.org/content/female-hurt-grunts-groans) by Pixel Level Beginner
 
-### Strings, horns and drums
+### Cats
 
 Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-Changed by us: single notes our own score is played on.
+Changed by us: cut, filtered and pitched.
+
+- [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) by Kerzoven
+- [Cat hissing](https://commons.wikimedia.org/wiki/File:Cat_hissing_-_Zabuhailo.wav) by Zabuhailo
+
+### Angry cats
+
+Licence: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Changed by us: cut, pitched, distorted and mixed with other sounds.
+
+- [Cat SFX](https://opengameart.org/content/cat-sfx) by SteveSmith
+
+### Strings, brass, bars and drums
+
+Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changed by us: single notes our own score and the signals of a match are played on.
 
 - [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios
 - [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios
@@ -177,8 +193,10 @@ A voice made on our own machine. The model itself is not part of the game.
 Licence: [SIL Open Font License 1.1](public/font/OFL.txt).
 Changed by us: only the signs we need, at the weights we need.
 
-- [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type
-- [Anybody](https://github.com/Etcetera-Type-Co/Anybody) by Tyler Finck, Etcetera Type Company
+- [Hubot Sans](https://github.com/github/hubot-sans) by GitHub: the headings, cut down and renamed Slam Display
+- [Mona Sans](https://github.com/github/mona-sans) by GitHub: their numbers, cut down and renamed Slam Digits
+- [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) by Cadson Demak
+- [Martian Mono](https://github.com/evilmartians/mono) by Evil Martians
 - [Barlow Condensed](https://github.com/jpt/barlow) by Jeremy Tribby
 - [Bungee](https://github.com/djrrb/Bungee) by David Jonathan Ross, [Pacifico](https://github.com/googlefonts/Pacifico) by Vernon Adams and others, [Righteous](https://fonts.google.com/specimen/Righteous) by Astigmatic: only as shapes in the shop signs of Lowtown
 

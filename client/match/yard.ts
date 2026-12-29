@@ -123,7 +123,7 @@ export class Yard extends Trainer {
     if (this.card && (this.cardAge += dt) > 16) this.card = null
     this.gates.frame(this.run?.card.id === 'course' ? this.run.drill.done : -1, dt)
     this.ghost.frame(1 - g.self.behind * 60, dt, g.view.camera.position)
-    this.strip.frame(x, z, bench.now / 60, rhythm.beat, rhythm.speed, this.rhythm.rest, this.rhythm.legs, dt)
+    this.strip.frame(x, z, bench.now / 60, rhythm.beat, rhythm.speed, this.rhythm.rest, dt)
     this.rack.frame(dt, this.run); if (!run) this.board.write(g.self.gun)
   }
   /** Where to go next. */

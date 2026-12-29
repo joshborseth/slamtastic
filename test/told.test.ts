@@ -59,7 +59,7 @@ test('the clock lights up when Control gives more time, not when a round begins'
 })
 test('from where the last life was hurt is not told in the next one, though the killcam came between', () => {
   let arcs = 0; const body = new Body(), ink = new Proxy({ E: 10, W: 1000, H: 600, Y: 10, X: 10, px: 1, fade: 1, wide: () => 10, arc: () => { arcs++ } } as object, { get: (o, k) => (o as Record<string | symbol, unknown>)[k] ?? (() => 0), set: () => true }) as unknown as Ink
-  const told = (alive: boolean) => { arcs = 0; body.frame(ink, { alive, over: false, hp: 100, me: { x: 0, z: 0, yaw: 0 }, aim: { x: 0, y: 0 }, frags: [], cook: -1, reload: -1, lethal: null, tac: null, prompt: null, gun: 0, spare: 1, ammo: 9, mag: 9, spread: 0, ads: 1, sprint: 0, legs: 1, perks: 0, target: '' } as unknown as Frame, 0.016, {} as never, 1, () => ''); return arcs }
+  const told = (alive: boolean) => { arcs = 0; body.frame(ink, { alive, over: false, hp: 100, me: { x: 0, z: 0, yaw: 0 }, aim: { x: 0, y: 0 }, frags: [], cook: -1, reload: -1, lethal: null, tac: null, prompt: null, gun: 0, spare: 1, ammo: 9, mag: 9, spread: 0, ads: 1, sprint: 0, perks: 0, target: '' } as unknown as Frame, 0.016, {} as never, 1, () => ''); return arcs }
   body.start(); told(true); body.hurt(1, 1); expect(told(true)).toBe(2); expect(told(false)).toBe(2); expect(told(true)).toBe(0)
 })
 test('every hour of every map is told as what it is', () => {

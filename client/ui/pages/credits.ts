@@ -18,9 +18,10 @@ export function credits(app: App): Page {
     ...g.lines.map((l, i) => on(h('p', { class: 'row words', key: `${g.name}:${i}`, tabIndex: 0 }, l), () => tell(g.name, g.licence))),
   ].filter(x => x !== null)
   tell('Thank you', 'These people let everyone use their work. Open a line to see the original.')
+  const build = document.querySelector<HTMLMetaElement>('meta[name="slam-build"]')?.content
   return {
     shot: 'side',
-    body: [top(app, 'Credits', 'The maps, camouflages, effects, music and code were made for Slamtastic. What we have from others is here.'),
+    body: [top(app, 'Credits', `The maps, camouflages, effects, music and code were made for Slamtastic. What we have from others is here.${build ? ` This is build ${build}.` : ''}`),
       h('div', { class: 'settings-page credits-page' }, tabs(parts.map(p => p.name), at, i => { app.tab.credits = i; app.fresh(); document.querySelector('.credits-page .scroll')!.scrollTop = 0 }), h('div', { class: 'scroll' }, ...parts[at].groups.flatMap(rows)), h('aside', { class: 'about' }, title, by, terms, where)),
       bar(app, [['Tabs', 'rb'], ['Scroll', 'R']])],
   }

@@ -127,9 +127,9 @@ test('a line that is lost just after the search leaves the loading screen of the
   const [a] = await come(1), was = slow.map; slow.map = 9000
   try { a.app.quick(-1); await go(1); expect(a.app.coming).toBe('match'); cut(a, 6); while (a.app.coming) { expect(a.app.load.up).toBe(true); await go(0.1) } expect(playing(a)).toBe(true) } finally { slow.map = was }
 })
-test('the locker opens at the pistol of a class without a main gun', async () => {
-  const [a] = await come(1), was = settings.classes; hold({ at: 0, list: was.list.map(c => ({ ...c, gun: NO_GUN })) }); expect(settings.gun).toBe(SIDEARM)
-  try { a.app.show('locker'); click(a, 'Gun camo'); expect(a.app.ui.querySelector('.rail')!.querySelector('.on')!.textContent).toContain(GUN_NAMES[SIDEARM]) } finally { hold(was) }
+test('a class without a main gun has the camo of its pistol to choose', async () => {
+  const [a] = await come(1), was = settings.classes; hold({ at: 0, list: was.list.map(c => ({ ...c, gun: NO_GUN, second: SIDEARM })) }); expect(settings.gun).toBe(SIDEARM)
+  try { a.app.show('classes'); click(a, 'In hand'); click(a, 'Camo'); expect(a.app.ui.textContent).toContain(`Personalize ${GUN_NAMES[SIDEARM]}`) } finally { hold(was) }
 })
 test('a new division is not given away while the number still counts toward it', async () => {
   const [a] = await come(1), shown = (sr: number, change: number) => { const c = climb(a.app as unknown as App, { sr, change, note: '', parts: [{ note: '', change }], streak: 1, shield: 3, played: 40, queue: 'squad', input: 'mouse' }, +(change > 0)); return { said: (t: number) => { c.frame(t); return c.root.textContent }, free: () => [...c.root.querySelectorAll('li')].at(-1)!.classList.contains('on') } }

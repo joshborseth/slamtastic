@@ -1,14 +1,19 @@
+import { here, oops } from './oops.ts'
 import { Core } from '../shared/core.ts'
 import { App } from './app.ts'
 import { file } from './file.ts'
-import { ago } from './settings.ts'
+import { ago, settings } from './settings.ts'
 
 const rules = file('/slam.wasm', Infinity).then(b => WebAssembly.compile(b))
+// Names are measured before they are set, so the letters for them come first.
+for (const face of ['700 20px "Slam Text"', '800 20px Slam']) void document.fonts.load(face).catch(() => [])
 const canvas = document.getElementById('view') as HTMLCanvasElement
+canvas.addEventListener('webglcontextlost', () => oops('lost', 'The graphics card gave up'))
 try {
   if (typeof DecompressionStream === 'undefined' || typeof OffscreenCanvas === 'undefined') throw new Error('This browser is too old for the game. Update it, or try a current Chrome, Edge, Firefox or Safari.')
   const app = new App(async () => Core.from(await rules), canvas)
   Object.assign(window, { app })
+  here.place = () => app.game?.map.id ?? 'menu'; here.gpu = () => settings.auto?.renderer ?? ''
   await app.start()
   Object.assign(window, { ready: true })
 } catch (e) {

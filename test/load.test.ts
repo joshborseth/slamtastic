@@ -1,6 +1,6 @@
 /** The ten points: what a class may hold, what it costs, what goes when it is too much, and what ranked makes of it. */
 import { expect, test } from 'bun:test'
-import { banned, bannedPerk, className, cost, inHand, MOST_WILD, partsOn, POINTS, READY, ROLES, roomFor, seconds, strict, tidyLoad, within, type Load } from '../shared/classes.ts'
+import { catless, banned, bannedPerk, className, cost, inHand, MOST_WILD, partsOn, POINTS, READY, ROLES, roomFor, seconds, strict, tidyLoad, within, type Load } from '../shared/classes.ts'
 import { codeOf, fromCode } from '../shared/code.ts'
 import { bits, DANGER, EACH, GREED, GUNFIGHTER, LETHALS, many, OVERKILL, PERKS, perksIn, PLACES, SECOND_GUNFIGHTER, TACTICALS, WILDCARDS } from '../shared/gear.ts'
 import { GRIP, LASER, partOf, partsFor, SLOTS, tidyKit, withPart } from '../shared/kits.ts'
@@ -104,11 +104,11 @@ test('ranked: what it leaves out goes, a rifle comes where no gun is left, and t
   }
 })
 test('a code is twelve letters, brings the same class back, and notices a slip', () => {
-  for (const l of [...READY.map(bare), ...some(500)]) { const c = codeOf(l); expect(c).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/); expect(fromCode(c)).toEqual(l) }
+  for (const l of [...READY.map(bare), ...some(500).map(catless)]) { const c = codeOf(l); expect(c).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/); expect(fromCode(c)).toEqual(l) }
   const l = bare(READY[0]), c = codeOf(l)
   for (const x of [c.toLowerCase(), c.replaceAll('-', ''), c.replaceAll('-', ' '), ` ${c}\n`, `try this: ${c}`, c.replaceAll('0', 'O').replaceAll('1', 'I')]) expect(fromCode(x)).toEqual(l)
   let missed = 0, tried = 0
-  for (const l of some(60)) { const c = codeOf(l); for (let i = 0; i < c.length; i++) if (c[i] !== '-') for (const x of 'ABC123') if (x !== c[i]) { tried++; if (fromCode(c.slice(0, i) + x + c.slice(i + 1))) missed++ } }
+  for (const l of some(60).map(catless)) { const c = codeOf(l); for (let i = 0; i < c.length; i++) if (c[i] !== '-') for (const x of 'ABC123') if (x !== c[i]) { tried++; if (fromCode(c.slice(0, i) + x + c.slice(i + 1))) missed++ } }
   expect(missed / tried).toBeLessThan(0.02)
   for (const x of ['', 'hello', 'ABCD-EFGH', 'ZZZZ-ZZZZ-ZZZZ', '0000-0000-0000', c + 'A']) expect(fromCode(x)).toBeNull()
   // Every part has room in it.

@@ -1,5 +1,6 @@
 /** Rounds on their way: the streak, the mark they leave, and where they come out again of whatever they went through. */
 import type { Game } from '../game.ts'
+import { BENNY } from '../../shared/layout.ts'
 import { BREAKER, clamp, V } from './util.ts'
 
 const UP = new V(0, 1, 0)
@@ -37,6 +38,8 @@ export class Rounds {
     if (!mat || n.lengthSq() < 0.5) return
     // What lies under water is not hit: the round breaks the surface on its way there.
     if (w !== undefined && at.y < w - 0.02 && way.y < 0) { const top = at.clone().addScaledVector(way, (w - at.y) / way.y); fx.impact(top, UP, 'water', way, gun); if (loud) sound.wall('water', top); return }
+    // What Benny hits is told by the blast.
+    if (gun === BENNY) return
     fx.impact(at, n, mat, way, gun, rules.tintOf(v)); if (loud) sound.wall(mat, at)
   }
 }

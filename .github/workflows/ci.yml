@@ -1,7 +1,7 @@
 name: CI
 
-# Every pull request, and main itself. When main has passed, the play server is
-# told to fetch it.
+# Every pull request, and main itself. The dev server follows main. Only a build
+# that has passed here can be promoted to production (promote.yml).
 on:
   pull_request:
   push:
@@ -33,15 +33,54 @@ jobs:
       - name: Tests
         run: ls test/*.test.ts | xargs -P "$(nproc)" -I{} bun test --timeout 30000 ./{}
 
-  deploy:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  # The page as players get it, for the browsers below.
+  page:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      # Without -S: what curl says of an error could name the server's address in a public log.
-      - name: Tell the play server
-        env:
-          URL: ${{ secrets.DEPLOY_URL }}
-          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-        run: 'curl -fs -o /dev/null --retry 5 --retry-all-errors -X POST -H "Authorization: Bearer $TOKEN" "$URL" || { echo "The play server did not answer."; exit 1; }'
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build page
+      - uses: actions/upload-artifact@v7
+        with:
+          name: page
+          path: dist
+          retention-days: 3
+
+  # Every map in a real browser, and every shader through the compiler of that
+  # system. Windows is the one that matters most: its compiler is Microsoft's,
+  # most players have it, and nothing on Linux can tell what it will refuse.
+  browser:
+    needs: page
+    name: ${{ matrix.on }}, ${{ matrix.browser }}, ${{ matrix.part }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-latest]
+        browser: [chromium]
+        part: [1/4, 2/4, 3/4, 4/4]
+        include:
+          - { on: ubuntu-latest, browser: chromium, part: 1/2 }
+          - { on: ubuntu-latest, browser: chromium, part: 2/2 }
+          - { on: ubuntu-latest, browser: firefox, part: 1/1 }
+          - { on: macos-latest, browser: webkit, part: 1/1 }
+    steps:
+      # The server tells pages of another release by what is in the files, to the byte.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: dist
+      - run: bun x playwright install --with-deps ${{ matrix.browser }}
+      # Firefox needs a screen for 3D on Linux, even one that nobody sees.
+      - run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a' || '' }} bun run browser --project ${{ matrix.browser }} --shard ${{ matrix.part }}

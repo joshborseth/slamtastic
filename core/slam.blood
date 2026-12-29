@@ -46,7 +46,17 @@ pub fn drive(mut m: [Match], mut ps: [Player], past: [Pose], mut pr: [Proj], wor
     if m[0].phase != 1 || cmd[0].guess == 1 { return }
     match did {
         1 => {
+            let from = log[0].to_u64()
+            let big = ps[i].big()
             shoot(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
+            let mine = ps[i]
+            let told = log[0].to_u64()
+            let off = meow(mut mine, i, w, from, mut ev, mut log)
+            ps[i] = mine
+            if off && told < ev.len() {
+                let e = ev[told]
+                roar(mut m[0], mut ps, mut pr, w, i, big, e.x, e.y, e.z, mut ev, mut log)
+            }
             recoil(mut ps[i])
         }
         2 => swing(mut m[0], mut ps, past, w, i, cmd[0].view, mut ev, mut log)
@@ -81,7 +91,9 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
     let did = act(mut p, cmd[0], w, who, if p.work > 0.0 && cmd[0].keys & USE != 0 { 1 } else { still }, mut ev, mut log)
     if did == 1 && still == 0 {
         let got: [Wound; 8] = [NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND, NO_WOUND]
+        let from = log[0].to_u64()
         volley(p, who.to_u64(), them, w, mut got, mut ev, mut log)
+        let _ = meow(mut p, who.to_u64(), w, from, mut ev, mut log)
         for j in 0..them.len() {
             let b = got[j]
             if b.n == 0 { continue }
@@ -102,7 +114,7 @@ pub fn predict(mut ps: [Player], world: [u32], cmd: [Cmd], who: u32, still: u32,
         let j = knifed(p, who.to_u64(), them, w)
         if j < them.len() {
             p.cut = 1
-            let dmg: f32 = if p.carry == 1 { 150.0 } else { CUT }
+            let dmg = blow(p, false)
             let e = at(E_HIT, who, j.to_u32(), dmg.to_u32(), them[j].x, them[j].y + 1.2, them[j].z)
             e.nx = 1.0
             say(mut ev, mut log, e)

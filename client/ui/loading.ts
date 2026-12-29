@@ -7,11 +7,10 @@ import { h } from './kit.ts'
 import { lineup } from './lineup.ts'
 import { modeMark } from './marks.ts'
 import { scene } from './scene.ts'
-import { cut } from './pages/page.ts'
 
 /** True of every match. No keys are named, for they differ. */
 const TIPS: [string, string][] = [
-  ['Slide cancel', 'Slide, then crouch again to stop it. Your gun is ready at once and your tactical sprint is full again.'], ['Tactical sprint', 'The fast first seconds of a sprint. Your gun takes longer to come up after it, so stop before the corner.'], ['Slide', 'A slide round a corner makes you hard to hit. Do it before the shots, not after.'],
+  ['Slide cancel', 'Slide, crouch again, and jump at once. Your gun is ready and you keep the speed of the slide.'], ['Sprint', 'Your gun takes a moment to come up after a sprint, so stop before the corner.'], ['Slide', 'A slide round a corner makes you hard to hit. Do it before the shots, not after.'],
   ['Grenades', 'Hold a frag and the fuse burns in your hand. Let go to throw.'], ['Trade', 'Stay close enough to your teammate to kill whoever kills them.'], ['Aiming (ADS)', 'Your shots go where the sight points only once it is all the way up.'], ['Headshots', 'Every gun does more damage to the head.'],
   ['Footsteps', 'Enemies hear you run. Walk or crouch when they are close.'], ['Health', 'It comes back after a few seconds without a hit. Break the line of sight first.'], ['Secondary', 'Switching to it is faster than any reload.'], ['Pick 10', 'Every class has ten points. An empty slot is a point for something else.'], ['Ping', 'Mark what you see. Your team sees the mark through walls.'],
 ]
@@ -46,7 +45,7 @@ export class Loading {
     const map = mapOf(info.map), tips = [...(MODE_TIPS[info.mode] ?? []), ...TIPS], team = info.who.find(w => w.seat === info.seat)?.team ?? 0, ranked = info.kind === 'ranked'
     const side = (t: number) => lineup((info.teams ?? TEAMS)[t], t === team, info.who.filter(w => w.team === t).slice(0, 4).map(w => ({ name: w.name, look: w.look, gun: w.gun, sr: ranked ? w.sr ?? null : undefined, me: w.seat === info.seat })))
     this.fill('', `/ui/map/${info.map}.webp`, info.kind === 'range' ? h('div') : h('div', { class: 'left' }, side(team)),
-      h('div', { class: 'name' }, h('div', { class: 'what' }, modeMark(info.mode), h('b', {}, MODES[info.mode].name)), h('h1', {}, cut(map.name)), h('p', { class: 'where' }, `${scene(info.map)} ${told(MODES[info.mode].line, info.mode, info.limit)}`)),
+      h('div', { class: 'name' }, h('div', { class: 'what' }, modeMark(info.mode), h('b', {}, MODES[info.mode].name)), h('h1', {}, map.name), h('p', { class: 'where' }, `${scene(info.map)} ${told(MODES[info.mode].line, info.mode, info.limit)}`)),
       info.kind === 'range' ? h('div') : h('div', { class: 'right' }, side(1 - team)), this.foot(tips[Math.floor(Math.random() * tips.length)]))
     this.since = performance.now()
     const { have, all, speed } = ahead.far(info.map), left = all - have, wait = left ? left / Math.max(1, speed) : 0
@@ -62,7 +61,7 @@ export class Loading {
   /** Before we know where it goes. */
   find(mode: number) {
     const tip = TIPS[Math.floor(Math.random() * TIPS.length)]
-    this.fill('finding', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div'), h('div', { class: 'name' }, h('h1', {}, cut('Finding a match')), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div'), this.foot(tip))
+    this.fill('finding', `/ui/map/${PLAY_MAPS[Math.floor(Math.random() * PLAY_MAPS.length)]}.webp`, h('div'), h('div', { class: 'name' }, h('h1', {}, 'Finding a match'), h('p', { class: 'where' }, mode < 0 ? 'Any mode' : MODES[mode].name)), h('div'), this.foot(tip))
   }
   /** The server has said something else than where it goes: there is no match for us, and the page is wanted again. */
   none() { if (this.root.classList.contains('finding')) void this.hide() }
@@ -74,6 +73,8 @@ export class Loading {
     if (!this.up || n < this.now) return
     this.now = n; const at = `${Math.floor(n * 100)}%`
     this.root.querySelector<HTMLElement>('.meter')?.style.setProperty('--at', at)
+    // The place takes on its colours as it gets nearer.
+    this.root.querySelector<HTMLElement>('.pic')?.style.setProperty('--near', n.toFixed(2))
     this.root.querySelector('.foot em')?.replaceChildren(h('small', {}, more), at)
   }
   /** A file did not arrive and is asked for again. */

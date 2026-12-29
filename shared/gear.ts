@@ -7,7 +7,7 @@ export const PERKS: readonly Item[] = [
   { name: 'Quick Fix', gives: 'Healing starts one second after a kill, and always half a second sooner.' }, { name: 'Toughness', gives: 'Less flinch: hits move your aim 55% less.' },
   { name: 'Fast Hands', gives: 'Switching guns takes 40% less time, reloading 12% less.' }, { name: 'Gung-Ho', gives: 'Ready to fire in 40% less time after a sprint.' },
   { name: 'Restock', gives: 'Your grenades come back after 25 seconds.' }, { name: 'Steady Aim', gives: 'Hip fire is a quarter tighter.' },
-  { name: 'Dead Silence', gives: 'Enemies hear you run from 9 m, not 37 m.' }, { name: 'Double Time', gives: 'Tactical sprint lasts twice as long.' },
+  { name: 'Dead Silence', gives: 'Enemies hear you run from 9 m, not 37 m.' }, { name: 'Double Time', gives: 'Your next full slide is ready a quarter sooner.' },
   { name: 'Lightweight', gives: 'Move 4% faster. Jumps tire you half as much.' }, { name: 'Awareness', gives: 'Hear enemy footsteps from 35% farther away.' },
 ]
 export const PLACES = 3, EACH = 4
@@ -16,7 +16,7 @@ export const perksIn = (place: number) => Array.from({ length: EACH }, (_, i) =>
 export const LETHALS: readonly Item[] = [{ name: 'None', gives: '' }, { name: 'Frag', gives: 'Hold it to cook the fuse.' }, { name: 'Semtex', gives: 'Sticks to walls and people. Short fuse.' }]
 export const TACTICALS: readonly Item[] = [
   { name: 'None', gives: '' }, { name: 'Stun', gives: 'Slows whoever is near. They cannot sprint or slide.' }, { name: 'Smoke', gives: 'Blocks sight for 9 seconds. Blocks aim assist too.' },
-  { name: 'Stim', gives: 'Heals you at once and refills your tactical sprint.' },
+  { name: 'Stim', gives: 'Heals you at once and shakes off a stun and tired legs.' },
 ]
 /** By bit. */
 export const GUNFIGHTER = 1, SECOND_GUNFIGHTER = 2, OVERKILL = 4, DANGER = 8, GREED = 16

@@ -58,7 +58,9 @@ export const partOf = (kit: number, slot: number) => (kit >> (slot * 4)) & 15
 export const withPart = (kit: number, slot: number, part: number) => (kit & ~(15 << (slot * 4))) | (part << (slot * 4))
 /** What a gun takes in one place, as issued first. */
 export const partsFor = (gun: number, slot: number): readonly number[] => [0, ...(FITS[gun]?.[slot] ?? [])]
-export const partInfo = (gun: number, slot: number, part: number): Part => (gun === VERDICT ? OWN[slot]?.[part] : null) ?? PARTS[slot]?.[part] ?? PARTS[slot][0]
+/** Every gun but the two made around their scopes comes with iron sights: client/gfx/irons.ts. */
+const IRONS: Part = { name: 'Iron sights', gives: 'A front post and a rear sight, as issued.', takes: '' }, SCOPED = [VERDICT, 3]
+export const partInfo = (gun: number, slot: number, part: number): Part => (slot === SIGHT && !part && !SCOPED.includes(gun) ? IRONS : null) ?? (gun === VERDICT ? OWN[slot]?.[part] : null) ?? PARTS[slot]?.[part] ?? PARTS[slot][0]
 /** The parts on a gun by name. None when it is as issued. */
 export const partNames = (gun: number, kit: number) => SLOTS.flatMap((_, slot) => { const p = partOf(kit, slot); return p ? [partInfo(gun, slot, p).name] : [] })
 /** Whatever somebody sent, as a kit this gun can carry: what does not fit is left off. */

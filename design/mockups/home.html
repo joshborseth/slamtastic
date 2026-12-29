@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, field kit mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="skins.css">
+<script src="icons.js"></script>
+<script src="brand.js"></script>
+<script src="stage.js"></script>
+<style>
+.stage { background-image: url(img/bg-home-empty.webp) }
+/* The name of what you're looking at, huge, between the room and your soldier. */
+.word { position: absolute; left: 656px; top: 290px; width: 1300px; animation: drift 14s ease-in-out infinite alternate }
+.word .giant { font-size: 262px; color: var(--accent); text-shadow: 0 30px 80px rgba(0, 0, 0, .35) }
+/* A hard shadow copy of the word, offset, in steel: gives it depth without blur. */
+.word .giant::before { content: attr(data-t); position: absolute; left: 10px; top: 10px; z-index: -1; color: transparent; -webkit-text-stroke: 2px rgba(255, 225, 26, .5) }
+.word .giant { position: relative }
+.word .over { display: flex; gap: 18px; align-items: center; margin: 0 0 18px 8px }
+.word .over .strip { width: 64px }
+.dim { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 64% 55%, rgba(0, 0, 0, 0), rgba(0, 0, 0, .35)) }
+.soldier { position: absolute; inset: 0; width: 1920px; height: 1080px; filter: drop-shadow(0 0 40px rgba(0, 0, 0, .45)) }
+.scrim { position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(var(--shade) / .92) 0, rgb(var(--shade) / .7) 22%, rgb(var(--shade) / 0) 34%),
+    linear-gradient(270deg, rgb(var(--shade) / .78) 0, rgb(var(--shade) / .35) 20%, rgb(var(--shade) / 0) 32%),
+    linear-gradient(180deg, rgb(var(--shade) / .8) 0, rgb(var(--shade) / 0) 15%),
+    linear-gradient(0deg, rgb(var(--shade) / .9) 0, rgb(var(--shade) / 0) 18%) }
+
+/* Top line */
+.top { position: absolute; left: 64px; right: 64px; top: 0; height: 92px; display: flex; align-items: center; z-index: 5 }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(255, 255, 255, .25), rgba(255, 255, 255, .06) 40%, rgba(255, 255, 255, .06) 60%, rgba(255, 255, 255, .25)) }
+.logo { width: 196px; color: var(--ink) } .logo svg { width: 100%; display: block }
+.top .tabs { margin-left: 88px } .top .tabs .key { margin: 0 -8px }
+.me { margin-left: auto; display: flex; align-items: center; gap: 12px }
+.ibtn { height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px; background: var(--wash); color: var(--ink-2); --cut: 7px;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); font: 600 12px/1 var(--f); font-stretch: 118%; letter-spacing: .14em }
+.ibtn svg { width: 20px; height: 20px }
+.ibtn i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good) }
+.chip { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 18px 0 8px; margin-left: 4px }
+.chip img.patch { width: 46px; height: 46px }
+.chip b { display: block; font: 700 18px/1.05 var(--f); font-stretch: 90% }
+.chip span { font: 600 10px/1 var(--f); font-stretch: 122%; letter-spacing: .18em; color: var(--accent); text-transform: uppercase }
+.chip img.rank { width: 48px; height: 48px; margin-left: 6px }
+
+/* Left: what to play */
+.play { position: absolute; left: 64px; top: 168px; width: 560px; z-index: 5 }
+.play .head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px }
+.play .head .chevs { width: 46px; height: 14px; background-size: 11px 14px }
+.list { display: grid; gap: 6px }
+.list .row { height: 84px; animation: slide .5s both cubic-bezier(.2, .8, .2, 1) }
+.list .row:nth-child(2) { animation-delay: .05s } .list .row:nth-child(3) { animation-delay: .1s } .list .row:nth-child(4) { animation-delay: .15s } .list .row:nth-child(5) { animation-delay: .2s }
+.list .row .t { font-size: 36px }
+.list .row .sub { display: block; margin-top: 7px; font: 500 14px/1 var(--f); color: var(--ink-2) }
+.list .row.on .sub { color: rgba(12, 14, 17, .66) }
+.list .row .end { margin-left: auto; text-align: right }
+.list .row.big { height: 138px; --cut: 16px }
+.list .row.big .t { font-size: 58px }
+.list .row.big .idx { margin-top: 30px }
+.list .row.big .go { position: absolute; right: 0; top: 0; bottom: 3px; width: 128px; display: grid; place-items: center; align-content: center; gap: 10px; background: var(--accent); clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%) }
+.list .row.big .go .chevs { width: 48px; height: 22px; background-color: transparent }
+.list .row.big .go span { font: 750 11px/1.3 var(--f); font-stretch: 112%; letter-spacing: .14em; color: var(--on-accent); padding-left: 16px; text-align: center }
+.live { display: flex; align-items: center; gap: 8px; font: 600 12px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: var(--ink-2) }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 10px var(--good); animation: pulse 1.6s infinite }
+.chev { width: 14px; height: 14px; opacity: .5 }
+.tutorial { display: flex; align-items: center; gap: 12px; margin-top: 22px; font: 500 15px var(--f); color: var(--ink-2) }
+.tutorial b { font-weight: 650; color: var(--ink) }
+.tutorial .pill { font: 750 11px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; padding: 6px 9px 5px; background: var(--accent); color: var(--on-accent); clip-path: polygon(0 0, 100% 0, 100% 70%, calc(100% - 5px) 100%, 0 100%) }
+
+/* Right: the dossier for what is chosen, then the squad */
+.side { position: absolute; right: 64px; top: 168px; width: 460px; display: grid; gap: 18px; z-index: 5 }
+.dossier { padding: 22px 24px 24px; animation: rise .5s .1s both }
+.dossier .head { display: flex; justify-content: space-between; align-items: center }
+.dossier .hz { position: absolute; left: 0; top: 0; width: 120px; height: 5px }
+.seg { display: flex; margin-top: 18px; background: rgba(0, 0, 0, .35); padding: 3px; gap: 3px }
+.seg span { flex: 1; text-align: center; padding: 10px 0; font: 650 13px/1 var(--f); font-stretch: 118%; letter-spacing: .16em; color: var(--ink-3) }
+.seg span.on { background: var(--ink); color: var(--on-ink); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%) }
+.standing { position: relative; display: flex; gap: 18px; align-items: center; margin: 18px 0 16px }
+.standing .badge { position: relative; width: 112px; height: 112px; flex: none }
+.standing .badge .halftone { position: absolute; inset: -26px; background-color: transparent }
+.standing .badge img { position: relative; width: 112px; height: 112px; filter: drop-shadow(0 6px 22px rgba(90, 255, 210, .28)) }
+.standing .title { font-size: 50px }
+.standing .sr { font: 650 18px/1 var(--f); font-stretch: 95%; margin-top: 10px; color: var(--ink-2) }
+.standing .sr b { color: var(--ink); font-weight: 780 }
+.climb { position: relative }
+.climb .track { position: relative; height: 10px; background: rgba(255, 255, 255, .1); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%) }
+.climb .fill { position: absolute; inset: 0 auto 0 0; width: 62%; background: linear-gradient(90deg, #2bb594, #86f5d6); box-shadow: 0 0 14px rgba(110, 240, 210, .6) }
+.climb .ticks { margin-top: 4px; opacity: .8 }
+.under { display: flex; justify-content: space-between; margin-top: 8px }
+.form { display: flex; gap: 3px; margin-top: 18px }
+.form i { flex: 1; height: 24px; display: grid; place-items: center; font: 750 11px/1 var(--f); font-stretch: 110%; font-style: normal; clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%) }
+.form .w { background: rgba(95, 224, 138, .2); color: var(--good) } .form .l { background: rgba(255, 74, 51, .18); color: #ff7a66 }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px }
+.stats div + div { border-left: 1px solid var(--line); padding-left: 18px }
+.stats b { display: block; font: 800 32px/1 var(--fd); font-stretch: 75%; margin-top: 8px }
+.maps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 12px }
+.maps figure { position: relative; height: 70px; background: center / cover; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); filter: saturate(.85) }
+.maps figure::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, .85), rgba(0, 0, 0, 0) 75%) }
+.maps figcaption { position: absolute; left: 6px; right: 4px; bottom: 6px; z-index: 1; font: 700 10px/1 var(--f); font-stretch: 100%; letter-spacing: .04em; text-transform: uppercase }
+
+.party { padding: 16px 16px 14px; animation: rise .5s .2s both }
+.party .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 4px }
+.tags { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.tag { position: relative; height: 112px; display: grid; justify-items: center; align-content: center; gap: 6px; background: rgba(255, 255, 255, .06); clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%) }
+.tag img.patch { width: 44px; height: 44px }
+.tag b { font: 700 14px/1 var(--f); font-stretch: 90% }
+.tag .serial { color: var(--accent) }
+.tag.empty { background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .05) 0 6px, transparent 6px 12px); color: var(--ink-3) }
+.tag.empty b { font: 650 11px/1.3 var(--f); font-stretch: 118%; letter-spacing: .14em; text-align: center; color: var(--ink-2) }
+.tag.empty .plus { font: 300 34px/1 var(--f); color: var(--ink-2) }
+.tag .lead { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--accent); box-shadow: 0 0 10px var(--accent) }
+
+/* Bottom line */
+.foot { position: absolute; left: 64px; right: 64px; bottom: 34px; display: flex; align-items: center; z-index: 5 }
+.foot .end { margin-left: auto; display: flex; gap: 28px; align-items: center; font: 600 12px/1 var(--f); font-stretch: 120%; letter-spacing: .14em; color: var(--ink-3); text-transform: uppercase }
+.foot .ping i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-right: 8px }
+.foot .serial { margin-left: 40px }
+</style>
+</head>
+<body>
+<div class="stage menu">
+  <div class="dim"></div>
+  <div class="word">
+    <div class="over"><span class="strip"></span><span class="label" style="color:var(--ink)">Season 01 · 4v4 · Ranked</span></div>
+    <div class="giant" data-t="Ranked">Ranked</div>
+  </div>
+  <img class="soldier" src="img/soldier.webp" alt="">
+  <div class="scrim"></div>
+
+  <header class="top">
+    <div class="logo" data-wordmark></div>
+    <nav class="tabs">
+      <span class="key">Q</span>
+      <span class="tab on">Play</span><span class="tab">Classes</span><span class="tab">Locker</span><span class="tab">Ranked</span><span class="tab">Career</span>
+      <span class="key">E</span>
+    </nav>
+    <div class="me">
+      <span class="ibtn"><i></i>3 ONLINE</span>
+      <span class="ibtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
+      <div class="chip plate cut-sm">
+        <img class="patch" src="img/patch-skull.png" alt="">
+        <div><b>Halloran</b><span>Iridium II · 7,840</span></div>
+        <img class="rank" src="img/rank-iridium.png" alt="">
+      </div>
+    </div>
+  </header>
+
+  <section class="play">
+    <div class="head"><span class="chevs"></span><span class="label" style="color:var(--ink)">Multiplayer</span><span class="serial">SLM-04 / OPS</span></div>
+    <div class="list">
+      <div class="row big on">
+        <span class="idx">01</span>
+        <div><div class="t title">Ranked play</div><span class="sub">Hardpoint · Search and Destroy · Control · Overload</span></div>
+        <div class="go"><span class="chevs"></span><span>FIND MATCH</span></div>
+      </div>
+      <div class="row">
+        <span class="idx">02</span>
+        <div><div class="t title">Quick play</div><span class="sub">Unranked. Join and leave any time</span></div>
+        <div class="end live"><i></i>35 PLAYING</div>
+      </div>
+      <div class="row">
+        <span class="idx">03</span>
+        <div><div class="t title">Private match</div><span class="sub">Scrims, map veto, casters and coaches</span></div>
+        <svg class="chev end" viewBox="0 0 16 16"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      </div>
+      <div class="row">
+        <span class="idx">04</span>
+        <div><div class="t title">Practice</div><span class="sub">Range, aim drills and the timed course</span></div>
+        <svg class="chev end" viewBox="0 0 16 16"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      </div>
+      <div class="row">
+        <span class="idx">05</span>
+        <div><div class="t title">Theater</div><span class="sub">Films of your ranked and private matches</span></div>
+        <svg class="chev end" viewBox="0 0 16 16"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
+      </div>
+    </div>
+    <div class="tutorial"><span class="pill">NEW</span><span>First time? <b>The tutorial takes 90 seconds</b></span></div>
+  </section>
+
+  <aside class="side">
+    <div class="brk"><div class="plate dossier">
+      <span class="hz hazard"></span>
+      <div class="head"><span class="label" style="color:var(--ink)">Your standing</span><span class="serial">S1 · 34 days left</span></div>
+      <div class="seg"><span class="on">4v4</span><span>1v1</span></div>
+      <div class="standing">
+        <div class="badge"><span class="halftone"></span><img src="img/rank-iridium.png" alt=""></div>
+        <div><div class="title">Iridium II</div><div class="sr num"><b>7,840</b> SR · Mouse and keyboard</div></div>
+      </div>
+      <div class="climb"><div class="track"><div class="fill"></div></div><div class="ticks"></div></div>
+      <div class="under num"><span class="serial">Iridium I at 8,333</span><span class="serial" style="color:var(--ink-2)">493 to go</span></div>
+      <div class="form"><i class="w">W</i><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="l">L</i><i class="w">W</i><i class="w">W</i><i class="w">W</i><i class="l">L</i><i class="w">W</i></div>
+      <div class="stats num">
+        <div><span class="label">Win rate</span><b>58%</b></div>
+        <div><span class="label">K/D</span><b>1.24</b></div>
+        <div><span class="label">Best</span><b>8,120</b></div>
+      </div>
+      <div style="margin-top:18px"><span class="label">Map pool</span></div>
+      <div class="maps">
+        <figure style="background-image:url(img/map-stormbreak.webp)"><figcaption>Storm&shy;break</figcaption></figure>
+        <figure style="background-image:url(img/map-drydock.webp)"><figcaption>Dry&shy;dock</figcaption></figure>
+        <figure style="background-image:url(img/map-foundry.webp)"><figcaption>Foundry</figcaption></figure>
+        <figure style="background-image:url(img/map-medina.webp)"><figcaption>Medina</figcaption></figure>
+        <figure style="background-image:url(img/map-halden.webp)"><figcaption>Halden</figcaption></figure>
+        <figure style="background-image:url(img/map-lowtown.webp)"><figcaption>Lowtown</figcaption></figure>
+      </div>
+    </div></div>
+
+    <div class="plate party">
+      <div class="head"><span class="label" style="color:var(--ink)">Squad 1/4</span><span class="hints"><span><span class="key">P</span>Invite</span></span></div>
+      <div class="tags">
+        <div class="tag"><span class="lead"></span><img class="patch" src="img/patch-skull.png" alt=""><b>Halloran</b><span class="serial">Lead</span></div>
+        <div class="tag empty"><span class="plus">+</span><b>Invite</b></div>
+        <div class="tag empty"><span class="plus">+</span><b>Invite</b></div>
+        <div class="tag empty"><span class="plus">#</span><b>Join code</b></div>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="foot">
+    <div class="hints">
+      <span><span class="key">ENTER</span>Find match</span>
+      <span><span class="key">ESC</span>Back</span>
+      <span><span class="key">TAB</span>Season</span>
+    </div>
+    <span class="serial">Slamtastic · Build 0.9 · US-West</span>
+    <div class="end"><span class="ping"><i></i>6 ms</span><span>Credits</span><span>Full screen</span></div>
+  </footer>
+  <div class="reg"></div>
+  <div class="grain"></div>
+</div>
+</body>
+</html>

@@ -1,7 +1,7 @@
 /** What the player chose, kept in this browser. */
 import type { SavedAuto } from './gfx/auto.ts'
 import type { Quality } from './gfx/view.ts'
-import { EITHER, HELD, ITSELF, LEAP, PRESSED, ALWAYS, type Ways } from './input/legs.ts'
+import { HELD, PRESSED, ALWAYS, type Ways } from './input/legs.ts'
 import { LAYOUTS, OWN_LAYOUT, type Buttons } from './input/layouts.ts'
 import { inHand, tidyClasses, tidyLoad, type Classes, type Load } from '../shared/classes.ts'
 import { plain, tidyCamos, tidyLook, type Look } from '../shared/look.ts'
@@ -15,8 +15,8 @@ export const KEYS: Keys = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 
 export const KEYS2: Keys = { forward: '', back: '', left: '', right: '', jump: '', crouch: '', sprint: '', fire: '', ads: '', reload: '', swap: 'WheelDown', first: 'WheelUp', second: '', melee: 'Mouse3', nade: 'Mouse4', tac: '', use: '', ping: 'KeyZ', inspect: '', scores: '', map: '', lookLeft: '', lookRight: '', lookUp: '', lookDown: '' }
 export const CURVES = ['Linear', 'Standard', 'Dynamic'] as const
 /** What each side can be painted in: names a player reads, and the colour. Yellow and orange tell enemies from blue friends for eyes that take red for green, pink from green for eyes that take blue for green. */
-export const FRIENDS = [['Blue', '#4db8ff'], ['Cyan', '#3df0ff'], ['Green', '#5ee87a'], ['White', '#f2f5f8']] as const
-export const ENEMIES = [['Red', '#ff4a33'], ['Orange', '#ff9a1f'], ['Yellow', '#ffe11a'], ['Pink', '#ff5ec8']] as const
+export const FRIENDS = [['Blue', '#4f8dff'], ['Cyan', '#3df0ff'], ['Green', '#5ee87a'], ['White', '#f2f5f8']] as const
+export const ENEMIES = [['Red', '#ff4d6d'], ['Orange', '#ff9a1f'], ['Yellow', '#ffe11a'], ['Pink', '#ff5ec8']] as const
 /** The most frames a second. 0 is as many as the screen shows. */
 export const CAPS = [0, 30, 60, 72, 90, 120, 144, 165, 240] as const
 /** From which zoom on a sight counts as a short scope, and as a long one. Each has its own speed. */
@@ -29,7 +29,7 @@ export const defaults = {
   /** `load` is always the class in hand, and `gun` and `kit` the gun it begins with: see `hold`. */
   ...held(tidyClasses(null)),
   /** How the legs are told what to do: see input/legs.ts. */
-  slideEnd: EITHER, slideJump: LEAP, standFirst: true, tacSprint: ITSELF,
+  standFirst: true,
   /** 26 cm for a whole turn at 800 counts an inch: slow enough to hold a line, quick enough to turn around. */
   sens: 2.01, /** Which scale `sens` is shown on: 0 as it is, 1 the one that counts 0.0066 degrees, where it is 6.7. */ sensScale: 1, sensY: 1, sensAds: 1, sensMid: 1, sensFar: 1, relative: true, coef: 1.33, adsTiming: 0, dpi: 800, raw: true, invert: false, keys: KEYS, keys2: KEYS2, sprint: HELD, aimToggle: false, crouchHold: false, /** One press plants and defuses. */ useToggle: false, /** Degrees a second the view turns while a look key is held. */ keyLook: 160,
   padX: 6, padY: 5, padAds: 0.85, padMid: 0.85, padFar: 0.85, dead: 0.08, deadMove: 0.08, edge: 0.98, triggerL: 0.12, triggerR: 0.12, quickTrigger: false, curve: 2, layout: 0, buttons: {} as Buttons, flip: false, southpaw: false, /** One stick walks and turns, and only looks while one aims. */ oneStick: false, padInvert: false, assist: true, rumble: 1, padSprint: ALWAYS, padAimToggle: false, padCrouchHold: false, useFirst: false,
@@ -74,7 +74,7 @@ export const settings = load()
 /** The colours of our side and of theirs, as the player chose them: `sides()[0]` is ours. `onSettings` says when they may have changed, until what it answers is called. */
 export const sides = (): readonly [ours: string, theirs: string] => [(FRIENDS[settings.friend] ?? FRIENDS[0])[1], (ENEMIES[settings.enemy] ?? ENEMIES[0])[1]]
 /** Takes these classes, and the gun of the one in hand with its camouflage. */
-export function hold(c: Classes) { Object.assign(settings, held(c)); settings.look.gunCamo = settings.camos[settings.gun]; settings.look.sideCamo = settings.camos[4] }
+export function hold(c: Classes) { Object.assign(settings, held(c)); settings.look.gunCamo = settings.camos[settings.gun] ?? 0; settings.look.sideCamo = settings.camos[4] }
 /** What is on our own gun of this kind: the class in hand says it, else the first class that has one. */
 export const kitFor = (gun: number) => (gun === settings.gun ? settings.kit : settings.classes.list.find(c => c.gun === gun)?.kit ?? 0)
 const ears = new Set<() => void>()
@@ -93,5 +93,5 @@ export const keyChanged = (a: Action) => settings.keys[a] !== KEYS[a] || setting
 export const resetKey = (a: Action) => { settings.keys[a] = KEYS[a]; settings.keys2[a] = KEYS2[a]; save() }
 export const resetKeys = () => { settings.keys = { ...KEYS }; settings.keys2 = { ...KEYS2 }; save() }
 /** Everything somebody's legs are told by, on a controller or not. */
-export const ways = (pad: boolean): Ways => ({ slideEnd: settings.slideEnd, slideJump: settings.slideJump, standFirst: settings.standFirst, tacSprint: settings.tacSprint, crouchHold: pad ? settings.padCrouchHold : settings.crouchHold, sprint: pad ? settings.padSprint : settings.sprint, pad })
+export const ways = (pad: boolean): Ways => ({ standFirst: settings.standFirst, crouchHold: pad ? settings.padCrouchHold : settings.crouchHold, sprint: pad ? settings.padSprint : settings.sprint, pad })
 export type { Look }

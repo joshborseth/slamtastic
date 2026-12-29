@@ -8,10 +8,14 @@ import { ease } from './say.ts'
 const WAYS = 16
 /** How long a mark stands after the last sound from there, in seconds, and how long words stay after the voice, so they can be read. */
 const STAYS: Record<Cue, number> = { step: 1, shot: 1.2, move: 1 }, READ = 1.3
+/** His name under what he says. */
+const TEAL = 0x5ff2ff
 const SIGNS: Record<Cue, Icon> = { step: 'steps', shot: 'shot', move: 'three' }
 export class Heard {
-  private cues = new Map<number, { what: Cue; yaw: number; loud: number; at: number }>(); private words = ''; private from = 0; private till = 0
-  clear() { this.cues.clear(); this.till = 0 }
+  private cues = new Map<number, { what: Cue; yaw: number; loud: number; at: number }>(); private words = ''; private from = 0; private till = 0; private mew = ''; private mewFrom = 0; private mewTill = 0
+  clear() { this.cues.clear(); this.till = this.mewTill = 0 }
+  /** What a cat is thinking. */
+  cat(words: string) { this.mew = words; this.mewFrom = performance.now(); this.mewTill = this.mewFrom + 1500 + words.length * 45 }
   line(words: string, secs: number) { if (!words) return; const now = performance.now(); if (now > this.till) this.from = now; this.words = words; this.till = now + (secs + READ) * 1000 }
   /** A shot from somewhere says more than a step from there. */
   cue(what: Cue, yaw: number, loud: number) {
@@ -29,8 +33,13 @@ export class Heard {
   }
   /** What the announcer says, low in the middle. `card` is how far the card of the killcam is there: it stands over that. */
   spoken(d: Ink, card = 0) {
-    const now = performance.now(); if (now > this.till) return
+    const now = performance.now(); if (now < this.mewTill) this.thought(d, now, card); if (now > this.till) return
     const { E } = d, a = Math.min(ease((now - this.from) / 90), (this.till - now) / 200), w = d.wide('bold', this.words, 1.2) + 2.2 * E, h = 2.3 * E, y = d.H * 0.835 * (1 - card) + (d.H * 0.915 - 9.9 * E) * card - h
     d.slab(d.W / 2 - w / 2, y, w, h, NIGHT, 0.82 * a, LEAN); d.text('bold', this.words, d.W / 2, y + h / 2, INK, a, 0.5, 1.2)
+  }
+  /** As under a film: his name, and the words. */
+  private thought(d: Ink, now: number, card: number) {
+    const { E } = d, a = Math.min(ease((now - this.mewFrom) / 120), (this.mewTill - now) / 250) * (1 - card), name = 'Benny:', gap = 0.5 * E, w = d.wide('bold', name, 1.15) + gap + d.wide('body', this.mew, 1.15), x = d.W / 2 - w / 2, y = d.H * 0.765, pad = 0.9 * E
+    d.slab(x - pad, y - 0.95 * E, w + 2 * pad, 1.9 * E, NIGHT, 0.62 * a, LEAN); d.text('bold', name, x, y, TEAL, a, 0, 1.15); d.text('body', this.mew, x + w, y, INK, a, 1, 1.15)
   }
 }

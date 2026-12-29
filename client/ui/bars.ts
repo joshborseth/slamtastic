@@ -29,7 +29,7 @@ export const STATS: readonly Stat[] = [
 export const GUN_LINES: Record<number, string> = {
   0: 'Assault rifle. Steady at any range.', 1: 'Submachine gun. Best at close range.', 2: 'Bolt-action sniper rifle. One hit above the legs kills.', 3: 'Marksman rifle. Kills in two or three hits.',
   4: 'Pistol. Fast to draw when your primary is empty.', 5: 'Pump-action shotgun. Kills in one shot up close.', 6: 'Machine gun. Slow to aim, with the largest magazine.',
-  7: 'Light assault rifle. Fast to aim, best up to mid range.', 8: 'Submachine gun with more range than most.',
+  7: 'Light assault rifle. Fast to aim, best up to mid range.', 8: 'Submachine gun with more range than most.', 9: 'A cat. Lasers when he miaows. Hold him steady first and he takes the wall as well.',
 }
 /** The same for a gun with its parts on, as the rules see it: what the Verdict promises holds as far as they let it. */
 export const gunLine = (gun: number, g: Numbers) => (gun === 2 && g[G.far] < 100 ? `Bolt-action sniper rifle. Beyond ${g[G.range_a].toFixed(0)} m a body takes two shots.` : GUN_LINES[gun])

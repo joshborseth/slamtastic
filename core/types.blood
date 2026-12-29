@@ -26,23 +26,19 @@ pub const NADE: u32 = 256
 pub const USE: u32 = 512
 pub const WAIT: u32 = 2048
 pub const TAC: u32 = 4096
-/// Run, but save the burst for later.
-pub const EASY: u32 = 8192
 
 /// From this speed on crouching is a slide.
-pub const RUN: f32 = 6.0
-/// How long a slide lasts, how much of it nobody can break off, and until when breaking it off is clean: that is what rests the legs.
+pub const RUN: f32 = 5.4
+/// How long a slide lasts, how much of it nobody can break off, and until when breaking it off is clean: only a clean one keeps its speed.
 pub const SLIDE: f32 = 0.65
 pub const COMMIT: f32 = 0.1
 pub const CLEAN: f32 = 0.32
+/// How long after a slide is broken off a jump still finishes the cancel. That jump leaves the feet on the floor, and after a clean one the speed of the slide goes on.
+pub const FINISH: f32 = 0.22
 /// How long after the start of a slide the legs are good for the next real one. Asking for it before that starts a weak one, and the wait anew.
-pub const NEXT_SLIDE: f32 = 1.25
+pub const NEXT_SLIDE: f32 = 1.4
 /// How fast one goes as a slide begins.
-pub const SLIDE_SPEED: f32 = 9.8
-/// How far `Player.sprint` goes in a sprint at full tilt. An ordinary one goes to 1.
-pub const FLAT_OUT: f32 = 1.3
-/// Seconds of sprinting at full tilt in a rested pair of legs.
-pub const BURST: f32 = 2.2
+pub const SLIDE_SPEED: f32 = 8.6
 /// How long the fuse of a grenade burns from the pull of the pin, how long the throw takes once the key is up, and how much of that is left when the hand opens.
 pub const FUSE: f32 = 2.6
 pub const THROW: f32 = 0.55
@@ -113,7 +109,7 @@ pub struct Brush { x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, kind: u
 @repr(C) @derive(Copy)
 pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, view: f32, guess: u32, late: u32 }
 
-/// `burst` is what is left of the legs for a sprint at full tilt, 0 to 1, `slid` is 1 while a slide goes on that rests them again when it is broken off in time and 2 for the moment after that in which one still glides, and `tired` what the last jumps still cost, `knees` what the last times of going down do.
+/// `slid` is 1 while a slide goes on that keeps its speed when it is broken off in time, 3 from such a break until the jump that finishes it, and 2 for the moment after that in which one still glides. `snap_t` is what is left of the time in which a jump finishes a cancel, and `tired` what the last jumps still cost, `knees` what the last times of going down do.
 /// `kit` is what is on the main gun and `kit_b` on the second one, see `fit`. `second` is NO_GUN for whoever left it at home. `lethal` and `tac` say what they throw, `nades` and `tacs` how many are left, `nades_of` and `tacs_of` how many they came with.
 /// `wet` is how deep the feet are in water and `deep_t` for how long that was too deep. `jam_t` grows while someone is wedged between slopes too steep to stand on.
 /// `jump_t` is what is left of the time in which a press of jump still pulls one up a ledge. `cook` is how long a grenade in the hand has left to burn. `fell` is 1 in the very step in which they went down, `cut` is 1 when the last blow met somebody.
@@ -124,7 +120,7 @@ pub struct Cmd { seq: u32, keys: u32, mx: f32, my: f32, yaw: f32, pitch: f32, vi
 @repr(C) @derive(Copy)
 pub struct Player {
     x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, yaw: f32, pitch: f32
-    height: f32, ground: u32, slide_t: f32, slide_cd: f32, slid: u32, burst: f32, tired: f32, knees: f32, coyote: f32, held: u32
+    height: f32, ground: u32, slide_t: f32, slide_cd: f32, slid: u32, snap_t: f32, tired: f32, knees: f32, coyote: f32, held: u32
     kick_p: f32, kick_y: f32, loose: f32, ads: f32, sprint: f32
     slot: u32, main: u32, kit: u32, second: u32, kit_b: u32, perks: u32, ammo_a: u32, ammo_b: u32
     fire_cd: f32, bolt_t: f32, reload_t: f32, swap_t: f32, streak: u32, melee_t: f32
@@ -195,6 +191,9 @@ pub const E_CAP: u32 = 35
 /// The semtex of `a` sticks to `b`.
 pub const E_STUCK: u32 = 36
 
+/// What came out of Benny goes off: `a` is on whose arm he sits, and `b` is 1 when he had drawn breath.
+pub const E_MEOW: u32 = 37
+
 /// What brought somebody down, where that was no gun: a blow, a frag, the bomb, the way down, a semtex.
 pub const HOW_BLOW: u32 = 20
 pub const HOW_FRAG: u32 = 21
@@ -214,6 +213,9 @@ pub const T_STUN: u32 = 3
 pub const T_SMOKE: u32 = 4
 /// Smoke that stands.
 pub const T_CLOUD: u32 = 5
+/// Fire on the ground, where Benny has let out a deep breath. How long it burns.
+pub const T_FIRE: u32 = 6
+pub const FIRE_TIME: f32 = 4.5
 
 /// Something thrown. The core of an Overload is only here on the page that threw it, and `by` is then whom it goes to. `stuck` is for a semtex: a seat plus one, or STONE.
 @repr(C) @derive(Copy)

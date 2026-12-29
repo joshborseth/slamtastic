@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUD, field kit mockup</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="skins.css">
+<script src="icons.js"></script>
+<script src="brand.js"></script>
+<script src="stage.js"></script>
+<style>
+.stage { background-image: url(img/bg-match.webp) }
+.hud { position: absolute; inset: 0; transition: opacity .2s }
+.hud, .hud * { text-shadow: 0 1px 2px rgba(0, 0, 0, .6) }
+.glass { background: rgb(var(--shade) / .6); backdrop-filter: blur(10px) }
+.cutp { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))) }
+
+/* ---- Top left: map, score, what to do ---- */
+.corner { position: absolute; left: 36px; top: 36px; width: 288px }
+.map { position: relative; height: 288px; overflow: hidden; --cut: 16px }
+.map::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px) }
+.map svg { display: block }
+.map .place { position: absolute; left: 12px; bottom: 11px; font: 650 11px/1 var(--f); font-stretch: 120%; letter-spacing: .18em; text-transform: uppercase; color: var(--ink) }
+.map .bearing { position: absolute; left: 0; right: 0; top: 0; height: 20px; display: flex; justify-content: center; align-items: flex-end; background: linear-gradient(rgba(0, 0, 0, .55), transparent) }
+.map .bearing .ticks { position: absolute; left: 30px; right: 30px; bottom: 0; height: 6px; opacity: .6 }
+.map .bearing b { position: relative; font: 800 11px/1 var(--f); color: var(--accent); margin-bottom: 7px }
+.score { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 6px; height: 56px; gap: 3px }
+.score .team { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; font: 850 38px/1 var(--fd); font-stretch: 75%; background: rgb(var(--shade) / .66) }
+.score .team img { width: 30px; height: 30px }
+.score .team .strip { position: absolute; left: 0; right: 0; bottom: 0 }
+.score .ours { --c: var(--ours); clip-path: polygon(0 0, 100% 0, 100% 100%, 10px 100%, 0 calc(100% - 10px)) }
+.score .theirs { --c: var(--theirs); justify-content: flex-end; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
+.score .ours b { color: #fff } .score .theirs b { color: #fff }
+.score .clock { display: grid; place-items: center; align-content: center; gap: 5px; padding: 0 16px; background: rgb(var(--shade) / .82) }
+.score .clock b { font: 780 25px/1 var(--fd); font-stretch: 75% }
+.score .clock span { font: 650 9px/1 var(--f); font-stretch: 125%; letter-spacing: .2em; color: var(--ink-2) }
+.alive { display: flex; justify-content: space-between; margin-top: 6px }
+.alive div { display: flex; gap: 3px }
+.alive i { width: 23px; height: 6px; clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%) }
+.alive .o i { background: var(--ours); box-shadow: 0 0 8px var(--ours) } .alive .t i { background: var(--theirs) }
+.alive i.down { background: rgba(255, 255, 255, .16) !important; box-shadow: none !important }
+.obj { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 14px 0 0; height: 32px; background: rgb(var(--shade) / .66); font: 650 12px/1 var(--f); font-stretch: 115%; letter-spacing: .16em; text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%) }
+.obj .ic { width: 32px; height: 32px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font: 900 14px/1 var(--f); text-shadow: none }
+
+/* ---- Top right: who went down ---- */
+.feed { position: absolute; right: 36px; top: 36px; display: grid; gap: 4px; justify-items: end }
+.kill { position: relative; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 14px 0 16px; background: linear-gradient(270deg, rgb(var(--shade) / .66), rgb(var(--shade) / .36)); font: 650 15px/1 var(--f); font-stretch: 94%; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px) }
+.kill::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, var(--ink-3)) }
+.kill .b { color: #86ceff } .kill .r { color: #ff8371 }
+.kill img { height: 15px; opacity: .92 }
+.kill .hs { width: 16px; height: 16px; color: var(--accent) }
+.kill.mine { background: rgba(242, 241, 236, .94); text-shadow: none; --c: var(--accent) }
+.kill.mine .b { color: #0a6fb8 } .kill.mine .r { color: #c42a16 } .kill.mine img { filter: invert(1) } .kill.mine .hs { color: var(--on-ink) }
+.kill.old { opacity: .6 }
+
+/* ---- Middle: aim and what just happened ---- */
+.cross { position: absolute; left: 960px; top: 540px }
+.cross i { position: absolute; background: #fff; box-shadow: 0 0 2px rgba(0, 0, 0, .8) }
+.cross .h { width: 12px; height: 2px; top: -1px } .cross .h.l { left: -22px } .cross .h.r { left: 10px }
+.cross .v { width: 2px; height: 12px; left: -1px } .cross .v.t { top: -22px } .cross .v.b { top: 10px }
+.cross .dot { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50% }
+.hit { position: absolute; left: 960px; top: 540px; display: none }
+.hit i { position: absolute; width: 15px; height: 3px; background: var(--theirs); box-shadow: 0 0 6px var(--theirs) }
+.hit i:nth-child(1) { transform: translate(-23px, -17px) rotate(45deg) } .hit i:nth-child(2) { transform: translate(8px, -17px) rotate(-45deg) }
+.hit i:nth-child(3) { transform: translate(-23px, 14px) rotate(-45deg) } .hit i:nth-child(4) { transform: translate(8px, 14px) rotate(45deg) }
+.points { position: absolute; left: 840px; top: 584px; width: 240px; display: none; text-align: center; padding: 14px 0; background: radial-gradient(closest-side, rgb(var(--shade) / .55), rgb(var(--shade) / 0)) }
+.points .n { display: inline-flex; align-items: center; gap: 8px; font: 850 38px/1 var(--fd); font-stretch: 75%; color: var(--accent) }
+.points .n .chevs { width: 22px; height: 24px; background-size: 11px 15px; animation: none }
+.points span { display: block; margin-top: 6px; font: 650 11px/1.6 var(--f); font-stretch: 125%; letter-spacing: .2em; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6) }
+/* A big moment gets a band across the top, with warning stripes at its ends. */
+.banner { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: none; width: 920px; height: 112px }
+.banner .band { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(var(--shade) / 0), rgb(var(--shade) / .78) 22%, rgb(var(--shade) / .78) 78%, rgb(var(--shade) / 0)) }
+.banner .hz { position: absolute; top: 18px; bottom: 18px; width: 70px; background: repeating-linear-gradient(-45deg, var(--theirs) 0 8px, transparent 8px 16px); opacity: .9 }
+.banner .hz.l { left: 120px; -webkit-mask: linear-gradient(90deg, transparent, #000) } .banner .hz.r { right: 120px; -webkit-mask: linear-gradient(270deg, transparent, #000) }
+.banner .in { position: relative; text-align: center; padding-top: 14px }
+.banner .title { font-size: 58px; color: #fff; letter-spacing: .02em }
+.banner .label { margin-top: 8px; color: var(--ink) }
+.banner .fuse { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 420px; height: 4px; background: rgba(255, 255, 255, .18) }
+.banner .fuse i { display: block; height: 100%; width: 72%; background: var(--theirs); box-shadow: 0 0 10px var(--theirs) }
+
+/* Places in the world */
+.site { position: absolute; display: grid; justify-items: center; gap: 6px }
+.site .d { width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid #fff; background: rgb(var(--shade) / .5); transform: rotate(45deg) }
+.site .d b { transform: rotate(-45deg); font: 850 17px/1 var(--fd); font-stretch: 75% }
+.site.hot .d { background: var(--theirs); border-color: #fff; box-shadow: 0 0 16px var(--theirs) }
+.site span { font: 650 11px/1 var(--f); font-stretch: 118%; letter-spacing: .12em }
+
+/* ---- Bottom left: you ---- */
+.you { position: absolute; left: 36px; bottom: 36px; width: 320px }
+.perks { display: flex; gap: 8px; margin-bottom: 12px; color: var(--ink-2) }
+.perks i { width: 26px; height: 26px; display: block }
+.hp { display: flex; align-items: center; gap: 12px }
+.hp b { font: 800 26px/1 var(--fd); font-stretch: 75%; width: 40px }
+.cells { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px }
+.cells i { height: 12px; background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, .4); clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%) }
+.you .serial { margin-top: 8px; color: var(--ink-2) }
+
+/* ---- Bottom right: your gun ---- */
+.gun { position: absolute; right: 36px; bottom: 32px; display: grid; justify-items: end; gap: 6px }
+.gun .top { display: flex; align-items: center; gap: 14px }
+.gun .top img { height: 40px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)) }
+.gun .top .title { font-size: 24px }
+.gun .row2 { display: flex; align-items: flex-end; gap: 20px }
+.eq { display: flex; gap: 6px; padding-bottom: 4px }
+.eq div { position: relative; width: 58px; height: 52px; display: grid; place-items: center; background: rgb(var(--shade) / .55); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%) }
+.eq i { width: 30px; height: 30px; display: block }
+.eq b { position: absolute; right: 6px; bottom: 4px; font: 800 15px/1 var(--fd); font-stretch: 75% }
+.ammo { display: grid; justify-items: end }
+.ammo .n { display: flex; align-items: baseline; gap: 8px }
+.ammo .n b { font: 850 74px/.8 var(--fd); font-stretch: 75% }
+.ammo .n span { font: 700 24px/1 var(--fd); font-stretch: 75%; color: var(--ink-2) }
+.mag { display: grid; grid-template-columns: repeat(32, 4px); gap: 2px; margin-top: 8px }
+.mag i { height: 10px; background: #fff } .mag i.out { background: rgba(255, 255, 255, .2) }
+
+/* ---- The board (Tab), also the one in the pause menu ---- */
+.board { position: absolute; inset: 0; display: none; background: rgb(var(--shade) / .62); backdrop-filter: blur(7px) saturate(.9) }
+.wm { position: absolute; bottom: -70px; font-size: 330px; color: transparent; -webkit-text-stroke: 2px rgba(77, 184, 255, .22); background: linear-gradient(rgba(77, 184, 255, .1), transparent 70%); -webkit-background-clip: text; background-clip: text; white-space: nowrap }
+.sheet { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 1400px }
+.bhead { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; padding-bottom: 22px; margin-bottom: 22px }
+.bhead .ticks { position: absolute; left: 0; right: 0; bottom: 0; opacity: .5 }
+.bhead .title { font-size: 60px }
+.bhead .right { text-align: right }
+.big { display: grid; justify-items: center; gap: 12px }
+.big .nums { display: flex; align-items: center; gap: 20px; font: 900 80px/1 var(--fd); font-stretch: 75% }
+.big .nums img { width: 64px; height: 64px }
+.big .nums .o { color: var(--ours); text-shadow: 0 0 24px rgba(77, 184, 255, .45) } .big .nums .t { color: var(--theirs); text-shadow: 0 0 24px rgba(255, 74, 51, .4) }
+.big .nums .dash { width: 18px; height: 4px; background: var(--ink-3) }
+.rounds { display: flex; gap: 3px }
+.rounds i { width: 28px; height: 7px; background: rgba(255, 255, 255, .14); clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%) }
+.rounds .o { background: var(--ours) } .rounds .t { background: var(--theirs) } .rounds .now { background: var(--accent); animation: pulse 1.2s infinite }
+.side-name { position: relative; display: flex; align-items: center; gap: 14px; margin: 16px 0 6px }
+.side-name img { width: 34px; height: 34px }
+.side-name .title { font-size: 30px }
+.side-name .strip { flex: 1; height: 1px; opacity: .6 }
+table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 3px }
+th { font: 650 10px/1 var(--f); font-stretch: 125%; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-3); text-align: right; padding: 8px 18px 4px }
+th:first-child { text-align: left }
+td { height: 54px; padding: 0 18px; text-align: right; font: 650 19px/1 var(--f); font-stretch: 86%; font-variant-numeric: tabular-nums; background: rgb(var(--shade) / .8) }
+td:first-child { text-align: left; box-shadow: inset 4px 0 0 var(--c) }
+tr { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
+.who { display: flex; align-items: center; gap: 14px }
+.who img { width: 34px; height: 34px }
+.who .patch { width: 30px; height: 30px }
+.who b { font: 700 19px/1 var(--f); font-stretch: 90% }
+.who .tag { font: 650 10px/1 var(--f); font-stretch: 125%; letter-spacing: .18em; color: var(--ink-3); margin-left: 4px; text-transform: uppercase }
+tr.me td { background: var(--ink); color: var(--on-ink) }
+tr.me td:first-child { box-shadow: inset 6px 0 0 var(--accent) }
+tr.me .tag { color: rgba(12, 14, 17, .6) }
+tr.down td { color: var(--ink-3) }
+tr.down .who img { opacity: .45; filter: grayscale(1) }
+td.lo { color: var(--ink-3) }
+.bfoot { margin-top: 24px; display: flex; justify-content: space-between; align-items: center }
+
+/* A site is white until something happens there; then it takes the colour for "now". */
+.bsite { fill: rgb(var(--shade) / .85); stroke: #fff } .btext { fill: #fff }
+body.s-event .bsite { fill: var(--accent); stroke: none } body.s-event .btext { fill: var(--on-accent) }
+body:not(.s-event) .site.hot .d { background: rgb(var(--shade) / .5); box-shadow: none }
+body.s-event .site.hot .d { background: var(--accent) } body.s-event .site.hot .d b { color: var(--on-accent); text-shadow: none }
+
+.ev { display: none }
+body.s-event .hit, body.s-event .points, body.s-event .banner { display: block }
+body.s-event .ev { display: flex }
+body.s-event .alive i.ev-down { background: rgba(255, 255, 255, .16) !important }
+.obj .ev-t { display: none } body.s-event .obj .live-t { display: none } body.s-event .obj .ev-t { display: inline }
+body.s-board .board { display: block }
+body.s-board .hud { opacity: 0 }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="hud">
+    <div class="corner">
+      <div class="brk"><div class="map glass cutp">
+        <svg width="288" height="288" viewBox="0 0 288 288">
+          <defs>
+            <radialGradient id="cone" cx="0.5" cy="1" r="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+            <clipPath id="clip"><rect width="288" height="288"/></clipPath>
+          </defs>
+          <g clip-path="url(#clip)">
+            <g transform="rotate(-18 144 150)">
+              <rect x="-80" y="-80" width="450" height="450" fill="rgba(160,172,184,.26)"/>
+              <g fill="rgba(6,8,10,.84)">
+                <rect x="20" y="-40" width="92" height="150"/><rect x="176" y="-30" width="140" height="120"/>
+                <rect x="-30" y="170" width="110" height="90"/><rect x="116" y="190" width="40" height="60"/>
+                <rect x="210" y="160" width="120" height="70"/><rect x="190" y="260" width="140" height="120"/>
+                <rect x="-40" y="300" width="160" height="80"/><rect x="128" y="96" width="34" height="34"/>
+              </g>
+              <g fill="none" stroke="rgba(255,255,255,.16)" stroke-width="1"><path d="M112 110h64M80 260h110"/></g>
+              <g font-family="Slam Display" font-weight="800" font-size="15" text-anchor="middle">
+                <rect class="bsite" x="166" y="132" width="26" height="26"/><text x="179" y="151" class="btext">B</text>
+                <rect x="40" y="128" width="26" height="26" fill="rgba(8,10,13,.85)" stroke="#fff"/><text x="53" y="147" fill="#fff">A</text>
+              </g>
+            </g>
+            <path d="M144 150 L92 60 A100 100 0 0 1 196 60 Z" fill="url(#cone)"/>
+            <path d="M144 138 l9 20 -9 -5 -9 5z" fill="#fff" stroke="#000" stroke-opacity=".5"/>
+            <path d="M96 196 l7 15 -7 -4 -7 4z" style="fill:var(--ours)" transform="rotate(30 96 204)"/>
+            <path d="M206 214 l7 15 -7 -4 -7 4z" style="fill:var(--ours)" transform="rotate(-60 206 222)"/>
+            <path d="M228 76 l6 6 -6 6 -6 -6z" style="fill:var(--theirs)"/>
+          </g>
+        </svg>
+        <div class="bearing"><span class="ticks"></span><b>NE · 018</b></div>
+        <span class="place">Tram stop</span>
+      </div></div>
+      <div class="score">
+        <div class="team ours"><img src="img/crest-vanguard-ice.svg" alt=""><b class="num">3</b><span class="strip"></span></div>
+        <div class="clock"><b class="num">1:28</b><span>Round 6</span></div>
+        <div class="team theirs"><b class="num">2</b><img src="img/crest-redline-ice.svg" alt=""><span class="strip"></span></div>
+      </div>
+      <div class="alive"><div class="o"><i></i><i></i><i></i><i class="down"></i></div><div class="t"><i></i><i class="ev-down"></i><i class="down"></i><i class="down"></i></div></div>
+      <div class="obj"><span class="ic">!</span><span class="live-t">Plant the bomb · A or B</span><span class="ev-t">Guard the bomb · Site B</span></div>
+    </div>
+
+    <div class="feed">
+      <div class="kill mine ev"><span class="b">Halloran</span><img src="img/gun-ripsaw.png" alt=""><span class="hs" data-icon="skull"></span><span class="r">Pike</span></div>
+      <div class="kill" style="--c:var(--theirs)"><span class="r">Bishop</span><img src="img/gun-ripsaw.png" alt=""><span class="b">Okafor</span></div>
+      <div class="kill old" style="--c:var(--ours)"><span class="b">Vasquez</span><img src="img/gun-sidekick.png" alt=""><span class="r">Marrow</span></div>
+      <div class="kill old" style="--c:var(--ours)"><span class="b">Teller</span><img src="img/gun-ripsaw.png" alt=""><span class="r">Lind</span></div>
+    </div>
+
+    <div class="site hot" style="left:741px;top:498px"><div class="d"><b>B</b></div><span>28 M</span></div>
+    <div class="site" style="left:1688px;top:380px"><div class="d"><b>A</b></div><span>61 M</span></div>
+
+    <div class="cross"><i class="h l"></i><i class="h r"></i><i class="v t"></i><i class="v b"></i><i class="dot"></i></div>
+    <div class="hit"><i></i><i></i><i></i><i></i></div>
+    <div class="points"><div class="n"><span class="chevs"></span><b class="num">+125</b></div><span>Elimination<br>Headshot</span></div>
+
+    <div class="banner"><div class="band"></div><span class="hz l"></span><span class="hz r"></span>
+      <div class="in"><div class="title">Bomb planted</div><div class="label">Site B · Guard it until it blows</div></div>
+      <div class="fuse"><i></i></div>
+    </div>
+
+    <div class="you">
+      <div class="perks"><i data-icon="flak"></i><i data-icon="fasthands"></i><i data-icon="awareness"></i></div>
+      <div class="hp"><b class="num">100</b><div class="cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="serial">Anchor · Halloran</div>
+    </div>
+
+    <div class="gun">
+      <div class="top"><span class="title">Ripsaw</span><img src="img/gun-ripsaw.png" alt=""></div>
+      <div class="row2">
+        <div class="eq"><div><i data-icon="frag"></i><b>1</b></div><div><i data-icon="stun"></i><b>2</b></div></div>
+        <div class="ammo"><div class="n"><b class="num">24</b><span class="num">/ 32</span></div>
+          <div class="mag"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="out"></i><i class="out"></i><i class="out"></i><i class="out"></i><i class="out"></i><i class="out"></i><i class="out"></i><i class="out"></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="wm giant" style="left:240px">Vanguard</div>
+    <div class="sheet">
+      <div class="bhead">
+        <div><div class="label">Search and Destroy · Ranked</div><div class="title" style="margin-top:10px">Lowtown</div></div>
+        <div class="big">
+          <div class="nums"><img src="img/crest-vanguard-ice.svg" alt=""><span class="o num">3</span><i class="dash"></i><span class="t num">2</span><img src="img/crest-redline-ice.svg" alt=""></div>
+          <div class="rounds"><i class="o"></i><i class="t"></i><i class="o"></i><i class="o"></i><i class="t"></i><i class="now"></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="right"><div class="label">Round 6 · First to 6</div><div class="title num" style="margin-top:10px">1:28</div></div>
+        <span class="ticks"></span>
+      </div>
+
+      <div class="side-name" style="--c:var(--ours)"><img src="img/crest-vanguard-ice.svg" alt=""><span class="title" style="color:var(--ours)">Vanguard</span><span class="label">3 alive</span><span class="strip"></span></div>
+      <table style="--c:var(--ours)">
+        <tr><th style="width:44%">Player</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Assists</th><th>Plants</th><th>Defuses</th><th>Ping</th></tr>
+        <tr class="me"><td><div class="who"><img src="img/rank-iridium.png" alt=""><img class="patch" src="img/patch-skull.png" alt=""><b>Halloran</b><span class="tag">You</span></div></td><td>1,240</td><td>9</td><td>4</td><td>2</td><td>1</td><td>0</td><td>6</td></tr>
+        <tr><td><div class="who"><img src="img/rank-osmium.png" alt=""><b>Vasquez</b></div></td><td>980</td><td>7</td><td>5</td><td>3</td><td>0</td><td>1</td><td class="lo">22</td></tr>
+        <tr><td><div class="who"><img src="img/rank-iridium.png" alt=""><b>Teller</b></div></td><td>720</td><td>5</td><td>4</td><td>1</td><td>2</td><td>0</td><td class="lo">31</td></tr>
+        <tr class="down"><td><div class="who"><img src="img/rank-titanium.png" alt=""><b>Okafor</b><span class="tag">Down</span></div></td><td>410</td><td>3</td><td>6</td><td>2</td><td>0</td><td>0</td><td class="lo">18</td></tr>
+      </table>
+
+      <div class="side-name" style="--c:var(--theirs)"><img src="img/crest-redline-ice.svg" alt=""><span class="title" style="color:var(--theirs)">Redline</span><span class="label">1 alive</span><span class="strip"></span></div>
+      <table style="--c:var(--theirs)">
+        <tr><th style="width:44%">Player</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Assists</th><th>Plants</th><th>Defuses</th><th>Ping</th></tr>
+        <tr><td><div class="who"><img src="img/rank-slammer.png" alt=""><b>Bishop</b></div></td><td>1,110</td><td>8</td><td>4</td><td>1</td><td>0</td><td>1</td><td class="lo">40</td></tr>
+        <tr class="down"><td><div class="who"><img src="img/rank-iridium.png" alt=""><b>Pike</b><span class="tag">Down</span></div></td><td>760</td><td>6</td><td>6</td><td>2</td><td>1</td><td>0</td><td class="lo">27</td></tr>
+        <tr class="down"><td><div class="who"><img src="img/rank-osmium.png" alt=""><b>Lind</b><span class="tag">Down</span></div></td><td>520</td><td>4</td><td>5</td><td>0</td><td>1</td><td>0</td><td class="lo">35</td></tr>
+        <tr class="down"><td><div class="who"><img src="img/rank-cobalt.png" alt=""><b>Marrow</b><span class="tag">Down</span></div></td><td>300</td><td>2</td><td>7</td><td>1</td><td>0</td><td>0</td><td class="lo">29</td></tr>
+      </table>
+
+      <div class="bfoot">
+        <div class="hints"><span><span class="key">TAB</span>Close</span><span><span class="key">M</span>Full map</span><span><span class="key">ESC</span>Menu</span></div>
+        <span class="serial">Ranked · Mouse and keyboard queue · Match 48213</span>
+      </div>
+    </div>
+    <div class="reg"></div>
+  </div>
+  <div class="grain" style="opacity:.08"></div>
+</div>
+<script>
+/* #event shows a kill and the bomb going down, #board the Tab board. Keys 1, 2, 3 and Tab switch too. */
+function state() { const h = location.hash.slice(1); document.body.className = h ? `s-${h}` : '' }
+addEventListener('hashchange', state); state()
+addEventListener('keydown', e => {
+  const to = { Digit1: '', Digit2: 'event', Digit3: 'board' }[e.code]
+  if (to !== undefined) location.hash = to
+  if (e.code === 'Tab') { e.preventDefault(); location.hash = document.body.classList.contains('s-board') ? '' : 'board' }
+})
+</script>
+</body>
+</html>

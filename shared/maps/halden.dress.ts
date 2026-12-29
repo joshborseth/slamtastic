@@ -34,7 +34,7 @@ export function dress(h: Half) {
 
 function platform(h: Half) {
   h.big(h.of('hd_hut', 'hd_stall'), -7.7, P, -5.85, 0, { tint: 0xffd39a }).thing(h.of('hd_hut_in', 'hd_stall_in'), -7.7, P, -5.85).light(-7.7, 2.6, -4.2, WARM, 7).light(-6, 2.6, -5.8, WARM, 5)
-  h.thing('hd_seat', 3.5, P, -5.5).thing('hd_trunks', -2.05, P, -3.62).thing('hd_grit', 2.2, P, -8.4).thing('hd_trunks', 9.85, P, -2.62).thing('hd_cart', 15.9, P, -5.7).thing('hd_trunks', -12.8, P, -6.95, 0, { stretch: [0.94, 1, 1.08] })
+  h.thing('hd_seat', 3.5, P, -5.5).thing('hd_trunks', -2.05, P, -3.62).thing('hd_grit', 2.2, P, -8.4).thing('hd_trunks', 9.85, P, -2.62).thing('hd_cart', 15.9, P, -5.7).thing('hd_trunks', -12.8, P, -6.5, 0, { stretch: [0.94, 1, 1.08] })
   // Racks for luggage at both ends of a platform, higher than a head: without them one saw from yard to yard and was hit two seconds into a round.
   h.big('hd_rack', -17.9, P, -3.4).thing('hd_rackgoods', -17.9, P, -3.4).big('hd_rack', 20.2, P, -8.3, 0, { stretch: [1, 1, 0.7] }).thing('hd_rackgoods', 20.2, P, -8.3, 0, { stretch: [1, 1, 0.7] })
   h.big(h.of('hd_canopy', 'hd_veranda'), 0, 0, 0, 0, { tint: 0x2c4d44 })
@@ -51,12 +51,12 @@ function rooms(h: Half) {
   // Cases somebody left, posters, a map of the runs.
   h.thing('hd_trunks', 6.9, P, -11.2, 0, { stretch: [0.5, 0.6, 0.6] })
   // Tables stand along the walls, out of everybody's way; a stove keeps the small room warm.
-  for (const [x, z, yaw] of [[8.9, -10.7, 0.3], [8.9, -18.9, 1.2], [13, -14.7, 1.6]] as const) h.thing('hd_table', x, P, z, yaw).block('timber', x - 0.36, P, z - 0.36, x + 0.36, P + 0.76, z + 0.36)
+  for (const [x, z, yaw] of [[8.9, -10.7, 0.3], [8.9, -18.9, 1.2], [13.1, -18.45, 1.6]] as const) h.thing('hd_table', x, P, z, yaw).block('timber', x - 0.36, P, z - 0.36, x + 0.36, P + 0.76, z + 0.36)
   h.big('hd_stove', 12.7, P, -20).block('tiles', 12.15, P, -20.6, 13.25, P + 0.5, -19.45).block('tiles', 12.28, P + 0.5, -20.5, 13.12, 3.2, -19.66)
   // A place to sit in the middle of each big room, and something beside it.
-  h.block(h.of('timber', 'canvas'), 2.45, P, -14.62, 4.35, P + 0.86, -13.8).block(h.of('timber', 'canvas'), 4.3, P, -16.75, 5.2, P + 0.84, -15.85)
-  if (h.s > 0) h.thing('hd_seat', 3.4, P, -14.2, 0, { stretch: [0.87, 0.94, 1] }).thing('hd_trunks', 4.75, P, -16.3, 0, { stretch: [0.53, 0.68, 0.5] })
-  else h.thing('hd_sofa', 3.4, P, -14.2, Math.PI).thing('hd_armchair', 4.75, P, -16.3, -1.9).thing('hd_skis', -7.58, P, -14.6, Math.PI / 2).thing('hd_skis', 7.58, P, -18.6, -Math.PI / 2)
+  h.block(h.of('timber', 'canvas'), 2.45, P, -14.37, 4.35, P + 0.86, -13.55).block(h.of('timber', 'canvas'), 5.15, P, -16.75, 6.05, P + 0.84, -15.85)
+  if (h.s > 0) h.thing('hd_seat', 3.4, P, -13.95, 0, { stretch: [0.87, 0.94, 1] }).thing('hd_trunks', 5.6, P, -16.3, 0, { stretch: [0.53, 0.68, 0.5] })
+  else h.thing('hd_sofa', 3.4, P, -13.95, Math.PI).thing('hd_armchair', 5.6, P, -16.3, -1.9).thing('hd_skis', -7.58, P, -14.6, Math.PI / 2).thing('hd_skis', 7.58, P, -18.6, -Math.PI / 2)
   for (const [x, n] of [[-7.12, 0], [-0.5, 2]] as const) h.decal(`travel:${n + (h.s > 0 ? 0 : 1)}`, x, 2.6, -20.57, 0, 0.8, 1.15)
   h.decal(`travel:${h.of(2, 1)}`, 7.57, 2.6, -12.4, -Math.PI / 2, 0.9, 1.3).decal(`travel:${h.of(1, 3)}`, 13.57, 2.5, -14.8, -Math.PI / 2, 0.8, 1.15)
   // Upstairs they are larger: between the windows, at the end of the gallery, and on the hotel's long wall.

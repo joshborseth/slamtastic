@@ -99,7 +99,7 @@ export async function fitKit(gun: Gun3D, kit: number, layer = 0) {
 
   if (sight) {
     gone.push('sight', 'post'); const on = parts.cover, { m } = all.find(w => w.name === sight)!; at.eye.copy(mark(sight, 'eye')!)
-    for (const k of ['lens', 'pane', 'glass'] as const) if (parts[k as 'lens']) { const o = parts[k as 'lens']!; o.visible = false; undo.push(() => { o.visible = true }) }
+    for (const k of ['lens', 'pane', 'glass', 'ironRear', 'ironFront', 'ironDots'] as const) if (parts[k as 'lens']) { const o = parts[k as 'lens']!; o.visible = false; undo.push(() => { o.visible = true }) }
     for (const [k, g] of shapes) if (k.startsWith(`${sight}.`)) { const own = g.clone().applyMatrix4(m), what = k.slice(sight.length + 1); glass.push([on ?? parts.body, own, what === 'lens' ? kitGlass[sight as 'reflex'] : darkGlass]); if (sight === 'scope' && what === 'lens') { own.computeBoundingBox(); const b = own.boundingBox!; gun.window = { at: b.getCenter(new V()), wide: (b.max.y - b.min.y) / 2 + 0.0012 } } }
     gun.front = mark(sight, 'front')
   }

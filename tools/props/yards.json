@@ -101,7 +101,7 @@
 "forklift": {"from": "obj:060f3f8b", "scale": 0.0095, "size": 1024, "tris": 7000, "far": 1200},
 "loader": {"from": "obj:17cac1aa", "size": 1024, "tris": 12000, "far": 2500},
 "palletjack": {"from": "obj:0419ee07", "scale": 0.0033, "size": 512, "tris": 2500, "far": 500},
-"truck": {"from": "obj:e86a62f4", "size": 1024, "tris": 14000, "far": 2500},
+"truck": {"from": "obj:e86a62f4", "size": 1024, "tris": 14000, "far": 2500, "double": "Bed_Top"},
 "genset": {"from": "obj:c07a679e", "scale": 0.0014, "size": 1024, "tris": 2000, "far": 600},
 "dumpster": {"from": "obj:5e5dbdc9", "scale": 0.0105, "size": 1024, "tris": 2400, "far": 500},
 "skip": {"from": "obj:363b36fd", "scale": 0.0042, "size": 1024, "tris": 2400, "far": 700},

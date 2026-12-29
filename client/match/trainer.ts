@@ -32,7 +32,7 @@ export class Trainer {
   private trail = new Float32Array(KNOWN); private head = 0; private said: Said | null = null; private saidAge = 99; private shownBeat = 0; protected rhythm: Rhythmic
   constructor(readonly g: Game) {
     this.targets = new Targets(g); this.arcs = new Arcs(g.rules, g.map); this.lineups = new Throws(g.rules, g.map); g.group.add(this.arcs.group, this.lineups.group)
-    this.rhythm = { a: 0, beat: 'run', since: 9, rest: 0, legs: 1, chain: 0, best: 0, mean: 0, speed: 0, said: null, age: 99, trail: this.trail, head: 0 }
+    this.rhythm = { a: 0, beat: 'run', since: 9, rest: 0, chain: 0, best: 0, mean: 0, speed: 0, said: null, age: 99, trail: this.trail, head: 0 }
     this.link.onStep = () => this.step(); this.link.onSlide = s => this.slid(s)
   }
   get ready(): Promise<unknown> { return Promise.resolve() }
@@ -61,7 +61,7 @@ export class Trainer {
     this.said = s; this.saidAge = 0; if (!this.beats) return
     const { sound, input } = this.g, { chain } = this.link.rhythm
     if (s.what === 'good') { sound.play('tick', { as: 'rhythm', rate: Math.min(2, 0.9 + chain * 0.07), gain: 0.9 }); input.shake(0.05, 0.3, 40) }
-    else if (s.what !== 'late') sound.play('nope', { gain: 0.6 })
+    else sound.play('nope', { gain: 0.6 })
   }
   /** After each step of the rules. */
   protected step() { const { bench, rhythm } = this.link; if (bench.now % 2 === 0) { this.trail[this.head] = rhythm.speed; this.head = (this.head + 1) % KNOWN } }
@@ -75,9 +75,9 @@ export class Trainer {
     const { g, link } = this, { bench, rhythm } = link
     if (g.input.scores && !this.asked) { this.pressed(); g.sound.play('toggle') } this.asked = g.input.scores
     if (g.self.gun !== this.gun) { if (!this.run) this.tally = new Tally(); this.gun = g.self.gun }
-    const rest = bench.f(0, P.slide_cd), legs = bench.f(0, P.burst) * L.BURST * (bench.u(0, P.perks) & L.PK_DOUBLE ? 2 : 1); this.saidAge += dt
+    const rest = bench.f(0, P.slide_cd); this.saidAge += dt
     this.shownBeat += ((this.beats ? 1 : 0) - this.shownBeat) * (1 - Math.exp(-dt * 8))
-    Object.assign(this.rhythm, { a: this.shownBeat, beat: rhythm.beat, since: rhythm.since, rest, legs, chain: rhythm.chain, best: rhythm.best, mean: rhythm.mean, speed: rhythm.speed, said: this.said, age: this.saidAge, head: this.head })
+    Object.assign(this.rhythm, { a: this.shownBeat, beat: rhythm.beat, since: rhythm.since, rest, chain: rhythm.chain, best: rhythm.best, mean: rhythm.mean, speed: rhythm.speed, said: this.said, age: this.saidAge, head: this.head })
     this.lineups.frame(this.aid && g.alive && !g.over, g.self.f, g.view.camera, dt)
     this.arcs.frame(this.throws && g.alive && !g.over, dt, g.view.renderer.domElement.height); const end = this.arcs.last; if (end) this.thrown = Math.hypot(end.x - g.self.f[P.x], end.z - g.self.f[P.z])
   }

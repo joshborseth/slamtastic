@@ -49,7 +49,7 @@ export function career(app: App): Page {
       inTurn(h('aside', {}, playerCard({ name: c.name, look: mine ? app.settings.look : c.look ?? plain(), rating: best[0]?.sr ?? null }),
         h('div', { class: 'stands' }, ...(best.length ? best.map(r => h('div', { style: r.sr === null ? '' : `--c:${rankOf(r.sr).now.color}` }, badge(r.sr, 60), h('b', {}, r.sr === null ? 'In placements' : rankName(r.sr, r.place)), h('em', {}, r.sr === null ? `${r.played} of 5` : thousands(r.sr)), h('span', {}, `${QUEUES[r.queue].name}, ${hands[r.input]}`), h('span', {}, wins(r)))) : [h('p', { class: 'fine' }, 'No ranked matches this season.')])),
         past.length ? h('div', { class: 'trophies' }, h('h4', { class: 'label' }, 'Past seasons'), ...past.map(({ r, l }) => h('div', { title: `${QUEUES[r.queue].name}, ${hands[r.input]}` }, badge(l.sr, 60), h('span', {}, `Season ${l.season}, ${QUEUES[r.queue].name}`), h('b', {}, rankName(l.sr, l.place))))) : null,
-        h('p', { class: 'fine' }, `Playing since ${new Date(c.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`), mine ? button('Edit player card', () => { app.tab.locker = 2; app.show('locker') }) : null)),
+        h('p', { class: 'fine' }, `Playing since ${new Date(c.since).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`), mine ? button('Edit player card', () => { app.tab.locker = 1; app.show('locker') }) : null)),
       h('section', {}, tabs(['Matches', 'Stats', 'Guns'], at, i => { app.tab.career = i; app.fresh() }), h('div', { class: 'scroll up' }, [matches, numbers, guns][at](app, c)))), bar(app, [turns(app)])],
   }
 }
