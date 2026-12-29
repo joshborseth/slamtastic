@@ -1,4 +1,5 @@
 /** What hands and guns sound like as they work, each click at the moment one sees it. */
+import * as L from '../../shared/layout.ts'
 import type { Sound } from '../audio.ts'
 import type { HandsState } from '../gfx/hands.ts'
 import type { Item } from '../gfx/hands/items.ts'
@@ -17,6 +18,8 @@ const MOVES: Moves[] = [
   { reload: [[0.085, 'boltback', 0.88], [0.27, 'coveropen'], [0.355, 'boxout'], [0.505, 'boxin'], [0.57, 'belt'], [0.69, 'covershut'], [0.915, 'boltfwd', 0.88]], empty: [[0.085, 'boltback', 0.88], [0.27, 'coveropen'], [0.355, 'boxout'], [0.505, 'boxin'], [0.57, 'belt'], [0.69, 'covershut'], [0.915, 'boltfwd', 0.88]], raise: [[0.2, 'raise', 0.9], [0.5, 'maghit', 0.85]], check: [[0.34, 'boltback', 0.88], [0.77, 'boltfwd', 0.88]] },
   { reload: [[0.225, 'magout', 1.05], [0.655, 'magin', 1.05], [0.72, 'maghit', 1.06]], empty: [[0.18, 'magout', 1.05], [0.455, 'magin', 1.05], [0.65, 'boltback', 1.06], [0.76, 'boltfwd', 1.06]], raise: [[0.3, 'boltback', 1.06], [0.52, 'boltfwd', 1.06]], check: [[0.36, 'boltback', 1.06], [0.57, 'boltfwd', 1.06]] },
   { reload: [[0.23, 'magout', 1.14], [0.67, 'magin', 1.14], [0.76, 'maghit', 1.15]], empty: [[0.175, 'magout', 1.14], [0.47, 'magin', 1.14], [0.69, 'boltback', 1.18], [0.78, 'boltfwd', 1.18]], raise: [[0.33, 'boltback', 1.18], [0.54, 'boltfwd', 1.18]], check: [[0.11, 'boltback', 1.18], [0.46, 'boltfwd', 1.18]] },
+  // Benny. He is stroked, washes a paw and has something to say about it.
+  { reload: [[0.04, 'cat_purr'], [0.86, 'cat_mrrp']], empty: [[0.04, 'cat_purr'], [0.86, 'cat_mrrp']], raise: [[0.2, 'cat_purr']], check: [] },
 ]
 /** When the magazine leaves a gun and when the next one goes in, as parts of the reload. */
 export function swapped(gun: number, empty: boolean): [number, number] {
@@ -34,11 +37,13 @@ const USE: Record<Item, readonly Beat[]> = { frag: [[0, 'pin'], ...OFF], semtex:
 const COOK: readonly Beat[] = [[0.07, 'pin'], [0.6, 'fuse'], [1.2, 'fuse', 1.06], [1.7, 'fuse', 1.12], [2.05, 'fuse', 1.2], [2.3, 'fuse', 1.3]]
 const ARM: readonly Beat[] = [[0.05, 'arm']], RELEASE: readonly Beat[] = [[0.12, 'throw']]
 export class HandSounds {
-  private was: HandsState | null = null; private fresh = 9; private pull = -1; private spun = 0
+  private was: HandsState | null = null; private fresh = 9; private pull = -1; private spun = 0; private breath: ReturnType<Sound['hum']> | null = null
   constructor(private s: Sound) {}
   /** Back in play: the gun is brought up, and at the start of a round loaded. */
   begin(flourish = true) { this.fresh = flourish ? 0 : 9; this.was = null; this.s.play('raise') }
   frame(dt: number, h: HandsState, look?: Look) {
+    // A cat has no works that click: he draws a breath, louder and higher the deeper it is.
+    const cat = h.gun === L.BENNY; if (cat) (this.breath ??= this.s.hum('cat_charge')).set(h.shot > 0.1 ? h.ads ** 1.4 : 0, undefined, 0.6 + h.ads * 0.9); else if (this.breath) { this.breath.stop(); this.breath = null }
     const s = this.s, w = this.was, m = MOVES[h.gun] ?? MOVES[0], still = h.ads < 0.05 && h.sprint < 0.1 && h.melee < 0 && h.nade < 0 && h.shot > 0.3 && h.reload < 0 && h.swap < 0
     const run = (beats: readonly Beat[] | undefined, a: number, b: number) => { if (beats && b >= 0 && b > a) for (const [t, name, rate] of beats) if (a < t && b >= t) s.play(name, { rate }) }
     if (this.fresh < 9) { const a = this.fresh; this.fresh = still ? a + dt : 9; if (still) run(m.raise, a, this.fresh) }
@@ -52,17 +57,17 @@ export class HandSounds {
       const t = look.what === 'knife' ? look.t : 0; if (t >= 0.7 && this.spun < 0.7) s.play('knifeout', { gain: 0.5, rate: 0.9 }); this.spun = t
     }
     if (w) {
-      if (h.ads > 0.12 && w.ads <= 0.12) s.play('aim'); if (h.ads < 0.8 && w.ads >= 0.8) s.play('aimoff')
+      if (!cat && h.ads > 0.12 && w.ads <= 0.12) s.play('aim'); if (!cat && h.ads < 0.8 && w.ads >= 0.8) s.play('aimoff')
       const item = h.item ?? 'frag', held = (w.cook ?? -1) >= 0, what = USE[item]
       run(item === 'semtex' ? ARM : COOK, held ? w.cook! : -1, h.cook ?? -1)
       if (h.nade >= 0 && !(held && w.nade < 0)) run(what, w.nade, h.nade); else if (h.nade >= 0) run(item === 'semtex' ? RELEASE : OFF, w.nade, h.nade)
-      if (h.melee >= 0 && w.melee < 0) { s.play('knifeout'); s.play('knifeswing', { delay: 0.03 }) }
+      if (h.melee >= 0 && w.melee < 0) { s.play(cat ? 'cat_hiss' : 'knifeout'); s.play('knifeswing', { delay: 0.03 }) }
       if ((h.mantle ?? -1) >= 0 && (w.mantle ?? -1) < 0) s.mantle()
     }
     this.was = { ...h }
   }
   /** Somebody else has the picture. */
-  rest() { this.was = null }
+  rest() { this.was = null; this.breath?.stop(); this.breath = null }
 }
 /** Somebody else loads: the same clicks, from where they stand. */
 export function reloading(s: Sound, gun: number, at: { x: number; y: number; z: number }, foe: boolean, secs: number, dry = false) { for (const [t, name, rate] of MOVES[gun]?.[dry ? 'empty' : 'reload'] ?? []) s.play(name, { at: { x: at.x, y: at.y + 1.2, z: at.z }, foe, rate, delay: t * secs }) }

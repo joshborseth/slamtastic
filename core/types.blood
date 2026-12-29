@@ -191,6 +191,9 @@ pub const E_CAP: u32 = 35
 /// The semtex of `a` sticks to `b`.
 pub const E_STUCK: u32 = 36
 
+/// What came out of Benny goes off: `a` is on whose arm he sits, and `b` is 1 when he had drawn breath.
+pub const E_MEOW: u32 = 37
+
 /// What brought somebody down, where that was no gun: a blow, a frag, the bomb, the way down, a semtex.
 pub const HOW_BLOW: u32 = 20
 pub const HOW_FRAG: u32 = 21
@@ -210,6 +213,9 @@ pub const T_STUN: u32 = 3
 pub const T_SMOKE: u32 = 4
 /// Smoke that stands.
 pub const T_CLOUD: u32 = 5
+/// Fire on the ground, where Benny has let out a deep breath. How long it burns.
+pub const T_FIRE: u32 = 6
+pub const FIRE_TIME: f32 = 4.5
 
 /// Something thrown. The core of an Overload is only here on the page that threw it, and `by` is then whom it goes to. `stuck` is for a semtex: a seat plus one, or STONE.
 @repr(C) @derive(Copy)

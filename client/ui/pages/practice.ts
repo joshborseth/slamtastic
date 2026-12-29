@@ -1,5 +1,6 @@
 /** Practice: what there is to get better at in the Range, how good one is, what others do, and every map to walk alone. */
 import type { App } from '../../app.ts'
+import { catless } from '../../../shared/classes.ts'
 import { mapOf, PLAY_MAPS } from '../../../shared/modes.ts'
 import { markOf, medalOf, MEDALS, shown, type Card } from '../../../shared/practice/drill.ts'
 import { CARDS } from '../../../shared/practice/list.ts'
@@ -40,7 +41,7 @@ function board(app: App, c: Card, gun: number) {
   box.append(head); return h('div', {}, box, h('div', { class: 'against' }, h('span', {}, 'Race against'), pick))
 }
 export function practice(app: App): Page {
-  const at = app.tab.practice ?? 0, gun = app.settings.gun, side = h('section', { class: 'panel up card-of' }), here = app.game?.map.id === 'range'
+  const at = app.tab.practice ?? 0, gun = catless(app.settings.load).gun, side = h('section', { class: 'panel up card-of' }), here = app.game?.map.id === 'range'
   const show = (c: Card) => {
     app.tab.drill = CARDS.indexOf(c); const best = bestOf(c, gun), medal = best === null ? 0 : medalOf(c, best, gun)
     for (const t of tiles) t.classList.toggle('on', t.dataset.key === `drill:${c.id}`)

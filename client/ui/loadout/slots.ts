@@ -29,6 +29,8 @@ const item = (list: readonly Item[], i: number) => list[i]
 const wild = (l: Load, bit: number): Thing => { const i = Math.log2(bit), on = !!(l.wild & bit); return { key: `wild${i}`, kind: 'Wildcard', ...item(WILDCARDS, i), pic: ['wild', i], on, ask: on ? without(l, { kind: 'wild', i }) : { wild: l.wild | bit } } }
 const gunThing = (l: Load, first: boolean, g: number): Thing => {
   const on = (first ? l.gun : l.second) === g, kit = on ? (first ? l.kit : l.kit2) : tidyKit(g, first ? l.kit : l.kit2)
+  // He has no numbers: he does not hold with them.
+  if (g === L.BENNY) return { key: 'benny', kind: 'Wonder weapon', name: GUN_NAMES[g], gives: GUN_LINES[g], gun: g, on: true }
   return { key: `${first ? 'gun' : 'second'}${g}`, kind: first ? 'Primary' : 'Secondary', name: GUN_NAMES[g], gives: GUN_LINES[g], gun: g, on, off: bannedGun(g), arm: { gun: g, kit, was: kit, slot: -1 }, ask: first ? { gun: g, kit } : { second: g, kit2: kit } }
 }
 const partThing = (l: Load, first: boolean, slot: number, part: number): Thing => {

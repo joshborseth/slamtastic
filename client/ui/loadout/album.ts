@@ -14,7 +14,7 @@ export class Album {
   constructor(private app: App, readonly flat: boolean) {}
   private photo(what: What) { const canvas = h('canvas'); this.due.push({ canvas, ...what } as Photo); return canvas }
   /** The outline of it stands there until the gun itself has been drawn. */
-  gun(gun: number, kit: number) { return h('i', { class: `photo ${gun === L.SIDEARM ? 'short' : ''}` }, gunSide(gun), this.photo({ is: 'gun', gun, kit })) }
+  gun(gun: number, kit: number) { return h('i', { class: `photo ${gun === L.SIDEARM ? 'short' : ''}` }, gunSide(gun), gun !== L.BENNY && this.photo({ is: 'gun', gun, kit })) }
   paint(gun: number) { return this.photo({ is: 'paint', gun }) }
   of(t: Thing) {
     if (t.gun !== undefined) return this.gun(t.gun, t.arm?.kit ?? 0)

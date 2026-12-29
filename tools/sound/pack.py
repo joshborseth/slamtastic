@@ -54,6 +54,9 @@ def game():
 def gear():
     import gear as g
     return dict(sounds={**g.gear(), **g.marks()}, loops={'gas', 'ringing'}, rates={'ringing': 24, '': 60})
+def benny():
+    import benny as b
+    return dict(sounds=b.build(), loops={'cat_charge'}, rates={'cat_purr': 48, '': 64})
 def hush():
     import guns
     return dict(sounds=guns.hushed(), rates={'': 60})
@@ -71,5 +74,5 @@ def menu():
     return dict(sounds=cues.menu(), rates={'': 72})
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'guns', 'moves', 'gear', 'game', 'score', 'hush') else place(name)))
+    for name in sys.argv[2:]: pack(os.path.join(out, f'{name}.pack'), **(globals()[name]() if name in ('menu', 'theme', 'guns', 'moves', 'gear', 'game', 'score', 'hush', 'benny') else place(name)))
     print('from:', '; '.join(f'{k} ({len(v)})' for k, v in sorted(USED.items())))

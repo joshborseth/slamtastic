@@ -1,6 +1,6 @@
 /** The boards of the Range. Nobody is believed: whoever sends a run sends every move of it, and it is played again here under the rules. What comes of that is what counts. */
 import type { Database } from 'bun:sqlite'
-import { inHand, tidyLoad } from '../shared/classes.ts'
+import { catless, inHand, tidyLoad } from '../shared/classes.ts'
 import { Core } from '../shared/core.ts'
 import { range } from '../shared/maps/range.ts'
 import { Bench } from '../shared/practice/bench.ts'
@@ -21,7 +21,7 @@ const up = (c: Card) => (c.unit === '%' ? 'DESC' : 'ASC')
 export function tapeFrom(b: Record<string, unknown>): { card: Card; tape: Tape } | null {
   const card = typeof b.card === 'string' ? cardOf(b.card) : undefined, whole = (x: unknown, most: number) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= most
   if (!card || !whole(b.seed, 2e9) || !whole(b.tick, 1e9) || typeof b.moves !== 'string' || b.moves.length > LONGEST * 28) return null
-  const moves = unpack(new Uint8Array(Buffer.from(b.moves, 'base64'))); return moves && { card, tape: { card: card.id, load: tidyLoad(b.load), seed: b.seed as number, tick: b.tick as number, moves } }
+  const moves = unpack(new Uint8Array(Buffer.from(b.moves, 'base64'))); return moves && { card, tape: { card: card.id, load: catless(tidyLoad(b.load)), seed: b.seed as number, tick: b.tick as number, moves } }
 }
 
 export class Practice {

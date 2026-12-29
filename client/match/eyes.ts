@@ -112,11 +112,11 @@ export class Eyes {
     this.lastYaw = inp.yaw; this.lastPitch = inp.pitch; this.told = s
     const shown = this.readout; shown.ammo = self.ammo; shown.mag = gun[G.mag]; shown.hp = f[P.hp]; shown.yaw = inp.yaw; shown.clock = g.last && g.mode !== L.M_RANGE ? Math.max(0, floats(g.last.match)[L.Match.clock]) : g.time
     if (this.changed()) void this.arm()
-    if (inp.peeked()) { const what = this.hands.inspect(); if (what) { g.sound.play(what === 'gun' ? 'inspect' : 'knifespin') } }
+    if (inp.peeked()) { const what = this.hands.inspect(); if (what === 'gun' && self.gun === L.BENNY) g.benny.admired(); else if (what) g.sound.play(what === 'gun' ? 'inspect' : 'knifespin') }
     const own = g.people.get(g.me)?.man; if (own) this.hands.legs(own.worn)
     this.scoped = sniper && ads > 0.9 && alive && !over
     this.hands.update(dt, s, this.wears, cam); if (alive && !over) { this.noise.frame(dt, s, this.hands.over); this.mags.frame(this.hands, s, t1.set(f[P.vx], f[P.vy], f[P.vz]), this.scoped) }
-    g.view.handsOn = this.hands.root.visible = alive && !over && !this.scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && lit(self.kit, s)) g.people.lasers.own(g.me, g.team, this.way)
+    g.view.handsOn = this.hands.root.visible = alive && !over && !this.scoped && !!this.hands.gun; g.fx.hold(g.view.handsOn ? this.hands.gun : null); if (g.view.handsOn && self.gun === L.BENNY && s.shot > 0.15) g.fx.gather(ads, dt); if (g.view.handsOn && lit(self.kit, s)) g.people.lasers.own(g.me, g.team, this.way)
 
     // Our own shadow.
     const m = this.ghost, d = m.doing; m.root.visible = alive && !over

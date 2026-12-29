@@ -21,7 +21,7 @@ type Strip = { gain: GainNode; dull: BiquadFilterNode; body: BiquadFilterNode | 
 /** `back` is the part of the world that steps back when an enemy is heard. */
 type Bus = 'world' | 'back' | 'told' | 'bed' | 'voice' | 'music' | 'wet'
 /** How much air each gun moves, by id, and how much louder it is than the first. */
-const SIZE = ['mid', 'small', 'big', 'mid', 'small', 'big', 'mid', 'mid', 'small'], OWN = [0, -1, 3.5, 1, 0, 4, 0.5, -0.4, -0.6]
+const SIZE = ['mid', 'small', 'big', 'mid', 'small', 'big', 'mid', 'mid', 'small', 'big'], OWN = [0, -1, 3.5, 1, 0, 4, 0.5, -0.4, -0.6, 1.5]
 export type Surface = 'stone' | 'tile' | 'wood' | 'metal' | 'grate' | 'sand' | 'snow' | 'grass' | 'gravel' | 'water'
 /** What a material sounds like underfoot. */
 export const surfaceOf = (mat: string): Surface => /snow|frost|trodden/.test(mat) ? 'snow' : /^floor|(?<!roof)tile|marble|mosaic|terrazzo|lino|checker|zellij/.test(mat) ? 'tile' : /grate|tread|catwalk|mesh/.test(mat) ? 'grate' : /container|corrugated|plate|metal|steel|painted|rust|shutter|iron/.test(mat) ? 'metal' : /plank|wood|crate|timber|deck|plastic|larch|parquet|^logs$/.test(mat) ? 'wood' : /sand(?!stone)|dune|beach|canvas|cloth|bag|^ash$/.test(mat) ? 'sand' : /grass|turf|leaves|moss|forest|thatch/.test(mat) ? 'grass' : /gravel|dirt|path|pebble|^ore$|mud|soil/.test(mat) ? 'gravel' : /water/.test(mat) ? 'water' : 'stone'
@@ -274,6 +274,14 @@ export class Sound {
     if (close < 0.96) this.put(`${name}_far`, { as: `${who}_far`, at, gain: more * Math.sqrt(1 - close) })
     if (d > 8 && o.foe !== false) this.put(`tail_${size}_${place}`, { as: 'tail_far', at, gain: more })
     if (d < 25) this.fight(0.3)
+  }
+  /** Benny has come: his voice is fetched. */
+  cat() { return this.bank.warm('benny', () => true) }
+  /** What he says arrives somewhere. The big one he shouts as well, `from` somewhere, or out of our own hands. */
+  meow(at: At, big: boolean, from?: At, foe?: boolean) {
+    if (!this.ctx) return
+    this.put('cat_zap', { at, gain: big ? 1.4 : 1, rate: big ? 0.7 : 1 }); if (this.away(at) < 30) this.fight(big ? 0.9 : 0.4)
+    if (big) { this.put('cat_roar', from ? { at: from, foe } : {}); this.blast(at, true) } else this.put('blast', { as: 'cat_zap', at, gain: 0.45, rate: 1.35 })
   }
   /** A foot coming down. The floor says which sound it is, the speed how loud, how far it carries and how much kit rattles along. Without a place it is our own. */
   step(on: Surface, o: Gait = {}) {

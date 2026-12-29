@@ -1,6 +1,6 @@
 /** The mix: how loud everything is, how far it carries and what gives way to what. Change numbers here, nothing needs to be built again. */
 /** Guns by id, as their sounds are called. */
-export const GUN_SOUND = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler', 'kestrel', 'stiletto']
+export const GUN_SOUND = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler', 'kestrel', 'stiletto', 'benny']
 export type Level = {
   /** LUFS over its loudest tenth of a second, in our own hands or `near` metres away. */
   loud: number
@@ -54,6 +54,9 @@ const LEVELS: Record<string, Partial<Level>> = {
   mate_near: { loud: -17, near: 4, far: 110, fall: 1, rank: 3, most: 8, vary: 0.015, wet: -17, bright: 0.13, back: true }, mate_far: { loud: -19, near: 6, far: 200, fall: 0.9, rank: 2, most: 6, vary: 0.03, wet: -17, bright: 0.18, back: true },
   // The same guns with a suppressor.
   hush: { loud: -16, rank: 5, most: 4, vary: 0.012, wet: -17 }, hush_near: { loud: -18, near: 3.5, far: 48, rank: 4, most: 6, vary: 0.015, wet: -17 }, hush_mate: { loud: -24, near: 3.5, far: 34, rank: 2, most: 4, vary: 0.015, wet: -17, bright: 0.13, back: true },
+  // Benny. What he has to say carries as far as he wants it to.
+  cat_purr: { ...hand(-25, 3), near: 1.5, far: 9 }, cat_mrrp: { ...hand(-20, 3), near: 2.5, far: 30 }, cat_meow: { ...hand(-17, 3), near: 3, far: 45 }, cat_hiss: { ...hand(-17, 4), near: 3, far: 30 }, cat_charge: { ...hand(-24, 4), near: 3, far: 40, vary: 0 },
+  cat_zap: { loud: -11, near: 5, far: 130, fall: 0.95, rank: 4, most: 4, vary: 0.06, wet: -13 }, cat_roar: { loud: -7, near: 10, far: 260, fall: 0.75, rank: 5, most: 2, vary: 0.03, wet: -11 },
   // What the place gives back: under our own shots, and under everybody else's.
   tail: { loud: -19, rank: 3, most: 3, vary: 0.02, wet: -99, back: true }, tail_far: { loud: -29, near: 10, far: 240, fall: 0.6, rank: 1, most: 3, vary: 0.02, wet: -99, back: true },
   // Feet: how somebody moves decides how loud they are and how far one hears them. Enemies first of all, friends half as far and dull, our own hardly.

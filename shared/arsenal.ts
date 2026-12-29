@@ -2,8 +2,8 @@
 import type { Core, Room } from './core.ts'
 import * as L from './layout.ts'
 
-/** By gun id, as in core/guns.blood. */
-export const GUN_NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler', 'Kestrel', 'Stiletto']
+/** By gun id, as in core/guns.blood. The last is no gun anybody can pick. */
+export const GUN_NAMES = ['Ripsaw', 'Hornet', 'Verdict', 'Anvil', 'Sidekick', 'Breaker', 'Mauler', 'Kestrel', 'Stiletto', 'Benny']
 
 export class Arsenal {
   private known = new Map<number, Float32Array>(); private room: Room

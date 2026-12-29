@@ -1,7 +1,7 @@
 /** The class editor. First the list of classes with what is in the marked one beside it, then the class itself, and behind each of its places everything that fits there. */
 import type { App } from '../../app.ts'
 import { className, CLASS_NAME, inHand, READY, ROLES, type Class, type Load } from '../../../shared/classes.ts'
-import { codeOf, fromCode } from '../../../shared/code.ts'
+import { callsBenny, codeOf, fromCode } from '../../../shared/code.ts'
 import { EACH } from '../../../shared/gear.ts'
 import * as L from '../../../shared/layout.ts'
 import { offers, over, pieceName, swaps } from '../../../shared/pieces.ts'
@@ -108,9 +108,11 @@ export function classes(app: App): Page {
   // ---- Ready ones, and codes ----
   const drawReady = () => page.replaceChildren(ten.root, h('div', { class: 'readies' }, ...READY.map((c, i) => h('button', { type: 'button', key: `ready${i}`, class: 'tile', onfocus: () => ten.show(c), onclick: () => { ed.swap(c); app.toast(`Class ${ed.at + 1} is now the ${className(c)} class.`); go(EDIT) } }, gunSide(c.gun), h('b', {}, className(c)), h('span', {}, ROLES[i]), extras(c)))))
   const drawCode = () => {
-    const put = h('input', { type: 'text', key: 'code', placeholder: 'XXXX-XXXX-XXXX', maxLength: 24, autocapitalize: 'characters', label: 'Class code', oninput: () => { const l = fromCode(put.value); if (l) { put.value = ''; got(l) } } })
+    const put = h('input', { type: 'text', key: 'code', placeholder: 'XXXX-XXXX-XXXX', maxLength: 24, autocapitalize: 'characters', label: 'Class code', oninput: () => { if (callsBenny(put.value)) return benny(); const l = fromCode(put.value); if (l) { put.value = ''; got(l) } } })
     ten.show(ed.now); page.replaceChildren(ten.root, h('div', { class: 'share' }, h('h3', {}, 'Share this class'), h('p', {}, 'Send this code. It holds everything but the name.'), h('div', { class: 'mine' }, h('b', {}, codeOf(ed.now)), button('Copy code', () => copy())), h('h3', {}, 'Use a code'), h('p', {}, `It replaces class ${ed.at + 1}. Undo brings the old one back.`), put))
   }
+  /** The word was said. He takes the place of the first gun, with everything that was on it. */
+  const benny = () => { go(EDIT, 'gun'); was = EDIT; from = pressed = 'gun'; ed.ask({ gun: L.BENNY, kit: 0 }); if (!ed.want) app.toast(`Benny is the primary of class ${ed.at + 1} now.`); void app.sound.cat().then(() => app.sound.play('cat_meow')) }
   const got = (l: Load) => { ed.swap(l); app.toast(`Class ${ed.at + 1} replaced with the class from the code.`); go(EDIT) }
   const copy = () => { const code = codeOf(ed.now); copied = { ...ed.now }; void navigator.clipboard?.writeText(code).catch(() => {}); app.toast(`Class ${ed.at + 1} copied. Its code is ${code}.`); if (open === EDIT) draw() }
   const paste = () => { if (!copied) return; ed.swap(copied, copied.name); app.toast(`Pasted into class ${ed.at + 1}.`); if (open !== EDIT) go(EDIT) }
@@ -138,7 +140,7 @@ export function classes(app: App): Page {
     const held = document.activeElement as HTMLElement | null, key = held && page.contains(held) ? held.dataset.key : ''
     if (key) held!.blur()
     // A gun that has gone since has no looks, and in a match nobody paints.
-    if (coat() && (flat || (open === COAT_1 ? ed.now.gun : ed.now.second) === L.NO_GUN)) open = app.tab.slot = EDIT
+    if (coat() && (flat || (open === COAT_1 && ed.now.gun === L.BENNY) || (open === COAT_1 ? ed.now.gun : ed.now.second) === L.NO_GUN)) open = app.tab.slot = EDIT
     if (open === RACK + PARTS_2 && ed.now.second === L.NO_GUN) open = app.tab.slot = EDIT
     around(); page.className = `classes-page ${ed.want ? 'full' : open === LIST ? 'list' : open === EDIT ? 'one' : coat() ? `looks tab${coatTab()}` : open < RACK ? 'full' : 'rack'}`
     if (ed.want) { app.stage.clear(); drawRoom() } else if (open === LIST) drawList(); else if (open === EDIT) drawEdit(); else if (coat()) drawCoat(); else if (open === READIES) { app.stage.clear(); drawReady() } else if (open === CODE) { app.stage.clear(); drawCode() } else drawRack()

@@ -7,6 +7,7 @@ import * as gear from './fx/gear.ts'
 import { impact } from './fx/impacts.ts'
 import { any, GLINT, Kit, PUFF, RAYS, RING, rnd, SHARD, SOFT, STAR, type V } from './fx/kit.ts'
 import { land, rush, slid, slide, step, wade } from './fx/moves.ts'
+import { claws, embers, gather, laser, maw, roar } from './fx/meow.ts'
 import { Barrel, eject, flash, near, tracer } from './fx/shots.ts'
 import type { Cast } from './soldier.ts'
 
@@ -30,8 +31,8 @@ export class Effects {
 
   // ---- Shooting ----
   /** A gun goes off. `held` is ours, seen from behind. `aim` is how far we look down the sights. `hush` is one with a suppressor. */
-  shot(at: V, dir: V, gun: number, held = false, aim = 0, hush = false) { flash(this.kit, at, dir, gun, held, aim, hush); if (held) this.barrel.shot(this.kit, at, aim) }
-  tracer(from: V, to: V, gun: number, foe = false, mine = false) { tracer(this.kit, from, to, gun, foe, mine) }
+  shot(at: V, dir: V, gun: number, held = false, aim = 0, hush = false) { if (gun === L.BENNY) { maw(this.kit, at, dir, held, false); return } flash(this.kit, at, dir, gun, held, aim, hush); if (held) this.barrel.shot(this.kit, at, aim) }
+  tracer(from: V, to: V, gun: number, foe = false, mine = false) { if (gun === L.BENNY) laser(this.kit, from, to, false); else tracer(this.kit, from, to, gun, foe, mine) }
   /** A round that goes past our head. */
   whip(at: V, dir: V) { near(this.kit, at, dir) }
   /** Throws a spent cartridge out of the port, `out` being the way it faces and `go` how fast the shooter moves. */
@@ -62,6 +63,15 @@ export class Effects {
   // ---- Blasts ----
   explosion(at: V, big = 1, mat = 'concrete') { explosion(this.kit, at, big, mat) }
   boom(at: V, mat = 'concrete') { boom(this.kit, at, mat) }
+
+  // ---- Benny ----
+  /** He holds his breath, in every frame. `much` is how deep it is. */
+  gather(much: number, dt: number) { gather(this.kit, much, dt) }
+  /** It goes off where his laser ends. `from` is his mouth, for the big one is drawn wider than the shot itself has said. */
+  roar(at: V, big: boolean, from?: V, held = false) { if (big && from) { laser(this.kit, from, at, true); maw(this.kit, from, at.clone().sub(from).normalize(), held, true) } roar(this.kit, at, big) }
+  /** What he set on fire, in every frame. */
+  embers(at: V, left: number, dt: number) { embers(this.kit, at, left, 2.8, dt) }
+  claws(eye: V, dir: V, side: number) { claws(this.kit, eye, dir, side) }
 
   // ---- Equipment ----
   /** What is thrown, in every frame: `kind` as the rules count them, and `age` the seconds it has been away. */

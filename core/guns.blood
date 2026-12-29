@@ -3,6 +3,10 @@ namespace slam
 
 pub const GUNS: u32 = 9
 pub const SIDEARM: u32 = 4
+/// Benny is a cat. He is no gun that anybody can pick, so he is not among the GUNS: whoever finds him has him on their arm. What comes out of him goes off where it lands.
+/// With the sights all the way up he has drawn breath, and what comes then is large and costs him three of his nine lives.
+pub const BENNY: u32 = 9
+const DEEP_BREATH: u32 = 3
 
 /// `raise` is how long it takes to bring it up, `out` from a run to the first shot. With `each` a reload puts in one round at a time and `reload` is for one.
 /// `pellets` leave at once and share the spread. `calm` is what is left of the kick once the gun has settled into a burst, and `drift` the side it
@@ -59,6 +63,11 @@ pub fn gun(id: u32) -> Gun {
             gap: 0.09, mag: 60, reload: 4.3, ads: 0.4, hip: 0.066, aimed: 0.0016
             kick_p: 0.0088, kick_y: 0.0046, auto: 1, move_by: 0.86, out: 0.3, zoom: 1.45
             raise: 0.8, each: 0, pellets: 1, calm: 0.45, drift: 1.0, lean: 0.15, wave: 0.24, aim_by: 0.38, seat: 0.7, pierce: 0.34 }
+        // Benny: one shot, whoever it meets. `ads` is how long he takes to draw breath.
+        BENNY => Gun { near: 100.0, far: 100.0, range_a: 200.0, range_b: 300.0, head: 1.0, legs: 1.0
+            gap: 0.4, mag: 9, reload: 2.1, ads: 0.75, hip: 0.01, aimed: 0.0
+            kick_p: 0.022, kick_y: 0.008, auto: 1, move_by: 1.06, out: 0.14, zoom: 1.2
+            raise: 0.9, each: 0, pellets: 1, calm: 0.8, drift: 1.0, lean: 0.0, wave: 0.4, aim_by: 0.8, seat: 0.7, pierce: 0.0 }
         // Sidekick: the pistol. Quicker to draw than anything is to load.
         _ => Gun { near: 21.0, far: 14.5, range_a: 12.0, range_b: 26.0, head: 1.4, legs: 0.9
             gap: 0.14, mag: 12, reload: 1.25, ads: 0.12, hip: 0.028, aimed: 0.0018
@@ -181,6 +190,10 @@ pub fn Player.gun(p: Player) -> Gun {
     g
 }
 pub fn Player.gun_id(p: Player) -> u32 { if p.slot == 0 { p.main } else { p.second } }
+/// Benny has drawn breath.
+pub fn Player.big(p: Player) -> bool { p.gun_id() == BENNY && p.ads >= 0.999 }
+/// How many rounds the next shot takes.
+pub fn Player.takes(p: Player) -> u32 { if p.big() { least(p.ammo(), DEEP_BREATH) } else { 1 } }
 pub fn Player.ammo(p: Player) -> u32 { if p.slot == 0 { p.ammo_a } else { p.ammo_b } }
 pub fn Player.has(p: Player, perk: u32) -> bool { p.perks & perk != 0 }
 

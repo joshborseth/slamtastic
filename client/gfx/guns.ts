@@ -10,6 +10,8 @@ import { darkGlass, frontGlass, sightGlass } from './gunglass.ts'
 import { glazed, SIGHTS, splinter, widened, type Sight } from './widen.ts'
 import { inBox, IRONS, ironDot, ironShapes, ironSkin, lowered, type Irons } from './irons.ts'
 import { again } from '../file.ts'
+import { BENNY } from '../../shared/layout.ts'
+import { benny3D } from './benny.ts'
 
 export const GUN_FILES = ['ripsaw', 'hornet', 'verdict', 'anvil', 'sidekick', 'breaker', 'mauler', 'kestrel', 'stiletto'] as const
 export { GUN_NAMES } from '../../shared/arsenal.ts'
@@ -152,6 +154,7 @@ export type Gun3D = {
 }
 /** `layer` 1 is the player's own hands. `detail` 1 is the light one for other people's hands. */
 export async function gun3D(id: number, look: Paint, layer = 0, detail = layer ? 0 : 1): Promise<Gun3D> {
+  if (id === BENNY) return benny3D(id, look, layer, detail > 0)
   const file = GUN_FILES[id], key = detail ? `${file}_far` : file
   users.set(key, (users.get(key) ?? 0) + 1)
   const k = await kit(file, detail > 0).catch(e => { users.set(key, users.get(key)! - 1); throw e }), paint = { gun: look.gun, gunCamo: camoOf(id, look) }, skin = await gunskin(k.sheets, paint, !detail), root = new THREE.Group(), parts: Record<string, THREE.Object3D> = {}

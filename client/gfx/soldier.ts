@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { camoOf, type Look } from '../../shared/look.ts'
 import type { Team } from '../../shared/modes.ts'
+import { isCat } from './benny.ts'
 import { gun3D, knife3D, type Gun3D } from './guns.ts'
 import { fitKit } from './kit3d.ts'
 import { legsAhead } from './hands/shins.ts'
@@ -160,8 +161,10 @@ export class Soldier {
       this.at.copy(at); rig.home.copy(at); rig.yaw = this.root.rotation.y; rig.update(dt, doing, gun)
     }
     this.hold.position.copy(rig.gunAt); this.hold.quaternion.copy(rig.gunRot)
+    // Whoever has nobody to carry him any more stops shouting.
+    if (isCat(gun)) { const { mood } = gun.cat, d = doing, still = !!this.fall; if (d.shot < mood.shot) mood.big = mood.charge > 0.95; Object.assign(mood, { shot: still ? 9 : d.shot, charge: still || d.shot < 0.1 ? 0 : d.ads, swipe: still ? -1 : d.melee, wash: still ? -1 : d.reload, speed: Math.hypot(d.forward, d.side), /* In the menus he looks at whoever looks at him. */ ahead: d.calm ? -1.25 : 0 }); gun.cat.update(dt) }
     if (gun?.parts.mag && !this.fall) { const r = doing.reload, k = (a: number, b: number) => Math.min(1, Math.max(0, (r - a) / (b - a))); gun.set('mag', r < 0 ? 0 : r < 0.4 ? k(0.16, 0.26) : 1 - k(0.66, 0.74)); gun.parts.mag.visible = r < 0.27 || r > 0.62 }
-    const cuts = !this.fall && !this.ghost && doing.melee >= 0 && doing.melee < 0.8
+    const cuts = !this.fall && !this.ghost && doing.melee >= 0 && doing.melee < 0.8 && !isCat(gun)
     if (cuts && this.knife === undefined) { this.knife = null; void knife3D(this.look).then(k => { if (this.gone) { k.skin.dispose(); return } this.knife = k; this.root.add(k.root) }, () => {}) }
     if (this.knife) { const k = this.knife; k.root.visible = cuts; if (cuts) { k.root.quaternion.setFromUnitVectors(AHEAD, rig.blade); k.root.position.copy(PALM).applyQuaternion(rig.rot[I.handL]).add(rig.pos[I.handL]) } }
     const thing = this.fall || this.ghost ? null : rig.thing
