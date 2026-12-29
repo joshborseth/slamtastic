@@ -10,11 +10,11 @@ import type { Thing } from './slots.ts'
 type What = Photo extends infer P ? (P extends { canvas: unknown } ? Omit<P, 'canvas'> : never) : never
 export class Album {
   private due: Photo[] = []
-  /** `flat` is over a match, where there is no gun room: then all of it is drawn in one colour. */
+  /** `flat` is over a match, where there is no gun room: then there are only the photos taken before it, and outlines. */
   constructor(private app: App, readonly flat: boolean) {}
   private photo(what: What) { const canvas = h('canvas'); this.due.push({ canvas, ...what } as Photo); return canvas }
   /** The outline of it stands there until the gun itself has been drawn. */
-  gun(gun: number, kit: number) { return h('i', { class: `photo ${gun === L.SIDEARM ? 'short' : ''}` }, gunSide(gun), !this.flat && this.photo({ is: 'gun', gun, kit })) }
+  gun(gun: number, kit: number) { return h('i', { class: `photo ${gun === L.SIDEARM ? 'short' : ''}` }, gunSide(gun), this.photo({ is: 'gun', gun, kit })) }
   paint(gun: number) { return this.photo({ is: 'paint', gun }) }
   of(t: Thing) {
     if (t.gun !== undefined) return this.gun(t.gun, t.arm?.kit ?? 0)
@@ -22,5 +22,5 @@ export class Album {
     return t.pic ? icon(...t.pic) : null
   }
   /** Asks for everything handed out since the last time. What is on no page any more is forgotten. */
-  show() { const all = this.due; this.due = []; if (this.flat) this.app.stage.clear(); else this.app.stage.photos(all) }
+  show() { const all = this.due; this.due = []; this.app.stage.photos(all) }
 }

@@ -97,7 +97,9 @@ export class Stage {
   }
   /** Before a match: everybody and everything here gives its place on the graphics card back. */
   close() {
-    this.clear(); this.shots.clear(); this.hoarded?.(); this.on = false; this.view.scene.remove(this.group); shared.flares.value = 0; const k = this.view.look; k.focus = k.grey = k.bare = k.word = 0; this.view.written(null); this.word?.map.dispose(); this.word = null
+    // The photos of guns stay: over a match the class page has no other.
+    this.clear(); for (const k of [...this.shots.keys()]) if (!k.startsWith('gun:')) this.shots.delete(k)
+    this.hoarded?.(); this.on = false; this.view.scene.remove(this.group); shared.flares.value = 0; const k = this.view.look; k.focus = k.grey = k.bare = k.word = 0; this.view.written(null); this.word?.map.dispose(); this.word = null
     for (const m of [this.hero, ...this.guests.values()]) m?.man.dispose()
     free(this.hung); this.dummy?.dispose(); for (const g of this.racked) g.dispose(); this.gun?.dispose(); this.motes?.dispose()
     this.hero = this.dummy = this.gun = this.motes = null; this.racked = []; this.guests.clear(); this.gunKey = ''; this.stand.clear(); this.hung.clear(); this.group.clear()
@@ -144,11 +146,12 @@ export class Stage {
   /** What a class is made of, one thing in each canvas. The guns wear their paint, the parts sit on one in plain grey, so what is told apart is the part. */
   photos(all: Photo[]) {
     this.clear()
-    if (!this.place) return
     const look = { ...settings.look, camos: [...settings.camos] }, plain = new Map<number, Promise<Gun3D>>(), worn = (id: number) => `${id}:${look.gun}:${camoOf(id, look)}`
     const key = (x: Photo) => (x.is === 'gun' ? `gun:${worn(x.gun)}:${x.kit}` : x.is === 'paint' ? `paint:${worn(x.gun)}` : `part:${x.gun}:${x.slot}:${x.part}`)
     const list = all.filter(x => { const had = this.shots.get(key(x)); if (had) paste(had, x.canvas); return !had })
-    const keep = (x: Photo) => { this.shots.set(key(x), paste(x.canvas, document.createElement('canvas'))); const guns = [...this.shots.keys()].filter(k => k.startsWith('gun:')); if (guns.length > KEPT) this.shots.delete(guns[0]) }
+    // Over a match nothing new is taken, and the outline stands for what is missing.
+    if (!this.on || !this.place) { for (const x of list) x.canvas.remove(); return }
+    const { place } = this, keep = (x: Photo) => { this.shots.set(key(x), paste(x.canvas, document.createElement('canvas'))); const guns = [...this.shots.keys()].filter(k => k.startsWith('gun:')); if (guns.length > KEPT) this.shots.delete(guns[0]) }
     const shoot = async (x: Photo): Promise<Subject> => {
       const still = { once: true, bright: 3.4, done: () => keep(x) }
       if (x.is === 'part') {
@@ -164,7 +167,7 @@ export class Stage {
       const box = new THREE.Box3().setFromObject(g.root, true), size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3()), far = 2.4, high = Math.max(size.y * 0.55, (size.z * 0.52 * LARGE[1]) / LARGE[0])
       return { ...still, thing: g.root, at, eye: at.clone().add(new THREE.Vector3(-1, 0.13, -0.24).normalize().multiplyScalar(far)), fov: (Math.atan(high / far) * 360) / Math.PI, size: LARGE, gone: () => g.dispose() }
     }
-    void this.studio.open(list.map(x => ({ canvas: x.canvas, make: () => shoot(x) })), this.place).then(() => { for (const g of plain.values()) void g.then(g => g.dispose()); if (this.on && this.building) void this.hoard().catch(() => {}) })
+    void this.studio.open(list.map(x => ({ canvas: x.canvas, make: () => shoot(x) })), place).then(() => { for (const g of plain.values()) void g.then(g => g.dispose()); if (this.on && this.building) void this.hoard().catch(() => {}) })
   }
   /** Your soldier once more, changed in one thing for each canvas. */
   fittings(key: Fit, list: HTMLCanvasElement[]) {
