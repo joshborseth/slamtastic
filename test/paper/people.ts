@@ -10,7 +10,7 @@ import type { Hall } from '../../server/hall.ts'
 import type { Person } from '../../server/person.ts'
 import type { ToClient, ToServer } from '../../shared/net.ts'
 // What reads the clock or the document as it is read in comes after what stands in for them.
-const { App: Real } = await import('../../client/app.ts'), { find, leave } = await import('../../server/keep.ts'), { invite, mates, part } = await import('../../server/mates.ts')
+const { App: Real } = await import('../../client/app.ts'), { find, leave } = await import('../../server/keep.ts'), { decline, invite, part } = await import('../../server/mates.ts'), { befriend, chat, follow, tellMates } = await import('../../server/friends.ts')
 const { Person: Somebody } = await import('../../server/person.ts'), { Store } = await import('../../server/store.ts'), { Core } = await import('../../shared/core.ts'), { PROTOCOL } = await import('../../shared/net.ts')
 const { rules } = await import('../stage.ts'), { Hall: Halls } = await import('../../server/hall.ts'), { Waits } = await import('../../server/queue.ts'), L = await import('../../shared/layout.ts')
 
@@ -41,7 +41,7 @@ function hear(ws: Line, m: ToServer) {
     case 'host': return hall.host(p); case 'room': return hall.room(p, m.on); case 'join': return hall.join(p, m.code); case 'setup': return hall.set(p, m.setup); case 'side': return hall.side(p, m.team)
     case 'start': return hall.start(p, m.now === true); case 'stop': return hall.stop(p); case 'swap': return hall.swap(p); case 'move': return hall.move(p, m.id, m.team); case 'kick': return hall.kick(p, m.id); case 'captain': return hall.captain(p, m.id)
     case 'veto': return hall.veto(p, m.pick, m.at); case 'pause': return hall.pause(p, m.on); case 'back': return hall.comeBack(p); case 'ready': return hall.ready(p, m.on !== false)
-    case 'mates': return p.tell({ t: 'mates', mates: mates(hall, p) }); case 'invite': return invite(hall, p, m.name); case 'part': return part(hall, p, m.name)
+    case 'mates': return tellMates(hall, p); case 'friend': return befriend(hall, p, m.name, m.what); case 'follow': return follow(hall, p, m.name); case 'decline': return decline(hall, p, m.name); case 'doors': return hall.doors(p, m.open); case 'chat': return chat(hall, p, m.text); case 'invite': return invite(hall, p, m.name); case 'part': return part(hall, p, m.name)
     case 'ping': return p.tell({ t: 'pong', at: m.at, online: hall.online, modes: hall.modes, queues: hall.queues, soon: hall.soon(p) })
   }
 }

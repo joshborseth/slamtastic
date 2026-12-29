@@ -1,5 +1,6 @@
 /** Ranked: where everybody stands, seasons, and who has to wait because they left. */
 import type { Database } from 'bun:sqlite'
+import { plain } from '../shared/look.ts'
 import type { Input, Queue, Result } from '../shared/net.ts'
 import { divisionAt, fair, PLACEMENTS, settle, softened, strength, TOP, type Standing } from '../shared/ranks.ts'
 import type { Ranking, Rating } from '../shared/record.ts'
@@ -66,11 +67,12 @@ export class Ladder {
       CASE WHEN sr IS NULL THEN 0 ELSE 1 + (SELECT count(*) FROM rating o WHERE o.queue = r.queue AND o.input = r.input AND (o.sr, o.season_won, -o.account) > (r.sr, r.season_won, -r.account)) END AS place FROM rating r WHERE account = ?`).all(account)
       .map(({ spared, paid, ...r }) => ({ ...r, first: paid !== today, spare: spared !== today, last: this.db.query<{ season: number; sr: number; place: number }, [number, string, string, number]>('SELECT season, sr, place FROM past WHERE account = ? AND queue = ? AND input = ? AND season < ? ORDER BY season DESC LIMIT 1').get(account, r.queue, r.input, season) }))
   }
-  /** The best of a queue, with their places. */
-  board(queue: Queue, input: Input): Ranking {
+  /** The best of a queue, with their places. With `only` it is a board of these accounts among themselves. */
+  board(queue: Queue, input: Input, only?: readonly number[]): Ranking {
+    const some = only ? `AND r.account IN (${only.join()})` : ''
     return {
-      all: this.db.query<{ n: number }, [string, string]>('SELECT count(*) AS n FROM rating WHERE queue = ? AND input = ? AND sr IS NOT NULL').get(queue, input)!.n,
-      rows: this.db.query<Ranking['rows'][number], [string, string, number]>(`SELECT row_number() OVER (ORDER BY ${ORDER}) AS place, a.name, ifnull(a.look ->> 'patch', 0) AS patch, ifnull(a.look ->> 'card', 0) AS card, r.sr, r.streak, r.season_played AS played, r.season_won AS won, r.season_drawn AS drawn FROM rating r JOIN account a ON a.id = r.account WHERE r.queue = ? AND r.input = ? AND r.sr IS NOT NULL ORDER BY ${ORDER} LIMIT ?`).all(queue, input, TOP),
+      all: this.db.query<{ n: number }, [string, string]>(`SELECT count(*) AS n FROM rating r WHERE queue = ? AND input = ? AND sr IS NOT NULL ${some}`).get(queue, input)!.n,
+      rows: this.db.query<Ranking['rows'][number], [string, string, number]>(`SELECT row_number() OVER (ORDER BY ${ORDER}) AS place, a.name, ifnull(a.look ->> 'patch', ${plain().patch}) AS patch, ifnull(a.look ->> 'card', 0) AS card, r.sr, r.streak, r.season_played AS played, r.season_won AS won, r.season_drawn AS drawn FROM rating r JOIN account a ON a.id = r.account WHERE r.queue = ? AND r.input = ? AND r.sr IS NOT NULL ${some} ORDER BY ${ORDER} LIMIT ?`).all(queue, input, TOP),
     }
   }
   /** What a match does to everybody who played it. A side wins and loses together: what counts is how strong both were.

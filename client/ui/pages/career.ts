@@ -35,7 +35,7 @@ function guns(_: App, c: Profile) {
 const known = new Map<string, Profile>()
 export function career(app: App): Page {
   const name = app.person, mine = !name, me = app.me, c = mine ? app.career : known.get(name) ?? null, at = app.tab.career ?? 0
-  const head = top(app, mine ? 'Career' : name, '', mine && me && h('button', { type: 'button', class: 'plain', key: 'theater', onclick: () => app.show('theater') }, 'Theater'), mine && me && h('button', { type: 'button', class: 'plain', key: 'account', onclick: () => app.show('account') }, me.safe ? 'Account' : 'Account: get a recovery code'))
+  const head = top(app, mine ? 'Career' : name, '', !mine && me && name !== me.name && app.mates.bond(name), !mine && me && name !== me.name && h('button', { type: 'button', class: 'plain', key: 'block', onclick: () => app.mates.block(name) }, 'Block'), mine && me && h('button', { type: 'button', class: 'plain', key: 'theater', onclick: () => app.show('theater') }, 'Theater'), mine && me && h('button', { type: 'button', class: 'plain', key: 'account', onclick: () => app.show('account') }, me.safe ? 'Account' : 'Account: get a recovery code'))
   if (mine && !me) return { shot: 'side', body: [head, h('div', { class: 'career-page alone' }, needsAccount(app, 'You are playing as a guest. With an account every match counts toward your record.')), bar(app)] }
   if (!c) {
     const box = h('div', { class: 'career-page alone' }); if (!mine) void api<Profile>(`player?name=${encodeURIComponent(name)}`).then(p => { known.set(name, p); if (app.at === 'career' && app.person === name) app.fresh(true) }, (e: Error) => box.replaceChildren(empty('Player not found', e.message, button('Back', () => app.back(), 'first'))))

@@ -32,7 +32,7 @@ export function pause(app: App): Page {
     late: [[panel], ...pieces(pick, 0, 2)],
     body: [
       top(app, g.map.name, range && !(g.trainer instanceof Yard) ? 'You are alone here. Sites, hills and throws are marked.' : `${MODES[g.meant].name}. ${told(MODES[g.meant].how, g.meant, g.limit)}`),
-      h('div', { class: 'pause-page' }, inTurn(h('nav', { class: 'stack' }, button(close, () => { app.full(); app.play() }, 'big first'), range ? button('Practice', () => app.show('practice')) : null, button('Settings', () => app.show('settings')),
+      h('div', { class: 'pause-page' }, inTurn(h('nav', { class: 'stack' }, button(close, () => { app.full(); app.play() }, 'big first'), range ? button('Practice', () => app.show('practice')) : null, button('Settings', () => app.show('settings')), app.me && !range && g.kind !== 'film' ? button('Friends', () => app.show('friends')) : null,
         // Of those who watch only the host can stop it.
         g.kind === 'private' && (g.me >= 0 || app.lobby?.host) ? button(g.still ? 'Resume the match' : 'Pause the match', () => { app.net.say({ t: 'pause', on: !g.still }); app.play() }) : null, g.kind === 'private' && app.lobby?.host ? button('End the match', () => app.net.say({ t: 'stop' })) : null,
         button('Leave', () => app.quit()), g.kind === 'ranked' ? h('p', { class: 'fine' }, `Leaving a ranked match ${app.price(g.who.length > 2 ? 'squad' : 'duel')}, and you have to wait before the next one.`) : null)),

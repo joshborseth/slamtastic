@@ -34,7 +34,9 @@ export function results(app: App): Page {
     const leaders = rows.length > 2 ? h('div', { class: 'leaders' }, most(rows, 'Most kills', r => r.kills), ...cols.slice(0, 2).map((c, i) => most(rows, c.label === 'Hill' ? 'Most hill time' : `Most ${c.label.toLowerCase()}`, r => (i ? r.objB : r.objA), r => c.value(r.objA, r.objB))), most(rows, 'Most assists', r => r.assists)) : null
     // The server has counted more than the match shows.
     if (leaders && e.game) void matchOf(e.game).then(({ lines }) => leaders.append(...[most(lines, 'Most damage', l => l.damage), g.mode === 1 ? most(lines, 'Most first bloods', l => l.firsts) : null, most(lines, 'Most trades', l => l.trades)].filter(x => x !== null)), () => {})
-    box.append(new Scores().show(rows.map(x => ({ ...x, best: x.seat === best })), mine, tally, g.mode, g.teams).root); if (leaders) box.append(leaders)
+    // Whoever has an account and is no friend yet is one press away from being one.
+    const met = app.me ? g.who.filter(w => !w.guest && w.name !== app.me!.name && app.mates.tie(w.name) !== 'friend') : []
+    box.append(new Scores().show(rows.map(x => ({ ...x, best: x.seat === best })), mine, tally, g.mode, g.teams).root); if (leaders) box.append(leaders); if (met.length) box.append(h('div', { class: 'met' }, h('span', { class: 'label' }, 'Played with'), ...met.map(w => h('div', {}, h('b', {}, w.name), app.mates.bond(w.name)))))
   })
 
   // What comes next, and how long that takes.

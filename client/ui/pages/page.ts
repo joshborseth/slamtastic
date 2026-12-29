@@ -32,11 +32,11 @@ export const turns = (app: App, key?: string): Hint => ['Tabs', app.inMatch ? 'r
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="miter"/></svg>'
 
 /** The pages one goes to and fro between, in the order of the line at the top. */
-export const SECTIONS: readonly (readonly [page: string, name: string])[] = [['home', 'Play'], ['classes', 'Classes'], ['locker', 'Locker'], ['ranked', 'Ranked'], ['career', 'Career'], ['settings', 'Settings']]
+export const SECTIONS: readonly (readonly [page: string, name: string])[] = [['home', 'Play'], ['classes', 'Classes'], ['locker', 'Locker'], ['ranked', 'Ranked'], ['career', 'Career'], ['friends', 'Friends'], ['settings', 'Settings']]
 const COG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 1.800v3.200M12 19v3.200M1.800 12H5M19 12h3.200M4.800 4.800l2.200 2.200M17 17l2.200 2.200M4.800 19.200 7 17M17 7l2.200-2.200"/></svg>'
 function sections(app: App) {
   const pad = app.input.using === 'pad', turn = (b: 'lb' | 'rb') => h('i', {}, pad ? padGlyph(b) : keyGlyph(b === 'lb' ? 'KeyQ' : 'KeyE'))
-  return h('nav', { class: 'sections', label: 'Pages' }, turn('lb'), ...SECTIONS.slice(0, -1).map(([page, name]) => h('button', { type: 'button', key: `to:${page}`, class: page === app.at ? 'on' : '', onclick: () => app.go(page) }, name)), turn('rb'))
+  return h('nav', { class: 'sections', label: 'Pages' }, turn('lb'), ...SECTIONS.slice(0, -1).map(([page, name]) => h('button', { type: 'button', key: `to:${page}`, class: page === app.at ? 'on' : '', onclick: () => app.go(page) }, name, page === 'friends' && app.me && app.mates.sign())), turn('rb'))
 }
 /** The settings are the last of them, and have a sign at the other end of the line. */
 function cog(app: App) { const [page, name] = SECTIONS.at(-1)!, b = h('button', { type: 'button', class: `cog ${page === app.at ? 'on' : ''}`, key: `to:${page}`, label: name, title: name, onclick: () => app.go(page) }); b.innerHTML = COG; return b }

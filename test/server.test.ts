@@ -529,6 +529,23 @@ test('the dark line is gone after ten seconds or a little more, a quiet one is n
   expect(dark.for).toBeGreaterThan(9000); expect(dark.quiet!.closed).toBe(false); dark.quiet!.close()
 })
 
+test('friends are found by name, asked, seen and heard of over the line, and on a leaderboard of their own', async () => {
+  const join = async (name: string) => { const r = await post('/api/signup', { name, password: 'long enough' }, { 'x-forwarded-for': '198.51.100.77' }); expect(r.status).toBe(200); return r.headers.get('set-cookie')!.split(';')[0] }
+  const ada = await join('Friend Ada'), brix = await join('Friend Brix'), get = async (path: string, cookie = '') => { const r = await fetch(HTTP + path, { headers: { cookie } }); return { status: r.status, body: await r.json() as never as { name: string }[] } }
+  for (const path of ['/api/find?name=friend', '/api/recent', '/api/board?queue=duel&input=pad&friends=1']) expect((await get(path)).status).toBe(401)
+  expect((await get('/api/find?name=friend%20b', ada)).body).toEqual([{ name: 'Friend Brix', patch: plain().patch, tag: '', sr: null }] as never); expect((await get('/api/find?name=', ada)).body).toEqual([]); expect((await get('/api/recent', ada)).body).toEqual([])
+  const a = new Guest('x', ada); await a.until('welcome'); let b = new Guest('y', brix); await b.until('welcome')
+  a.say({ t: 'friend', name: 'friend brix', what: 'add' }); expect(await b.until('friend')).toEqual({ t: 'friend', name: 'Friend Ada', what: 'asks' }); b.say({ t: 'friend', name: 'Friend Ada', what: 'add' }); expect(await a.until('friend')).toEqual({ t: 'friend', name: 'Friend Brix', what: 'yes' })
+  expect((await a.until('mates', m => !!m.circle.friends.length)).circle.friends[0]).toMatchObject({ name: 'Friend Brix', at: 'free' }); expect((await get('/api/board?queue=duel&input=pad&friends=1', ada)).status).toBe(200)
+  // Gone, and here again.
+  b.close(); await Bun.sleep(300); a.heard.length = 0; a.say({ t: 'mates' }); expect((await a.until('mates')).circle.friends[0]).toMatchObject({ at: 'away', seen: expect.any(Number) })
+  // Into a party without a code, and what is said there.
+  a.say({ t: 'host' }); const { lobby } = await a.until('lobby'); expect(lobby.doors).toBe(true); b = new Guest('y', brix); await b.until('welcome'); b.say({ t: 'join', code: lobby.code }); await b.until('lobby'); b.say({ t: 'chat', text: ' hello  there ' }); expect(await a.until('chat')).toEqual({ t: 'chat', by: 'Friend Brix', text: 'hello there' })
+  // Whatever is sent instead of a name or a text does no harm.
+  for (const m of [{ t: 'friend' }, { t: 'friend', name: {}, what: 'add' }, { t: 'friend', name: 'Friend Ada', what: 'marry' }, { t: 'follow' }, { t: 'decline', name: 7 }, { t: 'doors', open: 'x' }, { t: 'chat', text: [] }]) b.say(m as never)
+  b.say({ t: 'chat', text: 'still here' }); await a.until('chat', m => m.text === 'still here'); a.close(); b.close()
+})
+
 test('a stop says so, closes everything and ends well', async () => {
   const g = new Guest('Last'); await g.until('welcome'); g.say({ t: 'quick', mode: 0 }); await g.until('match')
   server.kill('SIGTERM'); expect((await g.until('home')).why).toContain('restarting'); expect(await server.exited).toBe(0)

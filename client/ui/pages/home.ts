@@ -51,9 +51,9 @@ function squad(app: App) {
     h('button', { type: 'button', class: 'tag', key: 'mine', label: `${app.name || 'Guest'}, ${mine}. Your locker`, onclick: () => app.show('locker') }, others.length > 0 && leads && lead(), patch(app.settings.look.patch, 96), h('b', {}, app.name || 'Guest'), h('span', {}, others.length && leads ? 'Leader' : mine)),
     ...others.map(p => h('div', { class: `tag ${p.away ? 'away' : ''}` }, p.host && lead(), patch(p.look.patch, 96), h('b', {}, p.name), h('span', {}, p.away ? 'Away' : p.host ? 'Leader' : p.sr === null ? 'No rank yet' : rankName(p.sr)))),
   ]
-  for (let i = many; i < (others.length ? 4 : 3); i++) seats.push(h('button', { type: 'button', class: 'tag open', key: i === many ? 'invite' : `invite${i}`, label: 'Invite friends', onclick: () => app.invite() }, h('i', { class: 'plus' }, '+'), h('b', {}, 'Invite')))
+  for (let i = many; i < (others.length ? 4 : 3); i++) seats.push(h('button', { type: 'button', class: 'tag open', key: i === many ? 'invite' : `invite${i}`, label: 'Invite friends', onclick: () => (me ? app.go('friends') : app.invite()) }, h('i', { class: 'plus' }, '+'), h('b', {}, 'Invite')))
   if (!others.length) seats.push(h('label', { class: 'tag open enter' }, code, h('b', {}, 'Join a friend')))
-  return h('section', { class: 'panel squad' }, h('header', {}, h('h3', { class: 'label' }, `Squad ${many}/4`), h('span', { class: 'serial' }, l ? `Code ${l.code}` : me ? 'Up to four play ranked together' : '')), h('div', { class: 'tags' }, ...seats), app.mates.row(others.length < 3))
+  return h('section', { class: 'panel squad' }, h('header', {}, h('h3', { class: 'label' }, `Squad ${many}/4`), h('span', { class: 'serial' }, l ? `Code ${l.code}` : me ? 'Up to four play ranked together' : '')), h('div', { class: 'tags' }, ...seats), app.mates.row(others.length < 3), app.mates.chat())
 }
 
 export function home(app: App): Page {

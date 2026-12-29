@@ -19,7 +19,7 @@ type Seat = Omit<Tracked, 'person' | 'account' | 'mark'> & { who: number; mark: 
 type Match = { kind: Kind; setup: Setup; place: string; form: string; playlist: number; lobby: string | null; ranked: { queue: Queue; input: Input } | null; run: number; flip: boolean; warm: boolean; age: number; sim: ReturnType<Sim['save']>; score: [number, number]; clock: number; attack: number; all: Seat[]; watchers: [number, number][]; srs: [number, number | null][]; waits?: Wait[]; /** It is over, and this comes next. */ after?: Arena['after']; /** What a note from an older server does not have. */ tale?: Tale }
 /** Somebody in a queue, or where they were in it. */
 type Wait = Omit<Waiting, 'party' | 'since'> & { waited: number; party: number[] }
-type Room = { code: string; room: boolean; host: number; people: [number, number][]; setup: Setup; place: string; series: Series | null; last?: number; crossed?: boolean; broken: Game | null; paused: [boolean, boolean]; named?: number[] }
+type Room = { code: string; room: boolean; doors?: boolean; host: number; people: [number, number][]; setup: Setup; place: string; series: Series | null; last?: number; crossed?: boolean; broken: Game | null; paused: [boolean, boolean]; named?: number[] }
 type Note = { at: number; rules: string; people: Who[]; matches: Match[]; lobbies: Room[]; waits: Wait[] }
 
 /** What a note from an older server does not say of a seat. */
@@ -37,7 +37,7 @@ export function freeze(hall: Hall, rules: string, forms = new Map<string, string
   }))
   // A draft goes back to where it came from: everybody in it is found again at once.
   const waits = new Set([...hall.waits.people.map(p => p.wait!), ...[...hall.drafts].flatMap(d => [...d.waits.values()])])
-  const lobbies = [...hall.lobbies.values()].map((l): Room => ({ code: l.code, room: l.room, host: l.host.id, people: [...l.people].map(([p, team]) => [p.id, team]), setup: l.setup, place: l.place, series: l.series, last: l.last, crossed: l.crossed, broken: l.broken, paused: l.paused, named: [...l.named].map(p => p.id) }))
+  const lobbies = [...hall.lobbies.values()].map((l): Room => ({ code: l.code, room: l.room, doors: l.doors, host: l.host.id, people: [...l.people].map(([p, team]) => [p.id, team]), setup: l.setup, place: l.place, series: l.series, last: l.last, crossed: l.crossed, broken: l.broken, paused: l.paused, named: [...l.named].map(p => p.id) }))
   if (!matches.length && !waits.size && !lobbies.length) return null
   // Whoever has left a match has still played it, and pays for it when it ends.
   const played = new Set([...hall.arenas].flatMap(a => [...a.all.values()].map(t => t.person)))
@@ -68,7 +68,7 @@ export function thaw(hall: Hall, text: string, rules: string, ended: readonly nu
   })), wait = ({ waited, party, ...w }: Wait): Waiting => ({ ...w, since: now - waited, party: party.flatMap(id => people.get(id) ?? []) })
   const lobbies = new Map(note.lobbies.map(r => {
     const all = r.people.flatMap(([id, team]): [Person, number][] => { const p = people.get(id); return p ? [[p, team]] : [] }), l = new Lobby(r.code, people.get(r.host) ?? all[0][0], () => hall.now, hall.stands)
-    Object.assign(l, { room: r.room, setup: { ...l.setup, ...r.setup }, place: r.place, series: r.series && { ...r.series, games: r.series.games ?? [] }, last: r.last ?? 0, crossed: !!r.crossed, broken: r.broken, paused: r.paused }); for (const [p, team] of all) { l.people.set(p, team); p.lobby = l }
+    Object.assign(l, { room: r.room, doors: r.doors ?? true, setup: { ...l.setup, ...r.setup }, place: r.place, series: r.series && { ...r.series, games: r.series.games ?? [] }, last: r.last ?? 0, crossed: !!r.crossed, broken: r.broken, paused: r.paused }); for (const [p, team] of all) { l.people.set(p, team); p.lobby = l }
     for (const id of r.named ?? []) { const p = people.get(id); if (p && l.people.has(p)) l.named.add(p) }
     hall.lobbies.set(l.code, l); return [r.code, l]
   }))

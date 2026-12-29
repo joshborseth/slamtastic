@@ -153,6 +153,7 @@ function act(g: Page, all: Page[]) {
   const { lobby } = a, front = !a.game && (a.screen === 'home' || a.screen === 'ranked')
   if (n === 2 && !a.game) { const code = any(all).app.lobby?.code; if (code) return does(`joins ${code}`, () => a.join(code)) }
   if (n === 3 && front) return does('hosts', () => a.host()); if (n === 4 && front) return does('ranked', () => a.queueUp(some(3) ? 'duel' : 'squad'))
+  if (n === 8 && !a.game) { const { account } = any(all); if (account) return does(`something about ${account.name}`, () => a.net.say(any([{ t: 'friend', name: account.name, what: any(['add', 'add', 'add', 'drop', 'block', 'unblock']) }, { t: 'follow', name: account.name }, { t: 'invite', name: account.name }, { t: 'decline', name: account.name }, { t: 'doors', open: some(2) === 0 }, { t: 'chat', text: 'hello' }]))) }
   if (lobby && a.screen === 'lobby') {
     if (n === 5 && lobby.host) return does('starts', () => { a.net.say({ t: 'setup', setup: any([{ best: 1, veto: false, check: false, minutes: 1 }, { best: 3, veto: true }, { best: 3 }, { check: true }, { watch: 15 }, { watch: 0 }]) }); a.net.say({ t: 'start', now: some(2) === 0 }) })
     if (n === 6) return a.net.say({ t: 'side', team: some(3) }); if (n === 7) return a.net.say({ t: 'ready' })
