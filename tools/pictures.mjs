@@ -41,7 +41,7 @@ const PICTURES = {
 }
 
 /** In the page: the gun room without people, as the front page sees it. It stands there until the live one can be drawn. */
-function empty() { const { app } = window; document.querySelector('.ui').style.opacity = 0; const { hero } = app.stage; hero.here = false; hero.man.root.visible = false }
+function empty() { const { app } = window; document.querySelector('.ui').style.opacity = 0; const { hero } = app.stage; app.stage.word = null; app.view.look.word = 0; app.view.written(null); hero.here = false; hero.man.root.visible = false }
 /** In the page: sets it up and lets a second and a half pass, so cloth hangs and people are in stride. */
 async function pose(s, looks) {
   const { lab } = window, { THREE, V, view, fx, things } = lab, ours = things.OURS, theirs = things.THEIRS, list = [], extra = []
