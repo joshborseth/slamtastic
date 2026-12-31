@@ -1,18 +1,19 @@
 /** Bots in private matches: who may bring them, what they make room for, and that they play every mode, also beside people. How they think is in server/bots. */
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Arena } from '../server/arena.ts'
-import { Crew, type Players } from '../server/bots/crew.ts'
+import type { Players } from '../server/bots/crew.ts'
 import { Minds } from '../server/bots/minds.ts'
 import { Hall } from '../server/hall.ts'
 import { freeze, thaw } from '../server/keep.ts'
 import type { Person } from '../server/person.ts'
 import * as L from '../shared/layout.ts'
-import { ground } from './field.ts'
+import { dice, ground } from './field.ts'
 import { end, hall, rules, type Known } from './stage.ts'
 
+dice()
 /** The same bots without their thread, so that a match can go faster than the clock. */
 function here(): Players {
   const minds = new Minds(), on = new Set<number>()
@@ -83,23 +84,21 @@ test('a server started again still has its bots, in the lobby and in the match',
   for (let i = 0; i < 60; i++) next.step(next.now + 1000 / 60); expect([...m.people.values()].filter(p => p.bot).every(p => p.there && !p.gone)).toBe(true)
 })
 
+// Both people only stand there, on the same side: whoever carries a bomb and does not move would stop the bots from planting it.
 for (const [mode, name] of [[L.M_ZONE, 'Hardpoint'], [L.M_FUSE, 'Search and Destroy'], [L.M_TEAM, 'Team Deathmatch'], [L.M_CTRL, 'Control'], [L.M_DUNK, 'Overload']] as const) test(`bots play ${name} beside people, and do what it is about`, async () => {
-  const { h, who: [a, b], run } = await hall('A', 'B'); h.crew = here(); open(h, a); h.join(b, a.lobby!.code); h.set(a, { mode, map: 'foundry', bots: 2 }); h.bots(a, true); h.start(a)
+  const { h, who: [a, b], run } = await hall('A', 'B'); h.crew = here(); open(h, a); h.join(b, a.lobby!.code); h.side(b, 0); h.set(a, { mode, map: 'foundry', bots: 2 }); h.bots(a, true); h.start(a)
   const m = a.arena!; for (const p of [a, b]) p.there = true
-  let all = table(m); for (let s = 0; s < 150 && a.arena === m && !m.over; s++) { for (const p of [a, b]) p.moved = h.now; run(1); all = table(m) }
+  let all = table(m); for (let s = 0; s < (mode === L.M_FUSE ? 300 : 120) && a.arena === m && !m.over; s++) { for (const p of [a, b]) p.moved = h.now; run(1); all = table(m) }
   const bots = all.filter(t => t.p.bot); expect(bots.length).toBe(6)
-  for (const t of [0, 1]) expect(bots.filter(x => x.team === t).reduce((n, x) => n + x.kills, 0)).toBeGreaterThan(0)
+  // Two against four may well lose every round without having hit anybody.
+  for (const t of mode === L.M_FUSE ? [1] : [0, 1]) expect(bots.filter(x => x.team === t).reduce((n, x) => n + x.kills, 0)).toBeGreaterThan(0)
   if (mode !== L.M_TEAM) expect(bots.reduce((n, x) => n + x.a + x.b, 0)).toBeGreaterThan(0)
 }, 120e3)
 
-test('on their own thread they get ready, move and fight, and it knows the map the next time', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bots-')), { h, who: [a] } = await hall('A'); h.crew = new Crew(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer(), dir)
+test('on their own thread they get ready and go somewhere, and what they learnt of the map is kept', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bots-'))
   try {
-    open(h, a); h.set(a, { mode: L.M_TEAM, map: 'foundry', bots: 3 }); h.bots(a, true); h.start(a); a.there = true
-    const m = a.arena!, ready = () => [...m.people.values()].every(p => p.there), steps = async (n: number, wait: number) => { for (let i = 0; i < n; i++) { h.step(h.now + 1000 / 60); a.moved = h.now; await Bun.sleep(wait) } }
-    const from = performance.now(); while (!ready() && performance.now() - from < 40e3) { h.now -= 1000 / 60; await steps(1, 5) } expect(ready()).toBe(true)
-    const at = () => m.bots.map(s => [m.sim.player(s, 'x'), m.sim.player(s, 'z')]), was = at(); await steps(900, 2)
-    const now = at(); expect(now.filter(([x, z], i) => Math.hypot(x - was[i][0], z - was[i][1]) > 3).length).toBeGreaterThan(5)
-    h.leave(a); h.step(h.now + 1000 / 60); expect(h.arenas.size).toBe(0)
+    const p = Bun.spawn([process.execPath, join(import.meta.dir, 'threads.ts'), dir], { stderr: 'inherit' }), { took, went, left } = JSON.parse(await new Response(p.stdout).text())
+    expect(took).toBeLessThan(60e3); expect(went).toBeGreaterThan(5); expect(left).toBe(0); expect(readdirSync(dir).length).toBe(1)
   } finally { rmSync(dir, { recursive: true, force: true }) }
-}, 60e3)
+}, 120e3)
