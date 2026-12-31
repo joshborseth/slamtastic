@@ -7,8 +7,8 @@ import { heard } from './heard.ts'
 import { Sights } from './sights.ts'
 import { Squad } from './squad.ts'
 
-/** How good each of `BOTS` in shared/modes.ts is. */
-export const SKILLS: readonly number[] = [0.1, 0.35, 0.6, 0.9]
+/** How good each of `BOTS` in shared/modes.ts is. Each of them gets about half as many kills against the next one as that one gets; below 0 they only aim and react worse still. */
+export const SKILLS: readonly number[] = [-0.4, 0.2, 0.6, 0.9]
 /** `skill` is a place in `SKILLS`. */
 export type Table = { run: number; map: string; mode: number; skill: number }
 /** `bots` are their seats in this step: people come and take one, or go. */
