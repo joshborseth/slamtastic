@@ -2,11 +2,12 @@
 import type { App } from '../app.ts'
 import { MODES, QUEUES } from '../../shared/modes.ts'
 import { button, h, write } from './kit.ts'
+import { picture } from './pages/page.ts'
 import { clock, found } from './queue.ts'
 
 /** The first and largest thing on the list: its name, a line about it, and what a press does. */
 function lead(title: string, line: string | HTMLElement, does: string, go: () => void, off = false) {
-  return h('button', { type: 'button', class: 'pick big first', key: 'ranked', label: title, disabled: off, onclick: go }, h('div', {}, h('b', {}, title), typeof line === 'string' ? h('span', {}, line) : line), does && h('i', { class: 'go' }, does))
+  return h('button', { type: 'button', class: 'pick big first', key: 'ranked', label: title, disabled: off, style: `${picture('mode/0')};--at:36%`, onclick: go }, h('div', {}, h('b', {}, title), typeof line === 'string' ? h('span', {}, line) : line), does && h('i', { class: 'go' }, does))
 }
 export function playbox(app: App): { root: HTMLElement; live: () => void } {
   const { queue: q, me } = app, which = app.settings.queue, line = h('span')

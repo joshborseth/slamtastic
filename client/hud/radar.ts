@@ -9,7 +9,12 @@ import type { Dot, Frame, Place } from './types.ts'
 
 /** Pixels of the plan for a metre, and how large the small map is in steps, and a metre on it. */
 const K = 14, WIDE = 16.4, HIGH = 12, METRE = 0.34
-const FLOOR = '#8c99a4', LOW = '#aab5bd', WALL = '#1d252c', EDGE = '#eef2f5', ROOF = '#56636e', WATER = '#2f6f8f', DEEP = '#1f5675'
+const WALL = '#1a1d20', EDGE = '#f2f3f3', WATER = '#2387ab', DEEP = '#17688c'
+/** The colour of the ground each place is known for, quiet enough for both sides to stand out on it: sand, snow, grass, brick. Then the same for low things and for roofs. */
+const GROUND: Record<string, readonly [floor: string, low: string, roof: string]> = {
+  medina: ['#b89a72', '#d3bd9c', '#7a5f42'], halden: ['#a9bccb', '#cfdce5', '#5c7284'], stormbreak: ['#8fa578', '#b6c6a3', '#8a5a3c'], drydock: ['#a59a86', '#c6bda9', '#6a5748'],
+  foundry: ['#a08f86', '#c2b4ac', '#74503f'], lowtown: ['#7ba39b', '#a8c4be', '#3f6a66'], range: ['#93a880', '#b9c8aa', '#5d6f50'],
+}, PLAIN = ['#8f989f', '#b0b8bd', '#5a646c'] as const
 export class Radar {
   plan: THREE.CanvasTexture | null = null
   private map: GameMap | null = null
@@ -18,7 +23,7 @@ export class Radar {
 
   /** Water, ground, what one can stand on and what stands in the way, in flat colours. */
   draw(map: GameMap) {
-    this.map = map
+    this.map = map; const [FLOOR, LOW, ROOF] = GROUND[map.of ?? map.id] ?? PLAIN
     const [x0, z0, x1, z1] = map.bounds, sheet = () => { const c = document.createElement('canvas'); c.width = (x1 - x0) * K; c.height = (z1 - z0) * K; return c.getContext('2d', { willReadFrequently: true })! }, floor = sheet(), g = sheet(), foot = (x: number, z: number) => (map.ground ? groundAt(map.ground, x, z)?.y : 0)
     if (map.ground) {
       // The ground in half metres, then drawn larger, so its shore is round.
@@ -42,7 +47,7 @@ export class Radar {
       if (top > 0.95 && top < 1.7 && Math.min(s.b[0] - s.a[0], s.b[2] - s.a[2]) > 2.5) stages.push(s)
       if (top > 0.95) walls.push(s); else if (top > 0.25) low.push(s); else if (!map.ground) at(floor, s, 0)
     }
-    g.globalAlpha = 0.62; g.drawImage(floor.canvas, 0, 0); g.globalAlpha = 1
+    g.globalAlpha = 0.8; g.drawImage(floor.canvas, 0, 0); g.globalAlpha = 1
     // One bright line around everything that joins, then its dark middle. What is smaller than a step is only a low thing.
     const small = (s: GameMap['solids'][number]) => Math.min(s.b[0] - s.a[0], s.b[2] - s.a[2]) < 0.75 && Math.max(s.b[0] - s.a[0], s.b[2] - s.a[2]) < 1
     g.fillStyle = LOW; for (const s of low) at(g, s, 0)

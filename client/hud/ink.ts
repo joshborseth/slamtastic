@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { Sheet, type FaceName, type Piece } from './sheet.ts'
 
-export const INK = 0xf4f1ea, WHITE = 0xffffff, SOFT = 0xc9d0d4, ALARM = 0xff4a33, FIGHT = 0xffb02e, HOT = 0xffe11a, NIGHT = 0x080c10, /** Letters on something bright. */ DARK = 0x0b0f14, BLACK = 0
+export const INK = 0xf7f8f8, WHITE = 0xffffff, SOFT = 0xccd0d3, ALARM = 0xff4a33, FIGHT = 0xffb02e, /** What is now, next or yours: the mint of the menus. */ HOT = 0x3ef2c8, NIGHT = 0x070708, /** Letters on something bright. */ DARK = 0x0b0f14, BLACK = 0
 /** The two sides, as the player chose them, and both a little lighter for names over the picture. `sides` in settings.ts has the choice. */
 export let OURS = 0x4db8ff, THEIRS = 0xff4a33, OUR_NAME = 0x9fdaff, THEIR_NAME = 0xff6652
 export function dye(ours: string, theirs: string) {
@@ -38,7 +38,7 @@ void main() {
     float k = box( vAt, vBox.xy ); if ( more > 0.0 ) { float x = vAt.x / vBox.x; k *= smoothstep( 0.0, more, min( x, 1.0 - x ) ); }
     // vMore.yz: how much is cut off its left and right side towards the bottom, or below zero towards the top.
     float down = vAt.y / vBox.y; vec2 cut = mix( -vMore.yz * ( 1.0 - down ), vMore.yz * down, step( 0.0, vMore.yz ) ); if ( cut.x + cut.y > 0.0 ) k *= clamp( min( vAt.x - cut.x, vBox.x - cut.y - vAt.x ) + 0.5, 0.0, 1.0 );
-    vec2 d = min( vAt, vBox.xy - vAt ); float in_ = min( d.x, d.y ); vec3 c = mix( vTint.rgb, vec3( 0.96, 0.95, 0.92 ), vMore.x * step( in_, 1.2 ) );
+    vec2 d = min( vAt, vBox.xy - vAt ); float in_ = min( d.x, d.y ); vec3 c = mix( vTint.rgb, vec3( 0.97 ), vMore.x * step( in_, 1.2 ) );
     // vMore.w: how thick its line is, and behind the point how solid the rest.
     if ( vMore.w > 0.0 ) k *= mix( fract( vMore.w ), 1.0, clamp( floor( vMore.w ) - in_ + 0.5, 0.0, 1.0 ) ); o = vec4( c * k, k );
   }
