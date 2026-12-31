@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { Core } from '../shared/core.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { crawl, wrong } from '../tools/crawl.ts'
-import { Nav } from '../tools/nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 

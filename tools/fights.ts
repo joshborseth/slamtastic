@@ -9,8 +9,8 @@ import { wholeMap } from '../shared/maps/index.ts'
 import { MAINS, MODES, PLAY_MAPS, setupFor } from '../shared/modes.ts'
 import { readSnapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain, type Ground } from './brain.ts'
-import { groundOf } from './grounds.ts'
+import { Brain, type Ground } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable']
 type Kill = { gun: number; main: number; far: number; by: number; victim: number; life: number; owner: number; duel: number }

@@ -90,19 +90,25 @@ export class Arena {
 
   // ---- Who is here ----
   /** Everybody, with their classes. What a player may see of that is in `seen`. */
-  who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, ...inHand(this.loadOf(p)), pad: p.pad, away: p.gone > 0 || p.out > 0, guest: !p.account, ...(this.ranked && { sr: this.srs.get(p.id) ?? null }), load: this.loadOf(p), ...(p.trip && { ping: p.trip }) })) }
+  who(): Who[] { return [...this.people].map(([seat, p]) => ({ seat, team: this.sim.player(seat, 'team'), name: p.name, look: p.look, ...inHand(this.loadOf(p)), pad: p.pad, away: p.gone > 0 || p.out > 0, guest: !p.account, ...(p.bot && { bot: true as const }), ...(this.ranked && { sr: this.srs.get(p.id) ?? null }), load: this.loadOf(p), ...(p.trip && { ping: p.trip }) })) }
   /** Nobody is told what the other side carries. */
   private seen(p: Person, who: Who[]): Who[] { const mine = p.seat < 0 ? this.coaching(p) : this.sim.player(p.seat, 'team'); return mine < 0 ? who : who.map(w => (w.team === mine ? w : { ...w, load: undefined })) }
   private get watch() { return [...this.watchers.values()].map(p => p.name) }
   /** What both sides are called: in a private match as its host wants it. */
   private get teams() { return teamsOf(this.kind === 'private' ? this.setup.names : [], this.flip) }
+  /** The seats the server plays itself. */
+  get bots() { const l: number[] = []; for (const [s, p] of this.people) if (p.bot) l.push(s); return l }
+  /** Those in a seat who are people. */
+  get folk() { return [...this.people.values()].filter(p => !p.bot) }
+  /** Bots do not play on for themselves. */
+  get live() { return this.people.size > 0 && this.everybody.some(p => !p.bot) }
   count(team: number) { let n = 0; for (const [s] of this.people) if (this.sim.player(s, 'team') === team) n++; return n }
   private get everybody() { return [...this.people.values(), ...this.watchers.values()] }
   private get accounts() { return Array.from({ length: 8 }, (_, i) => this.people.get(i)?.account?.id ?? null) }
   spread(m: ToClient) { for (const p of this.people.values()) if (!p.out) p.tell(m); for (const p of this.watchers.values()) p.tell(m) }
   tellWho() { const who = this.who(), { watch } = this; for (const p of this.everybody) if (!p.out) p.tell({ t: 'who', who: this.seen(p, who), watch }); this.film?.cast(who, this.accounts) }
   private greet(p: Person) {
-    p.told = this.hall.now; p.there = false; const coach = this.coaching(p)
+    p.told = this.hall.now; p.there = p.bot && !this.hall.crew; const coach = this.coaching(p)
     p.tell({ t: 'match', run: this.run, key: p.key, seat: p.seat, map: this.place, mode: this.setup.mode, limit: this.setup.limit, kind: this.kind, input: this.ranked?.input ?? null, queue: this.ranked?.queue ?? null, only: this.only(p), warm: this.warm, who: this.seen(p, this.who()), watch: this.watch, series: this.lobby?.seen(this.flip) ?? null, teams: this.teams, ...(coach < 0 ? { front: this.front } : { front: coach, coach: true as const }) })
     // Also when there is none: whoever lost their line in a pause may have missed its end.
     p.tell({ t: 'pause', pause: this.pause() })
@@ -230,9 +236,9 @@ export class Arena {
   }
   /** Once everybody has seen enough, nobody waits for the clock. */
   done(p: Person) { if (!this.over || p.arena !== this || p.seat < 0) return; this.ready.add(p); this.tellReady() }
-  private tellReady() { this.spread({ t: 'ready', ready: this.ready.size, of: this.people.size }) }
+  private tellReady() { this.spread({ t: 'ready', ready: this.ready.size, of: this.folk.length }) }
   /** Everybody out of here, without a word. A film of what was not played to the end has no winner. */
-  empty() { this.film?.end(-1); this.film = null; for (const p of this.everybody) this.leave(p); if (this.lobby?.arena === this) this.lobby.arena = null }
+  empty() { this.hall.crew?.end(this.run); this.film?.end(-1); this.film = null; for (const p of this.everybody) this.leave(p); if (this.lobby?.arena === this) this.lobby.arena = null }
   /** After a new start of the server: this open match is over, and whoever was in it plays the next one. */
   goOn(after?: Arena['after']) { this.after = after ?? this.then(); this.next() }
   private next() {
@@ -258,10 +264,11 @@ export class Arena {
       for (const [seat, much] of own) this.hurts(seat, much)
     }
     for (const [seat, data] of this.sim.news(seat => { const p = this.at(seat); return !!p?.behind || (!!p?.line && !p.out && !p.line.full()) })) { const p = this.at(seat)!; if (p.behind) p.behind.add(null, data); else p.line!.send(data) }
+    this.hall.crew?.step(this)
     // The picture of the last step goes first: the page writes its table from it, with the kill or the point that decided the match.
     if (over) this.finish(now)
     if (this.sim.get('tick') % 240 === 0) this.spread({ t: 'pings', ms: Array.from({ length: 8 }, (_, i) => this.people.get(i)?.trip ?? 0) })
-    if (this.over) { if (now > this.over || (this.ready.size && [...this.people.values()].every(p => p.gone || this.ready.has(p)))) this.next(); return }
+    if (this.over) { if (now > this.over || (this.ready.size && this.folk.every(p => p.gone || this.ready.has(p)))) this.next(); return }
     // Warming up has no end, however long nobody else comes.
     if (this.warm && this.sim.get('clock') < 5000) this.sim.carry(0, 0, 5999)
     if (this.warm || this.kind !== 'casual') return

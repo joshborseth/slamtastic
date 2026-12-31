@@ -1,9 +1,9 @@
-/** Plays a match by itself, for tests and films. The squad (squad.ts) says what there is to do, and this is how one player does it: finds the way, runs and slides like somebody who has practised,
- *  takes corners wide, throws what he has where it helps, and fights whoever comes in sight with the hands of a human (aim.ts). Never part of the game. */
-import * as L from '../shared/layout.ts'
-import type { V3 } from '../shared/map.ts'
-import { inRounds } from '../shared/modes.ts'
-import type { Command, Seen, Snapshot } from '../shared/net.ts'
+/** Plays a match by itself: the bots of private matches, and the test players of the tools. The squad (squad.ts) says what there is to do, and this is how one player does it: finds the way, runs and slides like somebody who has practised,
+ *  takes corners wide, throws what he has where it helps, and fights whoever comes in sight with the hands of a human (aim.ts). */
+import * as L from '../../shared/layout.ts'
+import type { V3 } from '../../shared/map.ts'
+import { inRounds } from '../../shared/modes.ts'
+import type { Command, Seen, Snapshot } from '../../shared/net.ts'
 import { Aim, clamp, mix, turn } from './aim.ts'
 import { Ground } from './ground.ts'
 import { lob } from './lob.ts'

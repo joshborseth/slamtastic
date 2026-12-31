@@ -5,7 +5,7 @@ import { Core } from '../shared/core.ts'
 import { type Call, callAt } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { PLAY_MAPS } from '../shared/modes.ts'
-import { Nav } from '../tools/nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 /** How far a point is from a named place, in metres. */

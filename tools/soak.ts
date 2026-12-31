@@ -15,7 +15,7 @@ import { READY } from '../shared/classes.ts'
 import { Core } from '../shared/core.ts'
 import { MODES, PLAY_MAPS, PLAY_MODES } from '../shared/modes.ts'
 import { readSnapshot, type Command, type Input, type Queue, type Snapshot, type ToClient } from '../shared/net.ts'
-import { Brain, Ground } from './brain.ts'
+import { Brain, Ground } from '../server/bots/brain.ts'
 
 const [hours = 1, seed = 1] = process.argv.slice(2, 4).map(Number); const light = process.argv[5] === 'light'
 for (const m of process.argv[4]?.split(',') ?? []) if (m !== '-' && !(PLAY_MAPS as readonly string[]).includes(m)) (PLAY_MAPS as unknown as string[]).push(m)

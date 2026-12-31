@@ -1,10 +1,10 @@
-/** The head of a side of four test players: what one of them sees or hears the others soon know, and everybody has a job. A few times a second it goes over the plan for the mode.
+/** The head of a side of bots: what one of them sees or hears the others soon know, and everybody has a job. A few times a second it goes over the plan for the mode.
  *  The single player (brain.ts) sees to how the job gets done. */
-import { quiet } from '../shared/kits.ts'
-import * as L from '../shared/layout.ts'
-import type { V3 } from '../shared/map.ts'
-import { inRounds } from '../shared/modes.ts'
-import type { Seen, Snapshot } from '../shared/net.ts'
+import { quiet } from '../../shared/kits.ts'
+import * as L from '../../shared/layout.ts'
+import type { V3 } from '../../shared/map.ts'
+import { inRounds } from '../../shared/modes.ts'
+import type { Seen, Snapshot } from '../../shared/net.ts'
 import type { Ground, Spot } from './ground.ts'
 import type { Sights } from './sights.ts'
 
@@ -26,6 +26,10 @@ const some = (l: readonly number[], n: number) => (l.length <= n ? l : Array.fro
 
 export class Squad {
   readonly foes = new Map<number, Foe>(); readonly orders: (Order | null)[] = Array(8).fill(null)
+  /** The seats that do what they are told, or null for the whole side. People play beside bots: what they see the side knows, and they count as many as anybody, but nobody gives them a job. */
+  bots: readonly number[] | null = null
+  /** Everybody of the side who is up, people too, and the place of each seat in its side, 0 to 3. */
+  private side: Seen[] = []; private readonly place = new Int32Array(8)
   private tick = -1; private next = 0; private team = 0; private mode = 0; private warm = false
   private posts: (Post | null)[] = Array(8).fill(null); private lanes: ({ key: string; via: number; cut: number } | null)[] = Array(8).fill(null)
   /** When the side goes in together, and since when it has been waiting to. */
@@ -70,7 +74,7 @@ export class Squad {
       const here = this.sights.on[u.seat], fear = this.orders[u.seat]?.fear; if (here < 0 || !fear?.length) continue
       for (const k of fear) if (g.sees(here, k)) { const p = g.at(k), dx = p[0] - u.x, dz = p[2] - u.z; if ((dx * -Math.sin(u.yaw) + dz * -Math.cos(u.yaw)) / Math.max(0.1, Math.hypot(dx, dz)) > 0.8) this.looked[k] = now }
     }
-    if (now >= this.next) { this.next = now + 9; this.plan(s, ours) }
+    if (now >= this.next) { this.next = now + 9; this.side = ours; let n = 0; for (const o of s.seen) if (o.team === team) this.place[o.seat] = n++; this.plan(s, this.bots ? ours.filter(u => this.bots!.includes(u.seat)) : ours) }
   }
   /** What everybody has heard by now of the others, the latest first. */
   known(age = 300) { const l: Foe[] = []; for (const f of this.foes.values()) if (this.tick >= f.told && this.tick - f.tick < age) l.push(f); return l.sort((a, b) => b.tick - a.tick) }
@@ -182,7 +186,7 @@ export class Squad {
     const foe = this.foes.get(t.foe); if (this.tick > t.till || !foe) { this.trade = null; return }
     if (t.by < 0) { let least = this.mode === L.M_FUSE ? 11 : 17 + this.skill * 4; for (const u of ours) { const d = flat([u.x, u.y, u.z], t.at), o = this.orders[u.seat]; if (d < least && u.hp > 45 && !u.carry && !o?.use) { least = d; t.by = u.seat } } if (t.by < 0) { this.trade = null; return } }
     // Not alone against three with a bomb to look after.
-    if (this.mode === L.M_FUSE && ours.length === 1 && m[M.thing] === 3 && m[M.attack] === this.team) return
+    if (this.mode === L.M_FUSE && this.side.length === 1 && m[M.thing] === 3 && m[M.attack] === this.team) return
     if (ours.some(u => u.seat === t.by)) this.give(t.by, foe.at, 'push', { clear: foe.at })
   }
   /** Goes in together. Whoever is there first waits out of sight for the others, though not forever. Returns whether it is on. */
@@ -215,7 +219,7 @@ export class Squad {
     line.forEach((u, i) => { const there = g.toll(sights.on[u.seat], mid) / FULL, inIt = inside.includes(sights.on[u.seat]); if ((left < early && i === 0 && !(inIt && ours.length < 3)) || (left < early - 7 && i === 1 && !inIt) || there > left - 4 || left < 2.5) go.push(u); else stay.push(u) })
     for (const u of go) { const key = `hill ${(z + 1) % hills.length}`, w = this.approach(next, end), k = this.settle(u.seat, key, 12, () => this.best(g.inside(after), u.seat, { watch: w, alone: 2.4 })); this.give(u.seat, this.through(u, k, key), g.gap(sights.on[u.seat], k) < 6 ? 'hold' : 'run', { watch: w }) }
     if (!stay.length) return
-    const foes = this.near(q.at, Math.max(q.size[0], q.size[2]) + 3), theirs = own === end || foes.length > 0, busy = stay.some(u => inside.includes(sights.on[u.seat])), key = `hill ${z}`, open: V3 | null = foes[0]?.at ?? (own === end ? q.at : null)
+    const foes = this.near(q.at, Math.max(q.size[0], q.size[2]) + 3), theirs = own === end || foes.length > 0, busy = this.side.some(u => !go.includes(u) && inside.includes(sights.on[u.seat])), key = `hill ${z}`, open: V3 | null = foes[0]?.at ?? (own === end ? q.at : null)
     if (own === end && !busy && !this.together(`${key} break`, stay, mid, some(inside, 6), 4, 7, this.corners(mid, this.team))) return
     // The anchor stays on our side of the hill, so that we keep coming back from there.
     const anchor = stay.length > 2 && !theirs ? stay.reduce((a, b) => (b.seat > a.seat ? b : a)) : null
@@ -240,10 +244,13 @@ export class Squad {
     // Where the others stand thick is not where one goes, if there is time for the other site.
     if (!this.other && clock < 55 && style !== 'rush' && this.near(sites[i].at, 14, 400).length > this.near(sites[1 - i].at, 14, 400).length + 1) this.other = true
     if (this.other) i = 1 - i
+    // Where one of the people takes the bomb, the others go along.
+    const leads = m[M.thing] === 1 ? this.side.find(u => u.seat === m[M.thing_by] && !ours.includes(u)) : undefined
+    if (leads) { const [a, b] = sites.map(x => g.toll(sights.on[leads.seat], g.stand(...x.at))); if (Math.abs(a - b) > 6) i = a < b ? 0 : 1 }
     const q = sites[i], mid = g.stand(...q.at), inside = g.inside(q), watch = this.approach(mid, 1), key = `site ${i}`, fear = this.corners(mid, 0)
     let carrier = ours.find(u => m[M.thing] === 1 && m[M.thing_by] === u.seat) ?? null
     if (!carrier && m[M.thing] === 2) { const to = g.stand(...thing); carrier = ours.reduce((a, b) => (g.toll(sights.on[b.seat], to) < g.toll(sights.on[a.seat], to) ? b : a)); this.give(carrier.seat, thing, 'run', { hurry: live && this.near(thing, 16).length < 2 }) }
-    const rest = ours.filter(u => u !== carrier), up = ours.length - them, go = live && (clock > start || up > 0 && them < 4 || ours.length < 3 && clock > 20), first = style === 'split' ? rest[0] : null
+    const rest = ours.filter(u => u !== carrier), up = this.side.length - them, go = live && (clock > start || up > 0 && them < 4 || this.side.length < 3 && clock > 20), first = style === 'split' ? rest[0] : null
     if (!go) {
       // Ground first: places with cover on this side of the site, one of them looking where the others might come around.
       rest.forEach((u, n) => { const at = g.trail(sights.on[u.seat], mid), stop = at[Math.floor(at.length * (style === 'split' && n === 0 ? 0.62 : 0.55))] ?? mid, k = this.settle(u.seat, `${key} ground`, 14, () => this.best(g.around(g.at(stop), 13), u.seat, { watch, near: g.at(stop), fear })); this.give(u.seat, this.through(u, k, key, n && first ? this.via(first.seat) : []), g.gap(sights.on[u.seat], k) < 5 ? 'hold' : 'run', { watch, fear }) })
@@ -253,11 +260,11 @@ export class Squad {
     const foes = this.near(q.at, 13), open: V3 | null = foes[0]?.at ?? null
     // Whoever still has to fetch the bomb does not wait outside with the others.
     const band = ours.filter(u => u !== carrier || rest.length < 2 && m[M.thing] === 1)
-    if (style !== 'rush' && clock < 55 && up < 2 && band.length && !ours.some(u => inside.includes(sights.on[u.seat])) && !this.together(`${key} in`, band, mid, some(inside, 6), up > 0 ? 2 : 5, 40, fear)) { if (carrier && m[M.thing] === 1 && rest.length > 1) { const lead = rest[0], k = this.settle(carrier.seat, `${key} back`, 6, () => this.best(g.around([lead.x, lead.y, lead.z], 9), carrier!.seat, { watch })); this.give(carrier.seat, k, 'hold', { watch, fear }) } return }
+    if (style !== 'rush' && clock < 55 && up < 2 && band.length && !this.side.some(u => inside.includes(sights.on[u.seat])) && !this.together(`${key} in`, band, mid, some(inside, 6), up > 0 ? 2 : 5, 40, fear)) { if (carrier && m[M.thing] === 1 && rest.length > 1) { const lead = rest[0], k = this.settle(carrier.seat, `${key} back`, 6, () => this.best(g.around([lead.x, lead.y, lead.z], 9), carrier!.seat, { watch })); this.give(carrier.seat, k, 'hold', { watch, fear }) } return }
     rest.forEach((u, n) => { const k = this.settle(u.seat, `${key} clear`, 6, () => this.best(n === 0 ? inside : g.around(q.at, 12), u.seat, { watch, see: some(inside, 5), near: q.at, far: n ? 6 : 0 })); this.give(u.seat, this.through(u, k, `${key} go`, first && u !== first ? this.via(first.seat) : []), g.gap(sights.on[u.seat], k) < 4 ? 'hold' : 'push', { watch, clear: open, smoke: q.at, fear: foes.length ? [] : fear }) })
     if (!carrier || m[M.thing] !== 1) return
     // The bomb goes in behind the first of them, to the corner of the site one is least seen in.
-    const deep = inside.filter(k => within(q, g.at(k), 0.75)), k = this.settle(carrier.seat, `${key} plant`, 20, () => this.best(deep.length ? deep : inside, carrier!.seat, { hide: 2, alone: 0.5 })), at = sights.on[carrier.seat], lead = rest.some(u => g.toll(sights.on[u.seat], mid) < 13) || !rest.length || clock > 55 || up > 1
+    const deep = inside.filter(k => within(q, g.at(k), 0.75)), k = this.settle(carrier.seat, `${key} plant`, 20, () => this.best(deep.length ? deep : inside, carrier!.seat, { hide: 2, alone: 0.5 })), at = sights.on[carrier.seat], lead = this.side.some(u => u.seat !== carrier!.seat && g.toll(sights.on[u.seat], mid) < 13) || !rest.length || clock > 55 || up > 1
     const there = within(q, [carrier.x, carrier.y, carrier.z], 0.05) && (g.gap(at, k) < 1.8 || foes.length === 0 && g.gap(at, k) < 3)
     if (!lead && g.toll(at, mid) < 20 && g.toll(at, mid) > 6) this.give(carrier.seat, at, 'wait', { watch })
     else this.give(carrier.seat, this.through(carrier, k, `${key} go`, first ? this.via(first.seat) : []), 'push', { use: there && carrier.ground, hurry: there, watch, smoke: q.at, fear })
@@ -266,7 +273,7 @@ export class Squad {
   private guard(ours: Seen[], bomb: V3, s: Snapshot) {
     const { g, sights } = this, at = g.stand(...bomb), watch = this.approach(at, 1), busy = s.seen.find(o => o.team !== this.team && o.alive && o.work), left = new Float32Array(s.match.buffer)[M.thing_t]
     for (const u of ours) {
-      const k = this.settle(u.seat, 'guard', 16, () => this.best(g.around(bomb, 19, 5), u.seat, { watch, see: [at], hide: ours.length === 1 ? 1.8 : 1, alone: 6 })), sees = g.sees(sights.on[u.seat], at)
+      const k = this.settle(u.seat, 'guard', 16, () => this.best(g.around(bomb, 19, 5), u.seat, { watch, see: [at], hide: this.side.length === 1 ? 1.8 : 1, alone: 6 })), sees = g.sees(sights.on[u.seat], at)
       if (busy) { this.give(u.seat, sees ? sights.on[u.seat] : bomb, 'push', { clear: bomb, watch: [at] }); continue }
       // Nobody stays to be blown up.
       this.give(u.seat, left < 2.5 && flat([u.x, 0, u.z], bomb) < 12 ? this.best(g.around(bomb, 26, 13), u.seat, { near: [u.x, u.y, u.z] }) : k, g.gap(sights.on[u.seat], k) < 2 ? 'hold' : 'run', { watch: [...some(watch, 10), at] })
@@ -292,13 +299,13 @@ export class Squad {
     const posts = (q: Spot, ok: (k: number) => boolean) => { const l = g.around(q.at, 15).filter(ok); return l.length > 6 ? l : g.around(q.at, 15) }
     const posts2 = (q: Spot) => { const ok = front(g.stand(...q.at), 0), l = g.around(q.at, 26, 11).filter(ok); return l.length > 4 ? l : g.around(q.at, 26, 11) }
     ours.forEach(u => {
-      let i = sit[(u.seat >> 1) % 4]; const key = i < 2 ? `site ${i}` : 'middle'
+      let i = sit[this.place[u.seat] % 4]; const key = i < 2 ? `site ${i}` : 'middle'
       // Help comes when it is clear where they are, but not everybody leaves.
-      if (hot >= 0 && i !== hot && (heat[hot] >= 3 || ours.some(o => o !== u && sit[(o.seat >> 1) % 4] === i) || i === 2)) i = hot
+      if (hot >= 0 && i !== hot && (heat[hot] >= 3 || ours.some(o => o !== u && sit[this.place[o.seat] % 4] === i) || i === 2)) i = hot
       if (i === 2) { const line = this.across(1), k = this.settle(u.seat, key, 18, () => this.best(line.flatMap(l => g.around(g.at(l), 5)), u.seat, { watch: line, hide: 1.2 })); this.give(u.seat, k, g.gap(sights.on[u.seat], k) < 2 ? 'hold' : 'run', { watch: [...some(this.across(0), 6), ...some(line, 8)] }); return }
-      const q = sites[i], mid = g.stand(...q.at), watch = this.approach(mid, 0), foes = this.near(q.at, 10), help = `site ${i}`, here = ours.filter(o => flat([o.x, 0, o.z], q.at) < 14).length
+      const q = sites[i], mid = g.stand(...q.at), watch = this.approach(mid, 0), foes = this.near(q.at, 10), help = `site ${i}`, here = this.side.filter(o => flat([o.x, 0, o.z], q.at) < 14).length
       // Nobody falls alone against three: the site is given up, and taken back together.
-      if (them > ours.length + 1 || heat[i] > here + 1 && here < 2) {
+      if (them > this.side.length + 1 || heat[i] > here + 1 && here < 2) {
         const back = this.settle(u.seat, `off ${i}`, 12, () => this.best(posts2(q), u.seat, { watch: g.inside(q), hide: 2, near: q.at, far: 17, fear: this.approach(mid, 0) })); this.give(u.seat, back, g.gap(sights.on[u.seat], back) < 2.5 ? 'hold' : 'run', { watch: g.inside(q), hurry: false }); return
       }
       const k = this.settle(u.seat, help, 20, () => this.best(posts(q, front(mid, u.seat)), u.seat, { watch, see: some(g.inside(q), 5), near: q.at, far: 7 }))
@@ -311,10 +318,10 @@ export class Squad {
     // All of them at one zone, then at the other. When it is held too well they turn around.
     const first = this.roll(m, 0) < 0.5 ? 0 : 1; let i = open.includes(first) ? first : open[0]
     if (open.length > 1 && ((L.ROUND - f[M.clock]) / 34 | 0) % 2 === 1 && done[i] % (1 / 3) < 0.02) i = 1 - i
-    const q = zones[i], inside = g.inside(q), mid = g.stand(...q.at), key = `zone ${i}`, foes = this.near(q.at, Math.max(q.size[0], q.size[2]) + 7), at = m[i ? M.at_b : M.at_a], busy = ours.some(u => inside.includes(sights.on[u.seat])), rush = f[M.clock] < 14
+    const q = zones[i], inside = g.inside(q), mid = g.stand(...q.at), key = `zone ${i}`, foes = this.near(q.at, Math.max(q.size[0], q.size[2]) + 7), at = m[i ? M.at_b : M.at_a], busy = this.side.some(u => inside.includes(sights.on[u.seat])), rush = f[M.clock] < 14
     if (!busy && !rush && !this.together(key, ours, mid, some(inside, 6), 5, 9, this.corners(mid, 0))) return
     // One of them looks into the other zone, so nobody there can come and help.
-    const lurk = ours.length === 4 && open.length > 1 && this.roll(m, 5) < 0.5 && !rush ? ours.find(u => (u.seat >> 1) === 2) : undefined
+    const lurk = ours.length === 4 && open.length > 1 && this.roll(m, 5) < 0.5 && !rush ? ours.find(u => this.place[u.seat] === 2) : undefined
     if (lurk) { const o = zones[1 - i], k = this.settle(lurk.seat, `lurk ${i}`, 12, () => this.best(g.around(o.at, 17, 5), lurk.seat, { see: g.inside(o), watch: this.approach(g.stand(...o.at), 1) })); this.give(lurk.seat, this.through(lurk, k, `lurk ${i}`), g.gap(sights.on[lurk.seat], k) < 3 ? 'hold' : 'run', { watch: g.inside(o) }) }
     this.storm(ours.filter(u => u !== lurk), key, q, inside, 1, foes.length || rush ? 4 : at === this.team ? 2 : 3, foes[0]?.at ?? (at === 1 - this.team ? q.at : null), busy || foes.length ? [] : this.corners(mid, 0))
   }
@@ -322,10 +329,10 @@ export class Squad {
     const { g, sights } = this, zones = g.map.spots.filter(x => x.kind === 9), done = [f[M.cap_a], f[M.cap_b]], at = [m[M.at_a], m[M.at_b]], open = [0, 1].filter(k => done[k] < 1); if (!open.length || zones.length < 2) return
     const taken = open.filter(k => at[k] === 1 - this.team || at[k] === 2), foes = zones.map(q => this.near(q.at, 14, 300).length)
     ours.forEach(u => {
-      let i = open.length > 1 ? (u.seat >> 1) % 2 : open[0]; const o = 1 - i, q0 = zones[i]
+      let i = open.length > 1 ? this.place[u.seat] % 2 : open[0]; const o = 1 - i, q0 = zones[i]
       // The other half comes when a zone falls or many are at it, unless they have their own hands full.
-      if (open.length > 1 && !taken.includes(i) && foes[i] === 0 && (taken.includes(o) && (done[o] % (1 / 3) > 0.05 || foes[o] > 1) || foes[o] > 2) && (u.seat >> 1) % 4 !== (q0 === zones[0] ? 2 : 3)) i = o
-      const q = zones[i], inside = g.inside(q), mid = g.stand(...q.at), watch = this.approach(mid, 0), here = ours.filter(x => flat([x.x, 0, x.z], q.at) < 17).length, near = this.near(q.at, Math.max(q.size[0], q.size[2]) + 2)
+      if (open.length > 1 && !taken.includes(i) && foes[i] === 0 && (taken.includes(o) && (done[o] % (1 / 3) > 0.05 || foes[o] > 1) || foes[o] > 2) && this.place[u.seat] % 4 !== (q0 === zones[0] ? 2 : 3)) i = o
+      const q = zones[i], inside = g.inside(q), mid = g.stand(...q.at), watch = this.approach(mid, 0), here = this.side.filter(x => flat([x.x, 0, x.z], q.at) < 17).length, near = this.near(q.at, Math.max(q.size[0], q.size[2]) + 2)
       if (taken.includes(i) && (here > 1 || at[i] === 2 || here >= near.length || done[i] % (1 / 3) > 0.16)) { const k = this.settle(u.seat, `back ${i}`, 4, () => this.best(inside, u.seat, { watch, alone: 2 })); this.give(u.seat, this.through(u, k, `back ${i}`), 'push', { clear: near[0]?.at ?? q.at, watch }); return }
       // Two who see the zone from two sides, and neither of them in it.
       const k = this.settle(u.seat, `keep ${i}`, 14, () => this.best(g.around(q.at, 16, 3), u.seat, { watch, see: some(inside, 6), near: q.at, far: 8, alone: 6 })); this.give(u.seat, this.through(u, k, `keep ${i}`), g.gap(sights.on[u.seat], k) < 2.5 ? 'hold' : 'run', { watch, clear: near[0]?.at ?? null })
@@ -371,7 +378,7 @@ export class Squad {
   private hunt(ours: Seen[]) {
     const { g, sights } = this, end = 1 - this.team
     for (const pair of [0, 1]) {
-      const two = ours.filter(u => ((u.seat >> 1) & 1) === pair); if (!two.length) continue
+      const two = ours.filter(u => (this.place[u.seat] & 1) === pair); if (!two.length) continue
       const mid: V3 = [two.reduce((n, u) => n + u.x, 0) / two.length, two[0].y, two.reduce((n, u) => n + u.z, 0) / two.length], foe = this.known(260).filter(f => flat(f.at, mid) < 32).sort((a, b) => flat(a.at, mid) - flat(b.at, mid))[0]
       if (foe && foe.stand >= 0) { two.forEach(u => { const k = this.settle(u.seat, `on ${foe.seat} ${foe.stand >> 4}`, 4, () => this.best(g.around(foe.at, 16, 4), u.seat, { see: [foe.stand], near: [u.x, u.y, u.z], alone: 5 })); this.give(u.seat, k, g.gap(sights.on[u.seat], k) < 2 ? 'hold' : 'push', { watch: [foe.stand], clear: foe.at }) }); continue }
       const lead = two[0], p = this.posts[lead.seat], stop = this.settle(lead.seat, `sweep ${pair}`, 9, () => { const { along } = g.axis, now = along(lead.x, lead.z), to = this.team ? 0.72 - Math.random() * 0.5 : 0.28 + Math.random() * 0.5, list = some([...g.stands.keys()], 260).filter(k => Math.abs(along(g.at(k)[0], g.at(k)[2]) - to) < 0.09); return this.best(list.length ? list : [...g.stands.keys()], lead.seat, { watch: this.across(this.team === 0 ? (now < 0.5 ? 1 : 2) : now > 0.5 ? 1 : 0), hide: 1.2 }) }), watch = this.approach(stop, end)

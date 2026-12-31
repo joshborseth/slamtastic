@@ -21,6 +21,7 @@ const LOOSE = 5
 const LASTS = new Set([L.E_KILL, L.E_ZONE, L.E_HOLD, L.E_PLANT, L.E_DEFUSE, L.E_BOOM, L.E_ROUND, L.E_LIVE, L.E_GRAB, L.E_DROP, L.E_SCORE, L.E_OVER, L.E_HOME, L.E_CAP])
 /** The words of a player that say what they took along. They outlast a match. */
 const HELD_ITEMS = [P.main, P.kit, P.second, P.kit_b, P.perks, P.lethal, P.nades_of, P.tac, P.tacs_of]
+export type Recorded = { match: Uint32Array; players: Uint32Array; nades: Uint32Array }
 type Mine = { u: Uint32Array; f: Float32Array }
 const mine = (): Mine => { const u = new Uint32Array(W); return { u, f: new Float32Array(u.buffer) } }
 /** A push, a stun or how far they are at the bomb out of a step whose moves are not all here yet: it belongs behind so many of those still to come. */
@@ -321,6 +322,8 @@ export class Sim {
   }
   /** All of the rules' memory, as it lies there now. */
   private get bytes() { return new Uint8Array(this.core.mem.buffer) }
+  /** The match, everybody in it and what flies, word for word as the rules have it after this step: for whoever plays on this side of the line. */
+  record(): Recorded { return { match: this.m.u.slice(), players: this.ps.u.slice(), nades: this.pr.u.slice() } }
   /** The step just made, as somebody who watches would get it. A film is made of these. */
   view() { return this.scene().watched(this.told) }
   /** What each seat hears after a step, and from 8 on each chair. Whoever cannot hear it now gets what still matters with the next one they do hear. */

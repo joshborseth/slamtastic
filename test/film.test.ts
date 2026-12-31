@@ -9,8 +9,8 @@ import { plain } from '../shared/look.ts'
 import { readSnapshot, type Snapshot, type Who } from '../shared/net.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain } from '../tools/brain.ts'
-import { groundOf } from '../tools/grounds.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), who: Who[] = Array.from({ length: 8 }, (_, seat) => ({ seat, team: seat & 1, name: `P${seat}`, look: plain(), gun: 0, kit: 0, pad: false, away: false, guest: true }))
 /** Some seconds of a match, and the film of it. */
