@@ -46,7 +46,8 @@ export class KillCam implements Scene {
 
 export class FinalKill implements Scene {
   private part: 'eyes' | 'shot' = 'eyes'; private shot: Shot | null = null; private time = 0; private slow = false; private over = false; private short: boolean; private thrown: { name: number; ago: number } | null = null
-  constructor(private g: Game, private c: Clip, private room: number, short = false) {
+  /** It is over after `room` seconds, or once it has told all, unless it has to `stay` until then. */
+  constructor(private g: Game, private c: Clip, private room: number, short = false, private stay = false) {
     const o = g.people.get(c.deed.by); this.short = short || room < 7
     if (!o || !g.replay.start(c, c.deed.by, (this.short ? 1.3 : 2.2) * RATE)) { this.over = true; return }
     // What was thrown is seen from the hand on.
@@ -75,7 +76,7 @@ export class FinalKill implements Scene {
     const more = this.shot!(dt), them = g.people.get(this.c.deed.to)
     if (them) { them.man.headTop(head); beside.copy(g.view.camera.position).sub(head).normalize().multiplyScalar(1.8).add(head); beside.y += them.man.dead ? 1.5 : 0.8; lamp(g, beside, them.man.dead ? 22 : 34, 7) }
     if (r.since > 14 + (this.c.deed.kind === 'kill' ? flight(this.c.deed.far) : 0)) g.cine.reveal(this.c.deed)
-    return more
+    return more || this.stay
   }
   /** The same moment from beside it. In a short film there is no time left to read who it was after that. */
   private turn() {

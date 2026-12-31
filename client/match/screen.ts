@@ -63,7 +63,7 @@ export class Screen {
     const g = this.g, self = g.self, o = g.rules.own, f = o.f, u = o.u, m = g.last!.match, mf = floats(m), mode = g.mode, hud = g.hud, team = g.team, gun = self.stats, ads = f[P.ads], score = [m[M.score_a], m[M.score_b]], us = score[team], them = score[1 - team], clock = mf[M.clock], phase = m[M.phase], limit = m[M.limit], eye = g.view.camera.position
     // Whoever is down sees the map of the friend they look through.
     const eyes = self.alive ? null : g.people.get(g.eyes.dead?.eyes ?? -1), here = eyes ? { x: eyes.at.x, y: eyes.at.y, z: eyes.at.z, yaw: eyes.yaw } : { x: f[P.x], y: f[P.y], z: f[P.z], yaw: g.input.yaw }
-    const marks: Marker[] = [], tags = this.tags, dots = this.dots, pings = this.pings, falls = this.falls, range = mode === L.M_RANGE, planted = mode === L.M_FUSE && m[M.thing] === 3, carrier = m[M.thing] === 1 ? m[M.thing_by] : -1
+    const marks: Marker[] = [], tags = this.tags, dots = this.dots, pings = this.pings, falls = this.falls, range = mode === L.M_RANGE, planted = mode === L.M_FUSE && m[M.thing] === 3, rests = mode === L.M_FUSE && phase === 2, carrier = m[M.thing] === 1 ? m[M.thing_by] : -1
     const mark = (id: string, at: V, icon: Icon, tone: Tone, label: string, more: Partial<Marker> = {}) => marks.push({ id, at, icon, tone, label, far: Math.round(at.distanceTo(eye)), ...more })
     tags.clear(); dots.clear(); pings.clear(); falls.clear(); for (const p of this.places) { p.on = 0; p.tone = 'open' }
     if (phase === 0) for (const life of this.lives.values()) life.diedAt = -9
@@ -104,7 +104,8 @@ export class Screen {
     }
     const attack = m[M.attack] === team, train = g.trainer, gate = train?.mark(); if (gate) mark('gate', gate.at, 'zone', 'fight', gate.label)
     for (const [i, w] of this.walk.entries()) { mark(`walk${i}`, w.s.over, w.tone === 'open' ? 'zone' : w.tone === 'theirs' ? 'attack' : 'defend', w.tone, w.name, { letter: w.letter, area: true }); this.show(i, 2, w.tone) }
-    if (mode === L.M_FUSE) {
+    // Between two rounds there is nothing to plant and no bomb to run from.
+    if (mode === L.M_FUSE && !rests) {
       const p = new V(mf[M.thing_x], mf[M.thing_y] + 0.6, mf[M.thing_z]), worker = m[M.worker] < 8 && g.side(m[M.worker]) === team ? m[M.worker] : -1
       if (!planted) this.sites.forEach((s, i) => { mark(i ? 'site1' : 'site0', s.over, attack ? 'attack' : 'defend', attack ? 'theirs' : 'ours', attack ? 'Plant' : 'Defend', { letter: 'AB'[i], area: true }); this.show(i, 2, attack ? 'theirs' : 'ours') }); else this.show(m[M.site], 1, 'fight')
       if (planted) mark('bomb', p, 'bomb', 'fight', attack ? 'Defend' : 'Defuse', { part: mf[M.thing_t] / L.BOMB }); else if (attack && carrier !== g.me) mark('bomb', this.head(carrier) ?? p, 'bomb', 'ours', carrier >= 0 ? 'Escort' : 'Bomb', { borne: carrier >= 0 })
@@ -151,7 +152,7 @@ export class Screen {
     // The clock is out, but whoever is not ahead may finish the run they are on.
     const last = mode === L.M_DUNK && !g.warm && phase === 1 && clock <= 0 && mf[M.phase_t] > 0
     hud.frame({
-      side: team, sides: [g.teams[0].name, g.teams[1].name], on: g.input.playing, calm, camera: g.view.camera, aim: g.eyes.aim, marks, pings: pings.list, tags: tags.list, dots: dots.list, falls: falls.list, frags: this.frags.list, me: here, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : last ? Math.max(0, LAST_RUN - mf[M.phase_t]) : clock, urgent: planted || (clock < 30 && !range && phase === 1), bomb: planted || last, stake, status, ours, theirs, hill, field, round: inRounds(mode) ? m[M.round] + 1 : 0, attack: m[M.attack] === team, alone: mode === L.M_FUSE && self.alive && phase === 1 && up(ours) === 1 && ours.length > 1 ? up(theirs) : 0, series: this.series(team),
+      side: team, sides: [g.teams[0].name, g.teams[1].name], on: g.input.playing, calm, camera: g.view.camera, aim: g.eyes.aim, marks, pings: pings.list, tags: tags.list, dots: dots.list, falls: falls.list, frags: this.frags.list, me: here, target, targetAt: target ? this.targetAt : null, us, them, limit: g.warm ? 0 : limit, clock: range ? -1 : planted ? mf[M.thing_t] : last ? Math.max(0, LAST_RUN - mf[M.phase_t]) : clock, urgent: (planted && !rests) || (clock < 30 && !range && phase === 1), bomb: (planted && !rests) || last, stake, status, ours, theirs, hill, field, round: inRounds(mode) ? m[M.round] + 1 : 0, attack: m[M.attack] === team, alone: mode === L.M_FUSE && self.alive && phase === 1 && up(ours) === 1 && ours.length > 1 ? up(theirs) : 0, series: this.series(team),
       alive: self.alive, spawn: self.alive || mode === L.M_FUSE || (lives && !lives[0]) ? 0 : Math.max(0, f[P.spawn_t]), count: range ? (train?.count ?? 0) : phase === 0 ? mf[M.phase_t] : 0, hp, streak: range ? 0 : u[P.run], ammo: self.ammo, mag: gun[G.mag], reload, gun: self.gun, spare: u[P.slot] ? u[P.main] : u[P.second],
       lethal: pouch(LETHAL[u[P.lethal]], u[P.nades], u[P.nades_of]), tac: pouch(TACTICAL[u[P.tac]], u[P.tacs], u[P.tacs_of]), perks: u[P.perks], back: u[P.perks] & L.PK_RESTOCK ? clamp(f[P.back_t] / L.RESTOCK) : 0, cook: f[P.cook] > 0 && u[P.lethal] === L.FRAG ? clamp(self.at(P.cook) / L.FUSE) : -1,
       zones, lives, carry: mode === L.M_DUNK && !!u[P.carry], bag: mode === L.M_FUSE && carrier === g.me, prompt: this.prompt(planted, attack, phase),
