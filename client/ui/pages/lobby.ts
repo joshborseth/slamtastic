@@ -50,7 +50,7 @@ export function lobby(app: App): Page {
     ...(s.veto ? [] : [
       choice(s.best > 1 ? 'First mode' : 'Mode', PLAY_MODES.map(m => MODES[m].name), PLAY_MODES.indexOf(s.mode), i => set({ mode: PLAY_MODES[i] })),
       choice(s.best > 1 ? 'First map' : 'Map', PLAY_MAPS.map(m => mapOf(m).name), Math.max(0, (PLAY_MAPS as readonly string[]).indexOf(s.map)), i => set({ map: PLAY_MAPS[i] })),
-      s.best > 1 ? null : choice('Time of day', ['Any', ...hoursOf(s.map).map(hourName)], hoursOf(s.map).indexOf(s.hour) + 1, i => set({ hour: hoursOf(s.map)[i - 1] ?? '' })),
+      s.best > 1 || hoursOf(s.map).length < 2 ? null : choice('Time of day', ['Any', ...hoursOf(s.map).map(hourName)], hoursOf(s.map).indexOf(s.hour) + 1, i => set({ hour: hoursOf(s.map)[i - 1] ?? '' })),
     ]),
     ...(s.veto && !ORDER.includes(s.mode) ? [] : [
       slider(s.best > 1 ? `${mode.name} to` : 'Play to', s.limit, { ...SPAN[s.mode], show: v => `${v} ${v === 1 ? mode.unit.slice(0, -1) : mode.unit}` }, v => later('limit', () => set({ limit: v }))),

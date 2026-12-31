@@ -8,11 +8,11 @@ The rules of the game (movement, guns, hits, modes) are written in [Blood](https
 
 ![Stormbreak, late sun](assets/stormbreak.jpg)
 
-| | | |
-|---|---|---|
-| ![Halden](assets/halden.jpg) | ![Medina](assets/medina.jpg) | ![Lowtown, a rainy night](assets/lowtown.jpg) |
+| | | | |
+|---|---|---|---|
+| ![Halden](assets/halden.jpg) | ![Medina](assets/medina.jpg) | ![Lowtown, a rainy night](assets/lowtown.jpg) | ![Crosswind](assets/crosswind.jpg) |
 
-Six maps, each at two hours: **Stormbreak**, an island fort with a harbour and a wreck, **Drydock**, a working shipyard, **Foundry**, a steelworks, **Medina**, an old desert town by the sea, **Halden**, a mountain station in deep snow, and **Lowtown**, a few streets under a railway in a big city, in the rain at night. Classes are built from ten points: guns, attachments, perks, equipment and wildcards. Twenty-eight camouflages, soldiers you put together yourself, killcams, medals, and a practice range with a timed course.
+Seven maps, the first six at two hours each: **Stormbreak**, an island fort with a harbour and a wreck, **Drydock**, a working shipyard, **Foundry**, a steelworks, **Medina**, an old desert town by the sea, **Halden**, a mountain station in deep snow, **Lowtown**, a few streets under a railway in a big city, in the rain at night, and **Crosswind**, an airfield with a long runway for long guns, the largest of them. Classes are built from ten points: guns, attachments, perks, equipment and wildcards. Twenty-eight camouflages, soldiers you put together yourself, killcams, medals, and a practice range with a timed course.
 
 ## Play it
 

@@ -1,11 +1,12 @@
 /** A night market under an elevated railway, in the rain: an arcade, a laundrette and a noodle bar in the north, a parking deck in the south. */
-import { Builder, fitted, type GameMap } from '../map.ts'
+import { Builder, fitted, snug, type GameMap } from '../map.ts'
 import { calls } from './calls.ts'
 import { lids } from './lids.ts'
 import { deck } from './lowtown.deck.ts'
 import { city, life, lights, streets } from './lowtown.dress.ts'
 import { ends, places } from './lowtown.ends.ts'
 import fits from './lowtown.fits.json'
+import cuts from './lowtown.snug.json'
 import { market } from './lowtown.market.ts'
 import { north } from './lowtown.north.ts'
 import { wear } from './lowtown.wear.ts'
@@ -18,7 +19,7 @@ b.clip(-36, 9, -23, 36, 20, -22); b.clip(-36, 6.2, 21, 36, 20, 22); b.clip(-36, 
 
 lids(b, 'lowtown')
 /** What stops bullets where stalls, cars and machines are drawn, from tools/fit.ts. It counts the solids that have moved since: then run that tool again. */
-export const astray = fitted(b.solids, fits)
+export const astray = fitted(b.solids, fits) + snug(b.solids, cuts)
 
 export const lowtown: GameMap = {
   id: 'lowtown', name: 'Lowtown', place: 'Marrow Street', sky: 'night', weather: 'rain',

@@ -18,8 +18,8 @@ export function placed(p: Prop) {
   return (x: number, y: number, z: number): V3 => { x *= k[0]; y *= k[1]; z *= k[2]; return [m[0] * x + m[1] * y + m[2] * z + p.at[0], m[3] * x + m[4] * y + m[5] * z + p.at[1], m[6] * x + m[7] * y + m[8] * z + p.at[2]] }
 }
 
-/** Everything drawn around the place, as triangles with an owner: the number of a prop, -1 for the map's own solids, -3 for the ground. */
-export async function drawn(map: GameMap, wide = 14) {
+/** Everything drawn around the place, as triangles with an owner: the number of a prop, -1 for the map's own solids, -3 for the ground. With `all` leaves, nets and what moves count too. */
+export async function drawn(map: GameMap, wide = 14, all = false) {
   const tri: number[] = [], own: number[] = [], mat: number[] = [], both: number[] = [], mats: string[] = [], [x0, z0, x1, z1] = map.bounds, kind = (n: string) => { const i = mats.indexOf(n); return i < 0 ? mats.push(n) - 1 : i }
   let now = 0, twice = 0
   const add = (a: V3, b: V3, c: V3, o: number) => {
@@ -30,9 +30,9 @@ export async function drawn(map: GameMap, wide = 14) {
   const g = map.ground
   if (g) { const at = (j: number): V3 => [g.x0 + (j % g.nx) * g.step, g.h[j], g.z0 + Math.floor(j / g.nx) * g.step]; for (let k = 0; k < g.nz - 1; k++) for (let i = 0; i < g.nx - 1; i++) { const a = k * g.nx + i; add(at(a), at(a + g.nx), at(a + 1), -3); add(at(a + 1), at(a + g.nx), at(a + g.nx + 1), -3) } }
   const shapes = new Map<string, Part[]>()
-  for (const p of map.props) if (!shapes.has(p.name)) shapes.set(p.name, (await shape(root, p.name)).filter(s => !s.look.alpha))
+  for (const p of map.props) if (!shapes.has(p.name)) shapes.set(p.name, (await shape(root, p.name)).filter(s => all || !s.look.alpha))
   map.props.forEach((p, o) => {
-    if (p.move && p.move.kind !== 'bob') return
+    if (!all && p.move && p.move.kind !== 'bob') return
     // Stretched the other way round, its faces wind the other way.
     const at = placed(p), flip = (p.stretch ?? [1, 1, 1]).reduce((a, b) => a * b, 1) < 0
     for (const s of shapes.get(p.name)!) {
@@ -42,6 +42,17 @@ export async function drawn(map: GameMap, wide = 14) {
     }
   })
   return new Soup(Float32Array.from(tri), Int32Array.from(own), Uint8Array.from(mat), mats, Uint8Array.from(both))
+}
+
+/** The part of a triangle or polygon on one side of a plane. */
+export function cut(p: number[][], ax: number, at: number, keep: 1 | -1) {
+  const out: number[][] = []
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], da = (a[ax] - at) * keep, db = (b[ax] - at) * keep
+    if (da >= 0) out.push(a)
+    if (da * db < 0) { const t = da / (da - db); out.push(a.map((v, c) => v + (b[c] - v) * t)) }
+  }
+  return out
 }
 
 /** Triangles in a tree of boxes. */
@@ -63,6 +74,20 @@ export class Soup {
       return at
     }
     build(0, n)
+  }
+  /** Whether anything drawn reaches into a box. */
+  within(lo: ArrayLike<number>, hi: ArrayLike<number>) {
+    const { tri, box, node, order } = this, todo = [0]
+    while (todo.length) {
+      const n = todo.pop()!, q = n * 6; if ([0, 1, 2].some(c => box[q + c] > hi[c] || box[q + 3 + c] < lo[c])) continue
+      if (node[n * 2] < 0) { todo.push(node[n * 2 + 1], n + 1); continue }
+      for (let i = node[n * 2]; i < node[n * 2 + 1]; i++) {
+        const t = order[i] * 9; let p = [0, 3, 6].map(v => [tri[t + v], tri[t + v + 1], tri[t + v + 2]])
+        for (let c = 0; c < 3 && p.length; c++) { p = cut(p, c, lo[c], 1); if (p.length) p = cut(p, c, hi[c], -1) }
+        if (p.length) return true
+      }
+    }
+    return false
   }
   /** How far a ray goes before it meets something drawn. `owner` says whose that was. With `front` only what the page paints counts: the back of a face that has but one side is not there. */
   cast(o: ArrayLike<number>, d: ArrayLike<number>, max: number, front = false) {

@@ -30,8 +30,9 @@ for (const id of FIELDS) test(`it frames body and killer without near surfaces o
     return combat.length >= (90 * (hill + 1)) / hills
   } })
   // Also place deaths right next to containers and walls (facing the surface, killer across cover, ragdoll pushed into cover).
-  const cover: Death[] = [], [x0, z0, x1, z1] = map.bounds
-  for (const s of solidsOf(map)) {
+  // What `snug` cut into pieces is still one thing to fall beside.
+  const cover: Death[] = [], [x0, z0, x1, z1] = map.bounds, whole = [...new Set(solidsOf(map).map(s => s.of ?? s))]
+  for (const s of whole) {
     if (cover.length >= 24) break
     if (s.kind !== 0 || (s.flags & (L.THIN | L.CLIP)) || s.b[1] - s.a[1] < 1.2 || s.b[1] - s.a[1] > 5 || Math.max(s.b[0] - s.a[0], s.b[2] - s.a[2]) < 1.2) continue
     if (s.a[0] <= x0 + 2 || s.b[0] >= x1 - 2 || s.a[2] <= z0 + 2 || s.b[2] >= z1 - 2) continue
@@ -43,7 +44,7 @@ for (const id of FIELDS) test(`it frames body and killer without near surfaces o
       if (y < (map.water ?? -99) + 0.3 || y > s.b[1] - 1) continue
       const eye = new THREE.Vector3(px, y + 1.66, pz)
       // Nobody falls inside the wall next to it.
-      if (solidsOf(map).some(w => w.kind === 0 && px > w.a[0] && px < w.b[0] && pz > w.a[2] && pz < w.b[2] && w.a[1] < y + 1.7 && w.b[1] > y + 0.3)) continue
+      if (whole.some(w => w.kind === 0 && px > w.a[0] && px < w.b[0] && pz > w.a[2] && pz < w.b[2] && w.a[1] < y + 1.7 && w.b[1] > y + 0.3)) continue
       if (r.cast(new THREE.Vector3(px, y + 0.3, pz), new THREE.Vector3(0, 1, 0), 1.8, none) < 1.7 || r.cast(eye, new THREE.Vector3(nx, 0, nz), 1, none) < 0.7) continue
       const kx = px - nx * (Math.abs(nx) ? s.b[0] - s.a[0] + 5 : 0) + nz * 3, kz = pz - nz * (Math.abs(nz) ? s.b[2] - s.a[2] + 5 : 0) - nx * 3
       const kFl = r.cast(new THREE.Vector3(kx, y + 3, kz), new THREE.Vector3(0, -1, 0), 6, none)
