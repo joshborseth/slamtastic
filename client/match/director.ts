@@ -59,12 +59,13 @@ export class Director {
       if (this.round !== m[M.round] && g.alive) { this.round = m[M.round]; this.waited = 0; this.played = false; g.replay.forget(); this.cut(this.round > 0 || left < 2.6 || g.mode === L.M_RANGE ? null : Rows.fits(g, left) ? new Rows(g) : new Entrance(g, true)) }
       return
     }
-    this.round = m[M.round]
+    // Whoever was in another tab while it began has not seen the way in, but it is a new round all the same: no film of the last one goes on in it.
+    if (this.round !== m[M.round]) { this.round = m[M.round]; this.waited = 0; this.played = false; if (this.scene) this.cut(null) }
     if (phase === 2) {
-      // Only what happened in this round: the clock or the bomb may have ended one in which nobody fell.
-      const { began } = g.tape; if (this.waited === 0) this.ready(m[M.winner], false, began)
+      // The tape has nothing to show of a round that nobody's deed has ended, or in which nobody fell.
+      if (this.waited === 0) this.ready(m[M.winner])
       this.waited += dt
-      if (this.waited > ROUND && !this.played) { this.played = true; const c = g.tape.final(m[M.winner], began); if (c && left > 2.8) { if (g.settled) this.told = c.deed; this.cut(null); this.cut(new FinalKill(g, c, left + LATE, false, true)) } }
+      if (this.waited > ROUND && !this.played) { this.played = true; const c = g.tape.final(m[M.winner]); if (c && left > 2.8) { if (g.settled) this.told = c.deed; this.cut(null); this.cut(new FinalKill(g, c, left + LATE, false, true)) } }
       return
     }
     // Down: a look back first, then through the eyes of whoever did it.
@@ -98,10 +99,10 @@ export class Director {
     if (this.step === 3 && !on) { const s = late < 15000 ? Stage.make(g, w) : null; if (s) { this.cut(s); return } this.step++ }
     this.done = true; g.cine.close(); g.finished()
   }
-  /** Gets the film of how it ended, and the hands and the gun of whoever did it, before it starts. With `best` the best play is the first one, if that kill has been told already. */
-  private ready(w: number, best = false, since = 0) {
-    const side = w > 1 ? 0 : w, { tape, replay } = this.g, d = tape.last(side, since), p = best && d && d === this.told ? tape.playing() : null, c = p ? { deed: p.deeds[0], raw: p.raw } : tape.soon(side, since)
-    if (c) replay.ahead(c); if (d) this.dress(...(p ? p.deeds : [d]))
+  /** Gets the film of how it ended, and the hands and the gun of whoever did it, before it starts. With `best` the best play is the first one, if that kill has been told already or there is none. */
+  private ready(w: number, best = false) {
+    const side = w > 1 ? 0 : w, { tape, replay } = this.g, d = tape.last(side), p = best && (!d || d === this.told) ? tape.playing() : null, c = p ? { deed: p.deeds[0], raw: p.raw } : tape.soon(side)
+    if (c) replay.ahead(c); if (p) this.dress(...p.deeds); else if (d) this.dress(d)
   }
   /** Their hands, with the gun it was done with: what they hold by now may be another one. */
   private dress(...deeds: Deed[]) { const o = this.g.people.get(deeds[0].by); if (o) this.g.pov.dress(o, deeds.filter(d => d.how <= L.BENNY).map(d => [d.how, d.kit ?? 0])) }

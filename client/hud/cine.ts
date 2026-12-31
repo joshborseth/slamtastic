@@ -39,7 +39,7 @@ export class Cine {
     // The side this is about as the reader sees it, like the vests of those on the picture: 0 is their own, 2 nobody's.
     const side = winner > 1 ? 2 : g.team === 1 ? 1 - winner : winner; r.dataset.side = `${side}`
     r.replaceChildren(el('div', 'bar up'), el('div', 'bar low')); r.className = `cine at-${film === 'play' ? 'final' : film}`; again(r, 'on'); g.hud.root.classList.toggle('rows', film === 'rows')
-    if (film === 'final') { const w = el('div', 'word'); w.append(el('b', '', deed!.kind === 'kill' && g.settled ? 'Final' : g.tape.wins(deed!) ? 'Winning' : 'Last'), el('b', '', DEEDS[deed!.kind])); r.append(w); if (g.over) r.append(this.skip('Skip')) }
+    if (film === 'final') { const w = el('div', 'word'); w.append(el('b', '', deed!.kind === 'kill' && g.settled ? 'Final' : (g.winner >= 0 ? g.winner : g.last!.match[L.Match.winner]) < 2 && g.tape.wins(deed!) ? 'Winning' : 'Last'), el('b', '', DEEDS[deed!.kind])); r.append(w); if (g.over) r.append(this.skip('Skip')) }
     if (film === 'play') { const w = el('div', 'word'); w.append(el('b', '', 'Best'), el('b', '', 'play')); r.append(w, this.killer(deed!, play), this.skip('Skip')) }
     if (film === 'entrance') r.append(this.lineup())
     if (film === 'rows') { const w = el('div', 'word'); w.append(sign(g.teams[winner].crest, 160, sides()[side]), el('b', '', g.teams[winner].name), el('span', '', winner === g.team ? this.orders() : `${MODES[g.mode].name}  /  ${g.map.name}`)); r.append(w) }
