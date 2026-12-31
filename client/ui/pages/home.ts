@@ -13,10 +13,10 @@ import { badge, fields, form, outcome, thirds, thousands } from '../ranks.ts'
 import { bar, inTurn, picture, top, type Hint, type Page } from './page.ts'
 
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
-/** One thing to play: its name, what it is in a line, and what stands at its end. */
-function way(name: string, line: string, go: () => void, end?: HTMLElement) {
+/** One thing to play: its name, what it is in a line, its picture and which part of its height is seen, and what stands at its end. */
+function way(name: string, line: string, pic: string, at: number, go: () => void, end?: HTMLElement) {
   const arrow = h('i', { class: 'chev' }); arrow.innerHTML = CHEVRON
-  return h('button', { type: 'button', class: 'pick', key: name, onclick: go }, h('div', {}, h('b', {}, name), h('span', {}, line)), end ?? arrow)
+  return h('button', { type: 'button', class: 'pick', key: name, style: `${picture(pic)};--at:${at}%`, onclick: go }, h('div', {}, h('b', {}, name), h('span', {}, line)), end ?? arrow)
 }
 /** One of the last matches as a letter. */
 const past = (app: App, p: Played) => h('button', { type: 'button', class: outcome({ won: p.won }).toLowerCase(), key: `past:${p.at}`, label: `${outcome(p)}, ${MODES[p.mode]?.name}${p.change ? `, ${p.change > 0 ? '+' : ''}${p.change} SR` : ''}`, title: `${outcome(p)}, ${MODES[p.mode]?.name}`, onclick: () => (p.id ? app.openGame(p.id) : app.go('career')) }, outcome(p)[0])
@@ -60,10 +60,10 @@ export function home(app: App): Page {
   const box = playbox(app), others = (app.lobby?.people.length ?? 1) - 1, count = h('span', { class: 'live', hidden: true })
   const say = () => { const n = app.net.modes.reduce((a, b) => a + b, 0); count.hidden = !n; write(count, `${n} playing`) }; say()
   const main = h('main', { class: 'front' }, h('div', { class: 'picks-of' }, box.root,
-    way('Quick play', 'Unranked. Join and leave at any time', () => app.show('play'), count),
-    way('Private match', 'Scrims, map veto, casters and coaches', () => app.host()),
-    way('Practice', 'The range, aim drills and any map alone', () => app.show('practice')),
-    way('Theater', 'Films of your ranked and private matches', () => app.show('theater'))),
+    way('Quick play', 'Unranked. Join and leave at any time', 'mode/quick', 24, () => app.show('play'), count),
+    way('Private match', 'Scrims, map veto, casters and coaches', 'map/medina-s', 42, () => app.host()),
+    way('Practice', 'The range, aim drills and any map alone', 'map/range-s', 34, () => app.show('practice')),
+    way('Theater', 'Films of your ranked and private matches', 'map/drydock-s', 24, () => app.show('theater'))),
     app.settings.taught || (app.career?.played.length ?? 0) > 4 ? null : h('button', { type: 'button', class: 'lesson', key: 'lesson', onclick: () => app.lesson() }, h('u', {}, 'New'), 'First time here?', h('b', {}, 'The tutorial takes 90 seconds')))
   inTurn(main.firstElementChild as HTMLElement)
   return {
