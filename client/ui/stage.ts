@@ -99,7 +99,7 @@ export class Stage {
   close() {
     // The photos of guns stay: over a match the class page has no other.
     this.clear(); for (const k of [...this.shots.keys()]) if (!k.startsWith('gun:')) this.shots.delete(k)
-    this.hoarded?.(); this.on = false; this.view.scene.remove(this.group); shared.flares.value = 0; const k = this.view.look; k.focus = k.grey = k.bare = k.word = 0; this.view.written(null); this.word?.map.dispose(); this.word = null
+    this.hoarded?.(); this.on = false; this.view.scene.remove(this.group); shared.flares.value = 0; const k = this.view.look; k.focus = k.grey = k.shade = k.word = 0; this.view.written(null); this.word?.map.dispose(); this.word = null
     for (const m of [this.hero, ...this.guests.values()]) m?.man.dispose()
     free(this.hung); this.dummy?.dispose(); for (const g of this.racked) g.dispose(); this.gun?.dispose(); this.motes?.dispose()
     this.hero = this.dummy = this.gun = this.motes = null; this.racked = []; this.guests.clear(); this.gunKey = ''; this.stand.clear(); this.hung.clear(); this.group.clear()
@@ -285,13 +285,14 @@ export class Stage {
       .forEach(([x, y, z, far, r, g, b], i) => { at.set([x, y, z, far], i * 4); tint.set([r, g, b, 1], i * 4) })
     shared.flares.value = 5
   }
-  /** The room is black and white everywhere. On the first page and behind the lists the people in it are too; where one dresses or builds something, that has its colours. */
+  /** Everything has its colours; the room is only a little darker than who stands in it. Where one dresses or builds something, the room goes most of the way to black and white, and that one thing stands out. */
   private print(k: number, aspect: number) {
-    const look = this.view.look, home = this.shot === 'home', bare = home || this.shot === 'side', far = this.view.look.focus || this.eye.distanceTo(this.at)
-    look.grey += (1 - look.grey) * (look.grey ? k : 1); look.bare += ((bare ? 1 : 0) - look.bare) * k; look.room += ((bare ? 5.6 : this.bench ? far + 0.45 : far + 0.7) - look.room) * k; look.word += ((home && this.word ? 1 : 0) - look.word) * (home ? k * 0.5 : Math.min(1, k * 4))
+    const look = this.view.look, home = this.shot === 'home', wide = home || this.shot === 'side', far = this.view.look.focus || this.eye.distanceTo(this.at)
+    const now = look.shade ? k : 1
+    look.grey += ((wide ? 0 : 0.75) - look.grey) * now; look.shade += ((wide ? 0.6 : 0.9) - look.shade) * now; look.room += ((wide ? 5.6 : this.bench ? far + 0.45 : far + 0.7) - look.room) * k; look.word += ((home && this.word ? 1 : 0) - look.word) * (home ? k * 0.5 : Math.min(1, k * 4))
     const w = this.word; if (!w) return
     // It moves a little against the soldier when the camera sways: so it stands behind, not on the glass.
-    const high = 0.185, wide = (high * w.wide) / aspect; this.view.written(w.map, 0.527 + this.lean.x * 0.006, 0.655 + this.lean.y * -0.004, wide, high)
+    const high = 0.185; this.view.written(w.map, 0.527 + this.lean.x * 0.006, 0.655 + this.lean.y * -0.004, (high * w.wide) / aspect, high)
   }
   frame(dt: number) {
     if (!this.on) return

@@ -12,6 +12,8 @@ const TICKS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const, BARS = [[1, 0], [-1
 const RED = 0xff3a24, DULL = 0x8b9499, BAD = 0xff6552, RAD = Math.PI / 180
 /** How high the plates beside the rounds are, in steps. */
 const TALL = 2.9
+/** What kills is orange and what helps is blue, as on the page of throws. */
+const THROWN = [0xffa35c, 0x7fd6ff] as const
 /** For so many seconds of a life its perks can be read. */
 const NEW = 5
 export class Body {
@@ -48,7 +50,7 @@ export class Body {
     this.cross = part(this.cross, wish, dt, wish < this.cross ? 40 : 22); this.gap = part(this.gap, Math.min(5.8 * E, (f.spread * d.H) / 2 + f.sprint * 0.6 * E), dt, 45)
     if (this.cross > 0.02) drawCross(d, own, x, y, E, this.gap, f.target ? THEIR_NAME : 0, this.cross)
     if (f.cook >= 0) drawCook(d, x, y, E, f.cook)
-    // A hit is four ticks: white, yellow for the head, red and larger when they went down. Full size in the very frame of the shot, and gone before it is in the way.
+    // A hit is four ticks: white, mint for the head, red and larger when they went down. Full size in the very frame of the shot, and gone before it is in the way.
     const age = this.hitAge, full = this.dead ? 0.12 : 0.07, long = this.dead ? 0.35 : this.mate ? 0.3 : 0.16; this.hitAge += dt; if (age > long) return
     const a = age < full ? 1 : 1 - (age - full) / (long - full), s = E * (1 + 0.35 * Math.max(0, 1 - age / 0.05)) * (this.dead ? 1.12 : this.mate ? 1.3 : this.vain ? 0.72 : 1), thick = Math.max(2, (this.dead ? 0.21 : this.head ? 0.19 : 0.16) * E), c = this.dead ? RED : this.head ? HOT : this.mate ? OURS : this.vain ? DULL : WHITE
     for (const [w, col, m] of [[2 * px, 0, 0.55 * a], [0, c, a]] as const) for (const [i, j] of this.mate ? BARS : TICKS) { const p = 0.44 * s - w * 0.35, q = 0.98 * s + w * 0.35; d.line(x + i * p, y + j * p, x + i * q, y + j * q, thick + w, col, m) }
@@ -78,9 +80,9 @@ export class Body {
   private life(d: Ink, f: Frame, dt: number) {
     const { E } = d, x = d.X, base = d.H - d.Y, hp = Math.ceil(f.hp), low = f.hp < 36; this.calm = f.hp > 99.5 ? this.calm + dt : 0
     if (hp < this.lastHp - 1) this.struck = 0; this.lastHp = hp
-    const a = this.calm > 2.5 ? Math.max(0.55, 1 - (this.calm - 2.5) * 1.2) : 1, c = low ? BAD : INK, w = 13.6 * E, h = 0.62 * E, k = this.struck / 0.3, mid = base - h - 1.75 * E, beat = low ? 1 + 0.16 * Math.max(0, Math.sin(performance.now() / 95)) : 1
+    const a = this.calm > 2.5 ? Math.max(0.75, 1 - (this.calm - 2.5) * 1.2) : 1, c = low ? BAD : INK, w = 13.6 * E, h = 0.62 * E, k = this.struck / 0.3, mid = base - h - 1.75 * E, beat = low ? 1 + 0.16 * Math.max(0, Math.sin(performance.now() / 95)) : 1
     d.sign('cross', x + 0.85 * E, mid, 1.15 * E * beat, c, a); d.text('count', say(hp), x + 1.9 * E, mid, k < 0.5 ? 0xff5a46 : c, a, 0, 1 + 0.18 * (1 - ease(k)))
-    d.slab(x, base - h, w, h, NIGHT, 0.66 * a, LEAN); this.was = part(Math.max(this.was, f.hp / 100), f.hp / 100, dt, 5); if (this.was > f.hp / 100 + 0.005) d.slab(x, base - h, w * this.was, h, BAD, 0.6 * a, LEAN); d.slab(x, base - h, (w * f.hp) / 100, h, low ? ALARM : INK, a, LEAN)
+    d.slab(x, base - h, w, h, NIGHT, 0.66 * a, LEAN); this.was = part(Math.max(this.was, f.hp / 100), f.hp / 100, dt, 5); if (this.was > f.hp / 100 + 0.005) d.slab(x, base - h, w * this.was, h, BAD, 0.6 * a, LEAN); d.slab(x, base - h, (w * f.hp) / 100, h, low ? ALARM : HOT, a, LEAN)
     for (let i = 1; i < 4; i++) d.slab(x + (w * i) / 4 - 0.07 * E, base - h, 0.14 * E, h, NIGHT, 0.75 * a, LEAN)
   }
   private was = 1
@@ -116,8 +118,8 @@ export class Body {
   private pouch(d: Ink, p: Frame['lethal'], r: number, base: number, back: number, slot: 0 | 1, dt: number) {
     if (!p) { this.bags[slot] = 0; return 0 }
     const { E } = d, w = 3 * E, h = TALL * E, x = r - w / 2, out = p.n === 0; if (p.n > this.bags[slot]) this.bagAge[slot] = 0; this.bags[slot] = p.n; this.bagAge[slot] += dt; const flash = Math.max(0, 1 - this.bagAge[slot] / 0.5)
-    d.slab(r - w, base - h, w, h, NIGHT, out ? 0.36 : 0.62, LEAN); if (flash > 0) d.slab(r - w, base - h, w, h, HOT, 0.7 * flash, LEAN); d.sign(p.icon, x + 0.05 * E, base - h / 2 - 0.22 * E, 1.7 * E, INK, out ? 0.32 : 1)
-    const many = Math.max(p.of, p.n), step = Math.min(0.95 * E, (w - 0.8 * E) / many), y = base - 0.5 * E; for (let i = 0; i < many; i++) { const bx = x + (i - many / 2) * step + 0.02 * E; d.slab(bx, y, step - 0.14 * E, 0.22 * E, i < p.n ? INK : 0x59646d, i < p.n ? 1 : 0.7, LEAN); if (i === p.n && back > 0) d.slab(bx, y, (step - 0.14 * E) * back, 0.22 * E, HOT, 1, LEAN) }
+    d.slab(r - w, base - h, w, h, NIGHT, out ? 0.36 : 0.62, LEAN); if (flash > 0) d.slab(r - w, base - h, w, h, HOT, 0.7 * flash, LEAN); d.sign(p.icon, x + 0.05 * E, base - h / 2 - 0.22 * E, 1.7 * E, out ? INK : THROWN[slot], out ? 0.32 : 1)
+    const many = Math.max(p.of, p.n), step = Math.min(0.95 * E, (w - 0.8 * E) / many), y = base - 0.5 * E; for (let i = 0; i < many; i++) { const bx = x + (i - many / 2) * step + 0.02 * E; d.slab(bx, y, step - 0.14 * E, 0.22 * E, i < p.n ? THROWN[slot] : 0x59646d, i < p.n ? 1 : 0.7, LEAN); if (i === p.n && back > 0) d.slab(bx, y, (step - 0.14 * E) * back, 0.22 * E, HOT, 1, LEAN) }
     return w + 0.22 * E
   }
 
