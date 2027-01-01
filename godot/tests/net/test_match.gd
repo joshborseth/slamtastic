@@ -5,6 +5,8 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	var s := NetStage.new()
 	await s.gather(["Ada", "Ben"])
 	s.server().silent_ms = 1500
+	var log: Array[String] = []
+	s.server().noted.connect(func(line: String) -> void: log.append("%d ms: %s" % [Time.get_ticks_msec(), line]))
 	s.host.net.set_setup({ "mode": SlamK.M_ZONE, "best": 1 })
 	s.host.net.start()
 	ok(await s.until(func() -> bool: return s.players.all(func(p: NetStage.Player) -> bool: return p.news > 10)), "it is on")
@@ -17,7 +19,7 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	var seat: int = cy.infos[0].seat
 	ok(s.server().match_host.ps[seat].active == 1 and s.server()._minds[seat] != null, "the bot plays on meanwhile")
 	cy.net.loaded()
-	ok(await s.until(func() -> bool: return cy.news > 100), "then they are in")
+	ok(await s.until(func() -> bool: return cy.news > 100), "then they are in: %d news, %s, %s, now %d ms" % [cy.news, cy.lefts, log, Time.get_ticks_msec()])
 	eq([cy.began, cy.bad, cy.last.seat], [1, 0, seat], "in that seat")
 	ok(s.server()._minds[seat] == null, "and the bot is gone")
 	ok(cy.last.ack > 20, "their moves count")
@@ -83,6 +85,20 @@ func test_the_server_falls_silent() -> void:
 	ok(await s.until(func() -> bool: return s.players[1].lefts.size() == 1), "Ben does not wait for ever")
 	eq(Array(s.players[1].lefts), ["The connection to the server was lost."], "and hears it")
 	s.host.net.process_mode = Node.PROCESS_MODE_ALWAYS
+	await s.close()
+
+func test_the_server_is_held_up_itself() -> void:
+	# As when the computer of the host has no time for the game for a while: what it did not listen to is not the silence of others.
+	var s := NetStage.new()
+	await s.gather(["Ada", "Ben"])
+	s.server().silent_ms = 400
+	for l: NetServer.Link in s.server()._links.values():
+		l.heard = Time.get_ticks_msec()
+	OS.delay_msec(900)
+	s.server()._look_after(Time.get_ticks_msec())
+	eq(s.server().room.people.size(), 2, "nobody is sent away for that")
+	s.players[1].net.process_mode = Node.PROCESS_MODE_DISABLED
+	ok(await s.until(func() -> bool: return s.server().room.people.size() == 1, 5.0), "but still whoever says nothing")
 	await s.close()
 
 func test_practice_and_breaking_off() -> void:

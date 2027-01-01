@@ -22,6 +22,8 @@ var shown_ms: int = 26000
 ## After this long without a word somebody is gone: in a match or the lobby, and while they load the map, which stops everything else on a slow machine.
 var silent_ms: int = 10000
 var loading_ms: int = 60000
+## More ms than this between two steps: the server itself stood still.
+const HELD_UP: int = 250
 ## Whoever connects has this long to say who they are.
 const HELLO_MS: int = 8000
 ## The longest message a client may send, how many a second and at once, and how many loose packets.
@@ -99,6 +101,7 @@ var _left: Array[Dictionary] = []
 var _until: int = 0
 var _changed: bool = false
 var _pinged: int = 0
+var _looked: int = 0
 ## Something the host should know.
 var _notice: String = ""
 
@@ -135,7 +138,7 @@ func _add_pipe(p: NetPipe) -> void:
 	p.gone.connect(func(peer: int) -> void:
 		var l := _link_of(p, peer)
 		if l != null:
-			_lose(l))
+			_lose(l, "the line was closed"))
 	p.got.connect(func(peer: int, bytes: PackedByteArray) -> void:
 		var l := _link_of(p, peer)
 		if l != null:
@@ -163,8 +166,10 @@ func _add_link(p: NetPipe, peer: int) -> Link:
 func local() -> Link:
 	return _add_link(null, 0)
 
-## The line is gone, or somebody has hung up.
-func _lose(l: Link) -> void:
+## The line is gone, or somebody has hung up. `why` is for whoever runs the server, and empty for a proper goodbye.
+func _lose(l: Link, why: String = "") -> void:
+	if why != "" and l.person != null:
+		noted.emit("%s is gone: %s." % [l.person.name, why])
 	_links.erase(l.id)
 	var p := l.person
 	l.person = null
@@ -680,6 +685,12 @@ static func _is_ready(p: NetPerson) -> bool:
 
 ## Pings, and whoever has gone without a word.
 func _look_after(now: int) -> void:
+	# While this computer itself was held up nobody could have been heard, so that time is no silence of theirs.
+	var gap := now - _looked
+	_looked = now
+	if gap > HELD_UP:
+		for l: Link in _links.values():
+			l.heard = mini(now, l.heard + gap)
 	for l: Link in _links.values():
 		if l.closing:
 			if now > l.closing:
@@ -690,7 +701,7 @@ func _look_after(now: int) -> void:
 			if now - l.since > HELLO_MS:
 				_lose(l)
 		elif now - l.heard > (loading_ms if match_host != null and not l.person.there else silent_ms):
-			_lose(l)
+			_lose(l, "not a word for %.1f s" % ((now - l.heard) / 1000.0))
 	if now - _pinged < 1000:
 		return
 	_pinged = now
