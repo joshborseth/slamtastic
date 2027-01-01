@@ -7,8 +7,8 @@ extends Node
 ##
 ##   --part practice    menu, practice in one mode (--mode hp|snd|ctrl|tdm), pause, settings, focus lost and back, the end, home, quit
 ##   --part series      a best of five from the lobby to its end, and home
-##   --part host        hosts on --port and waits for one guest, plays, and is left
-##   --part join        joins 127.0.0.1:--port, changes team, gets ready, plays, and leaves
+##   --part host        hosts on port 5290, as the button does, and waits for one guest, plays, and is left
+##   --part join        joins 127.0.0.1 (--port for another than 5290), changes team, gets ready, plays, and leaves
 ##   --part video       every row that changes the window or the picture, and what the system says of it afterwards
 ##   --part screens     every page with a made-up lobby (--only a,b,c)
 ##   --pics a,b,c       only of the steps with one of these in their name is a picture taken: each costs a minute
@@ -137,6 +137,15 @@ func _key(k: Key) -> void:
 func _keys(all: Array) -> void:
 	for k: Key in all:
 		await _key(k)
+
+func _type(text: String) -> void:
+	for c in text:
+		var e := InputEventKey.new()
+		e.unicode = c.unicode_at(0)
+		e.keycode = e.unicode as Key
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _frames(1)
 
 func _button(b: JoyButton) -> void:
 	for down: bool in [true, false]:
@@ -360,13 +369,7 @@ func _join() -> void:
 	await _keys([KEY_DOWN, KEY_ENTER])
 	_is(_page(), "Join", "where to?")
 	var at := "127.0.0.1:%s" % _args.get("port", str(App.PORT))
-	for c in at:
-		var e := InputEventKey.new()
-		e.unicode = c.unicode_at(0)
-		e.keycode = e.unicode as Key
-		e.pressed = true
-		Input.parse_input_event(e)
-		await _frames(1)
+	await _type(at)
 	await _step("join_address")
 	await _key(KEY_ENTER)
 	if not await _until(func() -> bool: return App.at == "lobby", "the lobby", 30.0):
@@ -391,6 +394,13 @@ func _join() -> void:
 	var t := g.view.time
 	Settings.put("hud/net", true)
 	await _until(func() -> bool: return g.view.time > t + 8.0, "a little play")
+	await _key(KEY_ENTER)
+	_is(_page(), "Chat", "enter opens the chat")
+	await _type("rotate to the next one")
+	await _step("join_writes", 2)
+	await _key(KEY_ENTER)
+	_is(_page(), "", "enter sends it, and play goes on")
+	await _until(func() -> bool: return App._lines.get_child_count() > 0, "the line", 5.0)
 	await _step("join_playing", 3)
 	await _key(KEY_ESCAPE)
 	await _keys([KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER])
