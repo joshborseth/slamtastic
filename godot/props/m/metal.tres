@@ -1,9 +1,0 @@
-[gd_resource type="ShaderMaterial" format=3]
-
-[ext_resource type="Shader" path="res://props/shaders/metal_both.gdshader" id="s"]
-[ext_resource type="Texture2D" path="res://props/tex/painted_nor.webp" id="slopes"]
-
-[resource]
-resource_name = "metal"
-shader = ExtResource("s")
-shader_parameter/slopes = ExtResource("slopes")

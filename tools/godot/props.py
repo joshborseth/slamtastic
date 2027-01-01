@@ -5,7 +5,8 @@
 Reads public/props/*.glb and public/props/t/*.webp, and the map itself through tools/godot/props_place.ts. Writes
   godot/props/<name>.glb       the shape: `near`, and `far` where there is a simpler one; each one mesh, one surface for each material
   godot/props/t/<id>.webp      the pictures they wear
-  godot/props/m/<key>.tres     the materials, which tools/godot's import script (godot/props/import.gd) puts on the shapes by name
+  godot/props/m/<key>.tres     the materials, which the import script (godot/props/import.gd) puts on the shapes by name; those of the map's surfaces are
+                               made from godot/surfaces/*.tres, so tools/godot/look.ts comes first
   godot/maps/<map>/props/place.json   what stands where
 
 Our glb files pack their numbers in a way Godot refuses (KHR_mesh_quantization) and keep their paint in `_PAINT`, which it
@@ -43,76 +44,51 @@ def placed(node, above):
 # --- Materials ---
 
 class Materials:
-    """Each is written once, however many props wear it. Their keys are their file names."""
-    def __init__(self, lined):
-        self.lined, self.known, self.by = lined, {}, {}
+    """Each is written once, however many props wear it. Their keys are their file names. A surface of the map is the one in res://surfaces (tools/godot/look.ts),
+    but most of ours are sheets one can get behind, so they get a twin that is drawn from both sides: `worn_both`."""
+    def __init__(self, lined): self.lined, self.known, self.by = lined, {}, {}
 
-    def key(self, prop, m, info, mapped):
-        name, look = m['name'], m.get('extras') or {}
-        own = re.match(r'^(?:@|tex:)(\w+)$', name)
-        one = f'{prop} {name}' in self.lined
+    def key(self, prop, m, info):
+        name, look = m['name'], m.get('extras') or {}; own = surface(name)
         if own:
-            k = own[1] + ('_one' if one else '') + ('_baked' if mapped else '')
-            self.known.setdefault(k, {'surface': own[1], 'one': one, 'mapped': mapped}); return k
-        wind = info.get('wind') or ''
-        leaf = bool(look.get('alpha')) or (bool(wind) and bool(re.search('leaf|leaves', name, re.I)))
-        what = {'look': look, 'wind': wind, 'leaf': leaf, 'mapped': mapped}; same = json.dumps(what, sort_keys=True)
+            k = own if f'{prop} {name}' in self.lined else own + '_both'
+            self.known.setdefault(k, {'surface': own}); return k
+        what = {'look': look, 'wind': info.get('wind') or ''}; same = json.dumps(what, sort_keys=True)
+        what['leaf'] = bool(what['wind']) and bool(re.search('leaf|leaves', name, re.I))
         if same not in self.by:
-            base = re.sub(r'\W+', '_', name).strip('_').lower()
-            k = base + (f'_{wind}' if wind else '') + ('_baked' if mapped else '')
-            if k in self.known or base in ('material', 'material_0', 'defaultmaterial', 'hull'): k = f'{prop}_{k}'
+            k = re.sub(r'\W+', '_', name).strip('_').lower()
+            if k in self.known or k in ('material', 'material_0', 'defaultmaterial', 'hull'): k = f'{prop}_{k}'
             while k in self.known: k += '_b'
             self.by[same] = k; self.known[k] = what
         return self.by[same]
 
 
-def shader(path): return f'[ext_resource type="Shader" path="res://props/shaders/{path}.gdshader" id="s"]'
-def pic(path, id): return f'[ext_resource type="Texture2D" path="{path}" id="{id}"]'
+def surface(name): m = re.match(r'^(?:@|tex:)(\w+)$', name); return m and m[1]
 
 
-def material(k, w, gains):
-    """The text of one .tres file."""
-    ext, sets = [], []
-    def pick(param, path): ext.append(pic(path, param)); sets.append(f'shader_parameter/{param} = ExtResource("{param}")')
-    def num(param, v): sets.append(f'shader_parameter/{param} = {v}')
-    baked = '_baked' if w['mapped'] else ''
-    if 'surface' in w:
-        s = w['surface']; side = '' if w['one'] else '_both'
-        plain = {'glass', 'glow', 'lamp', 'metal', 'molten', 'worn'}
-        ext.append(shader((s if s in plain else 'surface') + side + baked))
-        if s == 'metal': pick('slopes', 'res://props/tex/painted_nor.webp')
-        elif s == 'molten': pick('noise', 'res://props/tex/noise.webp')
-        elif s not in plain or s == 'worn':
-            for p, n in (('paint', 'diff'), ('slopes', 'nor'), ('matter', 'arm')): pick(p, f'res://props/tex/{s}_{n}.webp')
-            if s == 'worn': pick('noise', 'res://props/tex/noise.webp')
-            else:
-                num('gain', gains[s]['gain'])
-                if gains[s]['ground']: num('metal', 0.0)
-                if s == 'canvas': num('often', 2.0)
-    else:
-        l = w['look']; wind, leaf = w['wind'], w['leaf']
-        name = 'picture'
-        if wind or leaf: name = f'{"leaf" if leaf else "bark"}{"_" + wind if wind else ""}'
-        both = '_both' if (l.get('double') or l.get('alpha')) and name == 'picture' else ''
-        ext.append(shader(name + both + baked))
-        for p, n in (('paint', 'map'), ('slopes', 'nor'), ('matter', 'arm'), ('shine', 'glow')):
-            if l.get(n): pick(p, f'res://props/t/{l[n]}.webp')
-        num('metal', round(l.get('metal', 0), 4)); num('rough', round(l.get('rough', .8), 4))
-        if l.get('ao') and l['ao'] == l.get('arm'): num('shaded', 1.0)
-        if l.get('alpha'): num('cut', 0.4)
-        if l.get('light'): num('light', 'Vector3(%s)' % ', '.join('%.4f' % c for c in l['light']))
-        if l['color'] != [1, 1, 1]: num('hue', 'Vector3(%s)' % ', '.join('%.4f' % c for c in l['color']))
-    return '[gd_resource type="ShaderMaterial" format=3]\n\n' + '\n'.join(ext) + f'\n\n[resource]\nresource_name = "{k}"\nshader = ExtResource("s")\n' + '\n'.join(sets) + '\n'
+def twin(s):
+    """The material of a surface and its shader once more, to be seen from both sides."""
+    text = open(f'godot/surfaces/{s}.tres').read(); of = re.search(r'res://shaders/(\w+)\.gdshader', text)[1]
+    code = open(f'godot/shaders/{of}.gdshader').read(); more = re.sub(r'render_mode ([^;]*);', r'render_mode \1, cull_disabled;', code, count=1); assert more != code
+    write(f'{OUT}/shaders/{of}_both.gdshader', f'// res://shaders/{of}.gdshader, seen from both sides. Written by tools/godot/props.py: change that one and run this.\n' + more)
+    write(f'{MATS}/{s}_both.tres', text.replace(f'res://shaders/{of}.gdshader', f'res://props/shaders/{of}_both.gdshader').replace(f'resource_name = "{s}"', f'resource_name = "{s}_both"'))
 
 
-def variant(name):
-    """A shader file is only a few words before the real one: whether both sides are drawn, whether the thing has its own part of the baked light, and what kind it is."""
-    kind, both, baked = name.split('_')[0], '_both' in name, '_baked' in name
-    of = {'surface': 'surface', 'worn': 'worn', 'picture': 'picture', 'leaf': 'picture', 'bark': 'picture'}.get(kind, 'simple')
-    said = ([kind.upper()] if of == 'simple' or kind == 'leaf' else []) + [f'WIND_{w.upper()}' for w in ('tree', 'plant') if f'_{w}' in name] + (['BAKED'] if baked else [])
-    mode = ['cull_disabled'] if both or kind in ('leaf', 'bark') else []
-    if kind == 'leaf': mode.append('alpha_to_coverage')
-    return '// Written by tools/godot/props.py.\nshader_type spatial;\n' + (f'render_mode {", ".join(mode)};\n' if mode else '') + ''.join(f'#define {d}\n' for d in said) + f'#include "{of}.gdshaderinc"\n'
+def own(k, w):
+    """A material with pictures of its own."""
+    l = w['look']; ext, sets = [], []
+    kind = 'leaf' if l.get('alpha') else 'sway' if l.get('double') or w['wind'] else 'picture'
+    ext.append(f'[ext_resource type="Shader" path="res://props/shaders/{kind}.gdshader" id="shader"]')
+    def put(param, v): sets.append(f'shader_parameter/{param} = {v}')
+    for param, n in (('picture', 'map'), ('slopes', 'nor'), ('arm', 'arm'), ('shine', 'glow')):
+        if l.get(n): ext.append(f'[ext_resource type="Texture2D" path="res://props/t/{l[n]}.webp" id="{param}"]'); put(param, f'ExtResource("{param}")')
+    for n in ('place_light', 'place_lean'): ext.append(f'[ext_resource type="Texture2D" path="res://maps/foundry/{n[6:]}.res" id="{n}"]'); put(n, f'ExtResource("{n}")')
+    put('metal', round(float(l.get('metal', 0)), 4)); put('rough', round(float(l.get('rough', .8)), 4))
+    if l.get('ao') and l['ao'] == l.get('arm'): put('shaded', 1.0)
+    for param, n in (('glow', 'light'), ('colour', 'color')):
+        if l.get(n) and not (n == 'color' and l[n] == [1, 1, 1]): put(param, 'Vector3(%s)' % ', '.join('%.4f' % c for c in l[n]))
+    if kind != 'picture' and w['wind']: put('wind', 2 if w['wind'] == 'tree' else 1); put('trembles', float(w['leaf'] or bool(l.get('alpha'))))
+    write(f'{MATS}/{k}.tres', '[gd_resource type="ShaderMaterial" format=3]\n\n' + '\n'.join(ext) + f'\n\n[resource]\nresource_name = "{k}"\nshader = ExtResource("shader")\n' + '\n'.join(sets) + '\n')
 
 
 # --- Shapes ---
@@ -139,7 +115,7 @@ def convert(name, info, mapped, mats):
     def walk(i, above, top):
         node = j['nodes'][i]; top = top or ('far' if node['name'].startswith('far') else 'near'); s, t = at = placed(node, above)
         for p in j['meshes'][node['mesh']]['primitives'] if 'mesh' in node else []:
-            m = j['materials'][p['material']]; a = p['attributes']; key = mats.key(name, m, info, mapped); turned = bool(re.match(r'@|tex:', m['name']))
+            m = j['materials'][p['material']]; a = p['attributes']; key = mats.key(name, m, info); turned = surface(m['name'])
             pos = [[r[k] * s[k] + t[k] for k in range(3)] for r in numbers(j, raw, a['POSITION'])]
             nor = []
             for r in numbers(j, raw, a['NORMAL']):
@@ -193,21 +169,19 @@ def orders(path, lines, importer, kind):
     write(path + '.import', f'[remap]\n\nimporter="{importer}"\ntype="{kind}"\n\n[deps]\n\nsource_file="res://{path[6:]}"\n\n[params]\n\n' + '\n'.join(lines) + '\n')
 
 
-def picture(src, dst, slope=False, cut=False):
+def picture(src, dst, slope=False):
     """Squeezed for the card, with smaller copies of itself. Normal maps keep two channels."""
-    if src.endswith('.avif'):
-        if not os.path.exists(dst):
-            from PIL import Image
-            os.makedirs(os.path.dirname(dst), exist_ok=True); Image.open(src).convert('RGB').save(dst, quality=92, method=6)
-    else: write(dst, open(src, 'rb').read())
-    orders(dst, ['compress/mode=2', f'compress/normal_map={1 if slope else 2}', 'mipmaps/generate=true', 'detect_3d/compress_to=0', f'roughness/mode={1 if slope else 0}'], 'texture', 'CompressedTexture2D')
+    write(dst, open(src, 'rb').read())
+    orders(dst, ['compress/mode=2', f'compress/normal_map={1 if slope else 2}', 'mipmaps/generate=true', 'detect_3d/compress_to=0'], 'texture', 'CompressedTexture2D')
 
 
 def scene(where, names):
     """props.tscn: only says what it is made of, so that whoever loads it in the background has everything when it is done."""
     ext = [f'[ext_resource type="Script" path="res://maps/{where}/props/props.gd" id="script"]', f'[ext_resource type="JSON" path="res://maps/{where}/props/place.json" id="place"]']
     ext += [f'[ext_resource type="PackedScene" path="res://props/{n}.glb" id="{n}"]' for n in names]
-    lines = ['script = ExtResource("script")', 'place = ExtResource("place")', 'shapes = Array[PackedScene]([%s])' % ', '.join(f'ExtResource("{n}")' for n in names)]
+    more = [('flat', 'PackedScene', f'maps/{where}/props/flat.glb'), ('lamp', 'Material', 'props/m/lamp_hanging.tres'), ('halo', 'Material', 'props/m/halo.tres')]
+    ext += [f'[ext_resource type="{t}" path="res://{f}" id="{n}"]' for n, t, f in more]
+    lines = ['script = ExtResource("script")', 'place = ExtResource("place")', 'shapes = Array[PackedScene]([%s])' % ', '.join(f'ExtResource("{n}")' for n in names)] + [f'{n} = ExtResource("{n}")' for n, _, _ in more]
     write(f'godot/maps/{where}/props/props.tscn', '[gd_scene format=3]\n\n' + '\n'.join(ext) + '\n\n[node name="Props" type="Node3D"]\n' + '\n'.join(lines) + '\n')
 
 
@@ -216,22 +190,18 @@ def main(where):
     mats = Materials(set(map_['lined'])); names = sorted({p['name'] for p in map_['props']}); baked = {p['name'] for p in map_['props'] if 'patch' in p}
     # Every material gets its name here, in one order. Then the shapes can be done side by side.
     for n in names:
-        for m in load(f'public/props/{n}.glb')[0]['materials']: mats.key(n, m, map_['kinds'][n], n in baked)
+        for m in load(f'public/props/{n}.glb')[0]['materials']: mats.key(n, m, map_['kinds'][n])
     with multiprocessing.get_context('fork').Pool(8) as pool: tris = dict(zip(names, pool.starmap(convert, [(n, map_['kinds'][n], n in baked, mats) for n in names], 1)))
     for n in names:
         # No second UV set of Godot's own making: ours has to fit the browser game's light picture.
         orders(f'{OUT}/{n}.glb', ['nodes/root_type="Node3D"', 'meshes/light_baking=0', 'meshes/ensure_tangents=true', 'meshes/generate_lods=true', 'meshes/create_shadow_meshes=true', 'animation/import=false', 'import_script/path="res://props/import.gd"', 'materials/extract=0'], 'scene', 'PackedScene')
-    tex = set()
     for k, w in mats.known.items():
-        text = material(k, w, map_['surfaces']); write(f'{MATS}/{k}.tres', text)
-        name = re.search(r'shaders/(\w+)\.gdshader', text)[1]; write(f'{OUT}/shaders/{name}.gdshader', variant(name))
-        for n, id in w.get('look', {}).items():
+        if 'surface' in w:
+            if k.endswith('_both'): twin(w['surface'])
+            continue
+        own(k, w)
+        for n, id in w['look'].items():
             if n in ('map', 'nor', 'arm', 'ao', 'glow'): picture(f'public/props/t/{id}.webp', f'{PICS}/{id}.webp', n == 'nor')
-        s = w.get('surface')
-        if s in ('molten', 'worn'): tex.add('noise')
-        if s == 'metal': tex.add('painted_nor')
-        if s and s not in ('glass', 'glow', 'lamp', 'metal', 'molten'): tex |= {f'{s}_diff', f'{s}_arm', f'{s}_nor'}
-    with multiprocessing.get_context('fork').Pool(8) as pool: pool.starmap(picture, [(f'public/tex/{t}.{"avif" if t.endswith("_nor") else "webp"}', f'{OUT}/tex/{t}.webp', t.endswith('_nor')) for t in sorted(tex)], 1)
     for n in names: map_['kinds'][n]['tris'] = tris[n]
     place = {k: map_[k] for k in ('props', 'kinds', 'lamps')}
     write(f'godot/maps/{where}/props/place.json', json.dumps(place, separators=(',', ':')).replace('},{"name"', '},\n{"name"') + '\n')

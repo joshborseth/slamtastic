@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { MAPS } from '../../shared/maps/index.ts'
 import { buildMap } from '../../shared/mesh.ts'
-import type { Life } from '../../shared/map.ts'
+import type { Cloth, Life } from '../../shared/map.ts'
 import { decals } from '../../client/gfx/decals.ts'
 import { hang } from '../../client/gfx/cloth.ts'
 import { turn } from '../../client/gfx/hot.ts'
@@ -19,6 +19,21 @@ function card(p: Part, rows: number, at: number[], few: [number, number], c: num
   for (let j = 0; j < rows; j++) { const a = first + j * 2; p.idx.push(a, a + 1, a + 3, a, a + 3, a + 2) }
 }
 const cards = (name: string): Part => ({ name, material: `flat_${name}`, idx: [], lists: {} })
+
+/** One mesh for each cloth: each takes the light of the place it hangs in, and is left out when nobody looks there. What belongs to which is told by what is nearest. */
+function apart(p: Part, list: Cloth[]) {
+  const wide: Record<string, number> = { POSITION: 3, NORMAL: 3, TANGENT: 4 }, out = list.map((_, i) => ({ part: { name: `cloth_${i}`, material: p.material, idx: [], lists: {} } as Part, known: new Map<number, number>() })), at = p.lists.POSITION
+  const far = (c: Cloth, q: number[]) => { const a = c.at, b = c.to ?? [a[0], a[1] - (c.kind === 'banner' ? c.h : 0), a[2]], d = b.map((v, i) => v - a[i]), l = d.reduce((s, v) => s + v * v, 0), t = l ? Math.max(0, Math.min(1, d.reduce((s, v, i) => s + v * (q[i] - a[i]), 0) / l)) : 0; return Math.hypot(...q.map((v, i) => v - a[i] - d[i] * t)) }
+  for (let i = 0; i < p.idx.length; i += 3) {
+    const q = [0, 1, 2].map(k => at[p.idx[i] * 3 + k]), to = out[list.map((c, n) => [far(c, q), n]).sort((a, b) => a[0] - b[0])[0][1]]
+    for (const v of p.idx.slice(i, i + 3)) {
+      let n = to.known.get(v)
+      if (n === undefined) { to.known.set(v, (n = to.known.size)); for (const [k, l] of Object.entries(p.lists)) (to.part.lists[k] ??= []).push(...l.slice(v * (wide[k] ?? 2), (v + 1) * (wide[k] ?? 2))) }
+      to.part.idx.push(n)
+    }
+  }
+  return out.map(o => o.part).filter(o => o.idx.length)
+}
 
 async function go(id: keyof typeof MAPS) {
   await Promise.all([600, 800].map(w => document.fonts.load(`${w} 40px "Barlow Condensed"`)))
@@ -37,7 +52,7 @@ async function go(id: keyof typeof MAPS) {
   if (hung) {
     const { w, h, d } = await hung.picture; pictures.cloth = { w, h, d }
     const two = (a: number[], o: number) => a.flatMap((_, i) => i % 4 ? [] : [a[i + o], a[i + o + 1]])
-    parts.push({ name: 'cloth', material: 'flat_cloth', idx: hung.idx, lists: { POSITION: hung.pos, NORMAL: hung.nor, TEXCOORD_0: hung.uv.map((u, i) => u / (i % 2 ? h : w)), TEXCOORD_1: hung.span, TANGENT: hung.across.flatMap((v, i) => i % 3 === 2 ? [v, 1] : [v]), TEXCOORD_2: two(hung.move, 0), TEXCOORD_3: two(hung.move, 2) } })
+    const whole: Part = { name: 'cloth', material: 'flat_cloth', idx: hung.idx, lists: { POSITION: hung.pos, NORMAL: hung.nor, TEXCOORD_0: hung.uv.map((u, i) => u / (i % 2 ? h : w)), TEXCOORD_1: hung.span, TANGENT: hung.across.flatMap((v, i) => i % 3 === 2 ? [v, 1] : [v]), TEXCOORD_2: two(hung.move, 0), TEXCOORD_3: two(hung.move, 2) } }; parts.push(...apart(whole, map.cloths!))
   }
 
   // --- Sparks, steam, smoke: the numbers of client/gfx/hot.ts and life.ts, which are played by the shaders. ---

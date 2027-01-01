@@ -1,15 +1,19 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://props/shaders/picture.gdshader" id="s"]
-[ext_resource type="Texture2D" path="res://props/t/df964d7600eb.webp" id="paint"]
+[ext_resource type="Shader" path="res://props/shaders/picture.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://props/t/df964d7600eb.webp" id="picture"]
 [ext_resource type="Texture2D" path="res://props/t/bb4eaf519142.webp" id="slopes"]
-[ext_resource type="Texture2D" path="res://props/t/808523219f21.webp" id="matter"]
+[ext_resource type="Texture2D" path="res://props/t/808523219f21.webp" id="arm"]
+[ext_resource type="Texture2D" path="res://maps/foundry/light.res" id="place_light"]
+[ext_resource type="Texture2D" path="res://maps/foundry/lean.res" id="place_lean"]
 
 [resource]
 resource_name = "tire"
-shader = ExtResource("s")
-shader_parameter/paint = ExtResource("paint")
+shader = ExtResource("shader")
+shader_parameter/picture = ExtResource("picture")
 shader_parameter/slopes = ExtResource("slopes")
-shader_parameter/matter = ExtResource("matter")
-shader_parameter/metal = 1
+shader_parameter/arm = ExtResource("arm")
+shader_parameter/place_light = ExtResource("place_light")
+shader_parameter/place_lean = ExtResource("place_lean")
+shader_parameter/metal = 1.0
 shader_parameter/rough = 0.4468

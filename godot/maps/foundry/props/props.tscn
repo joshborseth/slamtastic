@@ -95,8 +95,14 @@
 [ext_resource type="PackedScene" path="res://props/weed2.glb" id="weed2"]
 [ext_resource type="PackedScene" path="res://props/works.glb" id="works"]
 [ext_resource type="PackedScene" path="res://props/worksgate.glb" id="worksgate"]
+[ext_resource type="PackedScene" path="res://maps/foundry/props/flat.glb" id="flat"]
+[ext_resource type="Material" path="res://props/m/lamp_hanging.tres" id="lamp"]
+[ext_resource type="Material" path="res://props/m/halo.tres" id="halo"]
 
 [node name="Props" type="Node3D"]
 script = ExtResource("script")
 place = ExtResource("place")
 shapes = Array[PackedScene]([ExtResource("bags"), ExtResource("barrel"), ExtResource("barrier"), ExtResource("bench"), ExtResource("bigtarp"), ExtResource("bin"), ExtResource("blades"), ExtResource("boxkestrel"), ExtResource("boxnorth"), ExtResource("boxplain"), ExtResource("boxsable"), ExtResource("buffer"), ExtResource("bulbs"), ExtResource("cabledrum"), ExtResource("canopy"), ExtResource("case"), ExtResource("chains"), ExtResource("chimney"), ExtResource("coils"), ExtResource("compressor"), ExtResource("cone"), ExtResource("controlroom"), ExtResource("conveyor"), ExtResource("cooler"), ExtResource("crate09"), ExtResource("crate12"), ExtResource("crate34"), ExtResource("drain"), ExtResource("drum"), ExtResource("dumpster"), ExtResource("fan"), ExtResource("fern"), ExtResource("forklift"), ExtResource("furnace"), ExtResource("furnacetop"), ExtResource("gas"), ExtResource("gasmain"), ExtResource("gasrack"), ExtResource("genset"), ExtResource("grate2"), ExtResource("grate4"), ExtResource("heap"), ExtResource("highbay"), ExtResource("hills"), ExtResource("holder"), ExtResource("hose"), ExtResource("hosereel"), ExtResource("hydrant"), ExtResource("ingots"), ExtResource("ivy"), ExtResource("jersey"), ExtResource("ladle"), ExtResource("lockers"), ExtResource("manhole"), ExtResource("mold"), ExtResource("munitions"), ExtResource("net"), ExtResource("nettle"), ExtResource("nettle2"), ExtResource("pallet"), ExtResource("palletjack"), ExtResource("pipes"), ExtResource("pool"), ExtResource("quaylamp"), ExtResource("roofbeam"), ExtResource("ropecoil"), ExtResource("runner4"), ExtResource("runway"), ExtResource("sapling"), ExtResource("scrub"), ExtResource("shed"), ExtResource("shelves"), ExtResource("siren"), ExtResource("skip"), ExtResource("stair"), ExtResource("steps"), ExtResource("storecart"), ExtResource("timber"), ExtResource("toolchest"), ExtResource("tote"), ExtResource("track"), ExtResource("tree"), ExtResource("trestle"), ExtResource("truck"), ExtResource("tuft"), ExtResource("vending"), ExtResource("wagon"), ExtResource("walkway"), ExtResource("walllamp"), ExtResource("weed"), ExtResource("weed2"), ExtResource("works"), ExtResource("worksgate")])
+flat = ExtResource("flat")
+lamp = ExtResource("lamp")
+halo = ExtResource("halo")

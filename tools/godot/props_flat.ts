@@ -57,11 +57,9 @@ const meshes = parts.map(p => ({ name: p.name, primitives: [{
   material: parts.indexOf(p), indices: put(Uint32Array.from(p.idx), 'SCALAR', 1, 5125),
   attributes: Object.fromEntries(Object.entries(p.lists).map(([k, l]) => {
     const n = WIDE[k] ?? 2, ends = k === 'POSITION' ? { min: [0, 1, 2].map(i => l.reduce((a, v, j) => j % 3 === i ? Math.min(a, v) : a, Infinity)), max: [0, 1, 2].map(i => l.reduce((a, v, j) => j % 3 === i ? Math.max(a, v) : a, -Infinity)) } : {}
-    // The card of a place without room for a face has none: three.js lets such triangles be.
     return [k, k === 'COLOR_0' ? put(Uint8Array.from(l, v => Math.round(Math.min(1, v) * 255)), 'VEC4', 4, 5121, { normalized: true }) : put(Float32Array.from(l), `VEC${n}`, n, 5126, ends)]
   })),
 }] }))
-// The glb wants numbers as 32 bit floats in its list of ends too, or a strict reader complains.
 const js2 = Buffer.from(JSON.stringify({ asset: { version: '2.0', generator: 'tools/godot/props_flat.ts' }, scene: 0, scenes: [{ nodes: parts.map((_, i) => i) }], nodes: parts.map((p, i) => ({ name: p.name, mesh: i })), meshes, materials: parts.map(p => ({ name: p.material })), accessors: acc, bufferViews: views, buffers: [{ byteLength: at }] }))
 const text = Buffer.concat([js2, Buffer.alloc((4 - js2.length % 4) % 4, 32)]), head = Buffer.alloc(20), mid = Buffer.alloc(8)
 head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + text.length + at, 8); head.writeUInt32LE(text.length, 12); head.writeUInt32LE(0x4E4F534A, 16); mid.writeUInt32LE(at, 0); mid.writeUInt32LE(0x004E4942, 4)

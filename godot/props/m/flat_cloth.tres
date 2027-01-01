@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/flat_cloth.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://maps/foundry/props/cloth.webp" id="picture"]
+[ext_resource type="Texture2D" path="res://surfaces/pictures/canvas_nor.webp" id="weave"]
+
+[resource]
+resource_name = "flat_cloth"
+shader = ExtResource("shader")
+shader_parameter/picture = ExtResource("picture")
+shader_parameter/weave = ExtResource("weave")
