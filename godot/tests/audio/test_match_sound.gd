@@ -92,6 +92,52 @@ func test_feet() -> void:
 	eq(log_.filter(func(x: Array) -> bool: return str(x[0]).begins_with("step_")).size(), 0, "steps of people who stand")
 	_end()
 
+## Whoever is drawn is heard when a foot of theirs comes down, and not by the clock as well. Two at once, as when somebody lands, are one.
+func test_drawn_feet() -> void:
+	if not _begin():
+		return
+	var foe := 0
+	while view.seats[foe].team == view.seats[view.me].team:
+		foe += 1
+	var p := view.seats[foe]
+	_put(foe, 20.0, -14.0)
+	p.vz = 5.0
+	var t := [0.0, 0]
+	_go(3.0, func() -> void:
+		p.z += 5.0 * DT
+		t[0] += DT
+		if t[0] >= 0.4:
+			t[0] -= 0.4
+			t[1] += 1
+			sound.foot(foe)
+			sound.foot(foe))
+	var steps := log_.filter(func(x: Array) -> bool: return str(x[0]).begins_with("step_") and x[2].side == SoundMix.FOE)
+	near(steps.size(), t[1], 1.5, "as many as were told of")
+	_end()
+
+## A slide, a climb and a reload of somebody else are heard from what the match says of them, which the server sends for every seat (match/wire.gd).
+func test_others_slide_climb_and_reload() -> void:
+	if not _begin():
+		return
+	for name: StringName in [&"slide_t", &"mantle_t", &"reload_t"]:
+		ok(name in MatchWire.TIMERS, "%s goes over the wire" % name)
+	var foe := 0
+	while view.seats[foe].team == view.seats[view.me].team:
+		foe += 1
+	var p := view.seats[foe]
+	_put(foe, 20.0, -2.0)
+	p.slot = 0
+	p.main = SlamK.RIPSAW
+	p.mantle_t = 0.3
+	_go(0.3, func() -> void: p.mantle_t = maxf(0.0, p.mantle_t - DT))
+	eq(_all("mantle").size(), 1, "a climb")
+	var long := SlamGuns.gun(SlamK.RIPSAW).reload
+	p.reload_t = long
+	log_.clear()
+	_go(long + 0.1, func() -> void: p.reload_t = maxf(0.0, p.reload_t - DT))
+	ok(log_.size() >= 2, "the clicks of a reload: %d" % log_.size())
+	_end()
+
 func test_hardpoint_is_told() -> void:
 	if not _begin():
 		return

@@ -4,6 +4,9 @@ extends Node3D
 ## Each has one of four outfits, the same four on both sides: which side somebody is on is told by colour alone, and the colours are the viewer's
 ## (`look/ours` and `look/theirs` in the settings). Names float over teammates and never over enemies.
 
+## A foot of this seat comes down on the ground. The sound of steps goes by it.
+signal stepped(seat: int)
+
 ## How long somebody lies there, in seconds.
 const LIES: float = 4.0
 ## How high a name stands on the screen, as a share of its height, and how far over the head.
@@ -84,6 +87,15 @@ func muzzle(seat: int) -> Vector3:
 	var p := view.seats[seat]
 	return p.eye() + Basis.from_euler(Vector3(p.pitch, p.yaw, 0)) * Vector3(0.12, -0.12, -0.6)
 
+## Where the back of somebody is, for what they carry on it: the joint of the chest, between the shoulder blades, with -z the way the chest faces. The bomb hangs there.
+func back(seat: int) -> Transform3D:
+	if seat >= 0 and seat < list.size() and list[seat] != null and list[seat].visible:
+		return list[seat].back()
+	if view == null or seat < 0 or seat >= view.seats.size():
+		return Transform3D.IDENTITY
+	var p := view.seats[seat]
+	return Transform3D(Basis(Vector3.UP, p.yaw), Vector3(p.x, p.y + p.height * 0.72, p.z))
+
 func _side(i: int) -> Color:
 	# Whoever only watches has team 0 as theirs, as everywhere else.
 	return _ours if (view.friend(i) if view.me >= 0 else view.seats[i].team == 0) else _theirs
@@ -100,6 +112,7 @@ func _make(i: int) -> void:
 	list[i].name = "Seat%d" % i
 	list[i].visible = false
 	add_child(list[i])
+	list[i].stand_in(view.map.world if view.map != null else null)
 	_team[i] = view.seats[i].team
 
 func _process(dt: float) -> void:
@@ -132,7 +145,10 @@ func _process(dt: float) -> void:
 			_shape(i, false)
 			continue
 		s.side = _side(i)
+		var steps := s.brace.feet.steps
 		s.follow(p, view.m.attack, dt)
+		if s.brace.feet.steps != steps and not lies:
+			stepped.emit(i)
 		# Whoever cannot be hurt yet blinks. And nobody looks out of somebody else's head.
 		var flat := Vector2(eye.x - s.position.x, eye.z - s.position.z).length()
 		s.visible = (lies or p.safe_t <= 0.0 or sin(view.time * 40.0) > -0.4) and not (not lies and flat < 0.4 and eye.y > p.y and eye.y < p.y + p.height + 0.1)
