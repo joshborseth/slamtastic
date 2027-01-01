@@ -71,7 +71,7 @@ func _stand(p: Dictionary, m: Dictionary) -> void:
 				if gone > 0.0: o.visibility_range_end = gone; o.visibility_range_end_margin = gone * SLACK / 2
 				if (at.basis * (m.box as AABB).size).length() < SMALL: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(o, true)
-		if p.has("move"): _moving.append({"node": o, "stand": at, "move": p.move, "turn": _v(p.turn), "size": _v(p.size)})
+		if p.has("move"): o.set_instance_shader_parameter("moves", true); _moving.append({"node": o, "stand": at, "move": p.move, "turn": _v(p.turn), "size": _v(p.size)})
 
 ## The hanging lamps, and the glow around every lamp. Their light on walls and floors is in the baked light already: these are only to be seen.
 func _lamps(list: Array) -> void:
