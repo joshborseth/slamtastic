@@ -68,3 +68,41 @@ func through(web: bool) -> void:
 		eq([p.bad, p.lefts.size()], [0, 0], "%s had no trouble" % p.name)
 		ok(p.kinds.get(SlamK.E_OVER, 0) == ada.results.size(), "%s saw every end once: %s" % [p.name, p.kinds.get(SlamK.E_OVER, 0)])
 	await s.close()
+
+## A best of five, to its end, as a team scrims it: whoever is behind takes the next Hardpoint, so it goes as far as it can.
+func best_of_five() -> void:
+	var s := NetStage.new()
+	await s.gather(["Ada", "Ben"])
+	s.host.net.start()
+	var ben := s.players[1]
+	var won := { "Vanguard": 0, "Redline": 0 }
+	var side: String = s.host.net.lobby.team_names[s.host.me().team]
+	var game := 0
+	while true:
+		if not await s.until(func() -> bool: return ben.began == game + 1, 20.0):
+			ok(false, "game %d never began" % game)
+			break
+		var names: Array = ben.net.lobby.team_names
+		eq([ben.infos[game].mode, ben.infos[game].game], [[0, 1, 5, 0, 1][game], game], "what is played")
+		eq(names[s.host.infos[game].team], side, "Ada's side keeps its name")
+		eq(s.host.infos[game].team, game % 2, "and changes its end")
+		eq([won[names[0]], won[names[1]]], ben.net.lobby.series.wins, "the wins belong to the names")
+		var hp: bool = ben.infos[game].mode == 0
+		var last: int = ben.infos[game].limit - 1
+		var ahead: bool = won[names[0]] > won[names[1]]
+		ok(await s.run_out((10 if ahead else 20) if hp else last, (20 if ahead else 10) if hp else last), "game %d ends" % game)
+		if not await s.until(func() -> bool: return ben.results.size() == game + 1 and s.host.results.size() == game + 1):
+			ok(false, "nobody hears how game %d ended" % game)
+			break
+		var r := ben.results[game]
+		eq(r, s.host.results[game], "both hear the same")
+		won[names[r.winner]] += 1
+		game += 1
+		if r.series.next < 0:
+			break
+		for p in s.players:
+			p.net.set_ready(true)
+	eq(maxi(won.Vanguard, won.Redline), 3, "three wins: %s in %d games" % [won, game])
+	ok(await s.all_in("lobby"), "and back to the lobby")
+	eq(s.host.net.lobby.team_names, ["Vanguard", "Redline"], "as it was")
+	await s.close()

@@ -33,6 +33,8 @@ const PACKETS_MOST: float = 900.0
 ## Of the chat: letters in a line, and lines in five seconds.
 const LINE: int = 160
 const LINES: int = 6
+## Nobody gets more help with their line than for so many ms.
+const LONG_LINE: int = 300
 
 ## The line to one client. `pipe` is null for the one in this process.
 class Link:
@@ -259,7 +261,11 @@ func _pong(l: Link, took: int) -> void:
 		return
 	l.person.ping = roundi(l.ping)
 	if match_host != null and l.person.there:
-		match_host.line(l.person.seat, l.person.ping)
+		_tell_line(l.person)
+
+## How far back the shots of somebody may look hangs on this, and a client can answer a ping as late as it likes: so there is an end to what we believe.
+func _tell_line(p: NetPerson) -> void:
+	match_host.line(p.seat, mini(p.ping, LONG_LINE))
 
 # ---- What they say ----
 
@@ -518,7 +524,7 @@ func _seat(p: NetPerson, late: bool) -> void:
 	_seqs[p.seat] = 0
 	_minds[p.seat] = NetMinds.make(room.setup.skill, p.seat, map) if p.bot else null
 	match_host.sit(p.seat, p.team, MatchLoad.of(p.gun), late)
-	match_host.line(p.seat, p.ping)
+	_tell_line(p)
 
 func _loaded(p: NetPerson) -> void:
 	if p.there or (phase != LOADING and phase != MATCH):
