@@ -323,3 +323,28 @@ func test_eight_cost_little() -> void:
 	print("      eight soldiers take %.2f ms of the processor, at best" % (best / 1000.0))
 	ok(best < 6000.0, "took %.2f ms" % (best / 1000.0))
 	s.free()
+
+## Whoever strikes has the knife in the left hand, and nothing stays in the air where the hand of a fallen one was.
+func test_the_knife_is_in_the_hand() -> void:
+	var s := Soldier.new(0, 0)
+	_tree().root.add_child(s)
+	var p := SlamPlayer.new()
+	p.alive = 1
+	p.ground = 1
+	p.melee_t = Soldier.BLOW
+	var long := 0.0
+	for i in 60:
+		s.follow(p, 0, 1.0 / 60.0)
+		p.melee_t = maxf(0.0, p.melee_t - 1.0 / 60.0)
+		var hand := s.skeleton.get_bone_global_pose(s.skeleton.find_bone("handL")).origin
+		if s._knife != null and s._knife.visible:
+			long += 1.0 / 60.0
+			ok(s._knife.position.distance_to(hand) < 0.12, "the knife is %.2f m from the hand" % s._knife.position.distance_to(hand))
+	near(long, Soldier.BLOW * 0.8, 0.04, "as long as the blow")
+	p.cook = 1.0
+	for i in 20:
+		s.follow(p, 0, 1.0 / 60.0)
+	ok(s._ball.visible, "a grenade in the hand")
+	s.fall(p, Vector3(0, 0, 1), SlamK.HOW_BLOW, false, null)
+	ok(not s._ball.visible, "and not in the air after that")
+	s.free()

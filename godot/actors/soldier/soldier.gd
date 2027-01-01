@@ -65,6 +65,7 @@ var _hand: BoneAttachment3D
 var _gun: Node3D
 var _mag: MeshInstance3D
 var _ball: MeshInstance3D
+var _knife: Node3D
 var _at: Dictionary = {}
 var _nodes: Dictionary = {}
 var _strides: Dictionary
@@ -118,6 +119,15 @@ static func _load() -> void:
 	for n: String in Array(OUTFITS) + GUNS.values():
 		_made[n] = load("res://actors/soldier/%s.glb" % n)
 		paint(n if n in OUTFITS else "guns")
+	_made["knife"] = load("res://actors/hands/knife.glb")
+	var steel := ShaderMaterial.new()
+	steel.shader = load("res://actors/hands/shaders/gun.gdshader")
+	for k: String in ["base", "nor", "arm"]:
+		steel.set_shader_parameter(k, load("res://actors/hands/knife_%s.webp" % k))
+	steel.set_shader_parameter("fine", load("res://actors/hands/fine.webp"))
+	# A thing of the world, and not one before our own eye.
+	steel.set_shader_parameter("lens", 0.0)
+	_paints["knife"] = steel
 	for n: String in ["legs", "ripsaw", "hornet", "verdict", "sidekick", "fall", "rest"]:
 		_libs[n] = load("res://actors/soldier/clips/%s.res" % n)
 	var hold: Animation = (_libs["ripsaw"] as AnimationLibrary).get_animation("hold")
@@ -487,6 +497,9 @@ func follow(p: SlamPlayer, attack: int, dt: float) -> void:
 		fallen = 0.0
 	tree.advance(dt)
 	brace.work(dt)
+	for o: Node3D in [_ball, _knife]:
+		if o != null:
+			o.position = brace.hand_at
 
 ## How far one whole stride takes them, for these legs at this pace.
 func _stride() -> float:
@@ -599,7 +612,22 @@ func _hands(p: SlamPlayer, attack: int, dt: float, fresh: bool) -> void:
 		add_child(_ball)
 	if _ball != null:
 		_ball.visible = ball
-		_ball.position = brace.hand_at
+	_cuts(what == "blow" and at < 0.8 and step < 2, at, p.pitch)
+
+## The knife in the left hand while they strike. It goes across from the left. client/gfx/soldier.ts and rig.ts.
+func _cuts(on: bool, at: float, pitch: float) -> void:
+	if on and _knife == null:
+		_knife = (_made["knife"] as PackedScene).instantiate()
+		for m: MeshInstance3D in _knife.find_children("*", "MeshInstance3D"):
+			m.material_override = _paints["knife"]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_knife)
+	if _knife == null:
+		return
+	_knife.visible = on
+	if on:
+		var way := Quaternion(Vector3.RIGHT, pitch) * Vector3(lerpf(-0.35, 0.75, smoothstep(0.02, 0.32, at)), 0.55, -0.75).normalized()
+		_knife.quaternion = Quaternion(Vector3.FORWARD, way)
 
 ## They go down. `way` is how the shot flew (in the world, flat), `world` the walls of the rules, if there are any.
 func fall(p: SlamPlayer, way: Vector3, how: int, head: bool, world: SlamWorld) -> void:
@@ -629,6 +657,9 @@ func fall(p: SlamPlayer, way: Vector3, how: int, head: bool, world: SlamWorld) -
 		clip = "right" if turn > 0.0 else "left"
 		turn -= signf(turn) * PI / 2.0
 	_fall_clip = clip
+	for o: Node3D in [_ball, _knife]:
+		if o != null:
+			o.visible = false
 	(_nodes["fall_"] as AnimationNodeAnimation).animation = "fall/" + clip
 	_fall_yaw = p.yaw
 	_fall_turn = (of if blast else turn) if clip != "run" else turn * 0.5
