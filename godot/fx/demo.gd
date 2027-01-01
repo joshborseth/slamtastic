@@ -33,7 +33,7 @@ func _ready() -> void:
 	elif what.contains("@"):
 		_many(what.split(","), a[1].get_basename())
 	else:
-		_show(what, float(a[6]) if a.size() > 6 else 0.0)
+		await _show(what, float(a[6]) if a.size() > 6 else 0.0)
 		_done = true
 
 var _done := false
@@ -49,15 +49,17 @@ func _show(effect: String, moment: float) -> void:
 	_t = 0.0
 	_build()
 	_begin()
-	for i in 20:
-		if is_instance_valid(_soldiers):
-			_soldiers.call("_process", FRAME)
+	# A soldier's bones are put in order once in every real frame, and his muzzle is where that left it.
+	if is_instance_valid(_soldiers):
+		for i in 6:
+			_soldiers.call("_process", 0.1)
+			await get_tree().process_frame
 	_run(moment)
 
 func _many(list: PackedStringArray, to: String) -> void:
 	for one in list:
 		var w := one.split("@")
-		_show(w[0], float(w[1]))
+		await _show(w[0], float(w[1]))
 		for i in 3:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -219,8 +221,6 @@ func _begin() -> void:
 		"foes":
 			_foe(1, Vector3(-3, 0, -4), PI - 0.3)
 			_foe(3, Vector3(2, 0, -5), PI + 0.2).main = SlamK.VERDICT
-			for i in 20:
-				_others(FRAME)
 			shoot(1, SlamK.RIPSAW, Vector3(0.9, 1.9, 4))
 			shoot(3, SlamK.VERDICT, Vector3(-1.2, 1.4, 4))
 		"through":

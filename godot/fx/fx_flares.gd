@@ -39,7 +39,8 @@ func _init(under: Node3D) -> void:
 		l.visible = false
 		l.shadow_enabled = false
 		l.light_bake_mode = Light3D.BAKE_DISABLED
-		l.light_specular = 0.35
+		# A blast is no lamp that a wet floor should mirror as one hard white dot.
+		l.light_specular = 0.1
 		l.omni_attenuation = 2.0
 		under.add_child(l)
 		nodes.append(l)

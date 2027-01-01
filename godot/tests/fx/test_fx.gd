@@ -139,6 +139,37 @@ func test_a_muzzle_that_is_given_is_used() -> void:
 	ok(Vector3(f[0], f[1], f[2]).distance_to(Vector3(-5.0, 1.31, -2.9)) < 0.001, "the tracer starts at the soldier's gun")
 	_end()
 
+## With the real hands and the real soldiers in the tree they are found without being told of.
+func test_finds_the_real_guns() -> void:
+	_begin()
+	var root := fx.get_parent()
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.position = view.seats[2].eye()
+	cam.make_current()
+	var hands: Hands = (load("res://actors/hands/hands.tscn") as PackedScene).instantiate()
+	cam.add_child(hands)
+	hands.attach(view)
+	var soldiers: Soldiers = (load("res://actors/soldiers.tscn") as PackedScene).instantiate()
+	root.add_child(soldiers)
+	soldiers.attach(view)
+	for i in 40:
+		hands._process(FRAME)
+		soldiers._process(FRAME)
+		fx.advance(FRAME)
+	ok(fx.hands == hands and fx.soldiers == soldiers, "both are found")
+	ok(hands.muzzle().distance_to(cam.position) < 2.0, "the hands hold a gun")
+	_say(SlamK.E_SHOT, 2, SlamK.RIPSAW, 1, WALL, Vector3.BACK)
+	_say(SlamK.E_SHOT, 1, SlamK.RIPSAW, 1, WALL, Vector3.BACK)
+	fx.advance(FRAME)
+	ok(fx.kit.near_glow.node.global_position.distance_to(hands.muzzle()) < 0.001, "our own flash burns at the gun in the hands")
+	var f := fx.kit.beams.f
+	var o := fx.kit.beams._words
+	ok(Vector3(f[o], f[o + 1], f[o + 2]).distance_to(soldiers.muzzle(1)) < 0.001, "theirs starts at the soldier's gun")
+	soldiers.free()
+	cam.free()
+	_end()
+
 func test_round_through_a_board() -> void:
 	_begin()
 	view.seats[1].x = 4.0
