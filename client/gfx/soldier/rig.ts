@@ -149,7 +149,7 @@ const LAG = 0.7
 type Style = { blade: number; lean: number; deep: number; gun: readonly [number, number, number]; ease: { gun: readonly [number, number, number]; at: readonly [number, number, number]; lean: number; hips: number; free?: boolean } }
 const STYLES: readonly Style[] = [
   { blade: 0, lean: 0, deep: 0, gun: [0, 0, 0], ease: { gun: [-0.5, 0.62, 0.12], at: [-0.03, -0.15, 0.03], lean: 0, hips: 0 } },
-  { blade: 0.1, lean: -0.07, deep: 0.022, gun: [-0.05, 0.02, 0.1], ease: { gun: [0.62, 0.95, -0.25], at: [-0.06, -0.19, 0.0], lean: 0.05, hips: 0.12 } },
+  { blade: 0.1, lean: -0.06, deep: 0.016, gun: [-0.05, 0.02, 0.1], ease: { gun: [0.62, 0.95, -0.25], at: [-0.06, -0.19, 0.0], lean: 0.05, hips: 0.12 } },
   { blade: -0.13, lean: 0.06, deep: -0.012, gun: [-0.11, 0.04, -0.03], ease: { gun: [-1.02, 0.5, 0.1], at: [-0.05, -0.2, 0.06], lean: 0.03, hips: -0.1 } },
   { blade: -0.05, lean: -0.02, deep: 0.01, gun: [-0.03, 0.05, 0.16], ease: { gun: [-1.15, 0.12, 0.15], at: [0.06, -0.24, 0.1], lean: 0.05, hips: 0.1, free: true } },
 ]
@@ -276,7 +276,7 @@ export class Rig {
     if (this.way < 0) want -= Math.sign(want) * Math.PI
     this.turned = toward(this.turned, want * (s.slide || !s.ground ? 0 : 1), dt, 12 * quick)
     g.yaw = this.yaw; g.low = this.low; g.calm = this.calm; const across = this.across = Math.abs(Math.sin(this.turned)); g.across = across; g.heading = this.turned * mix(0.62, mix(0.34, 0.46, clamp((speed - 3) / 2.5)), across); g.way = this.way
-    this.rests(dt, s, speed); g.base = this.base; g.style = this.style
+    this.rests(dt, s, speed); g.base = this.base; g.style = s.win > 0 ? 0 : this.style
     // A slide goes feet first wherever they look.
     const skid = clamp(round(Math.atan2(-go.x, go.y)), -1.2, 1.2); this.skid = this.down < 0.1 ? skid : toward(this.skid, s.slide ? skid : this.skid, dt, 8)
     const walks = s.ground && !s.slide
@@ -326,21 +326,21 @@ export class Rig {
     // Off the ground they stretch on the way up, fold at the top and reach for the floor.
     this.lean(air, -0.06 - 0.08 * (1 - Math.abs(up)), -0.16 - 0.24 * (1 - Math.abs(up)) + 0.05 * up, -0.26, 0, -0.055)
     this.lean(this.climb, -0.2, -0.36, -0.1, 0, -0.08); this.lean(this.carry, p.hips, p.chest, -0.12, p.x, p.z); this.lean(this.work, mix(-0.06, -0.22, c), mix(-0.2, -0.42, c), -0.08, 0, mix(-0.05, -0.075, c))
-    this.lean(c, mix(-0.09, -0.3, run), mix(-0.47, -0.8, run), mix(-0.24, -0.16, aim), 0, mix(-0.09, -0.125, run)); this.lean(down, 0.6, 0.2, -0.1, 0, 0.12)
+    this.lean(c, mix(-0.09, -0.3, run), mix(-0.4, -0.71, run), mix(-0.24, -0.16, aim), 0, mix(-0.068, -0.112, run)); this.lean(down, 0.5, 0.15, -0.1, 0.03, 0.07)
     // The whole body strikes: wound up to the left, then round to the right behind the blade. To throw, the left shoulder goes back first and then follows the arm.
     this.lean(this.strike.hold(0.06, 0.5, 0.95), mix(-0.1, -0.2, ramp(this.strike.at, 0, 0.3)), mix(-0.22, -0.46, ramp(this.strike.at, 0, 0.3)), mix(0.35, -0.95, ramp(this.strike.at, 0.04, 0.36)), 0, -0.08)
-    const tossed = ramp(this.toss.at, 0.02, 0.3) * (this.toss.k > 0.02 ? 1 : 0); this.lean(Math.max(this.cook, this.toss.hold(0.06, 0.45, 0.95)) * (1 - c * 0.6), mix(-0.02, -0.14, tossed), mix(-0.04, -0.4, tossed), mix(0.3, -0.85, tossed), 0, -0.06); this.lean(this.lob.hold(0.14, 0.4, 0.95) * (1 - c * 0.6), -0.14, -0.34, -0.7, 0, -0.075)
+    const tossed = ramp(this.toss.at, 0.02, 0.3) * (this.toss.k > 0.02 ? 1 : 0); this.lean(Math.max(this.cook, this.toss.hold(0.06, 0.45, 0.95)) * (1 - c * 0.6), mix(-0.09, -0.14, tossed), mix(-0.18, -0.4, tossed), mix(0.3, -0.85, tossed), 0, -0.06); this.lean(this.lob.hold(0.14, 0.4, 0.95) * (1 - c * 0.6), -0.14, -0.34, -0.7, 0, -0.075)
     // Dazed, they bend over and reel.
     const reel = this.stun * (1 - down); this.lean(reel, mix(-0.08, -0.22, c), mix(-0.32, -0.46, c), -0.3, 0, mix(-0.07, -0.1, c))
     // Whoever sprints is bent forward already: driving off once more, in a turn, would bend them out from under their own hit box.
     const side = -push.x * 0.21 - go.x * 0.015 * run + Math.sin(this.breath * 4.3) * 0.1 * reel, start = -push.y * 0.22 * (1 - c) * (push.y > 0 ? 1 - 0.85 * this.sprint * run : 1), twist = -clamp(this.yawRate * 0.04, -0.2, 0.2) * run * (1 - aim * 0.6)
     const w = this.weight.at * rests * (1 - 0.75 * c) * (1 - 0.45 * aim) * (1.9 + 0.2 * calm), drift = Math.sin(this.wander * 0.61) * 0.6 + Math.sin(this.wander * 1.43 + 1) * 0.4, shrug = bump(this.shrug.k) * rests * (1 - aim)
     // A reload goes through the whole trunk: down toward the gun, round to the pouch on the left hip, and behind the magazine as it goes in.
-    const r = this.reload, busy = r.hold(0.1, 0.78, 0.96) * (1 - 0.4 * c) * (1 - 0.5 * run) * (1 - calm), pouch = r.k * ramp(r.at, 0.24, 0.4) * (1 - ramp(r.at, 0.48, 0.64)) * (1 - 0.4 * c), pull = r.k * bump((r.at - 0.13) / 0.15), slam = r.k * bump((r.at - 0.67) / 0.14)
+    const r = this.reload, busy = r.hold(0.1, 0.78, 0.96) * (1 - 0.4 * c) * (1 - run) * (1 - calm), pouch = r.k * ramp(r.at, 0.24, 0.4) * (1 - ramp(r.at, 0.48, 0.64)) * (1 - 0.4 * c), pull = r.k * bump((r.at - 0.13) / 0.15), slam = r.k * bump((r.at - 0.67) / 0.14)
     // Hips turn part of the way toward where the legs go; the chest turns back and aims.
     q3.set(t.q[0], t.q[1], t.q[2], t.q[3]).normalize(); this.layer(run, aim, c)
     euler(p.hips + start * 0.5, this.turned * mix(0.55, 0.4, this.across) * run - 0.3 * still * (1 - down) + down * (this.skid - 0.12) + this.twisted + pouch * 0.08 + w * 0.07 + style.ease.hips * calm, side + w * 0.06 - down * 0.2, rot[0]).multiply(q2.identity().slerp(q3, run * 0.75 * (1 - c * 0.5)))
-    const chest = euler(p.chest + start + this.aimed * (s.pitch > 0 ? 0.12 : mix(0.18, 0.15, Math.max(c, down))) + breath * 0.02 * still + drift * 0.018 * rests - shrug * 0.03 - busy * 0.09 - pouch * 0.07 + pull * 0.05 - slam * 0.06, (p.blade + Math.max(0, this.turned) * 0.2 * run) * (1 - calm * 0.2) + twist + (drift * 0.045 - w * 0.03) * rests + pouch * 0.3 + busy * 0.1 - pull * 0.1 + slam * 0.07, side * 1.15 - aim * 0.02 - w * 0.035 + pouch * 0.12, rot[I.chest])
+    const chest = euler(p.chest + start + this.aimed * (s.pitch > 0 ? 0.12 : mix(-0.2, 0.15, Math.max(c, down))) + breath * 0.02 * still + drift * 0.018 * rests - shrug * 0.03 - busy * 0.05 - pouch * 0.03 + pull * 0.05 - slam * 0.06, (p.blade + Math.max(0, this.turned) * 0.2 * run) * (1 - calm * 0.2) + twist + (drift * 0.045 - w * 0.03) * rests + pouch * 0.3 + busy * 0.1 - pull * 0.1 + slam * 0.07, side * 1.15 - aim * 0.02 - w * 0.035 + pouch * 0.12, rot[I.chest])
     // The back turns most between the ribs and bends most at the waist, and the trunk curves over the leg that has the weight.
     rot[I.waist].copy(rot[0]).slerp(chest, 0.3).premultiply(euler(0, 0, w * 0.045, q1)); rot[I.ribs].copy(rot[0]).slerp(chest, 0.7).premultiply(euler(0, 0, w * 0.03, q1))
     rot[I.waist].premultiply(over.back[0]); rot[I.ribs].premultiply(over.back[1]); chest.premultiply(over.back[2])
@@ -354,11 +354,11 @@ export class Rig {
     duck.lerp(a1.set(0.01 * tuck, -0.012 - 0.022 * tuck, -0.012 - 0.018 * tuck).multiplyScalar((1 - calm) * (1 - down)), this.fresh ? 1 : 1 - Math.exp(-dt * 14)); const neck = vec().copy(duck).applyQuaternion(chest)
     // The head is where the rules look for it. Whatever the back does, the hips make up for it.
     const spine = a1.copy(neck); for (let i = 0; i < 6; i++) spine.add(a2.copy(BACKBONE[i]).applyQuaternion(rot[i]))
-    const free = 1 - calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872 - (0.036 + style.deep + 0.01 * aim) * free, t.hips[1] - 0.018 - 0.022 * this.across, run) - Math.abs(w) * 0.006, height = Math.max(mix(0.2, 0.155, down), mix(own, s.h - CROWN + HIGH - 0.09 * down - spine.y + bob * 0.5, low))
+    const free = 1 - calm, bob = (t.hips[1] - 0.86) * run, low = clamp((1.8 - s.h) / 0.15), own = mix(0.872 - (0.036 + style.deep + 0.01 * aim) * free, t.hips[1] - 0.018 - 0.022 * this.across, run) - Math.abs(w) * 0.006 - Math.min(0, this.aimed) * 0.085 * still, height = Math.max(mix(0.2, 0.155, down), mix(own, s.h - CROWN + HIGH - 0.09 * down - spine.y + bob * 0.5, low))
     const brace = Math.min(1, Math.hypot(push.x, push.y)) * 0.025 * (1 - c) * (1 - down) * (1 - air)
-    pos[0].set(mix(0.012 + w * 0.03, p.x - spine.x + w * 0.006, free), Math.min(height, 0.9) + breath * 0.0022 * still + this.dip.at * (1 - 0.4 * c) - brace - this.sink + this.rise + SOLE, mix(0.015, p.z + Math.min(0, this.aimed) * 0.045 * (1 - c) - spine.z, free))
-    // However far a stride or a turn swings them out, the hips stay within what a bullet meets.
-    const swung = Math.hypot(pos[0].x, pos[0].z); if (swung > 0.21) { const k = (0.21 + 0.05 * Math.tanh((swung - 0.21) / 0.05)) / swung; pos[0].x *= k; pos[0].z *= k }
+    pos[0].set(mix(0.012 + w * 0.03, p.x - spine.x + w * 0.006, free), Math.min(height, 0.9) + breath * 0.0022 * still + this.dip.at * (1 - 0.4 * c) - brace - this.sink + this.rise + SOLE, mix(0.015, p.z - spine.z, free))
+    // However far a stride or a turn swings them out, the hips stay within what a bullet meets. Low down they have to go further back, or the head would come out in front of where it is hit.
+    const most = mix(0.145, 0.21, run) + c + down, swung = Math.hypot(pos[0].x, pos[0].z); if (swung > most) { const k = (most + 0.05 * Math.tanh((swung - most) / 0.05)) / swung; pos[0].x *= k; pos[0].z *= k }
     this.going.hips.copy(pos[0])
     // What strikes the body and what the gun gives back come on top: a shot goes through the shoulder into chest and head.
     const kick = this.kick.at, bow = this.bow.at + kick * 1.3, tw = this.twist.at - kick * 1.7, tilt = this.tilt.at
@@ -393,7 +393,7 @@ export class Rig {
         // Low down the knees are bent far more than the captured ones, and what those do sideways would throw them out like a frog's: they come up against the chest.
         k.sub(e).normalize().lerp(a2.set(side * 0.12, 1.5, -1), low * 0.93).applyAxisAngle(Y, g.heading); knee.lerp(k, w).normalize()
       }
-      if (down > 0.01) knee.lerp((right ? a2.set(0.75, 0.5, -0.6) : a2.set(-0.1, 1, -0.3)).applyAxisAngle(Y, this.skid), down).normalize()
+      if (down > 0.01) knee.lerp((right ? a2.set(0.75, 0.5, -0.6) : a2.set(0.1, 1, -0.3)).applyAxisAngle(Y, this.skid), down).normalize()
       if (!walks) {
         // In the air one leg leads and one trails, the more the faster it goes up.
         const rise = clamp(s.up / 6, -1, 1), tuck = (1 - Math.abs(rise)) * 0.07, a = right ? vec(0.12, 0.29 + tuck + rise * 0.13, -0.13 - rise * 0.06) : vec(-0.11, 0.2 + tuck + rise * 0.08, 0.25 + rise * 0.1), q = euler(right ? -0.3 - rise * 0.1 : -0.65 - rise * 0.35, side * -0.12, 0)
@@ -401,7 +401,7 @@ export class Rig {
         if (this.climb > 0.01) { a.lerp(right ? a2.set(0.12, 0.07, 0.1) : a2.set(-0.13, clamp(this.edge - 0.42, 0.12, 0.62), -0.2), this.climb); q.slerp(euler(right ? -0.7 : -0.15, 0, 0, q1), this.climb) }
         a.x += hips.x; a.z += hips.z * 0.8
         // Sliding, on the right hip: the left leg goes ahead, nearly straight and with the heel down, the other is folded under it.
-        if (down > 0.01) { a.lerp((right ? a2.set(-0.1, 0.15, -0.34) : a2.set(-0.1, 0.13, -0.68)).applyAxisAngle(Y, this.skid).add(a1.set(hips.x, 0, hips.z)), down); q.slerp((right ? euler(0, 0.1, -0.95, q1) : euler(0.9, -0.05, 0.08, q1)).premultiply(q2.setFromAxisAngle(Y, this.skid)), down) }
+        if (down > 0.01) { a.lerp((right ? a2.set(-0.1, 0.15, -0.34) : a2.set(-0.03, 0.13, -0.6)).applyAxisAngle(Y, this.skid).add(a1.set(hips.x, 0, hips.z)), down); q.slerp((right ? euler(0, 0.1, -0.95, q1) : euler(0.9, -0.05, 0.08, q1)).premultiply(q2.setFromAxisAngle(Y, this.skid)), down) }
         feet.hang(f, dt, g, a, q, s.slide ? 26 : 11)
       }
       this.limb(`leg${d}`, `shin${d}`, `foot${d}`, feet.ankle(f, hip, vec()), knee, LEN.leg, LEN.shin, BACK.leg, s.ground ? KNEE : -9)
