@@ -19,6 +19,7 @@ const MANTLE := 0.4
 ## Blue for team 0, red for team 1: the hair of light on the knuckles, and the light a blade leaves.
 const SIDES: Array[Vector3] = [Vector3(0.16, 0.9, 2.6), Vector3(3.0, 0.35, 0.2)]
 const TRAILS: Array = [[Vector3(0.03, 0.62, 1.5), Vector3(1.5, 4.2, 5.6)], [Vector3(1.7, 0.32, 0.03), Vector3(6.0, 2.6, 0.9)]]
+static var _badged: ArrayMesh
 ## The crest of the side on the sleeves (tools/godot/badges.ts).
 const BADGES: Array[Texture2D] = [preload("res://actors/hands/badge_vanguard.svg"), preload("res://actors/hands/badge_redline.svg")]
 ## The marks on the iron sights.
@@ -297,6 +298,21 @@ static func _sheets(file: String) -> Dictionary:
 	var at := "res://actors/hands/%s_%s.webp"
 	return {"base": load(at % [file, "base"]), "nor": load(at % [file, "nor"]), "arm": load(at % [file, "arm"]), "fine": load("res://actors/hands/fine.webp")}
 
+## Writes into each corner of the arms where it lies on the badge: across it, toward the hand, and out of the arm, in metres. The shader only ever sees the arms bent.
+static func _with_badge(from: Mesh, to_badge: Transform3D) -> ArrayMesh:
+	if _badged == null:
+		_badged = ArrayMesh.new()
+		for i in from.get_surface_count():
+			var a := from.surface_get_arrays(i)
+			var at: PackedFloat32Array = []
+			for v: Vector3 in a[Mesh.ARRAY_VERTEX]:
+				var b := to_badge * Vector3(absf(v.x), v.y, v.z)
+				at.append_array([-b.x if v.x < 0.0 else b.x, b.y, b.z])
+			a[Mesh.ARRAY_CUSTOM0] = at
+			var wide := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() == at.size() / 3 * 8 else 0
+			_badged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | wide)
+	return _badged
+
 func _dress() -> void:
 	var iron := _own("plain", {"color": Color("24282c"), "metal": 0.55, "rough": 0.52})
 	var mark := MARK.srgb_to_linear() * 1.2
@@ -317,7 +333,8 @@ func _dress() -> void:
 			(g.parts[part] as MeshInstance3D).material_override = m
 	var at := "res://actors/hands/"
 	_cloth = _own("arms", {"folds": load(at + "arms_map.webp"), "nor": load(at + "arms_nor.webp"), "weave": load(at + "weave_nor.png"), "pattern": load(at + "cloth_camo.webp")})
-	_cloth.set_shader_parameter("badge_from", rig.arms.badge().affine_inverse())
+	for m: MeshInstance3D in rig.arms.skeleton.find_children("*", "MeshInstance3D", true, false):
+		m.mesh = _with_badge(m.mesh, rig.arms.badge().affine_inverse())
 	_put(rig.arms.skeleton, _cloth)
 	_put(rig.blade.root, _own("gun", _sheets("knife")))
 	_trail = _own("trail", {})
