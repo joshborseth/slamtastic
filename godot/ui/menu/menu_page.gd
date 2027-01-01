@@ -44,6 +44,8 @@ func cover(on: bool, whole: bool) -> void:
 	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if on else FOCUS_BEHAVIOR_INHERITED
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if on else MOUSE_BEHAVIOR_INHERITED
 	visible = not (on and whole)
+	if _hints != null:
+		_hints.visible = not on
 
 # ---- What most pages have ----
 
@@ -148,5 +150,6 @@ func _caps(what: String) -> PackedStringArray:
 		"tabs": return ["Q", "E"] if not app.pad else (["L1", "R1"] if ps else ["LB", "RB"])
 		"reset": return ["R"] if not app.pad else ["□" if ps else "X"]
 		"clear": return ["DEL"] if not app.pad else ["△" if ps else "Y"]
+		"read": return ["PGDN"] if not app.pad else ["R" if ps else "RS"]
 		"start": return ["F5"] if not app.pad else (["OPTIONS"] if ps else ["MENU"])
 	return [what]

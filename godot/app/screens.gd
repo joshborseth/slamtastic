@@ -12,6 +12,7 @@ static func open(host: Node, name: String) -> void:
 	host.add_child(net)
 	Settings.path = "user://made_up.cfg"
 	Settings._kept = { "name": "Halloran", "net/recent": ["192.168.1.20", "play.example.com:5290", "10.0.0.7"] if name != "home-first" else [] }
+	App.addresses = ["192.168.1.20"]
 	App.start(host, net, "home")
 	if name in ["bind", "settings-keys"]:
 		_keys()

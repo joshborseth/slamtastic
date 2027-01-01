@@ -31,6 +31,8 @@ var result: Dictionary = {}
 var progress: float = 0.0
 ## Practice: nobody else can join.
 var alone: bool = false
+## What the lobby tells the friends of a host to join with. Empty: whatever this computer is called on its networks.
+var addresses: PackedStringArray = []
 ## The chat of this lobby: [name, text].
 var said: Array = []
 ## A loading screen that only flashes is worse than none.
@@ -89,6 +91,7 @@ func start(host: Node, line: Node = null, page: String = "home") -> void:
 	set_process_input(true)
 	set_process_unhandled_input(true)
 	at = "home"
+	_define()
 	if page != "":
 		go(page)
 		MenuKit.music("menu")
@@ -383,7 +386,16 @@ func _said(name: String, text: String) -> void:
 		said.pop_front()
 	refresh()
 
+## Whoever reads the keys (input/pilot.gd) puts them into Godot's InputMap, where the screen for setting them finds them.
+func _define() -> void:
+	if ResourceLoader.exists("res://input/pilot.gd"):
+		load("res://input/pilot.gd").define_actions()
+
 func _setting(key: String) -> void:
+	if key in ["pad/layout", "pad/flip"]:
+		MenuBinds.another_layout(_define)
+	elif key.begins_with("pad/") or key == "input/binds":
+		_define()
 	if key == "name" and at in ["lobby", "match", "results"]:
 		net.set_name(_name())
 	refresh()

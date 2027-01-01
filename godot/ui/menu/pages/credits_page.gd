@@ -8,7 +8,7 @@ var _pages: Array = []
 var _on: int = -1
 
 func hints() -> Array:
-	return [["accept", "Open"], ["tabs", "Tab"], ["cancel", "Back"]]
+	return [["tabs", "Tab"], ["read", "Read on"], ["cancel", "Back"]]
 
 func build() -> void:
 	picture("foundry.webp", 0.3)
@@ -65,6 +65,9 @@ func key(e: InputEvent) -> bool:
 	var by := 0
 	if e is InputEventKey:
 		by = -1 if e.keycode == KEY_Q else (1 if e.keycode == KEY_E else 0)
+		if e.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+			_text.get_v_scroll_bar().value += _text.size.y * (0.85 if e.keycode == KEY_PAGEDOWN else -0.85)
+			return true
 		if _text.has_focus() and e.keycode in [KEY_UP, KEY_DOWN]:
 			_text.get_v_scroll_bar().value += 60.0 if e.keycode == KEY_DOWN else -60.0
 			return true

@@ -51,7 +51,7 @@ func build() -> void:
 func _address() -> Control:
 	var r := MenuKit.row(14)
 	r.add_child(MenuKit.caps("Friends join with"))
-	var all := own_addresses()
+	var all: PackedStringArray = app.addresses if not app.addresses.is_empty() else own_addresses()
 	var mine: String = all[0]
 	r.add_child(MenuKit.words(" or ".join(all), "Name"))
 	var b := MenuKit.button("Copy", func() -> void: pass)

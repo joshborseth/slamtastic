@@ -12,6 +12,8 @@ func _init() -> void:
 	over = true
 
 func hints() -> Array:
+	if not app.pad:
+		return [["accept", "Select"], ["cancel", "Cancel"]]
 	return [["accept", "Select"], ["reset", "Delete"], ["clear", "Space"], ["start", "Done"], ["cancel", "Cancel"]]
 
 func build() -> void:
@@ -90,5 +92,12 @@ func key(e: InputEvent) -> bool:
 			JOY_BUTTON_Y: _add(" ")
 			JOY_BUTTON_START: _done()
 			_: return false
+		return true
+	# Whoever has a keyboard after all may use it.
+	if e is InputEventKey and e.keycode == KEY_BACKSPACE:
+		_less()
+		return true
+	if e is InputEventKey and e.unicode > 32 and not e.ctrl_pressed:
+		_add(char(e.unicode))
 		return true
 	return false

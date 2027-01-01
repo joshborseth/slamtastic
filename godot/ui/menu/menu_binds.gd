@@ -67,6 +67,22 @@ static func put(action: String, slot: int, e: InputEvent) -> void:
 	changed[action] = _packed(mine)
 	MenuKit._node("Settings").call("put", "input/binds", changed)
 
+## Another layout of the controller moves its buttons also for the actions whose keys the player has changed, and keeps those keys.
+static func another_layout(define: Callable) -> void:
+	var s := MenuKit._node("Settings")
+	var changed: Dictionary = s.call("value", "input/binds")
+	if changed.is_empty():
+		define.call()
+		return
+	s.call("put", "input/binds", {})
+	define.call()
+	var now: Dictionary = {}
+	for action: String in changed:
+		now[action] = changed[action].filter(func(e: Variant) -> bool: return not MenuPads.of_pad(e))
+		if InputMap.has_action(action):
+			now[action].append_array(InputMap.action_get_events(action).filter(MenuPads.of_pad))
+	s.call("put", "input/binds", now)
+
 static func reset() -> void:
 	MenuKit._node("Settings").call("put", "input/binds", {})
 
