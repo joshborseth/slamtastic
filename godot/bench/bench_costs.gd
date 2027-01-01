@@ -4,6 +4,7 @@ extends RefCounted
 ## that gets warm gets slower.
 
 const PLACES: PackedStringArray = ["east_spawn", "furnace"]
+## How long each is looked at, in seconds. Less if the whole benchmark is shorter than usual.
 const LONG: float = 1.5
 
 var _bench: Bench
@@ -15,43 +16,61 @@ func _init(bench: Bench, eye: Camera3D, game: ClientGame) -> void:
 	_eye = eye
 	_game = game
 
+## What belongs to the map and the whole picture, from two places without anybody in it.
 func run() -> void:
-	var vp := _bench.get_viewport()
+	var all := _picture()
 	var map: Node3D = _game.map_scene
-	var air: Environment = (map.get_node("Air") as WorldEnvironment).environment
-	var sun: DirectionalLight3D = map.get_node("Sun")
-	var was := { "msaa": vp.msaa_3d, "aa": vp.screen_space_aa, "scale": vp.scaling_3d_scale, "aniso": vp.anisotropic_filtering_level }
-	# What, how it goes away, how it comes back.
-	var all: Array = [
-		["shadows", func() -> void: sun.shadow_enabled = false, func() -> void: sun.shadow_enabled = true],
-		["smooth edges (MSAA)", func() -> void: vp.msaa_3d = Viewport.MSAA_DISABLED, func() -> void: vp.msaa_3d = was.msaa],
-		["smooth edges (screen)", func() -> void: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED, func() -> void: vp.screen_space_aa = was.aa],
-		["dark corners (SSAO)", _env(air, "ssao_enabled", false), _env(air, "ssao_enabled", air.ssao_enabled)],
-		["glow", _env(air, "glow_enabled", false), _env(air, "glow_enabled", air.glow_enabled)],
-		["film", _env(air, "adjustment_enabled", false), _env(air, "adjustment_enabled", air.adjustment_enabled)],
-		["fog", _env(air, "fog_enabled", false), _env(air, "fog_enabled", air.fog_enabled)],
-		["slanted surfaces (anisotropy)", func() -> void: vp.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED, func() -> void: vp.anisotropic_filtering_level = was.aniso],
-		["half of the pixels (71% scale)", func() -> void: vp.scaling_3d_scale = 0.7071, func() -> void: vp.scaling_3d_scale = was.scale],
-	]
 	for part: String in ["Props", "Brushes", "Hall", "PlaceLight"]:
 		var n := map.get_node_or_null(part) as Node3D
 		if n != null:
 			all.append([{ "Props": "props", "Brushes": "walls and floors", "Hall": "the mirror of the hall", "PlaceLight": "light for what moves" }[part], n.hide, n.show])
 	for place in PLACES:
-		var still := func(_t: float, _dt: float) -> void: _bench.look(place)
-		await _bench.section(place, LONG, still, false)
-		var full := await _bench.section(place, LONG, still, false)
-		for what: Array in all:
-			what[1].call()
-			# What it changes may have to be made ready first.
-			await _bench.section(place, LONG / 3.0, still, false)
-			var less := await _bench.section(place, LONG, still, false)
-			what[2].call()
-			await _bench.section(place, LONG / 3.0, still, false)
-			var again := await _bench.section(place, LONG, still, false)
-			_bench.report.costs.append({ "view": place, "what": what[0], "gpu": snappedf((_gpu(full) + _gpu(again)) / 2.0 - _gpu(less), 0.01), "frame": snappedf((_frame(full) + _frame(again)) / 2.0 - _frame(less), 0.01),
-				"draws": roundi(again.mean(again.sum[0]) - less.mean(less.sum[0])), "shadow_draws": roundi(again.mean(again.sum[3]) - less.mean(less.sum[3])) })
-			full = again
+		await _each(place, all, func(_t: float, _dt: float) -> void: _bench.look(place))
+
+## The same out of a player's eyes, in the moment in which the fight broke off: what soldiers, hands, effects and the HUD cost.
+func run_fight() -> void:
+	var all: Array = []
+	for part: Array in [["soldiers", _game.soldiers], ["hands and gun", _game.hands], ["effects", _game.fx], ["HUD", _game.hud], ["the map", _game.map_scene]]:
+		if part[1] != null:
+			all.append([part[0], part[1].hide, part[1].show])
+	all.append_array(_picture())
+	await _each("fight", all, func(_t: float, _dt: float) -> void: pass)
+
+## What can be switched off in every picture: what it is, how it goes away, how it comes back.
+func _picture() -> Array:
+	var vp := _bench.get_viewport()
+	var map: Node3D = _game.map_scene
+	var air: Environment = (map.get_node("Air") as WorldEnvironment).environment
+	var sun: DirectionalLight3D = map.get_node("Sun")
+	var was := { "msaa": vp.msaa_3d, "aa": vp.screen_space_aa, "scale": vp.scaling_3d_scale, "aniso": vp.anisotropic_filtering_level }
+	var all: Array = [["shadows", func() -> void: sun.shadow_enabled = false, func() -> void: sun.shadow_enabled = true]]
+	if vp.msaa_3d != Viewport.MSAA_DISABLED:
+		all.append(["smooth edges (MSAA)", func() -> void: vp.msaa_3d = Viewport.MSAA_DISABLED, func() -> void: vp.msaa_3d = was.msaa])
+	if vp.screen_space_aa != Viewport.SCREEN_SPACE_AA_DISABLED:
+		all.append(["smooth edges (on the screen)", func() -> void: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED, func() -> void: vp.screen_space_aa = was.aa])
+	for e: Array in [["dark corners (SSAO)", "ssao_enabled"], ["glow", "glow_enabled"], ["film", "adjustment_enabled"], ["fog", "fog_enabled"]]:
+		if air.get(e[1]):
+			all.append([e[0], _env(air, e[1], false), _env(air, e[1], true)])
+	all.append(["sky", _env(air, "background_mode", Environment.BG_COLOR), _env(air, "background_mode", Environment.BG_SKY)])
+	all.append(["slanted surfaces (anisotropy)", func() -> void: vp.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED, func() -> void: vp.anisotropic_filtering_level = was.aniso])
+	all.append(["half of the pixels (71% scale)", func() -> void: vp.scaling_3d_scale = 0.7071, func() -> void: vp.scaling_3d_scale = was.scale])
+	return all
+
+func _each(place: String, all: Array, still: Callable) -> void:
+	var long := LONG * clampf(_bench.seconds / 60.0, 0.05, 1.0)
+	await _bench.section(place, long, still, false)
+	var full := await _bench.section(place, long, still, false)
+	for what: Array in all:
+		what[1].call()
+		# What it changes may have to be made ready first.
+		await _bench.section(place, long / 3.0, still, false)
+		var less := await _bench.section(place, long, still, false)
+		what[2].call()
+		await _bench.section(place, long / 3.0, still, false)
+		var again := await _bench.section(place, long, still, false)
+		_bench.report.costs.append({ "view": place, "what": what[0], "gpu": snappedf((_gpu(full) + _gpu(again)) / 2.0 - _gpu(less), 0.01), "frame": snappedf((_frame(full) + _frame(again)) / 2.0 - _frame(less), 0.01),
+			"draws": roundi(again.mean(again.sum[0]) - less.mean(less.sum[0])), "shadow_draws": roundi(again.mean(again.sum[3]) - less.mean(less.sum[3])) })
+		full = again
 
 static func _env(air: Environment, what: String, to: Variant) -> Callable:
 	return func() -> void: air.set(what, to)

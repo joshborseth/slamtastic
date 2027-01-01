@@ -4,6 +4,7 @@ extends Node
 ##
 ##   godot --path godot -- --bench [--bench-quality 0..3] [--bench-size 1920x1080] [--bench-seconds 60] [--bench-costs] [--bench-into folder]
 ##   Slamtastic.exe -- --bench --bench-quality 1                 the exported game, the same
+##   ... --bench-only fight,bomb                                only these parts: views, walk, fight, bomb
 ##   ... --bench-no-window                                      draws everything but never hands a picture to the screen: for a machine without one, where that alone can take longer
 ##                                                               than the game (Xvfb gets every picture over the processor)
 ##   godot --gpu-profile --path godot -- --bench                 also says how long each pass takes on the card (the switch goes before the --)
@@ -13,6 +14,7 @@ extends Node
 ## says where on standard output, and leaves with 0. The player's own settings are neither read nor changed: everything stands as it is at first, but for the quality.
 ##
 ## `--bench-costs` afterwards takes one thing after the other away from a still picture of two places and says how many ms a frame that saves: what to cut, and what not to bother with.
+## It takes about three minutes more.
 ##
 ## How to read the report: see `BenchReport`. What a frame is made of on the processor: the scripts (by part), what Godot does between them and the drawing (the HUD is drawn
 ## there), and the drawing. On the card: one number, and the passes with --gpu-profile.
@@ -58,7 +60,6 @@ var _pre: int = 0
 var _post: int = 0
 var _began: int = 0
 var _vp: RID
-var _gpu_passes: bool = false
 var _blind: bool = false
 
 static func wanted() -> bool:
@@ -103,7 +104,6 @@ func _run() -> void:
 	RenderingServer.frame_pre_draw.connect(func() -> void: _pre = Time.get_ticks_usec())
 	RenderingServer.frame_post_draw.connect(func() -> void: _post = Time.get_ticks_usec())
 	await get_tree().process_frame
-	_gpu_passes = RenderingServer.get_rendering_device() != null and OS.get_cmdline_args().has("--gpu-profile")
 	report.about(quality, size, get_viewport().get_visible_rect().size, seconds)
 	print("bench: %s, quality %d, %s" % [report.card, quality, size])
 
@@ -131,14 +131,23 @@ func _run() -> void:
 	_eye.near = 0.06
 	_eye.far = 900.0
 	add_child(_eye)
-	await _map_only()
+	var only := String(_args.get("only", "views,walk,fight,bomb")).split(",", false)
+	_show(false)
+	if only.has("views"):
+		await _views()
+	if only.has("walk"):
+		await _walk()
 	if _args.has("costs"):
 		await BenchCosts.new(self, _eye, _game).run()
-	await _fight("fight", fight, seconds * FIGHT_PART)
-	RenderingServer.render_loop_enabled = true
-	await _play(bomb)
-	RenderingServer.render_loop_enabled = not _blind
-	await _fight("bomb", bomb, seconds * BOMB_PART)
+	if only.has("fight"):
+		await _fight("fight", fight, seconds * FIGHT_PART)
+		if _args.has("costs"):
+			await BenchCosts.new(self, _eye, _game).run_fight()
+	if only.has("bomb"):
+		RenderingServer.render_loop_enabled = true
+		await _play(bomb)
+		RenderingServer.render_loop_enabled = not _blind
+		await _fight("bomb", bomb, seconds * BOMB_PART)
 	_end()
 
 func _since() -> float:
@@ -205,11 +214,12 @@ func look(name: String, turn: float = 0.0) -> void:
 	_eye.rotate_y(turn)
 	_eye.fov = p[2]
 
-func _map_only() -> void:
-	_show(false)
+func _views() -> void:
 	var each := seconds * VIEWS_PART / VIEWS.size()
 	for name in VIEWS:
 		await section(name, each, func(t: float, _dt: float) -> void: look(name, sin(t / each * TAU) * SWING))
+
+func _walk() -> void:
 	_eye.fov = Eyes.upright(100.0)
 	var way := Curve3D.new()
 	for i in WALK.size():
@@ -304,12 +314,13 @@ func _note(now: int, pipes: PackedInt32Array, at: float) -> void:
 		s.sum[k] += n
 		s.most[k] = maxi(s.most[k], n)
 	s.video = maxf(s.video, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
-	if _gpu_passes:
-		_passes(s)
+	_passes(s)
 
 ## With --gpu-profile Godot writes down the time on the card at each pass.
 func _passes(s: BenchReport.Section) -> void:
 	var rd := RenderingServer.get_rendering_device()
+	if rd == null:
+		return
 	for i in rd.get_captured_timestamps_count() - 1:
 		var name := rd.get_captured_timestamp_name(i)
 		var took := (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1000000.0
