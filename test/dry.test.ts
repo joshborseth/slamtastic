@@ -61,7 +61,7 @@ const traces = (g: Page & Record<string, any>) => ({ own: [...g.rules.own.u].joi
 /** Moments of whole short matches, each with a second of what somebody who is alive in it has heard: one match, and more of them until all that `must` be there has been. */
 function moments(mode: number, id: string, must: readonly string[]) {
   const found = new Map<string, { raws: ArrayBuffer[]; me: number }>(), tapes = Array.from({ length: 8 }, () => [] as ArrayBuffer[]), goal = mode === L.M_ZONE ? 40 : 2
-  for (let seed = 3; seed < 40 && (!found.size || must.some(m => !found.has(m))); seed += 4) { for (const t of tapes) t.length = 0; match(wasm, ground(id), mode, seed, { limit: goal, minutes: 1.5, each: (sim, _, n) => {
+  for (let seed = 3; seed < 100 && (!found.size || must.some(m => !found.has(m))); seed += 5) { for (const t of tapes) t.length = 0; match(wasm, ground(id), mode, seed, { limit: goal, minutes: 1.5, each: (sim, _, n) => {
     for (const [seat, d] of sim.news()) { const t = tapes[seat]; t.push(d.slice().buffer as ArrayBuffer); if (t.length > 62) t.shift() }
     if (n % 5 && sim.get('phase') !== 3) return
     const raw = tapes[0].at(-1); if (!raw) return
