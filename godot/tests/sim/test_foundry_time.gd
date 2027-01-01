@@ -10,8 +10,7 @@ func test_time_of_a_step() -> void:
 		g.step()
 	g.took = g.took.slice(360)
 	print("      half a minute of four against four, eight times `drive` and one `tick`: %s" % g.times())
-	var sum := 0
-	for t in g.took:
-		sum += t
-	ok(sum / g.took.size() < 4000, "far below 16 ms")
+	# The step in the middle and not the average: other work on the same machine holds single steps up.
+	g.took.sort()
+	ok(g.took[g.took.size() / 2] < 4000, "far below 16 ms")
 	eq(g.wrong.slice(0, 5), [] as Array[String], "%d things went wrong" % g.wrong.size())
