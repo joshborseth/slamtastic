@@ -6,6 +6,7 @@
  *  Needs `godot` and, for the normal maps (AVIF, which Godot cannot read), `uv` with Pillow. */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { CLIP } from '../../shared/layout.ts'
 import { skyTurn, type GameMap } from '../../shared/map.ts'
 import { MAPS } from '../../shared/maps/index.ts'
 import { about, buildMap, linear, MATERIALS, probeGrid } from '../../shared/mesh.ts'
@@ -28,7 +29,7 @@ for (const n of new Set(map.props.map(p => p.name))) {
 // ---- Light. Eyes get used to the dark, and the browser brightens a picture of a dark room while one stands in it. Here the exposure never changes, which is fairer in a match,
 // so what little light there is in dark places is raised once and for all, in the light itself: shade keeps its drawing and a fight through a door is seen from both sides.
 /** `KNEE` is the light (as a white wall would show it) below which it is raised, `RAISE` how much of the way in stops. */
-const KNEE = 0.5, RAISE = 0.42
+const KNEE = 0.9, RAISE = 0.46
 const raised = (r: number, g: number, b: number) => { const l = Math.max(r * 0.25 + g * 0.65 + b * 0.1, 1e-4) / Math.PI; return l < KNEE ? Math.min(6, (KNEE / l) ** RAISE) : 1 }
 
 const grid = probeGrid(map), got = unpackLight(Bun.gunzipSync(readFileSync(`${ROOT}public/maps/${id}.light`)))
@@ -82,22 +83,27 @@ for (const [name, g] of mesh.groups) {
 const WHITE = 16, SIDE = 64
 const whole = (v: number) => { const e = (v >> 10) & 31, m = v & 1023; return e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24 }
 const sun = map.sunColor, mean = sun[0] * 0.25 + sun[1] * 0.65 + sun[2] * 0.1, used = sun[0] > sun[2] ? 0.42 : 0.12, own = map.grade?.gain ?? [1, 1, 1]
-const box = filmBox({ ...map.grade, gain: sun.map((v, i) => (mean / v) ** used * own[i]) as [number, number, number] }), film = new Uint8Array(SIDE ** 3 * 4)
-const axis = Array.from({ length: SIDE }, (_, i) => {
-  const s = (i + 0.5) / SIDE, t = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4, q = 1 - t, W2 = WHITE * WHITE, x = (-q + Math.sqrt(q * q + (4 * t) / W2)) * W2 / 2
-  const p = Math.max(0, Math.min(1, (Math.log2(x + 2 ** LOW) - LOW) / (HIGH - LOW))) * (N - 1), lo = Math.min(N - 2, Math.floor(p)); return [lo, p - lo] as const
-})
+const box = filmBox({ ...map.grade, gain: sun.map((v, i) => (mean / v) ** used * own[i]) as [number, number, number] }), film = new Uint8Array(SIDE ** 3 * 4), sums = [0, 0, 0]
+/** Eyes see into the glare too: the browser holds bright places back by their surroundings. Here each colour is held back by its own light, from HOLD[1] stops over middle grey up, which costs nothing. */
+const HOLD = [0.22, 0.45]
+const axis = Array.from({ length: SIDE }, (_, i) => { const s = (i + 0.5) / SIDE, t = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4, q = 1 - t, W2 = WHITE * WHITE; return (-q + Math.sqrt(q * q + (4 * t) / W2)) * W2 / 2 })
 for (let z = 0, o = 0; z < SIDE; z++) for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++, o += 4) {
-  for (let c = 0; c < 3; c++) {
-    let s = 0
-    for (let k = 0; k < 8; k++) { const i = [x, y, z].map((v, a) => axis[v][0] + ((k >> a) & 1)), f = [x, y, z].reduce((m, v, a) => m * ((k >> a) & 1 ? axis[v][1] : 1 - axis[v][1]), 1); if (f) s += f * whole(box[((i[2] * N + i[1]) * N + i[0]) * 4 + c]) }
-    film[o + c] = Math.round(Math.max(0, Math.min(1, s)) * 255)
+  const c = [axis[x], axis[y], axis[z]], over = Math.log2((c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1) / 0.18 + 0.002) - HOLD[1], held = over > 0 ? 2 ** (-HOLD[0] * over) : 1
+  const p = c.map(v => Math.max(0, Math.min(1, (Math.log2(v * held + 2 ** LOW) - LOW) / (HIGH - LOW))) * (N - 1)), lo = p.map(v => Math.min(N - 2, Math.floor(v)))
+  for (let k = 0; k < 8; k++) {
+    let f = 1, at = 0; for (let a = 2; a >= 0; a--) { const up = (k >> a) & 1, t = p[a] - lo[a]; f *= up ? t : 1 - t; at = at * N + lo[a] + up }
+    if (f) for (let a = 0; a < 3; a++) sums[a] += f * whole(box[at * 4 + a])
   }
+  for (let a = 0; a < 3; a++) { film[o + a] = Math.round(Math.max(0, Math.min(1, sums[a])) * 255); sums[a] = 0 }
   film[o + 3] = 255
 }
 
+const was = existsSync(`${RAW}film.bin`) ? readFileSync(`${RAW}film.bin`) : Buffer.alloc(0), again = fresh || !was.equals(film) || !existsSync(`${GODOT}.godot/imported`)
 writeFileSync(`${RAW}mesh.bin`, Buffer.concat(parts)); writeFileSync(`${RAW}light.bin`, light); writeFileSync(`${RAW}lean.bin`, lean); writeFileSync(`${RAW}probes.bin`, probes); writeFileSync(`${RAW}film.bin`, film)
-writeFileSync(`${RAW}look.json`, JSON.stringify({ id, out: OUT, groups, light: [w, h], grid, film: SIDE, haze: linear(map.haze) }))
+// What one cannot look through, a little smaller than it is, so that Godot need not draw what stands behind it. Only what hides a good deal.
+const hides = map.solids.filter(s => !s.hidden && s.kind === 0 && !(s.flags & CLIP) && !/glass|lamp|glow/.test(s.mat) && s.b[1] > 0.5).map(s => [...s.a.map(v => v + 0.02), ...s.b.map(v => v - 0.02)])
+  .filter(b => { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((p, q) => q - p); return d[2] > 0.1 && d[1] >= 1.1 && d[0] * d[1] >= 3 && Math.max(Math.abs(b[0]), Math.abs(b[3])) < 60 })
+writeFileSync(`${RAW}look.json`, JSON.stringify({ id, hides, out: OUT, groups, light: [w, h], grid, film: SIDE, haze: linear(map.haze) }))
 
 // ---- Pictures.
 const PLAIN = new Set(['glass', 'glow', 'lamp', 'metal', 'molten']), file = (n: string) => (MATERIALS[n] ? n : 'concrete')
@@ -119,8 +125,9 @@ roughness/mode=0
 process/fix_alpha_border=false
 detect_3d/compress_to=0
 `
+let added = false
 /** A picture and how Godot is to take it in. What Godot has already written beside it stays. */
-const keep = (to: string, kind: Parameters<typeof settings>[0], make: () => void) => { if (fresh || !existsSync(to)) make(); if (!existsSync(`${to}.import`)) writeFileSync(`${to}.import`, settings(kind)) }
+const keep = (to: string, kind: Parameters<typeof settings>[0], make: () => void) => { if (fresh || !existsSync(to)) make(); if (!existsSync(`${to}.import`)) { writeFileSync(`${to}.import`, settings(kind)); added = true } }
 for (const n of need) {
   keep(`${PICS}${n}_diff.webp`, 'colour', () => copyFileSync(`${ROOT}public/tex/${n}_diff.webp`, `${PICS}${n}_diff.webp`))
   keep(`${PICS}${n}_arm.webp`, 'data', () => copyFileSync(`${ROOT}public/tex/${n}_arm.webp`, `${PICS}${n}_arm.webp`))
@@ -168,6 +175,6 @@ for (const n of names) {
 const run = (...a: string[]) => { const r = Bun.spawnSync(['timeout', '900', process.env.GODOT ?? 'godot', '--headless', '--path', GODOT, ...a]), said = r.stdout.toString() + r.stderr.toString(); if (r.exitCode || /SCRIPT ERROR|Parse Error/.test(said)) { console.error(said.slice(-4000)); process.exit(1) } return said }
 // First the light and the film, which the materials point at, then a look at all the files, then the brushes, which wear the materials.
 console.log(run('-s', `${ROOT}tools/godot/look_build.gd`, '--', RAW, 'light').split('\n').filter(l => l.startsWith('look:')).join('\n'))
-run('--import')
+if (again || added) run('--import')
 console.log(run('-s', `${ROOT}tools/godot/look_build.gd`, '--', RAW, 'mesh').split('\n').filter(l => l.startsWith('look:')).join('\n'))
 console.log(`look: ${names.size} surfaces (${[...names].join(' ')}), turn of the sky ${skyTurn(map).toFixed(5)}`)

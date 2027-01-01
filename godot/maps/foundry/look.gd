@@ -10,12 +10,13 @@ const PLACES := {
 	"west_spawn": [Vector3(-31, 1.65, -6), Vector3(-18, 1.8, -4), 90.0],
 	"east_spawn": [Vector3(31, 1.65, -6), Vector3(18, 1.8, -4), 90.0],
 	"hill_dock": [Vector3(7.5, 2.95, 16.2), Vector3(-1, 1.9, 17.6), 90.0],
-	"hill_alley": [Vector3(9.5, 1.65, -15.8), Vector3(-1, 1.4, -15), 90.0],
+	"hill_alley": [Vector3(-9.5, 1.65, -10.6), Vector3(0.5, 1.4, -15.6), 90.0],
 	"hill_west": [Vector3(-20.5, 1.65, 7.5), Vector3(-11, 1.5, 11.4), 90.0],
 	"hill_east": [Vector3(19.5, 1.65, -7.5), Vector3(11, 1.5, -11.3), 90.0],
 	"furnace": [Vector3(-11.5, 1.69, 6.8), Vector3(1, 1.7, 2.5), 90.0],
 	"site_a": [Vector3(11.8, 1.69, -2.4), Vector3(4, 1.4, 4.4), 90.0],
 	"site_b": [Vector3(-6.5, 1.65, 11.5), Vector3(1.2, 2.3, 17.8), 90.0],
+	"bricks": [Vector3(3.2, 2.3, 10.0), Vector3(3.0, 2.2, 8.5), 70.0],
 	"gallery": [Vector3(-9.5, 5.1, -6.6), Vector3(3, 2.2, 4), 90.0],
 }
 

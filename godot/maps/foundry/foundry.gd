@@ -35,6 +35,8 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	$PlaceLight.light_data = (load("res://maps/foundry/probes.res") as Probes).data()
+	# The node Hall is one small mirror of the hall, drawn once (its size is in project.godot), so that steel in there does not show an open sky. The brushes are on layer 11 and know that by themselves.
+	get_viewport().use_occlusion_culling = true
 	$Brushes.set_instance_shader_parameter("light_patch", Vector4(0, 0, 1, 1))
 	# TODO: a plain child of the scene once the props have landed.
 	if not has_node("Props") and ResourceLoader.exists(PROPS):
@@ -52,7 +54,9 @@ func _ready() -> void:
 			return
 	set_quality(2)
 
-func _settings_changed(_a: Variant = null, _b: Variant = null) -> void:
+func _settings_changed(key: String = "") -> void:
+	if key != "" and key != "video/quality":
+		return
 	var settings := get_node("/root/Settings")
 	if settings.has_method("value"):
 		set_quality(int(settings.call("value", "video/quality", 2)))
