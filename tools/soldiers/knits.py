@@ -65,13 +65,13 @@ def skin(long, k):
 def collars(rows):
     """How much room the uniforms leave round the neck, in the same rows and columns."""
     g = np.full((rows, TURN), 9.)
-    for i in range(6):
+    for i in (1, 3, 4, 5):
         p = np.load(f'{MADE}/kit{i}.npz')
         T = p['co'][p['tri']]
         near = (np.hypot(T[..., 0], T[..., 2] - AXIS).max(1) < .15) & (T[..., 1].min(1) > 1.45)
         d = points(p['co'], p['tri'][near], 200000) - MIDST
         j, k = np.round((A - d[:, 1]) / STEP).astype(int), np.round((np.arctan2(d[:, 0], -d[:, 2]) / (2 * np.pi) + .5) * TURN).astype(int) % TURN
-        # The high collars of the last two stand off the chin: there only the throat counts.
+        # The high collars of the last two stand off the chin: there only the throat counts. What bodies.py makes is not asked at all: its neck guard stands before the chin, and its knitted collars give way (`throat` in wardrobe.ts).
         ok = (j < rows) & ((i < 4) | (j > .322 / STEP))
         np.minimum.at(g, (j[ok], k[ok]), np.hypot(d[ok, 0], d[ok, 2]))
     return minimum_filter(g, 7, mode=('nearest', 'wrap'))

@@ -78,7 +78,7 @@ def shemagh(t):
     n = 240
     skin = usual(ys, n)
     collars = np.zeros_like(skin)
-    for i in range(4):
+    for i in (1, 3):
         p = np.load(f'{MADE}/kit{i}.npz')
         near = np.hypot(p['co'][p['tri']][..., 0], p['co'][p['tri']][..., 2] - AXIS).max(1) < .145
         tri = p['tri'][near & (p['co'][p['tri']][..., 1].max(1) < 1.64)]

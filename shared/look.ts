@@ -38,7 +38,7 @@ const [BLACK, COAL, SLATE, OLIVE, TAN, SAND, WHITE] = ['#101215', '#22262a', '#3
 export const OPERATORS: readonly { name: string; wear: Wear }[] = ([
   ['Nightjar', 11, 1, 0, 0, COAL, BLACK, BLACK, 0], ['Grim', 10, 5, 5, 5, BLACK, BLACK, BLACK, 0], ['Vapor', 10, 8, 7, 0, SLATE, BLACK, BLACK, 0], ['Ronin', 7, 10, 0, 0, BLACK, COAL, BLACK, 0],
   ['Anvil', 10, 9, 2, 0, BLACK, SLATE, BLACK, 0], ['Widow', 11, 10, 7, 0, COAL, BLACK, BLACK, 7], ['Plague', 12, 8, 6, 0, SLATE, BLACK, BLACK, 0], ['Whiteout', 11, 5, 2, 0, WHITE, SLATE, COAL, 4],
-  ['Hollow', 12, 5, 6, 0, BLACK, COAL, BLACK, 0], ['Bulwark', 11, 8, 2, 0, COAL, BLACK, BLACK, 8], ['Sirocco', 12, 3, 6, 0, SAND, TAN, COAL, 0], ['Scar', 7, 9, 0, 0, TAN, COAL, BLACK, 0],
+  ['Hollow', 12, 5, 6, 0, BLACK, COAL, BLACK, 0], ['Bulwark', 11, 8, 2, 0, COAL, BLACK, BLACK, 8], ['Sirocco', 11, 3, 6, 0, SAND, TAN, COAL, 0], ['Scar', 7, 9, 0, 0, TAN, COAL, BLACK, 0],
 ] as const).map(([name, head, mask, kit, pack, cloth, vest, gear, camo]) => ({ name, wear: { head, mask, kit, pack, cloth, vest, gear, camo } }))
 /** Which of them a soldier is, or -1 for one dressed by hand. */
 export const operatorOf = (l: Wear) => OPERATORS.findIndex(({ wear }) => (Object.keys(wear) as (keyof Wear)[]).every(k => wear[k] === l[k]))

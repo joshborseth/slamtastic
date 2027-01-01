@@ -679,7 +679,7 @@ def plated_():
             hard.append(q | dict(W=rigid(q['co'], f'leg{s}')))
         low = skin_[skin_[:, 1] < .5]
         mid, leg = round_leg(low, s, .13, .47)
-        p = plate('shin', on_leg(mid, leg, .10 * k, .165), POUCH_, .003, 7, 7, .003)
+        p = plate('shin', on_leg(mid, leg, .10 * k, .165), POUCH_, .007, 7, 7, .004)
         bands = [strapped(mid, leg, .27, lay=dark_)]
         for q in (p, *bands):
             hard.append(q | dict(W=rigid(q['co'], f'shin{s}')))
@@ -930,7 +930,8 @@ def ragged_hood():
     top = top | dict(co=top['co'] + top['nor'] * .0045)
     top = netted(top, 0)
     top['uv'] = net_at(top['co'][:, 2] * 1.0 + .3, top['co'][:, 1] + np.abs(top['co'][:, 0]) * -.8)
-    p = join(top, strips(top, 95, 0, 21, (.05, .12), edge=lambda c: (c[:, 2] < -.02) * .8 + (c[:, 1] > 1.72) * .5))
+    # None on the crown, where they would stand off like hair.
+    p = join(top, strips(top, 95, 0, 21, (.05, .12), edge=lambda c: np.where(c[:, 1] > 1.77, -.4, (c[:, 2] < -.02) * .8 + (c[:, 1] > 1.72) * .5)))
     p['W'], p['band'] = rigid(p['co'], 'head'), np.zeros(len(p['co']))
     save('head12', p)
 
