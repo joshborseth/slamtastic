@@ -333,7 +333,7 @@ func text(face: int, s: String, x: float, y: float, c: Color, a: float = 1.0, al
 	else:
 		at = Vector2(snap(at.x), snap(at.y))
 	if shade > 0.0:
-		l.draw_outline(item, at + Vector2(0.0, 0.04 * E), maxi(2, roundi(0.2 * E)), tint(NIGHT, 0.4 * shade * a))
+		l.draw_outline(item, at + Vector2(0.0, 0.04 * E), maxi(2, roundi(0.2 * E)), tint(NIGHT, 0.8 * shade * a))
 	l.draw(item, at, tint(c, a))
 	if pop != 1.0:
 		on.draw_set_transform(Vector2.ZERO)
