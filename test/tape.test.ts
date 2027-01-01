@@ -48,3 +48,9 @@ test('a round won at the bomb is told by whoever made it safe, and a kill long b
   expect([won.kind, won.by]).toEqual(['safe', 2]); expect(t.wins(won)).toBe(true); expect([lost.kind, t.wins(lost)]).toEqual(['kill', false])
   say(L.E_KILL, 6, 2, 1500); say(L.E_SCORE, 1, 99, 1501); expect(t.wins(t.final(1)!.deed)).toBe(true)
 })
+test('a round in which nobody fell has no kill to show, and one of the others is still better than one from the round before', () => {
+  const t = new Tape(), say = (kind: number, a: number, b: number, tick: number) => t.note({ kind, a, b, v: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 10 } as Happening, tick, side)
+  say(L.E_LIVE, 0, 0, 50); say(L.E_KILL, 1, 5, 100); expect(t.final(0, t.began)!.deed.tick).toBe(100)
+  say(L.E_LIVE, 1, 0, 900); expect(t.soon(0, t.began)).toBeNull(); expect(t.last(0, t.began)).toBeUndefined(); expect(t.final(0, t.began)).toBeNull(); expect(t.final(0)!.deed.tick).toBe(100)
+  say(L.E_KILL, 6, 2, 1000); expect(t.soon(0, t.began)!.deed.by).toBe(6); expect(t.final(0, t.began)!.deed.by).toBe(6); expect(t.final(0)!.deed.by).toBe(1)
+})

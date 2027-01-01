@@ -20,8 +20,8 @@ const worth = (d: Deed) => (d.kind !== 'kill' ? 150 : 100 + (d.head ? 25 : 0) + 
 export class Tape {
   /** The best play of the match so far, and what everybody is in the middle of. */
   best: Play | null = null; private runs = new Map<number, Run>()
-  /** When the last round was won, in steps. */
-  won = 0
+  /** When the last round was won, and when it had gone live, in steps. */
+  won = 0; began = 0
   private raw: ArrayBuffer[] = []; private ticks: number[] = []
   /** What is still being recorded, and the last thing each side did. */
   private open: Deed[] = []; private done: (Clip | null)[] = [null, null]; private side: number[] = []
@@ -33,10 +33,11 @@ export class Tape {
     if (this.open.length && tick >= this.open[0].tick + AFTER) this.close(this.open.shift()!, this.side.shift()!)
     for (const [seat, r] of this.runs) if (tick > r.till) this.judge(seat)
   }
-  clear() { this.best = null; this.runs.clear(); this.raw = []; this.ticks = []; this.open = []; this.side = []; this.done = [null, null] }
+  clear() { this.best = null; this.runs.clear(); this.raw = []; this.ticks = []; this.open = []; this.side = []; this.done = [null, null]; this.began = 0 }
   /** `side` says which team sits in a seat. One of their own taken down is no deed, but whatever the fallen were in the middle of is over. */
   note(e: Happening, tick: number, side: (seat: number) => number, by?: Seen) {
     if (e.kind === L.E_SCORE && e.b === 99) this.won = tick
+    if (e.kind === L.E_LIVE) this.began = tick
     if (e.kind === L.E_KILL) {
       const f = this.runs.get(e.b); if (f) f.till = Math.min(f.till, tick - 1)
       if (side(e.a) === side(e.b)) return
@@ -68,13 +69,15 @@ export class Tape {
   cut(from: number, to: number) { return this.raw.filter((_, i) => this.ticks[i] >= from && this.ticks[i] <= to) }
   clip(d: Deed): Clip { return { deed: d, raw: this.cut(d.tick - BEFORE, d.tick + AFTER) } }
   private close(d: Deed, team: number) { this.done[team] = this.clip(d) }
-  /** The last thing this side did, while its end may still be on the way. */
-  last(team: number) { const i = this.side.lastIndexOf(team); return i >= 0 ? this.open[i] : (this.done[team] ?? this.done[1 - team])?.deed }
-  /** What `final` will show in a moment, as far as it is there. Its end may still be on the way. */
-  soon(team: number): Clip | null { const i = this.side.lastIndexOf(team); return i >= 0 ? this.clip(this.open[i]) : this.done[team] ?? this.done[1 - team] ?? null }
-  /** The last thing this side did, also when it happened just now. */
-  final(team: number): Clip | null {
+  /** The last thing this side did, or else the others, and nothing from before the step `since`. Its end may still be on the way. */
+  last(team: number, since = 0): Deed | undefined {
+    for (const t of [team, 1 - team]) { const i = this.side.lastIndexOf(t), d = i >= 0 ? this.open[i] : this.done[t]?.deed; if (d && d.tick >= since) return d }
+  }
+  /** What `final` will show in a moment, as far as it is there. */
+  soon(team: number, since = 0): Clip | null { const d = this.last(team, since); return d ? this.done.find(c => c?.deed === d) ?? this.clip(d) : null }
+  /** The same, also when it happened just now. */
+  final(team: number, since = 0): Clip | null {
     while (this.open.length) this.close(this.open.shift()!, this.side.shift()!)
-    return this.done[team] ?? this.done[1 - team] ?? null
+    return this.soon(team, since)
   }
 }

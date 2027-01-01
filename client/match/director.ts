@@ -13,6 +13,8 @@ import { floats } from './util.ts'
 const M = L.Match, P = L.Player
 /** Seconds one looks at how it happened before the film of it begins, where one comes back soon and where not, how long the word of the end stands alone, and how long after a round its last kill is shown again. */
 const DOWN = 0.5, FUSE_DOWN = 0.8, WORD = 1.8, ROUND = 0.8
+/** The film of a round goes on until the next one begins, and so much longer if word of that is late: nobody wants to see the old place once more for a blink. */
+const LATE = 0.5
 /** A filmed moment. `frame` moves the camera and answers false when it is over. `plain` is one to look at people and not to tell friend from foe. */
 export interface Scene { frame(dt: number): boolean; end(): void; skip?(): void; readonly plain?: boolean }
 
@@ -59,9 +61,10 @@ export class Director {
     }
     this.round = m[M.round]
     if (phase === 2) {
-      if (this.waited === 0) this.ready(m[M.winner])
+      // Only what happened in this round: the clock or the bomb may have ended one in which nobody fell.
+      const { began } = g.tape; if (this.waited === 0) this.ready(m[M.winner], false, began)
       this.waited += dt
-      if (this.waited > ROUND && !this.played) { this.played = true; const c = g.tape.final(m[M.winner]); if (c && left > 2.8) { if (g.settled) this.told = c.deed; this.cut(null); this.cut(new FinalKill(g, c, left - 0.25)) } }
+      if (this.waited > ROUND && !this.played) { this.played = true; const c = g.tape.final(m[M.winner], began); if (c && left > 2.8) { if (g.settled) this.told = c.deed; this.cut(null); this.cut(new FinalKill(g, c, left + LATE, false, true)) } }
       return
     }
     // Down: a look back first, then through the eyes of whoever did it.
@@ -96,8 +99,8 @@ export class Director {
     this.done = true; g.cine.close(); g.finished()
   }
   /** Gets the film of how it ended, and the hands and the gun of whoever did it, before it starts. With `best` the best play is the first one, if that kill has been told already. */
-  private ready(w: number, best = false) {
-    const side = w > 1 ? 0 : w, { tape, replay } = this.g, d = tape.last(side), p = best && d && d === this.told ? tape.playing() : null, c = p ? { deed: p.deeds[0], raw: p.raw } : tape.soon(side)
+  private ready(w: number, best = false, since = 0) {
+    const side = w > 1 ? 0 : w, { tape, replay } = this.g, d = tape.last(side, since), p = best && d && d === this.told ? tape.playing() : null, c = p ? { deed: p.deeds[0], raw: p.raw } : tape.soon(side, since)
     if (c) replay.ahead(c); if (d) this.dress(...(p ? p.deeds : [d]))
   }
   /** Their hands, with the gun it was done with: what they hold by now may be another one. */
