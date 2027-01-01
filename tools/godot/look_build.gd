@@ -12,6 +12,7 @@ func _init() -> void:
 		_light()
 		_film()
 		_probes()
+		_walls()
 	else:
 		_mesh()
 	quit()
@@ -38,6 +39,21 @@ func _film() -> void:
 		strip.blit_rect(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, all.slice(z * n * n * 4, (z + 1) * n * n * 4)), Rect2i(0, 0, n, n), Vector2i(z * n, 0))
 	strip.convert(Image.FORMAT_RGB8)
 	strip.save_png("res://maps/%s/film.png" % look.id)
+
+## Boxes that hide what is behind them.
+func _walls() -> void:
+	var v := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for b: Array in look.hides:
+		var at := v.size()
+		for i in 8:
+			v.append(Vector3(b[3 if i & 1 else 0], b[4 if i & 2 else 1], b[5 if i & 4 else 2]))
+		for i: int in [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6]:
+			idx.append(at + i)
+	var o := ArrayOccluder3D.new()
+	o.set_arrays(v, idx)
+	print("look: ", look.hides.size(), " boxes that hide")
+	_keep(o, "walls")
 
 ## The grid of probes in the form Godot's own baker uses, so that everything that moves gets its light without a line of shader.
 ## Each cell of the grid is cut into six tetrahedra, and a tree of planes finds the one a thing is in.
