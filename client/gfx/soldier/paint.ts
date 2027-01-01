@@ -227,8 +227,8 @@ export function paint(): Paint {
   }
   // What goes by how far away somebody is is the same all over them: worked out here once, and not for every corner or dot.
   m.onBeforeRender = (_r, _s, camera, _g, o) => {
-    const at = camera.matrixWorld.elements, to = o.matrixWorld.elements, d = Math.hypot(at[12] - to[12], at[13] - to[13] - 1, at[14] - to[14]), off = (d * 1.78) / camera.projectionMatrix.elements[5], far = THREE.MathUtils.smoothstep(off, 4, 34), own1 = 1 - THREE.MathUtils.smoothstep(d, 2.5, 4.6)
-    own.uSeen.value.set(far, LIGHT.value * (0.5 + far) * THREE.MathUtils.smoothstep(off, 2.4, 6.5) * 1.04, own1); if (own1 === near) return
+    const at = camera.matrixWorld.elements, to = o.matrixWorld.elements, d = Math.hypot(at[12] - to[12], at[13] - to[13] - 1, at[14] - to[14]), off = (d * 1.78) / camera.projectionMatrix.elements[5], far = THREE.MathUtils.smoothstep(off, 4, 34), own1 = 1 - THREE.MathUtils.smoothstep(d, 2.6, 5.4)
+    own.uSeen.value.set(far, LIGHT.value * (0.5 + far) * THREE.MathUtils.smoothstep(off, 3, 8), own1); if (own1 === near) return
     near = own1; const { vest, pouch, pad } = worn, kit = own.uKit.value, put = (i: number, a: THREE.Color, k: number, b: THREE.Color, mark: number) => { shade.copy(a).multiplyScalar(k).lerp(b, own1); kit[i].set(shade.r, shade.g, shade.b, mark) }
     for (const i of [0, BACK, SHELL, PACK]) put(i, vest, 1, worn.near, 1)
     put(SHOULDER, vest, 1.45, pad, 1); kit[POUCH].set(pouch.r, pouch.g, pouch.b, 0); own.uChest.value.copy(pouch).lerp(shade.copy(vest).multiplyScalar(0.7), own.uSided.value * (1 - own1) * 0.94)
