@@ -165,6 +165,15 @@ func test_buttons_and_layouts() -> void:
 	button(JOY_BUTTON_RIGHT_SHOULDER, true); eq(keys(), SlamK.FIRE); button(JOY_BUTTON_RIGHT_SHOULDER, false)
 	end()
 
+func test_any_controller_counts_for_the_actions() -> void:
+	Pilot.define_actions()
+	for code: String in ["Pad A", "Space"]:
+		for device: int in [0, 1, 16]:
+			var e := Pilot.event_of(code)
+			e.device = device
+			e.pressed = true
+			ok(InputMap.event_is_action(e, "jump"), "%s of device %d" % [code, device])
+
 func test_the_players_own_keys() -> void:
 	var was: Variant = PilotWays.value("input/binds", {})
 	Settings._kept["input/binds"] = {"jump": [Pilot.event_of("Mouse 4"), Pilot.event_of("Pad LB")], "melee": []}
