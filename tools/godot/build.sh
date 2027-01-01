@@ -83,7 +83,7 @@ bat "If it does not start - Vulkan" "The game with Vulkan instead of Direct3D 12
 bat "If it does not start - OpenGL" "The game with OpenGL, for old graphics cards. It looks plainer." "--rendering-driver opengl3"
 printf '@echo off\r\nrem A server without a window. More options after it: --port 5290 --mode hp --best 5 --bots 8 --skill 1\r\n"%%~dp0Slamtastic.console.exe" --headless -- --server %%*\r\npause\r\n' >"$win/Dedicated server.bat"
 # The part of the README for players.
-sed -n '/^## Play/,/^## Work/p' godot/README.md | sed '1d;$d' | sed 's/\*\*//g; s/`//g; s/$/\r/' >"$win/README.txt"
+sed -n '/^## Play/,/^## Work/p' godot/README.md | sed '1d;$d' | sed -E 's/\[[^]]*\]\(([^)]*)\)/\1/g; s/\*\*//g; s/`//g; s/$/\r/' >"$win/README.txt"
 
 step "Zip"
 python3 - "$out/windows" <<'PY'

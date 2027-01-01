@@ -4,9 +4,10 @@
 #                                                         opengl3, or "default" for what a player gets) and fails if another one than <want>
 #                                                         did the drawing in the end
 #   check.ps1 start <folder> <pictures>                   starts the game the way a player does, waits, and takes a picture of the whole screen
-# More words after these go to the tests or the drawing, as parts of the names to run.
+#         -Share 2/4 draws every fourth thing only, from the second on, for several machines that share the work.
 param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start')][string]$What, [Parameter(Mandatory)][string]$Folder,
-  [string]$Pictures = '', [string]$Driver = 'default', [string]$Want = '', [int]$Minutes = 20)
+  [string]$Pictures = '', [string]$Driver = 'default', [string]$Want = '', [int]$Minutes = 20,
+  [string]$Share = '1/1')
 $ErrorActionPreference = 'Stop'
 $Folder = (Resolve-Path $Folder).Path
 $log = Join-Path $Folder 'check.log'
@@ -42,7 +43,7 @@ try {
       Use-Scene 'res://tests/draw/draw.tscn'
       $words = @('--audio-driver', 'Dummy')
       if ($Driver -ne 'default') { $words += @('--rendering-driver', $Driver) }
-      $code = Invoke-Game ($words + @('--', "`"$Pictures`""))
+      $code = Invoke-Game ($words + @('--', "`"$Pictures`"", "--share=$Share"))
       $said = Get-Content $log -Raw -Encoding utf8
       if ("$said" -notmatch '(?m)^draw: finished with 0') { throw "the drawing did not come to a good end (the game left with $code)" }
       $first = Get-Content (Join-Path $Pictures 'report.txt') -TotalCount 1

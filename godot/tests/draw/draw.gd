@@ -1,6 +1,7 @@
 extends Node
 ## Draws everything in the project that can be drawn, one thing after the other, reads each picture back and saves it.
-##   draw.tscn -- <folder for the pictures> [part of a path ...]
+##   draw.tscn -- <folder for the pictures> [--share=1/4] [part of a path ...]
+## Drawing on a processor is slow, so several can share the work: --share=2/4 draws every fourth thing, from the second on.
 ## Every .gdshader on something of its kind, every material on a ball and a board, every mesh, and every scene (.tscn, .glb) as it is; a
 ## scene with `attach(view)` gets a DemoView. Leaves with 1 if anything printed an error while it was drawn, would not load, or came out
 ## as one flat colour, which is what a player with a broken shader sees.
@@ -8,7 +9,7 @@ extends Node
 ## What draws nothing by itself (a flash that waits for a shot) is only noted, in report.txt next to the pictures: nobody can tell from
 ## here whether that is right. tools/godot/check.sh and check.ps1 run this, here and on Windows.
 
-const SIZE := Vector2i(960, 540)
+const SIZE := Vector2i(640, 360)
 ## Not drawn one by one: what belongs to the tests and tools, and the game itself, which takes the window over (check.ps1 starts that whole).
 const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn"]
 ## At least so many frames of each thing, and at most so many while pipelines are still being made for it.
@@ -49,7 +50,13 @@ var titles: PackedStringArray = []
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	out = args[0] if args.size() > 0 else OS.get_user_data_dir().path_join("draw")
-	var only := args.slice(1)
+	var only: Array[String] = []
+	var share := PackedStringArray(["1", "1"])
+	for a in args.slice(1):
+		if a.begins_with("--share="):
+			share = a.trim_prefix("--share=").split("/")
+		else:
+			only.append(a)
 	DirAccess.make_dir_recursive_absolute(out)
 	OS.add_logger(ear)
 	# A scene that wants to change the scene must not throw this one away.
@@ -71,9 +78,10 @@ func _ready() -> void:
 	var files: Array[String] = []
 	_find("res://", files)
 	files.sort()
-	for f in files:
-		if only.is_empty() or Array(only).any(func(o: String) -> bool: return f.contains(o)):
-			await _one(f)
+	files = files.filter(func(f: String) -> bool: return only.is_empty() or only.any(func(o: String) -> bool: return f.contains(o)))
+	for i in files.size():
+		if i % int(share[1]) == int(share[0]) - 1:
+			await _one(files[i])
 	await _sheets()
 	say("%d things drawn, %d failed" % [drawn, bad])
 	_leave(1 if bad > 0 else 0)
