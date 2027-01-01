@@ -162,7 +162,7 @@ jobs:
     name: Windows, ${{ matrix.part }} ${{ matrix.share }}${{ matrix.from }}
     needs: release
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # Foundry alone takes 12 minutes with Vulkan here
     strategy:
       fail-fast: false
       matrix:
@@ -257,7 +257,7 @@ jobs:
           $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
           New-Item $key -Force | Out-Null
           New-ItemProperty $key -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
-          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 25 -Share ${{ matrix.share }}
+          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 40 -Share ${{ matrix.share }}
 
       # Proves: the file "If it does not start - OpenGL.bat" leads to a picture even where Windows has no OpenGL worth the name, by way of
       # ANGLE and Direct3D 11, and that the plainer renderer takes all our shaders.
