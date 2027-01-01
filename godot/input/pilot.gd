@@ -11,29 +11,30 @@ extends Node
 ##   4. After a round has begun anew:  `pilot.face(p.yaw)`. Coming back from death is seen here by itself.
 ##   5. `urgent` is true when something was pressed that should not wait for the next step: take one step at once and the next so much later (client/match/self.ts `frame`).
 ## The view turns in `_input` and `_process`, never with the steps, and `Eyes` reads `yaw` and `pitch` from here (`Pilot.now`).
-## `Pilot.on_pad` says whether the controller is in use, and `Pilot.label("use")` what to call the key or button for something.
+## `Pilot.on_pad` says whether the controller is in use.
 ##
-## Settings read, with their defaults (meanings in input/ways.gd, ranges as in client/ui/settings):
-##   sens 2.01, sens_y 1.0, sens_ads 1.0, sens_mid 1.0, sens_far 1.0, relative true, coef 1.33, ads_timing 0, dpi 800, invert false,
-##   sprint 0 (0 held, 1 pressed, 2 always), aim_toggle false, crouch_hold false, use_toggle false, stand_first true,
-##   pad_x 6.0, pad_y 5.0, pad_ads 0.85, pad_mid 0.85, pad_far 0.85, dead 0.08, dead_move 0.08, edge 0.98, curve 2, trigger_l 0.12, trigger_r 0.12, quick_trigger false,
-##   layout 0, buttons {}, flip false, southpaw false, pad_invert false, assist true, rumble 1.0, pad_sprint 2, pad_aim_toggle false, pad_crouch_hold false, use_first false,
-##   fov 100.0, bob 1.0, shake 1.0 (these three for `Eyes`),
-##   key_<action> and key2_<action>, the first and the second key of each of ACTIONS, as a String that `code_of` makes ("W", "Left Shift", "Mouse Left", "Wheel Down", "" for none).
+## What does what stands in Godot's InputMap, under the names of ACTIONS: the keys and buttons the original has at first, and in their place whatever the player has put
+## into the setting `input/binds` (action -> the list of all its InputEvents). `Pilot.define_actions()` puts them there; call it once when the game starts, so that the
+## menus know of them before the first match. After that a pilot in play does it again whenever a setting changes.
+##
+## Settings read, with their defaults (`*`: has a row in app/settings_list.gd; what they mean is in input/ways.gd):
+##   mouse/sens 2.01*, mouse/sens_y 1.0, mouse/ads_mult 1.0*, mouse/scope_mult 1.0, mouse/relative true, mouse/coef 1.33, mouse/ads_timing 0, mouse/invert_y false*,
+##   input/ads_toggle false*, input/crouch_toggle true*, input/sprint_toggle false*, input/sprint_always false, input/use_toggle false, input/stand_first true, input/binds {}*,
+##   pad/sens_x 6.0*, pad/sens_y 5.0*, pad/ads_mult 0.85, pad/scope_mult 1.0, pad/deadzone 0.08*, pad/edge 0.98, pad/curve 2*, pad/trigger 0.12, pad/quick_trigger false,
+##   pad/layout 0, pad/flip false, pad/southpaw false, pad/invert_y false, pad/aim_assist true*, pad/rumble 1.0*, pad/sprint 2 (0 held, 1 pressed, 2 always),
+##   pad/ads_toggle false, pad/crouch_toggle true, pad/use_first false,
+##   video/fov 100.0*, video/bob 1.0, video/shake 1.0 (these three for `Eyes`)
 
 ## Something was pressed in play: one of ACTIONS. "pause" and "chat" are for the menus and the HUD; the rest is only news.
 signal pressed(action: String)
 ## The other one is in use now: see `on_pad`.
 signal switched(pad: bool)
 
-## Every action, in the order a menu should list them: what a player reads, the first key and the second one.
+## Every action, and the keys it has at first.
 const ACTIONS: Dictionary = {
-	"forward": ["Forward", "W", ""], "back": ["Back", "S", ""], "left": ["Left", "A", ""], "right": ["Right", "D", ""],
-	"jump": ["Jump, mantle", "Space", ""], "crouch": ["Crouch, slide", "C", ""], "sprint": ["Sprint", "Left Shift", ""],
-	"fire": ["Fire", "Mouse Left", ""], "aim": ["Aim", "Mouse Right", ""], "reload": ["Reload", "R", ""],
-	"swap": ["Switch gun", "Q", "Wheel Down"], "first": ["Primary", "1", "Wheel Up"], "second": ["Secondary", "2", ""],
-	"melee": ["Melee", "V", "Mouse 4"], "lethal": ["Lethal, hold a frag to cook it", "G", "Mouse 5"], "tactical": ["Tactical", "F", ""], "use": ["Plant or defuse", "E", ""],
-	"scoreboard": ["Scoreboard", "Tab", ""], "chat": ["Chat", "Enter", ""], "pause": ["Menu", "Escape", ""],
+	"forward": ["W"], "back": ["S"], "left": ["A"], "right": ["D"], "jump": ["Space"], "crouch": ["C"], "sprint": ["Left Shift"],
+	"fire": ["Mouse Left"], "aim": ["Mouse Right"], "reload": ["R"], "swap": ["Q", "Wheel Down"], "first": ["1", "Wheel Up"], "second": ["2"],
+	"melee": ["V", "Mouse 4"], "lethal": ["G", "Mouse 5"], "tactical": ["F"], "use": ["E"], "scoreboard": ["Tab"], "chat": ["Enter"], "pause": ["Escape"],
 }
 ## What cannot wait for the next step of the rules.
 const _AT_ONCE: PackedStringArray = ["fire", "jump", "crouch", "aim", "melee", "lethal", "tactical", "swap", "first", "second"]
@@ -64,10 +65,9 @@ var urgent: bool = false
 var numb: bool = false
 
 var _view: MatchView
-var _keys: Dictionary = {}          # code -> the actions it does
-var _pad_binds: Dictionary = {}     # button -> action
-var _held: Dictionary = {}          # codes that are down
-var _tapped: Dictionary = {}        # codes, and "pad:<action>", pressed since the last step
+var _keys: Dictionary = {}          # what a key or button is called -> the actions it does
+var _held: Dictionary = {}          # keys and mouse buttons that are down
+var _tapped: Dictionary = {}        # keys and buttons pressed since the last step
 var _captured := false
 var _pads: Dictionary = {}          # device -> PilotPads.State
 var _mine := -1                     # the device in somebody's hands
@@ -137,20 +137,17 @@ func refresh() -> void:
 
 ## After a change of the keys or the layout.
 func rewire() -> void:
-	_keys = {}
-	_pad_binds = PilotPads.binds(ways)
-	for action: String in ACTIONS:
-		for slot in 2:
-			var code := key_of(action, slot)
-			if code != "":
-				if not _keys.has(code):
-					_keys[code] = PackedStringArray()
-				_keys[code] = _keys[code] + PackedStringArray([action])
 	define_actions(ways)
+	_keys = {}
+	for action: String in ACTIONS:
+		for e in InputMap.action_get_events(action):
+			var code := code_of(e)
+			if code != "":
+				_keys[code] = (_keys.get(code, PackedStringArray()) as PackedStringArray) + PackedStringArray([action])
 
-# ---- Keys: what they are called and what they do ----
+# ---- What keys are called, and what they do ----
 
-## What a key or a button of the mouse is called in the settings, or "" for anything else. By its place on the keyboard, not by the letter on it.
+## What a key or a button is called in here, or "" for what is none. Keys go by their place on the keyboard, not by the letter on them.
 static func code_of(e: InputEvent) -> String:
 	if e is InputEventKey:
 		var k: Key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
@@ -159,71 +156,46 @@ static func code_of(e: InputEvent) -> String:
 		return OS.get_keycode_string(k)
 	if e is InputEventMouseButton:
 		return _MOUSE.get(e.button_index, "")
-	return ""
+	return PilotPads.code_of(e)
 
-## The other way round: an event for a code, or null.
+## The other way round: an event for a name.
 static func event_of(code: String) -> InputEvent:
+	if code.begins_with("Pad "):
+		return PilotPads.event_of(code)
 	var b: Variant = _MOUSE.find_key(code)
 	if b != null:
 		var m := InputEventMouseButton.new()
 		m.button_index = b
 		return m
-	var right := code.begins_with("Right ")
-	var k: Variant = _SIDED.find_key(code.trim_prefix("Right ").trim_prefix("Left "))
 	var e := InputEventKey.new()
+	var k: Variant = _SIDED.find_key(code.trim_prefix("Right ").trim_prefix("Left "))
 	if k != null:
-		e.location = KEY_LOCATION_RIGHT if right else KEY_LOCATION_LEFT
-	else:
-		k = OS.find_keycode_from_string(code)
-	if k == KEY_NONE:
-		return null
-	e.physical_keycode = k
+		e.location = KEY_LOCATION_RIGHT if code.begins_with("Right ") else KEY_LOCATION_LEFT
+	e.physical_keycode = k if k != null else OS.find_keycode_from_string(code)
 	return e
 
-## The key that does `action`: slot 0 the first, 1 the second. "" for none.
-static func key_of(action: String, slot: int = 0) -> String:
-	var v: Variant = PilotWays.value(("key_" if slot == 0 else "key2_") + action, ACTIONS[action][1 + slot])
-	return v if v is String else ACTIONS[action][1 + slot]
-
-## Gives `action` another key, or none with "". The pilot in play hears of it through `Settings`.
-static func bind(action: String, code: String, slot: int = 0) -> void:
-	PilotWays.store(("key_" if slot == 0 else "key2_") + action, code)
-
-## What a player should press for `action` with what they have in their hands: the letter on their own keyboard, or the button of the controller.
-static func label(action: String) -> String:
-	if on_pad:
-		var w := now.ways if now != null else PilotWays.new()
-		if now == null:
-			w.read()
-		return PilotPads.NAMES.get(PilotPads.button_for(w, action), "")
-	var code := key_of(action) if key_of(action) != "" else key_of(action, 1)
-	var e := event_of(code) as InputEventKey
-	if e == null or e.location != KEY_LOCATION_UNSPECIFIED:
-		return code
-	var own := DisplayServer.keyboard_get_label_from_physical(e.physical_keycode)
-	return OS.get_keycode_string(own) if own != KEY_NONE else code
-
-## Tells Godot of every action too, for menus and the HUD: `Input.is_action_pressed("scoreboard")`, `event.is_action_pressed("pause")`. The pilot itself does not ask there.
-static func define_actions(w: PilotWays) -> void:
+## Tells Godot of every action and of what does it: see the top.
+static func define_actions(w: PilotWays = null) -> void:
+	if w == null:
+		w = PilotWays.new()
+		w.read()
+	var pad := PilotPads.layout(w)
+	var changed: Dictionary = PilotWays.value("input/binds", {})
 	for action: String in ACTIONS:
 		if InputMap.has_action(action):
 			InputMap.action_erase_events(action)
 		else:
 			InputMap.add_action(action, 0.5)
-		for slot in 2:
-			var e := event_of(key_of(action, slot))
-			if e != null:
-				InputMap.action_add_event(action, e)
-		var b := PilotPads.button_for(w, action)
-		if b == "lt" or b == "rt":
-			var m := InputEventJoypadMotion.new()
-			m.axis = JOY_AXIS_TRIGGER_LEFT if b == "lt" else JOY_AXIS_TRIGGER_RIGHT
-			m.axis_value = 1.0
-			InputMap.action_add_event(action, m)
-		elif b != "":
-			var j := InputEventJoypadButton.new()
-			j.button_index = PilotPads.BY_BUTTON.find_key(b)
-			InputMap.action_add_event(action, j)
+		if changed.get(action) is Array:
+			for e: Variant in changed[action]:
+				if e is InputEvent:
+					InputMap.action_add_event(action, e)
+			continue
+		for code: String in ACTIONS[action]:
+			InputMap.action_add_event(action, event_of(code))
+		for code: String in pad:
+			if pad[code] == action:
+				InputMap.action_add_event(action, event_of(code))
 
 # ---- The mouse, and letting go ----
 
@@ -372,14 +344,12 @@ func _pad(e: InputEvent) -> void:
 	if b == "" or e.device != _mine:
 		return
 	_take(true)
-	if not playing:
-		return
-	if b == "rb" or b == "a" or b == "right": _watch = 1
-	elif b == "lb" or b == "left": _watch = -1
-	var action: String = "pause" if b == "start" else _pad_binds.get(b, "")
-	if action != "":
-		_tapped["pad:" + action] = true
-		_did(action)
+	if playing:
+		if b == "Pad RB" or b == "Pad A" or b == "Pad Right": _watch = 1
+		elif b == "Pad LB" or b == "Pad Left": _watch = -1
+		_tapped[b] = true
+		for action: String in _keys.get(b, PackedStringArray()):
+			_did(action)
 
 func _state() -> PilotPads.State:
 	return _pads.get(_mine)
@@ -504,12 +474,17 @@ func attach(view: MatchView) -> void:
 		return
 	if _view != null and _view.happened.is_connected(_happened):
 		_view.happened.disconnect(_happened)
+		_view.began.disconnect(_anew)
 	_view = view
+	_anew()
+	if view != null:
+		view.happened.connect(_happened)
+		view.began.connect(_anew)
+
+func _anew() -> void:
 	_smoke.clear()
 	_seen.fill(0)
 	_was_alive = false
-	if view != null:
-		view.happened.connect(_happened)
 
 ## Once per step of the rules: what the hands ask for. The client sets `seq` and `view`.
 func sample(view: MatchView) -> SlamCmd:
@@ -548,29 +523,36 @@ func _single(x: float) -> float:
 	_f32[0] = x
 	return _f32[0]
 
+static func _is_pad(code: String) -> bool:
+	return code.begins_with("Pad ")
+
+func _does(code: String, action: String) -> bool:
+	return action in (_keys.get(code, PackedStringArray()) as PackedStringArray)
+
+## Held on the keyboard or the mouse.
 func _on(action: String) -> bool:
 	for code: String in _held:
-		if action in (_keys.get(code, PackedStringArray()) as PackedStringArray):
+		if _does(code, action):
 			return true
 	return false
-
-func _tapped_key(action: String) -> bool:
-	for code: String in _tapped:
-		if _keys.has(code) and action in (_keys[code] as PackedStringArray):
-			return true
-	return false
-
-## Pressed since the last step, even if it is up again by now.
-func _hit(action: String) -> bool:
-	return _tapped.has("pad:" + action) or _tapped_key(action)
 
 func _pad_down(action: String) -> bool:
 	var p := _state()
 	if p != null:
-		for b: String in p.down:
-			if _pad_binds.get(b, "") == action:
+		for code: String in p.down:
+			if _does(code, action):
 				return true
 	return false
+
+## Pressed since the last step with this hand, even if it is up again by now.
+func _hit_by(action: String, pad: bool) -> bool:
+	for code: String in _tapped:
+		if _is_pad(code) == pad and _does(code, action):
+			return true
+	return false
+
+func _hit(action: String) -> bool:
+	return _hit_by(action, false) or _hit_by(action, true)
 
 ## Whether `action` is held right now, by either hand: for the scoreboard.
 func holds(action: String) -> bool:
@@ -599,7 +581,7 @@ func _step() -> int:
 	k |= _reload()
 
 	# Aiming, held or switched. A run or another gun takes the sights down.
-	if _hit("aim") and (ways.pad_aim_toggle if _tapped.has("pad:aim") else ways.aim_toggle):
+	if _hit("aim") and (ways.pad_aim_toggle if _hit_by("aim", true) else ways.aim_toggle):
 		_aimed = not _aimed
 	elif _hit("sprint") or k & SlamK.SWAP != 0:
 		_aimed = false
@@ -627,9 +609,9 @@ func _step() -> int:
 
 ## Reload and use. On a controller they share a button: where there is something to do a press reloads and a hold does it, or the other way round.
 func _reload() -> int:
-	var key := _on("reload") or _tapped_key("reload")
+	var key := _on("reload") or _hit_by("reload", false)
 	var hold := _pad_down("reload")
-	var hit := _tapped.has("pad:reload")
+	var hit := _hit_by("reload", true)
 	var was := _holding
 	if not _near or _push != Vector2.ZERO:
 		_working = false

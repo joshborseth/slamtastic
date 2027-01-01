@@ -2,43 +2,32 @@ class_name PilotPads
 extends RefCounted
 ## The buttons of a controller, what each layout has them do, and the state of the one in somebody's hands. client/input/layouts.ts and client/input/pads.ts.
 
-## Every button by the name a layout uses, in the order of the original. `e1` is the share button or the touch pad, `e2` to `e5` are paddles.
-const BUTTONS: PackedStringArray = ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "back", "start", "l3", "r3", "up", "down", "left", "right", "e1", "e2", "e3", "e4", "e5"]
-const BY_BUTTON: Dictionary = {
-	JOY_BUTTON_A: "a", JOY_BUTTON_B: "b", JOY_BUTTON_X: "x", JOY_BUTTON_Y: "y", JOY_BUTTON_LEFT_SHOULDER: "lb", JOY_BUTTON_RIGHT_SHOULDER: "rb",
-	JOY_BUTTON_BACK: "back", JOY_BUTTON_START: "start", JOY_BUTTON_LEFT_STICK: "l3", JOY_BUTTON_RIGHT_STICK: "r3",
-	JOY_BUTTON_DPAD_UP: "up", JOY_BUTTON_DPAD_DOWN: "down", JOY_BUTTON_DPAD_LEFT: "left", JOY_BUTTON_DPAD_RIGHT: "right",
-	JOY_BUTTON_MISC1: "e1", JOY_BUTTON_TOUCHPAD: "e1", JOY_BUTTON_PADDLE1: "e2", JOY_BUTTON_PADDLE2: "e3", JOY_BUTTON_PADDLE3: "e4", JOY_BUTTON_PADDLE4: "e5",
+## Every button by the name this port uses for it. The triggers are axes for Godot.
+const BUTTONS: Dictionary = {
+	"Pad A": JOY_BUTTON_A, "Pad B": JOY_BUTTON_B, "Pad X": JOY_BUTTON_X, "Pad Y": JOY_BUTTON_Y, "Pad LB": JOY_BUTTON_LEFT_SHOULDER, "Pad RB": JOY_BUTTON_RIGHT_SHOULDER,
+	"Pad Back": JOY_BUTTON_BACK, "Pad Start": JOY_BUTTON_START, "Pad L3": JOY_BUTTON_LEFT_STICK, "Pad R3": JOY_BUTTON_RIGHT_STICK,
+	"Pad Up": JOY_BUTTON_DPAD_UP, "Pad Down": JOY_BUTTON_DPAD_DOWN, "Pad Left": JOY_BUTTON_DPAD_LEFT, "Pad Right": JOY_BUTTON_DPAD_RIGHT,
+	"Pad Share": JOY_BUTTON_MISC1, "Pad Touch": JOY_BUTTON_TOUCHPAD, "Pad P1": JOY_BUTTON_PADDLE1, "Pad P2": JOY_BUTTON_PADDLE2, "Pad P3": JOY_BUTTON_PADDLE3, "Pad P4": JOY_BUTTON_PADDLE4,
 }
-## What a player reads for each, on an Xbox controller.
-const NAMES: Dictionary = {"a": "A", "b": "B", "x": "X", "y": "Y", "lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "back": "View", "start": "Menu", "l3": "L3", "r3": "R3",
-	"up": "D-pad up", "down": "D-pad down", "left": "D-pad left", "right": "D-pad right", "e1": "Share", "e2": "Paddle 1", "e3": "Paddle 2", "e4": "Paddle 3", "e5": "Paddle 4"}
+const TRIGGERS: Dictionary = {"Pad LT": JOY_AXIS_TRIGGER_LEFT, "Pad RT": JOY_AXIS_TRIGGER_RIGHT}
 
-## Plant and defuse are on the reload button, where there is something to do. `start` always opens the menu and is in no layout.
-const _BASE: Dictionary = {"a": "jump", "b": "crouch", "x": "reload", "y": "swap", "lb": "tactical", "rb": "lethal", "lt": "aim", "rt": "fire", "l3": "sprint", "r3": "melee", "back": "scoreboard", "e1": "scoreboard"}
-## What each button does in play, for each layout. Saved by number, so new ones come last. `but` is what differs from the first. The two layouts for one hand are left out.
+## Plant and defuse are on the reload button, where there is something to do.
+const _BASE: Dictionary = {"Pad A": "jump", "Pad B": "crouch", "Pad X": "reload", "Pad Y": "swap", "Pad LB": "tactical", "Pad RB": "lethal", "Pad LT": "aim", "Pad RT": "fire",
+	"Pad L3": "sprint", "Pad R3": "melee", "Pad Back": "scoreboard", "Pad Share": "scoreboard", "Pad Touch": "scoreboard", "Pad Start": "pause"}
+## What each button does in play before the player changes any of them, for each layout. Saved by number, so new ones come last. `but` is what differs from the first.
+## The two layouts for one hand are left out.
 const LAYOUTS: Array[Dictionary] = [
 	{"name": "Default", "help": "Crouch and slide on B, melee on the right stick.", "but": {}},
-	{"name": "Tactical", "help": "Slide with the right stick, so the thumb never leaves it. Melee on B.", "but": {"b": "melee", "r3": "crouch"}},
-	{"name": "Bumper jumper", "help": "Jump on the left bumper, the tactical on A. The thumb stays on the right stick in the air.", "but": {"a": "tactical", "lb": "jump"}},
-	{"name": "Bumper jumper tactical", "help": "Jump on the left bumper and slide with the right stick.", "but": {"a": "tactical", "b": "melee", "lb": "jump", "r3": "crouch"}},
-	{"name": "Claw", "help": "For a finger on the face buttons: jump on Y and slide on B, the two it reaches best. Switch guns with A.", "but": {"y": "jump", "a": "swap"}},
-	{"name": "Custom", "help": "Every button as you set it below.", "but": {}},
+	{"name": "Tactical", "help": "Slide with the right stick, so the thumb never leaves it. Melee on B.", "but": {"Pad B": "melee", "Pad R3": "crouch"}},
+	{"name": "Bumper jumper", "help": "Jump on the left bumper, the tactical on A. The thumb stays on the right stick in the air.", "but": {"Pad A": "tactical", "Pad LB": "jump"}},
+	{"name": "Bumper jumper tactical", "help": "Jump on the left bumper and slide with the right stick.", "but": {"Pad A": "tactical", "Pad B": "melee", "Pad LB": "jump", "Pad R3": "crouch"}},
+	{"name": "Claw", "help": "For a finger on the face buttons: jump on Y and slide on B, the two it reaches best. Switch guns with A.", "but": {"Pad Y": "jump", "Pad A": "swap"}},
 ]
-## The layout in which every button is as the player set it.
-const OWN: int = 5
-const _FLIP: Dictionary = {"lb": "lt", "lt": "lb", "rb": "rt", "rt": "rb"}
+const _FLIP: Dictionary = {"Pad LB": "Pad LT", "Pad LT": "Pad LB", "Pad RB": "Pad RT", "Pad RT": "Pad RB"}
 
-static func layout_of(w: PilotWays, i: int) -> Dictionary:
-	if i == OWN:
-		return w.buttons.duplicate()
-	var l := _BASE.duplicate()
-	l.merge(LAYOUTS[i if i >= 0 and i < LAYOUTS.size() else 0].but, true)
-	return l
-
-## What each button does right now.
-static func binds(w: PilotWays) -> Dictionary:
-	var l := layout_of(w, w.layout)
+## What each button does in the player's layout.
+static func layout(w: PilotWays) -> Dictionary:
+	var l := _BASE.merged(LAYOUTS[w.layout if w.layout >= 0 and w.layout < LAYOUTS.size() else 0].but, true)
 	if not w.flip:
 		return l
 	var out := {}
@@ -46,37 +35,26 @@ static func binds(w: PilotWays) -> Dictionary:
 		out[_FLIP.get(b, b)] = l[b]
 	return out
 
-## The button that does `action`, or "" for none. Use is on the reload button.
-static func button_for(w: PilotWays, action: String) -> String:
-	if action == "pause":
-		return "start"
-	var l := binds(w)
-	var of := "reload" if action == "use" else action
-	for b in BUTTONS:
-		if l.get(b, "") == of:
-			return b
-	return ""
+## What a button or a trigger is called, or "" for a stick.
+static func code_of(e: InputEvent) -> String:
+	var b: Variant = null
+	if e is InputEventJoypadButton:
+		b = BUTTONS.find_key(e.button_index)
+	elif e is InputEventJoypadMotion:
+		b = TRIGGERS.find_key(e.axis)
+	return b if b != null else ""
 
-## Gives `b` something else to do, or nothing ("") . From then on the layout is the player's own. A button that did it before takes what this one had, so nothing gets lost.
-static func rebind(w: PilotWays, b: String, action: String) -> void:
-	var l := layout_of(w, w.layout)
-	var swapped: String = _FLIP.get(b, b) if w.flip else b
-	var had: String = l.get(swapped, "")
-	if action != "":
-		for k in BUTTONS:
-			if k != swapped and l.get(k, "") == action:
-				if had != "":
-					l[k] = had
-				else:
-					l.erase(k)
-				break
-		l[swapped] = action
-	else:
-		l.erase(swapped)
-	w.buttons = l
-	w.layout = OWN
-	PilotWays.store("buttons", l)
-	PilotWays.store("layout", OWN)
+static func event_of(code: String) -> InputEvent:
+	if TRIGGERS.has(code):
+		var m := InputEventJoypadMotion.new()
+		m.axis = TRIGGERS[code]
+		m.axis_value = 1.0
+		return m
+	if BUTTONS.has(code):
+		var b := InputEventJoypadButton.new()
+		b.button_index = BUTTONS[code]
+		return b
+	return null
 
 ## How far a trigger has to come back, or go down again, to count as a new pull.
 const BACK: float = 0.1
@@ -115,19 +93,18 @@ class State:
 
 	## Takes one event. Returns the button that went down with it, or "".
 	func hear(e: InputEvent, w: PilotWays) -> String:
+		var code := PilotPads.code_of(e)
 		if e is InputEventJoypadButton:
-			var b: String = BY_BUTTON.get(e.button_index, "")
-			return _set(b, e.pressed) if b != "" else ""
-		var m := e as InputEventJoypadMotion
-		if m.axis <= JOY_AXIS_RIGHT_Y:
-			axes[m.axis] = m.axis_value
-		elif m.axis == JOY_AXIS_TRIGGER_LEFT:
-			return _set("lt", _left.read(m.axis_value, w.trigger_l, w.quick_trigger))
-		elif m.axis == JOY_AXIS_TRIGGER_RIGHT:
-			return _set("rt", _right.read(m.axis_value, w.trigger_r, w.quick_trigger))
+			return _mark(code, e.pressed) if code != "" else ""
+		if code == "Pad LT":
+			return _mark(code, _left.read(e.axis_value, w.trigger_l, w.quick_trigger))
+		if code == "Pad RT":
+			return _mark(code, _right.read(e.axis_value, w.trigger_r, w.quick_trigger))
+		if e.axis <= JOY_AXIS_RIGHT_Y:
+			axes[e.axis] = e.axis_value
 		return ""
 
-	func _set(b: String, on: bool) -> String:
+	func _mark(b: String, on: bool) -> String:
 		var was := down.has(b)
 		if on:
 			down[b] = true
