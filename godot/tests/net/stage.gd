@@ -100,12 +100,16 @@ func player(name: String) -> Player:
 	players.append(p)
 	return p
 
-## Somebody hosts, on whichever port is free.
+## A port that is probably free. Above 32768 the system gives them to whoever connects to somebody, so now and then one of those is taken for TCP and not for UDP.
+static func a_port() -> int:
+	return randi_range(12000, 32000)
+
+## Somebody hosts, on whichever port is free, for both kinds of line.
 func open(name: String = "Ada") -> Player:
 	host = player(name)
 	for i in 20:
-		port = randi_range(21000, 59000)
-		if host.net.host(port, name) == OK:
+		port = NetStage.a_port()
+		if host.net.host(port, name) == OK and host.net._server._pipes.size() == 2:
 			break
 	host.net._server.shown_ms = 2000
 	return host
@@ -148,6 +152,11 @@ func run_out(a: int, b: int) -> bool:
 	if not await until(func() -> bool: return server().match_host != null and server().match_host.m.phase == 1, 30.0):
 		return false
 	var h := server().match_host
+	# The clock of Hardpoint stands while one side has the hill to itself, and in Control there is more time while somebody is at a zone. So a match that only has to run out went on
+	# whenever a bot stood in the right place, and the side that was behind could still win it. Nobody stands in a place that is not there.
+	for s in h.spots:
+		if s.kind == SlamK.S_HILL or s.kind == SlamK.S_CONTROL:
+			s.y -= 1000.0
 	h.carry(a, b, 0.0)
 	h.m.clock = 0.05
 	return await until(func() -> bool: return server().phase == NetServer.RESULTS, 20.0)

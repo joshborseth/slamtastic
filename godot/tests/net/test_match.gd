@@ -46,6 +46,35 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	eq([Array(back.lefts), back.net.lobby], [["The host has left, so the game is over."], {}], "and why")
 	await s.close()
 
+## What the host has to do for a match, as far as the rules cannot do it themselves.
+func test_what_the_server_gives_the_match() -> void:
+	var s := NetStage.new()
+	await s.gather(["Ada", "Ben"])
+	s.host.net.start()
+	ok(await s.until(func() -> bool: return s.players.all(func(p: NetStage.Player) -> bool: return p.news > 10)), "it is on")
+	var h := s.server().match_host
+	# Whoever comes in looks where there is something to see. The map itself is for everybody, and stays as it is.
+	var turned := 0
+	for i in h.spots.size():
+		if h.spots[i].yaw != h.map.spots[i].yaw:
+			turned += 1
+			ok(h._wide(h.spots[i], h.spots[i].yaw) > h._wide(h.spots[i], h.map.spots[i].yaw) + 0.5, "place %d looks along a clearer way" % i)
+	ok(turned > 0, "%d of %d places are turned" % [turned, h.spots.size()])
+	# How far back their shots may look hangs on their line, and that is told whenever it is measured.
+	var seat: int = s.players[1].infos[0].seat
+	ok(await s.until(func() -> bool: return s.players[1].net.ping >= 0 and h.seats[seat].far != 99), "the line of Ben is known")
+	for l: NetServer.Link in s.server()._links.values():
+		if l.person != null and l.person.seat == seat:
+			s.server()._pong(l, 200)
+			s.server()._pong(l, 200)
+			eq(h.seats[seat].far, ceili(l.person.ping * 1.5 * 0.06) + MatchHost.LOOSE, "and told again: ping %d" % l.person.ping)
+	# Three rifles and guns for running in, and the Verdict only where four bots are a side by themselves.
+	for team in 2:
+		var guns: Array = s.host.net.lobby.people.filter(func(p: Dictionary) -> bool: return p.bot and p.team == team).map(func(p: Dictionary) -> int: return p.gun)
+		guns.sort()
+		eq(guns, [SlamK.RIPSAW, SlamK.RIPSAW, SlamK.HORNET], "the guns of the bots")
+	await s.close()
+
 func test_the_server_falls_silent() -> void:
 	var s := NetStage.new()
 	await s.gather(["Ada", "Ben"])
@@ -80,7 +109,7 @@ func test_a_server_for_everybody() -> void:
 	srv.open_house = true
 	srv.starts = "one"
 	for i in 20:
-		s.port = randi_range(21000, 59000)
+		s.port = NetStage.a_port()
 		if srv.listen(s.port) == OK:
 			break
 	var a := s.join("Ada")

@@ -97,30 +97,56 @@ func test_nine_are_too_many() -> void:
 	eq(Array(ninth.lefts), ["The lobby is full."], "why")
 	await s.close()
 
-func test_nobody_there_and_another_version() -> void:
+## Everything a client says of itself when it comes in, but for what is changed here, and what the server answers.
+func _hello(s: NetStage, changes: Dictionary) -> Array[Dictionary]:
+	var pipe := NetPipe.reach("127.0.0.1:%d" % s.port)
+	var got: Array[Dictionary] = []
+	pipe.came.connect(func(_id: int) -> void:
+		var hi := PackedByteArray([NetServer.TALK])
+		var m := { "t": "hello", "v": NetServer.VERSION, "wire": MatchWire.VERSION, "made": ProjectSettings.get_setting("application/config/version"), "name": "Old" }
+		m.merge(changes, true)
+		hi.append_array(var_to_bytes(m))
+		pipe.send(1, hi))
+	pipe.got.connect(func(_id: int, b: PackedByteArray) -> void:
+		if b[0] == NetServer.TALK:
+			got.append(bytes_to_var(b.slice(1))))
+	await s.until(func() -> bool:
+		pipe.poll()
+		return not got.is_empty())
+	pipe.close()
+	return got
+
+func test_nobody_there() -> void:
 	var s := NetStage.new()
 	var p := s.player("Ada")
 	p.net.join_ms = 600
 	eq(p.net.join("not an address:"), ERR_INVALID_PARAMETER, "no address")
-	p.net.join("127.0.0.1:%d" % randi_range(21000, 59000))
+	p.net.join("127.0.0.1:%d" % NetStage.a_port())
 	ok(await s.until(func() -> bool: return p.lefts.size() == 1), "nobody answers")
 	ok(p.lefts[0].begins_with("Could not reach 127.0.0.1:"), "and they hear where: %s" % p.lefts)
+	# A web server that is not there says so at once.
+	p.net.join_ms = 12000
+	var began := Time.get_ticks_msec()
+	p.net.join("ws://127.0.0.1:%d" % NetStage.a_port())
+	ok(await s.until(func() -> bool: return p.lefts.size() == 2), "nobody answers there either")
+	ok(Time.get_ticks_msec() - began < 5000, "and nobody waits for that")
+	await s.close()
+
+func test_another_version() -> void:
+	var s := NetStage.new()
 	s.open("Ben")
-	var old := NetPipe.reach("127.0.0.1:%d" % s.port)
-	var got: Array[Dictionary] = []
-	old.came.connect(func(_id: int) -> void:
-		var hi := PackedByteArray([NetServer.TALK])
-		hi.append_array(var_to_bytes({ "t": "hello", "v": 0, "made": "0.0.1", "name": "Old" }))
-		old.send(1, hi))
-	old.got.connect(func(_id: int, b: PackedByteArray) -> void:
-		if b[0] == NetServer.TALK:
-			got.append(bytes_to_var(b.slice(1))))
-	await s.until(func() -> bool:
-		old.poll()
-		return not got.is_empty())
-	ok(got.size() == 1 and got[0].t == "bye" and got[0].why.contains("0.0.1"), "another version: %s" % [got])
-	eq(s.host.net.lobby.people.size(), 1, "is not let in")
-	old.close()
+	var right := await _hello(s, {})
+	eq(right[0].t, "you", "the same version is let in")
+	ok(await s.until(func() -> bool: return s.host.net.lobby.people.size() == 1), "and has gone again")
+	var ours: String = ProjectSettings.get_setting("application/config/version")
+	for other: Array in [
+			[{ "made": "0.0.1" }, "This server runs another version of the game (%s, and you have 0.0.1). Both need the same one." % ours],
+			[{ "v": NetServer.VERSION + 1 }, "This server runs another version of the game. Both need the same one."],
+			[{ "wire": MatchWire.VERSION - 1 }, "This server runs another version of the game. Both need the same one."],
+			[{ "wire": null, "made": { "a": 1 } }, "This server runs another version of the game. Both need the same one."]]:
+		var got := await _hello(s, other[0])
+		eq(got, [{ "t": "bye", "why": other[1] }], "%s" % [other[0]])
+		eq(s.host.net.lobby.people.size(), 1, "is not let in")
 	await s.close()
 
 func test_taken_ports() -> void:
@@ -135,7 +161,7 @@ func test_taken_ports() -> void:
 	var tcp := TCPServer.new()
 	var free := 0
 	while free == 0 or tcp.listen(free) != OK:
-		free = randi_range(21000, 59000)
+		free = NetStage.a_port()
 	eq(other.net.host(free, "Ben"), OK, "without TCP there is still UDP")
 	ok(await s.until(func() -> bool: return other.lines.any(func(l: Array) -> bool: return l[1].contains("tunnel"))), "and the host is told")
 	tcp.stop()

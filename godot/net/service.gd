@@ -86,6 +86,7 @@ func begin() -> void:
 		server.most_bots = asked.bots
 	server.room.setup = NetModes.tidy(NetModes.usual(1 if auto else 5), asked.setup)
 	server.room.plan()
+	NetServer.prepare()
 	server.noted.connect(func(line: String) -> void: print(line))
 	# Bots among themselves need no port, unless one is asked for.
 	if not auto or asked.port > 0:

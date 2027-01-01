@@ -368,7 +368,7 @@ func _match_over(r: Dictionary) -> void:
 func _left(why: String) -> void:
 	if at == "home" or at == "off":
 		return
-	if at == "joining" and why != "":
+	if at == "joining" and why.begins_with("Could not reach"):
 		why += " Ask the host whether their lobby is open, and whether port %d (UDP) is let through to their computer." % PORT
 	at = "home"
 	_turn += 1

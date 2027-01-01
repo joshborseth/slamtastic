@@ -20,7 +20,7 @@ var _dice := RandomNumberGenerator.new()
 func _init(server_port: int) -> void:
 	_dice.seed = 5
 	for i in 20:
-		port = randi_range(21000, 59000)
+		port = NetStage.a_port()
 		if _front.bind(port, "127.0.0.1") == OK:
 			break
 	_back.connect_to_host("127.0.0.1", server_port)

@@ -201,6 +201,8 @@ func _over(_result: Dictionary) -> void:
 	_menu(true)
 
 func _left(_why: String) -> void:
+	# Also out of a `begin` that is still on its way.
+	_turn += 1
 	_stop()
 
 func _stop() -> void:

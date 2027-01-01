@@ -130,7 +130,17 @@ func enter(wanted: Variant) -> NetPerson:
 	_sit(p, seat)
 	return p
 
-## A bot on this side, or null if it is full. Bots leave the Verdict to people.
+## What the next bot of a side takes along: the first of what `BotMind.outfit` gives a whole side of them that none there has yet. The Verdict only if nobody has it.
+func _bot_gun(team: int) -> int:
+	var wanted: Array[int] = []
+	for n in SIDE:
+		wanted.append(BotMind.outfit(n).gun)
+	for p: NetPerson in people.values():
+		if p.team == team and (p.bot or p.gun == SlamK.VERDICT):
+			wanted.erase(p.gun)
+	return wanted[0] if not wanted.is_empty() else SlamK.RIPSAW
+
+## A bot on this side, or null if it is full.
 func enter_bot(team: int, filler: bool) -> NetPerson:
 	var seat := free_seat(team)
 	if seat < 0:
@@ -139,7 +149,7 @@ func enter_bot(team: int, filler: bool) -> NetPerson:
 	p.bot = true
 	p.there = true
 	p.filler = filler
-	p.gun = SlamK.HORNET if seat & 1 else SlamK.RIPSAW
+	p.gun = _bot_gun(team)
 	var free := Array(BOT_NAMES).filter(func(n: String) -> bool: return _own_name(n) == n)
 	p.name = free.pick_random()
 	_sit(p, seat)
@@ -162,16 +172,19 @@ func move(p: NetPerson, team: int) -> bool:
 		var other := at(seat)
 		other.seat = p.seat
 		other.team = p.team
+		p.team = team
+		other.gun = SlamK.RIPSAW
+		other.gun = _bot_gun(other.team)
 	p.seat = seat
 	p.team = team
 	return true
 
-## Whether somebody else on their side has the Verdict. There is one for each side.
-func sniper_taken(p: NetPerson) -> bool:
+## Who else on their side has the Verdict, or null. There is one for each side.
+func sniper(p: NetPerson) -> NetPerson:
 	for o: NetPerson in people.values():
 		if o != p and o.team == p.team and o.gun == SlamK.VERDICT:
-			return true
-	return false
+			return o
+	return null
 
 # ---- The series ----
 
