@@ -34,6 +34,8 @@ var falls: int = 0
 var spawns: int = 0
 ## What the steps took, in microseconds.
 var took: PackedInt32Array = []
+## And what of that `tick` took.
+var took_tick: PackedInt32Array = []
 
 var _nx: int
 var _nz: int
@@ -116,8 +118,11 @@ func step() -> void:
 		Slam.drive(m, ps, past, pr, w, cmds[i], i, log)
 	for i in K.SEATS:
 		keys[i] = cmds[i].keys
+	var half := Time.get_ticks_usec()
 	Slam.tick(m, ps, past, pr, keys, map.spots, w, log)
-	took.append(Time.get_ticks_usec() - began)
+	var now := Time.get_ticks_usec()
+	took.append(now - began)
+	took_tick.append(now - half)
 	if watcher.is_valid():
 		watcher.call(self, cmds, true)
 	_listen()
