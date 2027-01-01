@@ -735,6 +735,27 @@ def pictures(i):
     np.save(f'{MADE}/skin{i}.npy', skin)
 
 
+def harness(name, skin_):
+    """A carrier with its straps and side panels, and the belt, all of it close on the clothes `measure` has seen. `skin_`: points all over those."""
+    light = name == 'light'
+    gear = [worn(name), worn('belt'), braces(skin_), buckle(), sides(*((1.115, 1.235, (.62, .62)) if light else (1.10, 1.27, (.62, .62))))]
+    for p in gear:
+        p['W'] = torso(p['co'])
+    gear[0]['W'] = stiff(gear[0]['co'])
+    up = soft(1.37, 1.47, gear[2]['co'][:, 1:2])
+    gear[2]['W'] = (stiff(gear[2]['co']) * (1 - up) + torso(gear[2]['co'], .02, True) * up).astype(np.float32)
+    return gear
+
+
+def pressed(body, light=False):
+    """Flaps and folds of the shirt under the plates are pressed flat, or they come through when the arms move."""
+    x, y, z = body['co'].T
+    top = 1.35 if light else 1.38
+    press = .016 * (1 - soft(.105, .14, np.abs(x))) * soft(1.05, 1.10, y) * (1 - soft(top - .04, top, y)) * (1 - soft(.05, .4, body['W'][:, ARM].sum(1)))
+    r = np.hypot(x, z - HEART) + 1e-9
+    body['co'] = np.stack([x * (1 - press / r), y, HEART + (z - HEART) * (1 - press / r)], -1)
+
+
 def outfit(i):
     k = KITS[i]
     parts = {s_: cloth(s_, wear) for s_, wear in k['wear'].items()}
@@ -748,22 +769,12 @@ def outfit(i):
     skin_ = dense(body, 250000)
     legs = skin_[skin_[:, 1] < .9]
     light = k['over'][0] == 'light'
-    gear = [worn(k['over'][0]), worn('belt'), braces(skin_), buckle(), sides(*((1.115, 1.235, (.62, .62)) if light else (1.10, 1.27, (.62, .62))))]
-    for p in gear:
-        p['W'] = torso(p['co'])
-    gear[0]['W'] = stiff(gear[0]['co'])
-    up = soft(1.37, 1.47, gear[2]['co'][:, 1:2])
-    gear[2]['W'] = (stiff(gear[2]['co']) * (1 - up) + torso(gear[2]['co'], .02, True) * up).astype(np.float32)
+    gear = harness(k['over'][0], skin_)
     if 'knee' in k['over']:
         gear.append(knees(legs))
     on = np.concatenate([skin_[(np.abs(skin_[:, 0]) < .24) & (skin_[:, 1] > .8)]] + [dense(p) for p in gear[:5]])
     gear += [hung(*p, on) for p in k['pouches']]
-    # Flaps and folds of the shirt under the plates are pressed flat, or they come through when the arms move.
-    x, y, z = body['co'].T
-    top = 1.35 if light else 1.38
-    press = .016 * (1 - soft(.105, .14, np.abs(x))) * soft(1.05, 1.10, y) * (1 - soft(top - .04, top, y)) * (1 - soft(.05, .4, body['W'][:, ARM].sum(1)))
-    r = np.hypot(x, z - HEART) + 1e-9
-    body['co'] = np.stack([x * (1 - press / r), y, HEART + (z - HEART) * (1 - press / r)], -1)
+    pressed(body, light)
     gear = join(*gear)
     names = [tape(gear, 1.385 if light else 1.375, True, (.5, .75, .5, .25)), tape(gear, 1.40 if light else 1.36, False, (.5, .75, .5, .25))]
     for e in [gear, *badges, *names]:
