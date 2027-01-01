@@ -438,8 +438,10 @@ static func fits(w: SlamWorld, x: float, y: float, z: float, h: float) -> bool:
 func _fits(x: float, y: float, z: float, h: float) -> bool:
 	if gnx != 0 and y < land_at(x, z) - 0.03:
 		return false
+	# Crates of 1.2 m under ceilings at 3 m leave just the 1.8 m one needs. In 32 bits the sum comes out even, in 64 it is a hair too much: so a hair is let go.
+	var crown := y + h - 0.000001
 	for i in near(x, z):
-		if y + h > _y0[i] and y < _y1[i] - 0.002 and y < lid(i, x, z) - 0.002:
+		if crown > _y0[i] and y < _y1[i] - 0.002 and y < lid(i, x, z) - 0.002:
 			return false
 	return true
 
