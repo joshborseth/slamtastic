@@ -250,6 +250,8 @@ func _hear(l: Link, bytes: PackedByteArray) -> void:
 				return
 	match bytes[0]:
 		TALK:
+			if not NetTalk.fits(bytes, 1):
+				return _bye(l, "The server closed the connection: it does not understand what your game says.")
 			var m: Variant = bytes_to_var(bytes.slice(1))
 			if m is Dictionary and m.get("t") is String:
 				_talk(l, m)
