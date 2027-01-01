@@ -137,6 +137,8 @@ func test_who_can_end_it() -> void:
 
 func test_words_of_a_round() -> void:
 	var v := DemoView.make(SlamK.M_FUSE)
+	# The server has told how it stands: before that the HUD says nothing.
+	v.time = 1.0
 	v.m.limit = 6
 	var h: Hud = await _hud(v)
 	h._process(0.016)

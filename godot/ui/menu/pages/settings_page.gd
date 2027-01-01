@@ -155,7 +155,7 @@ func _keys() -> void:
 			b.clip_text = true
 			b.add_theme_font_override("font", MenuKit.font(UiKit.FONT_TEXT))
 			b.set_meta("bind", [action, slot])
-			b.focus_entered.connect(_tell.bind(MenuBinds.label(action), "Press Enter, then the new key, mouse button or wheel." if slot < 2 else "Press Enter or A, then the new button of the controller."))
+			b.focus_entered.connect(_tell.bind(MenuBinds.label(action), "Click or press Enter, then the new key, mouse button or wheel." if slot < 2 else "Click, or press Enter or A, then the new button of the controller."))
 			r.add_child(b)
 			if first == null:
 				first = b
