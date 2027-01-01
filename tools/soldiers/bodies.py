@@ -347,7 +347,7 @@ def drop_leg(legs, on, s='R'):
     """The pistol low on the thigh: holster, its panel's two straps, and one up to the belt."""
     k = 1 if s == 'R' else -1
     mid, leg = round_leg(legs, s, .62, .86)
-    p = hung('holster', .215 * k, .775, 90 * k, .95, legs)
+    p = hung('holster', .215 * k, .775, 90 * k, .8, legs)
     straps_ = [strapped(mid, leg, h) for h in (.79, .72)]
     up = np.linspace(.80, .945, 7)
     a = np.full(7, 1.45 * k)
@@ -369,7 +369,7 @@ def light():
     gear = harness('light', skin_)
     on = np.concatenate([skin_[(np.abs(skin_[:, 0]) < .24) & (skin_[:, 1] > .8)]] + [dense(p) for p in gear])
     back = stands(gear[0])
-    gear += [hung(*p, on) for p in [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1), ('dump', -.2, .9, -100, .7)]]
+    gear += [hung(*p, on) for p in [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1), ('dump', -.2, .92, -100, .6)]]
     gear.append(drop_leg(legs, on))
     pressed(body, True)
     body = join(rolled(belted(body)), collar(body))
@@ -673,20 +673,23 @@ def plated_():
             t = np.clip((limb_far(p['co'], s) + .03) / .07, 0, 1)[:, None] * .75 + .25
             hard.append(p | dict(W=(rigid(p['co'], f'arm{s}') * t + rigid(p['co'], f'clav{s}') * (1 - t)).astype(np.float32)))
         mid, leg = round_leg(legs, s, .54, .87)
-        p = plate('thigh', on_leg(mid, leg, .50 * k, .575), POUCH_, .004, 9, 7, .003)
+        p = plate('thigh', on_leg(mid, leg, .50 * k, .575), POUCH_, .003, 9, 7, .002)
         bands = [strapped(mid, leg, .70, lay=dark_)]
         for q in (p, *bands):
             hard.append(q | dict(W=rigid(q['co'], f'leg{s}')))
         low = skin_[skin_[:, 1] < .5]
         mid, leg = round_leg(low, s, .13, .47)
-        p = plate('shin', on_leg(mid, leg, .10 * k, .165), POUCH_, .006, 7, 7, .004)
+        p = plate('shin', on_leg(mid, leg, .10 * k, .165), POUCH_, .003, 7, 7, .003)
         bands = [strapped(mid, leg, .27, lay=dark_)]
         for q in (p, *bands):
             hard.append(q | dict(W=rigid(q['co'], f'shin{s}')))
     hard.append(gorget())
     on = np.concatenate([under] + [dense(p, 20000) for p in hard[:3]])
     gear += [hung(*p, on) for p in [('radio', -.19, 1.2, -62, .85), ('util', -.2, .965, -80, .8), ('med', .16, .965, 140, .8)]]
-    gear.append(knees(legs))
+    # Close to the knee, under the edges of the plates.
+    pads = knees(legs)
+    pads['co'] = pads['co'] + [0, 0, .007]
+    gear.append(pads)
     pressed(body)
     body = cuffed(belted(body))
     return [join(body, collar(body)), boots, gloves], join(*gear, *hard), back
