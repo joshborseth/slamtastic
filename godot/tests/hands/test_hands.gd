@@ -257,3 +257,18 @@ func test_our_own_legs_are_there_in_a_slide_and_hold_together() -> void:
 				long = maxf(long, (at[index[i + k]] as Vector3).distance_to(at[index[i + (k + 1) % 3]]))
 		ok(long < 0.35, "%s: the longest edge %.2f m" % [outfit, long])
 	_stop()
+
+## The crest of the side lies on both sleeves. The shader knows that only from what is written into the corners of the arms.
+func test_both_sleeves_have_their_crest() -> void:
+	_start(SlamK.RIPSAW)
+	var on := [0, 0]
+	for m: MeshInstance3D in _hands.rig.arms.skeleton.find_children("*", "MeshInstance3D", true, false):
+		var a := m.mesh.surface_get_arrays(0)
+		var at: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		eq(at.size(), v.size() * 3, "three numbers for every corner")
+		for i in v.size():
+			if at[i * 3 + 2] > 0.0 and absf(at[i * 3]) < 0.028 and absf(at[i * 3 + 1]) < 0.028:
+				on[0 if v[i].x < 0.0 else 1] += 1
+	ok(on[0] > 20 and on[1] > 20, "corners on the crests: %s" % [on])
+	_stop()
