@@ -1,0 +1,69 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://actors/hands/demo.gd" id="1"]
+[ext_resource type="Script" path="res://actors/hands/demo_cross.gd" id="2"]
+
+[sub_resource type="ProceduralSkyMaterial" id="skymat"]
+sky_top_color = Color(0.35, 0.5, 0.72, 1)
+sky_horizon_color = Color(0.72, 0.76, 0.8, 1)
+ground_bottom_color = Color(0.2, 0.18, 0.16, 1)
+ground_horizon_color = Color(0.6, 0.6, 0.58, 1)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("skymat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.8
+tonemap_mode = 4
+
+[sub_resource type="StandardMaterial3D" id="floor"]
+albedo_color = Color(0.42, 0.4, 0.37, 1)
+
+[sub_resource type="BoxMesh" id="ground"]
+material = SubResource("floor")
+size = Vector3(60, 0.2, 60)
+
+[sub_resource type="StandardMaterial3D" id="wall"]
+albedo_color = Color(0.5, 0.52, 0.54, 1)
+
+[sub_resource type="BoxMesh" id="block"]
+material = SubResource("wall")
+size = Vector3(3, 2.2, 2)
+
+[node name="Demo" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.66, 0)
+near = 0.06
+far = 900.0
+
+[node name="Yard" type="Node3D" parent="."]
+
+[node name="Sky" type="WorldEnvironment" parent="Yard"]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="Yard"]
+transform = Transform3D(0.766, 0.413, -0.492, 0, 0.766, 0.643, 0.643, -0.492, 0.587, 0, 10, 0)
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="Floor" type="MeshInstance3D" parent="Yard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+mesh = SubResource("ground")
+
+[node name="A" type="MeshInstance3D" parent="Yard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1.1, -12)
+mesh = SubResource("block")
+
+[node name="B" type="MeshInstance3D" parent="Yard"]
+transform = Transform3D(0.8, 0, 0.6, 0, 1, 0, -0.6, 0, 0.8, 5, 1.1, -15)
+mesh = SubResource("block")
+
+[node name="Cross" type="CanvasLayer" parent="."]
+visible = false
+script = ExtResource("2")

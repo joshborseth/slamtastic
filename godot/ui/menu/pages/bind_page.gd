@@ -35,7 +35,7 @@ func build() -> void:
 
 func _process(dt: float) -> void:
 	_left -= dt
-	_said.text = ("The controller, not the keyboard. " if args.slot == 2 else "") + "%s keeps what it was. %d" % ["Menu" if args.slot == 2 and app.pad else "Escape", ceili(_left)]
+	_said.text = ("The controller, not the keyboard. " if args.slot == 2 else "") + "%s keeps what it was. %d s" % ["Menu" if args.slot == 2 and app.pad else "Escape", ceili(_left)]
 	if _left <= 0.0:
 		app.back()
 
