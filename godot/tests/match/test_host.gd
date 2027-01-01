@@ -390,6 +390,42 @@ func test_a_mark_finds_the_enemy_but_not_through_smoke() -> void:
 	p.alive = 0
 	eq(h.cast_mark(0, 0.0, -0.5, false), {}, "the dead mark nothing")
 
+## Somebody lays the Verdict down, which counts from their next life on, and somebody else of their side asks for it meanwhile and comes back first: there is one on the field, not two.
+func test_one_verdict_on_the_field() -> void:
+	var h := MatchHost.new(_field())
+	h.sit(0, 0, MatchLoad.of(SlamK.VERDICT), false)
+	h.sit(1, 0, MatchLoad.of(SlamK.RIPSAW), false)
+	h.sit(4, 1, MatchLoad.of(SlamK.VERDICT), false)
+	h.start(SlamK.M_TEAM, 200, 480.0, 7, true)
+	while h.m.phase != 1:
+		h.tick()
+	h.arm(0, MatchLoad.of(SlamK.RIPSAW))
+	h.arm(1, MatchLoad.of(SlamK.VERDICT))
+	var down := func(seat: int) -> void:
+		h.ps[seat].safe_t = 0.0
+		SlamFight.hurt(h.m, h.ps, seat, seat, 500.0, SlamK.HOW_FALL, 1, 0.0, 0.0, 0.0, SlamLog.new())
+		for n in 60 * 6:
+			h.tick()
+		eq(h.ps[seat].alive, 1, "back")
+	down.call(1)
+	eq([h.ps[0].main, h.ps[1].main], [SlamK.VERDICT, SlamK.RIPSAW], "the one who has it still has it")
+	# Somebody new in the place of a bot, who was promised it as well.
+	h.sit(2, 0, MatchLoad.of(SlamK.VERDICT), true)
+	eq(h.ps[2].main, SlamK.RIPSAW, "and whoever comes late has to wait for it too")
+	h.stand(2)
+	down.call(0)
+	eq([h.ps[0].main, h.ps[1].main], [SlamK.RIPSAW, SlamK.RIPSAW], "laid down")
+	down.call(1)
+	eq([h.ps[0].main, h.ps[1].main, h.ps[1].ammo_a], [SlamK.RIPSAW, SlamK.VERDICT, 5], "and taken up")
+	# Between two matches everybody has what they asked for at once, whoever asked first.
+	h.arm(1, MatchLoad.of(SlamK.HORNET))
+	h.arm(0, MatchLoad.of(SlamK.VERDICT))
+	h.start(SlamK.M_TEAM, 200, 480.0, 7, true)
+	eq([h.ps[0].main, h.ps[1].main], [SlamK.VERDICT, SlamK.HORNET], "a new match")
+	h.arm(1, MatchLoad.of(SlamK.VERDICT))
+	h.arm(0, MatchLoad.of(SlamK.RIPSAW))
+	eq([h.ps[0].main, h.ps[1].main], [SlamK.RIPSAW, SlamK.VERDICT], "and in the countdown")
+
 ## Somebody hurts a foe and leaves, and a bot takes their seat. Whoever finishes the foe gets the kill, and the bot had no part in it.
 func test_help_does_not_pass_to_whoever_comes_after() -> void:
 	var h := MatchHost.new(SlamMapData.load_map("foundry"))

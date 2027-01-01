@@ -80,6 +80,15 @@ static func _cut() -> void:
 			RenderingServer.decal_set_texture(d, RenderingServer.DECAL_TEXTURE_ALBEDO, _looks[cell].get_rid())
 			RenderingServer.decal_set_texture(d, RenderingServer.DECAL_TEXTURE_NORMAL, _slopes[cell].get_rid())
 			_keepers.append(d)
+	# They go with the game itself, or it complains of them at the end.
+	(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_let_go)
+
+static func _let_go() -> void:
+	for d in _keepers:
+		RenderingServer.free_rid(d)
+	_keepers.clear()
+	_looks.clear()
+	_slopes.clear()
 
 ## `n` is the way the surface faces, `up` which way the top of the picture points (zero: any), `grow` the seconds it takes to spread.
 func put(p: Vector3, n: Vector3, size: float, kind: String, life: float, tint: Color, up: Vector3 = Vector3.ZERO, grow: float = 0.0) -> void:

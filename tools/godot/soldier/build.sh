@@ -14,9 +14,9 @@ if [ ! -d "$ROOT" ]; then mkdir -p "$ROOT"; git archive "$FROM" client shared pa
 ln -sfn "$PWD/node_modules" "$ROOT/node_modules"
 for p in legs ripsaw hornet verdict sidekick fall; do bun $here/clips.ts $p > "$WORK/$p.log" 2>&1 || touch "$WORK/failed" & done; wait
 if [ "$1" != clips ]; then
-  uv run --with pillow python3 $here/pictures.py in "$ROOT/public" "$WORK"
+  uv run --with pillow --with numpy python3 $here/pictures.py in "$ROOT/public" "$WORK"
   for m in Nightjar Grim Vapor Ronin; do bun $here/outfits.ts $m > "$WORK/$m.log" 2>&1 || touch "$WORK/failed" & done; wait
-  uv run --with pillow python3 $here/pictures.py out "$WORK" $to
+  uv run --with pillow --with numpy python3 $here/pictures.py out "$WORK" $to
 fi
 [ -e "$WORK/failed" ] && { rm "$WORK/failed"; tail -n 5 "$WORK"/*.log; exit 1; }
 cp "$WORK"/out/*.glb $to/

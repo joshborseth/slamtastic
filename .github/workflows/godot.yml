@@ -134,6 +134,7 @@ jobs:
           - { part: start }
           - { part: match }
           - { part: play }
+          - { part: bench }
           - { part: direct3d12, share: 1/5 }
           - { part: direct3d12, share: 2/5 }
           - { part: direct3d12, share: 3/5 }
@@ -171,7 +172,7 @@ jobs:
         if: matrix.part == 'tests'
         run: tools/godot/check.ps1 tests Slamtastic
 
-      # Proves: started with a plain double click, no options, the game gets a window, goes on living, and has something in that window on
+      # Proves: started with a plain double click, no options, the game fills the screen (exclusive full screen), goes on living, and shows something on
       # the actual screen. Look at start.png.
       - name: Started as a player starts it
         if: matrix.part == 'start'
@@ -188,6 +189,13 @@ jobs:
       - name: A match against bots, drawn
         if: matrix.part == 'play'
         run: tools/godot/check.ps1 play Slamtastic pictures -Minutes 20
+
+      # Proves: the program itself, started without another first scene, loads the whole game and draws the map, a fight and the bomb to the end
+      # with Direct3D 12, and the benchmark can be handed to people with a real card. Cannot prove: a frame rate. The numbers in bench.txt are
+      # those of a processor that plays graphics card.
+      - name: The benchmark, a few seconds of it
+        if: matrix.part == 'bench'
+        run: tools/godot/check.ps1 bench Slamtastic pictures -Minutes 20
 
       # Proves: with the driver a player gets first, Microsoft's Direct3D 12 accepts every shader and every pipeline, and a picture comes of it.
       # Cannot prove: the same for the driver of a real card.
