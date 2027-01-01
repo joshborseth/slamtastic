@@ -4,7 +4,7 @@ extends Node3D
 ## One picture:    godot/tools/shot.sh res://actors/hands/demo.tscn /path/out.png 2 1280 720 gun=1 state=sights
 ## Many on a page: godot/tools/shot.sh res://actors/hands/demo.tscn /path/out.png 2 1280 720 gun=0,1,2,4 state=hip,half,sights cols=3
 ##   `state=all` are all of them. `at=0.3` is another moment of the state, in seconds, `at=0.1,0.2,0.3` several. `cross=1` marks the middle of the picture, `zoom=4` cuts
-##   the middle out, `place=foundry` stands in the map.
+##   the middle out, `place=foundry` stands in the map, with `props=0` in the bare one, which is a lot faster on the processor.
 ## With a window:  godot --path godot res://actors/hands/demo.tscn      left and right go through the states, up and down through the guns.
 
 const GUNS: PackedInt32Array = [SlamK.RIPSAW, SlamK.HORNET, SlamK.VERDICT, SlamK.SIDEKICK]
@@ -58,7 +58,12 @@ func _ready() -> void:
 func _many(o: Dictionary) -> void:
 	if o.get("place", "") == "foundry":
 		$Yard.free()
-		add_child((load("res://maps/foundry/foundry.tscn") as PackedScene).instantiate())
+		var place: Node = (load("res://maps/foundry/foundry.tscn") as PackedScene).instantiate()
+		if o.get("props", "1") == "0":
+			var none := Node3D.new()
+			none.name = "Props"
+			place.add_child(none)
+		add_child(place)
 		_cam.position = Vector3(-11.5, 1.69, 6.8)
 		_cam.rotation.y = -1.25
 	var guns: PackedStringArray = str(o.get("gun", "0")).split(",")
