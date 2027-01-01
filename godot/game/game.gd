@@ -99,8 +99,9 @@ func begin(what: Dictionary) -> void:
 					part.call("meet", self)
 				if part.has_method("attach"):
 					part.call("attach", view)
-	else:
-		view.began.emit()
+	# The HUD and the soldiers look for whoever holds the picture.
+	(eyes as Camera3D).make_current()
+	view.began.emit()
 	if turn != _turn or not is_inside_tree():
 		return
 	if ClientRobot.wanted():
@@ -171,9 +172,11 @@ func _who() -> void:
 	view.team_names = PackedStringArray(Net.lobby.get("team_names", view.team_names))
 	view.names.fill("")
 	view.bots.fill(0)
+	view.pings.fill(0)
 	for p: Dictionary in Net.lobby.get("people", []):
 		view.names[p.seat] = p.name
 		view.bots[p.seat] = 1 if p.bot else 0
+		view.pings[p.seat] = maxi(0, p.ping)
 
 func _began() -> void:
 	running = true
