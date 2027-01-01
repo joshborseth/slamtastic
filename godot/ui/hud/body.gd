@@ -6,8 +6,6 @@ const GUNS: Dictionary = {SlamK.RIPSAW: "Ripsaw", SlamK.HORNET: "Hornet", SlamK.
 ## How high the plates beside the rounds are, in steps.
 const TALL := 2.9
 
-## Whether we know what is in the hands of whoever we look through: of somebody else the server may only tell what one sees.
-var known: bool = true
 var _calm: float = 0.0
 var _last_hp: int = 100
 var _struck: float = 9.0
@@ -42,8 +40,8 @@ func paint(dt: float) -> void:
 	_held += dt
 	_filled += dt
 	_life(dt)
-	if known:
-		_arms(dt)
+	_arms(dt)
+	if f.mine:
 		_reload()
 	_ask(dt)
 
@@ -112,9 +110,10 @@ func _arms(dt: float) -> void:
 		for i in many:
 			d.slab(r - w + i * step, base - h, step - 0.12 * E, h, (HudInk.ALARM if low else HudInk.INK) if i < left else HudInk.NIGHT, 1.0 if i < left else 0.6, LEAN)
 	var l := r - w - 0.9 * E
-	if p.lethal != SlamK.NOTHING and p.nades_of > 0:
+	# Of somebody else we are told what they have left, and not how many they began with.
+	if p.lethal != SlamK.NOTHING and maxi(p.nades, p.nades_of) > 0:
 		l = _pouch("frag", p.nades, p.nades_of, l, base, HudInk.LETHAL)
-	if p.tac != SlamK.NOTHING and p.tacs_of > 0:
+	if p.tac != SlamK.NOTHING and maxi(p.tacs, p.tacs_of) > 0:
 		l = _pouch("stun", p.tacs, p.tacs_of, l, base, HudInk.TACTICAL)
 	var spare := p.second if p.slot == 0 else p.main
 	if spare != SlamK.NO_GUN:
