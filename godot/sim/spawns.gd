@@ -15,6 +15,9 @@ const BLOCK: float = 30.0
 const ANCHOR: float = 20.0
 ## How long one waits for a place to open.
 const PATIENCE: float = 2.0
+## What a place is worth where nobody comes back at all, and below what it is shut.
+const NEVER: float = -INF
+const SHUT_BELOW: float = -500.0
 
 ## Whether a match is played in rounds in which the two sides change ends.
 static func by_rounds(mode: int) -> bool:
@@ -26,68 +29,131 @@ static func end_of(m: SlamMatch, team: int) -> int:
 		return team
 	return 0 if team == m.attack else 1
 
-## Whether enemy `o` keeps anybody from coming back at `q`: too near, or it lies before his eyes.
-static func shuts(o: SlamPlayer, q: SlamSpot, w: SlamWorld) -> bool:
-	var d := len2(o.x - q.x, o.z - q.z)
-	if d < SHUT:
-		return true
-	if d > 80.0:
-		return false
-	var eye := o.y + o.height - EYE
-	return SlamWorld.sees(w, o.x, eye, o.z, q.x, q.y + 1.65, q.z) or SlamWorld.sees(w, o.x, eye, o.z, q.x, q.y + 1.0, q.z)
+## The first of those that are worth the most.
+static func most(worth: PackedFloat64Array) -> int:
+	var best := NEVER
+	var pick := 0
+	for s in worth.size():
+		if worth[s] > best:
+			best = worth[s]
+			pick = s
+	return pick
 
-## The place for player `i`, and whether it is shut like all the others: [int, bool].
-static func come_back(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], w: SlamWorld, i: int) -> Array:
+## The place for player `i`, and whether it is shut like all the others: [int, bool]. Whoever still `waits` when every place is shut does not care which one it is, and is not told.
+##
+## As in `SlamTeam.behind`, the place that is worth the most so far is asked about the next enemy until nothing is left to ask about it: the same place as in the original, which
+## goes through all of them. An enemy keeps anybody from coming back where he is too near (rule 1), which is known without a ray, or where a place lies before his eyes.
+static func come_back(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], w: SlamWorld, i: int, waits: bool = false) -> Array:
 	var me := ps[i]
 	var turns := m.mode == M_ZONE
 	var own := end_of(m, me.team)
 	var hill := spots[SlamModes.find(spots, S_HILL, m.zone)] if turns else spots[0]
 	var block: float = 3.2 if turns and m.zone_team == 1 - me.team else 2.0
-	var best: float = -100000.0
-	var pick: int = 0
+	var mates: Array[SlamPlayer] = []
+	var foes: Array[SlamPlayer] = []
+	# Which of ours are anchors.
+	var holds: PackedInt32Array = []
+	for j in SEATS:
+		var o := ps[j]
+		if j == i or o.active == 0 or o.alive == 0:
+			continue
+		if o.team == me.team:
+			mates.append(o)
+			holds.append(1 if not turns or len2(o.x - hill.x, o.z - hill.z) > 14.0 else 0)
+		else:
+			foes.append(o)
+	var many := foes.size()
+	var worth: PackedFloat64Array = []
+	worth.resize(spots.size())
+	worth.fill(NEVER)
+	# How far each enemy is from each place.
+	var far: PackedFloat64Array = []
+	far.resize(spots.size() * many)
 	for s in spots.size():
 		var q := spots[s]
 		# A few places lie a little further on than the others. They are for when those are shut or blocked.
 		if q.kind != S_SPAWN and q.kind != S_FORWARD_SPAWN or not turns and q.team != own:
 			continue
+		var qx := q.x
+		var qz := q.z
 		var v := dice(m.tick * 31 + s * 7 + m.seed) * 2.0 - (14.0 if q.kind == S_FORWARD_SPAWN else 0.0)
 		if turns:
 			v += 24.0 if q.team == own else (8.0 if q.team > 1 else 0.0)
-			v -= hi(20.0 - len2(hill.x - q.x, hill.z - q.z), 0.0) * 3.0
-		if len2(me.x - q.x, me.z - q.z) < 13.0:
+			v -= hi(20.0 - len2(hill.x - qx, hill.z - qz), 0.0) * 3.0
+		if len2(me.x - qx, me.z - qz) < 13.0:
 			v -= 12.0
 		var mate: float = 99.0
 		var anchor: float = 99.0
-		for j in SEATS:
-			var o := ps[j]
-			if j == i or o.active == 0 or o.alive == 0:
-				continue
-			var d := len2(o.x - q.x, o.z - q.z)
+		for k in mates.size():
+			var o := mates[k]
+			var d := len2(o.x - qx, o.z - qz)
 			if d < 1.3:
 				v -= 500.0
-			if o.team != me.team:
-				continue
 			mate = lo(mate, d)
-			if not turns or len2(o.x - hill.x, o.z - hill.z) > 14.0:
+			if holds[k] == 1:
 				anchor = lo(anchor, d)
 		if anchor < ANCHOR:
 			v += 22.0
-		for j in SEATS:
-			if v <= best:
-				break
-			var o := ps[j]
-			if o.active == 0 or o.alive == 0 or o.team == me.team:
-				continue
-			var d := len2(o.x - q.x, o.z - q.z)
+		for k in many:
+			var o := foes[k]
+			var d := len2(o.x - qx, o.z - qz)
+			far[s * many + k] = d
+			if d < 1.3:
+				v -= 500.0
 			v -= 200.0 / hi(d, 4.0) + hi(BLOCK - d, 0.0) * (block if d < mate else 0.8)
-			if shuts(o, q, w):
+			if d < SHUT:
 				v -= 1000.0
-			elif d < 60.0 and SlamWorld.sees(w, o.x + o.vx, o.y + o.height - EYE, o.z + o.vz, q.x, q.y + 1.4, q.z):
-				v -= 24.0
-		if v > best:
-			best = v
-			pick = s
-	return [pick, best < -500.0]
+		worth[s] = NEVER if waits and v < SHUT_BELOW else v
+	if many > 0:
+		_look(spots, w, foes, far, worth, waits)
+	var pick := most(worth)
+	return [pick, worth[pick] < SHUT_BELOW]
+
+## Takes from what the places are worth what the eyes of the enemies take, as far as it has to be known to say which one is worth the most.
+static func _look(spots: Array[SlamSpot], w: SlamWorld, foes: Array[SlamPlayer], far: PackedFloat64Array, worth: PackedFloat64Array, waits: bool) -> void:
+	var many := foes.size()
+	# For how many rounds of questions each place has been asked about: first whether each of them sees it, then whether they will where they are a second later.
+	var asked: PackedInt32Array = []
+	asked.resize(spots.size())
+	# What was in the way of each enemy the last time, for this place and for any.
+	var here: PackedInt32Array = []
+	here.resize(spots.size() * many)
+	here.fill(SlamSight.CLEAR)
+	var last: PackedInt32Array = []
+	last.resize(many)
+	last.fill(SlamSight.CLEAR)
+	while true:
+		var s := most(worth)
+		if worth[s] == NEVER:
+			return
+		var q := spots[s]
+		var lost: float = 0.0
+		while lost == 0.0:
+			var n := asked[s]
+			if n >= many * 2:
+				return
+			asked[s] = n + 1
+			var k := n % many
+			var at_ := s * many + k
+			var d := far[at_]
+			if d < SHUT or d > 80.0:
+				continue
+			var o := foes[k]
+			var eye := o.y + o.height - EYE
+			if n < many:
+				var b := SlamSight.blocker(w, o.x, eye, o.z, q.x, q.y + 1.65, q.z, last[k], SlamSight.CLEAR)
+				if b != SlamSight.CLEAR:
+					b = SlamSight.blocker(w, o.x, eye, o.z, q.x, q.y + 1.0, q.z, b, SlamSight.CLEAR)
+				here[at_] = b
+				if b == SlamSight.CLEAR:
+					lost = 1000.0
+				else:
+					last[k] = b
+			elif d < 60.0 and here[at_] != SlamSight.CLEAR and SlamSight.blocker(w, o.x + o.vx, eye, o.z + o.vz, q.x, q.y + 1.4, q.z, here[at_], last[k]) == SlamSight.CLEAR:
+				lost = 24.0
+		worth[s] -= lost
+		if waits and worth[s] < SHUT_BELOW:
+			worth[s] = NEVER
 
 ## The place to begin a round or the match from: the own end, and nobody on top of anybody.
 static func line_up(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], i: int) -> int:
@@ -122,8 +188,9 @@ static func place(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], w
 	elif m.mode == M_TEAM:
 		to = SlamTeam.behind(m, ps, spots, w, i)
 	else:
-		var back := come_back(m, ps, spots, w, i)
-		if back[1] and ps[i].spawn_t > 0.0 - PATIENCE:
+		var waits := ps[i].spawn_t > 0.0 - PATIENCE
+		var back := come_back(m, ps, spots, w, i, waits)
+		if back[1] and waits:
 			return false
 		to = back[0]
 	var q := spots[to]
