@@ -31,7 +31,8 @@ const LINES: Line[] = [
 ]
 
 function play(name: string, mode: number, steps: number, seed: number) {
-  const map = wholeMap('foundry'), sim = new Sim(Core.now(rulesNow()), map), rnd = dice(seed), kept: Command[][] = GUNS.map(() => []), yaw = GUNS.map(() => 0), turn = GUNS.map(() => 0), keys = GUNS.map(() => 0)
+  // Without the places of Overload, which are not in Godot's map either: where somebody comes back also hangs on how many places there are before it.
+  const whole = wholeMap('foundry'), map = { ...whole, spots: whole.spots.filter(s => s.kind !== 4 && s.kind !== 5) }, sim = new Sim(Core.now(rulesNow()), map), rnd = dice(seed), kept: Command[][] = GUNS.map(() => []), yaw = GUNS.map(() => 0), turn = GUNS.map(() => 0), keys = GUNS.map(() => 0)
   const inputs: number[] = [], told: number[] = [], places: number[] = [], events: number[] = [], calls: (string | number)[][] = []
   const call = (n: number, what: string, ...a: number[]) => {
     calls.push([n, what, ...a])

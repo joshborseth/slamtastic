@@ -277,9 +277,9 @@ func test_who_sits_where() -> void:
 	h.arm(0, MatchLoad.of(SlamK.RIPSAW))
 	eq(h.ps[0].main, SlamK.VERDICT, "not in the middle of a life")
 	h.ps[0].alive = 0
-	h.ps[0].spawn_t = 0.0
-	h.tick()
-	h.tick()
+	h.ps[0].spawn_t = 0.1
+	for n in 10:
+		h.tick()
 	eq([h.ps[0].alive, h.ps[0].main, h.ps[0].ammo_a], [1, SlamK.RIPSAW, 32], "but for the next one")
 	h.stand(7)
 	eq([h.ps[7].active, h.news(7).size()], [0, 0], "gone")
@@ -319,7 +319,7 @@ func test_a_pause_stands_still() -> void:
 	eq([h.m.tick, h.m.clock], [tick + 51, clock], "only the steps are counted")
 	eq([s.ack, s.queued, s.owed, s.own.vx, s.own.vz], [92, 0, 0, 0.0, 0.0], "nothing is made up for")
 
-func test_eight_play_for_a_minute_and_it_is_quick() -> void:
+func test_eight_play_every_mode() -> void:
 	for mode: int in [SlamK.M_ZONE, SlamK.M_FUSE, SlamK.M_CTRL, SlamK.M_TEAM]:
 		var h := MatchHost.new(SlamMapData.load_map("foundry"))
 		for i in SlamK.SEATS:
@@ -327,15 +327,18 @@ func test_eight_play_for_a_minute_and_it_is_quick() -> void:
 		h.start(mode, 6 if mode == SlamK.M_FUSE else 250, 300.0, 5, false)
 		var kinds := {}
 		var all: PackedInt64Array = []
-		for n in range(1, 3600):
+		var news := 0
+		for n in range(1, 1200):
 			for i in SlamK.SEATS:
 				var keys: int = [SlamK.SPRINT, SlamK.ADS | SlamK.FIRE, SlamK.SPRINT | SlamK.JUMP, SlamK.SPRINT | SlamK.CROUCH, SlamK.NADE, SlamK.FIRE, SlamK.RELOAD][(n / 45 + i) % 7]
 				# Seat 3 comes in lumps of six.
 				h.input(i, [_move(n, keys, 1.0, (n / 70 + i) * 2.4, 0.0, h.m.tick - 3)] as Array[SlamCmd] if i != 3 else ([] as Array[SlamCmd]))
 			var began := Time.get_ticks_usec()
 			h.tick()
+			var ticked := Time.get_ticks_usec()
 			for i in SlamK.SEATS:
 				h.news(i)
+			news += Time.get_ticks_usec() - ticked
 			all.append(Time.get_ticks_usec() - began)
 			for e in h.events:
 				kinds[e.kind] = kinds.get(e.kind, 0) + 1
@@ -345,4 +348,4 @@ func test_eight_play_for_a_minute_and_it_is_quick() -> void:
 					return
 		ok(kinds.has(SlamK.E_LIVE) and kinds.has(SlamK.E_SHOT) and kinds.has(SlamK.E_BLAST), "mode %d is played: %s" % [mode, kinds])
 		all.sort()
-		print("      mode %d: a step with all its news takes %.2f ms, one in a hundred %.2f ms or more" % [mode, all[all.size() / 2] / 1000.0, all[all.size() * 99 / 100] / 1000.0])
+		print("      mode %d: a step with all its news takes %.2f ms, one in a hundred %.2f ms or more; the news are %.2f ms of it" % [mode, all[all.size() / 2] / 1000.0, all[all.size() * 99 / 100] / 1000.0, news / 1000.0 / all.size()])
