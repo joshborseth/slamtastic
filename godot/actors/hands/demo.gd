@@ -66,6 +66,9 @@ func _many(o: Dictionary) -> void:
 		add_child(place)
 		_cam.position = Vector3(-11.5, 1.69, 6.8)
 		_cam.rotation.y = -1.25
+		# The mirrors of a place are drawn over the first frames.
+		for i in 16:
+			await get_tree().process_frame
 	var guns: PackedStringArray = str(o.get("gun", "0")).split(",")
 	var states: PackedStringArray = PackedStringArray(STATES.keys()) if o.get("state", "hip") == "all" else str(o.get("state", "hip")).split(",")
 	var moments: PackedStringArray = str(o.get("at", "-1")).split(",")
