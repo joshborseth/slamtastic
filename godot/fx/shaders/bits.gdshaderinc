@@ -169,7 +169,8 @@ void fragment() {
 		vec3 n = vec3(w.gb * 2.0 - 1.0, 0.0); n.z = sqrt(max(0.05, 1.0 - dot(n.xy, n.xy)));
 		light = sunny * (max(dot(n, to_sun), 0.0) * 0.75 + 0.25) + sky * (1.0 + 0.8 * dot(n, leans)) + lamp * (max(dot(n, to_lamp), 0.0) + 0.3);
 		vec3 h = normalize(to_sun + vec3(0.0, 0.0, 1.0)), h2 = normalize(to_lamp + vec3(0.0, 0.0, 1.0));
-		shines = (sunny * pow(max(dot(n, h), 0.0), 60.0) * 1.6 + lamp * pow(max(dot(n, h2), 0.0), 40.0) + sky * 0.12 * (0.4 + n.y)) * more.y;
+		// Half the original's shine of the sun: with it a small hit in the open read as pink, and a hit has to read as red.
+		shines = (sunny * pow(max(dot(n, h), 0.0), 60.0) * 0.8 + lamp * pow(max(dot(n, h2), 0.0), 40.0) + sky * 0.06 * (0.4 + n.y)) * more.y;
 		// Thin blood is bright, thick blood nearly black.
 		light *= mix(1.7, 0.55, w.r);
 	} else {

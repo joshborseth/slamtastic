@@ -130,6 +130,7 @@ static func impact(k: FxKit, at: Vector3, n: Vector3, mat: String, way: Vector3,
 			_kick.b = 0.62 * jet
 			_kick.c = c
 			_kick.sun = sun
+			_kick.ground = at.y if n.y > 0.6 else FxKit.NO_FLOOR
 			_kick.k = 0.34 * less
 			k.smoke.add(p + n * 0.1 * jet, Vector3.ZERO, _kick)
 	var dust: float = w.dust
