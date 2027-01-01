@@ -57,3 +57,16 @@ func test_the_probes_are_found() -> void:
 			dark += 1
 	eq(wrong, 0, "points in the wrong tetrahedron")
 	ok(dark < 30, "%d of 3000 places without light" % dark)
+
+## Dark iron, and a soldier before it, can be told apart; sunlit yards stay as they were. See EVEN in tools/godot/look.ts.
+func test_the_film_lifts_the_dark_and_leaves_the_bright() -> void:
+	# The picture itself: without a screen Godot keeps nothing of a 3D texture.
+	var film := Image.new()
+	eq(film.load_png_from_buffer(FileAccess.get_file_as_bytes("res://maps/foundry/film.png")), OK, "film.png")
+	eq(film.get_size(), Vector2i(4096, 64), "64 slices of 64 x 64")
+	var grey := func(i: int) -> float: return film.get_pixel(i * 65, i).get_luminance() * 255.0
+	ok(grey.call(8) > 17.0, "near black shows as %.1f" % grey.call(8))
+	ok(grey.call(12) > 34.0, "dark shows as %.1f" % grey.call(12))
+	ok(grey.call(40) > 194.0 and grey.call(40) < 209.0, "bright shows as %.1f" % grey.call(40))
+	for i in 63:
+		ok(grey.call(i + 1) > grey.call(i) - 1.0, "the film turns back at %d" % i)
