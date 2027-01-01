@@ -140,6 +140,45 @@ func test_nobody_who_is_down_shows_hands() -> void:
 	ok(not _hands.visible, "over")
 	_stop()
 
+## The sheets do not repeat. Corners outside of them once meant that the exporter had taken places for them.
+func test_every_corner_lies_on_its_sheet() -> void:
+	for file in ["ripsaw", "hornet", "verdict", "sidekick", "knife", "frag", "stun", "arms"]:
+		var root := (load("res://actors/hands/%s.glb" % file) as PackedScene).instantiate()
+		for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			var a := m.mesh.surface_get_arrays(0)
+			if a[Mesh.ARRAY_TEX_UV] == null or m.name == &"lamp":
+				continue
+			var out := 0
+			var bent := 0
+			for uv: Vector2 in a[Mesh.ARRAY_TEX_UV]:
+				out += int(uv.x < -0.001 or uv.y < -0.001 or uv.x > 1.001 or uv.y > 1.001)
+			# A normal looks the way its triangles do, give or take what is rounded.
+			var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var way: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			for t in range(0, ix.size(), 3):
+				var flat := (at[ix[t + 2]] - at[ix[t]]).cross(at[ix[t + 1]] - at[ix[t]])
+				bent += int(flat.dot(way[ix[t]] + way[ix[t + 1]] + way[ix[t + 2]]) < 0.0)
+			eq(out, 0, "%s %s: corners beside the sheet" % [file, m.name])
+			ok(bent < ix.size() / 3 * 0.03 + 1, "%s %s: %d of %d triangles look away from their normals" % [file, m.name, bent, ix.size() / 3])
+		root.free()
+
+func test_one_gun_at_a_time() -> void:
+	_start(SlamK.RIPSAW)
+	_run(0.5)
+	# Somebody else's hands at once, as when the picture goes over to another player; and by changing guns.
+	for cut in [true, false]:
+		for gun in [SlamK.HORNET, SlamK.VERDICT, SlamK.SIDEKICK, SlamK.RIPSAW]:
+			_p.slot = 1 if gun == SlamK.SIDEKICK else 0
+			if gun != SlamK.SIDEKICK:
+				_p.main = gun
+			if cut:
+				_hands._anew()
+			_run(0.1)
+			for id in GUNS:
+				eq((_hands.rig.guns[id] as HandsGun).visible, id == gun, "gun %d while %d is up, cut %s" % [id, gun, cut])
+	_stop()
+
 func test_shots_throw_cases_and_reloads_drop_magazines() -> void:
 	for id in GUNS:
 		_start(id)
@@ -164,15 +203,21 @@ func test_shots_throw_cases_and_reloads_drop_magazines() -> void:
 		_stop()
 
 func test_a_shot_kicks_and_comes_home() -> void:
-	_start(SlamK.RIPSAW)
-	_run(1.0)
-	var rest := _hands.rig.hold.position
-	_view.tell(SlamK.at(SlamK.E_SHOT, 0, SlamK.RIPSAW, 0, 0, 0, 0))
+	# Beside hands that do not shoot: these breathe and settle too.
+	var at: Array[float] = []
 	var most := 0.0
-	for i in 6:
-		_hands._process(1.0 / 240.0)
-		most = maxf(most, _hands.rig.hold.position.z - rest.z)
+	for shoots in [false, true]:
+		_start(SlamK.RIPSAW)
+		_run(1.0)
+		var rest := _hands.rig.hold.position
+		if shoots:
+			_view.tell(SlamK.at(SlamK.E_SHOT, 0, SlamK.RIPSAW, 0, 0, 0, 0))
+		for i in 6:
+			_hands._process(1.0 / 240.0)
+			if shoots:
+				most = maxf(most, _hands.rig.hold.position.z - rest.z)
+		_run(0.5)
+		at.append(_hands.rig.hold.position.z)
+		_stop()
 	ok(most > 0.01, "back by %.4f" % most)
-	_run(0.5)
-	near(_hands.rig.hold.position.z, rest.z, 0.005, "home again, but for its breathing")
-	_stop()
+	near(at[1], at[0], 0.001, "home again half a second later")

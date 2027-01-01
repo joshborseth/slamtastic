@@ -92,6 +92,8 @@ func anew() -> void:
 	sway.luck = luck
 	play = HandsPlay.new()
 	_from = null
+	for g: HandsGun in guns.values():
+		g.visible = false
 	gun = null
 	_work = 0.0
 	_cook = 0.0

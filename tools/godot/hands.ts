@@ -15,8 +15,10 @@ const { slopes } = await import('../../shared/mesh.ts')
 
 const GUNS = [0, 1, 2, 4], OUT = `${ROOT}/godot/actors/hands`, look = plain(), wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 mkdirSync(OUT, { recursive: true })
-// What the game throws by chance falls the same way every time here.
-Math.random = () => 0.5
+// What the game throws by chance falls the same way every time here. Never twice the same number, though: three names its buffers by them, and takes one for the other if
+// two have the same name. Every gun then has its places for normals and for where its sheet lies.
+let seed = 1
+Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
 const hands: any = new Hands(look); await hands.carry(GUNS.map(g => [g, 0]), look); while (!hands.arms) await wait(10)
 const sets: any = await moveSets(), held: any[] = GUNS.map(id => [...hands.guns.values()].find((h: any) => h.gun.id === id))
 
@@ -105,5 +107,6 @@ for (const name of readdirSync(OUT)) {
   writeFileSync(path, text)
 }
 
+if (process.argv.includes('--referee')) Math.random = () => 0.5
 if (process.argv.includes('--referee')) await (await import('./hands_referee.ts')).referee(hands, look, `${ROOT}/godot/tests/hands`)
 process.exit(0)

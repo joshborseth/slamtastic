@@ -11,7 +11,7 @@ const GUNS: PackedInt32Array = [SlamK.RIPSAW, SlamK.HORNET, SlamK.VERDICT, SlamK
 ## Every state, and the moment of it that says most, in seconds.
 const STATES: Dictionary = {
 	"hip": 0.5, "walk": 0.6, "half": 0.12, "sights": 0.5, "fire": 0.33, "aimfire": 0.73, "bolt": 0.55, "reload": 0.75, "empty": 1.0, "emptybolt": 1.5, "sprint": 0.5, "slide": 0.3, "slidesights": 0.4,
-	"swap": 0.2, "raise": 0.6, "frag": 0.4, "throw": 0.75, "stun": 0.12, "blow": 0.13, "jump": 0.3, "mantle": 0.18, "plant": 2.0, "defuse": 2.0, "hurt": 0.08, "dazed": 0.5,
+	"swap": 0.35, "raise": 0.6, "frag": 0.4, "throw": 0.75, "stun": 0.05, "blow": 0.13, "jump": 0.3, "mantle": 0.18, "plant": 2.0, "defuse": 2.0, "hurt": 0.08, "dazed": 0.5,
 }
 const STEP := 1.0 / 60.0
 
