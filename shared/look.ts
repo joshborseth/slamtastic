@@ -42,8 +42,8 @@ const DRESS: readonly { cloth: readonly string[]; vest: readonly string[]; gear:
   { cloth: ['#2f4d5f', '#3b4149'], vest: ['#22262a', '#3b4149'], gear: ['#22262a'], camo: [0, 2, 4] },
   { cloth: ['#d9d6cd', '#a59d8a'], vest: ['#3b4149', '#a59d8a'], gear: ['#3b4149', '#22262a'], camo: [4, 6, 2] },
 ]
-/** Head and face, in the order of `HEADS` and `MASKS`: what soldiers wear together. */
-const TOPS = [[1, 0], [1, 1], [1, 4], [1, 5], [2, 0], [2, 1], [3, 3], [3, 4], [3, 2], [4, 0], [4, 4], [4, 1], [5, 4], [5, 0], [6, 1], [6, 0], [6, 5], [7, 1], [8, 0], [9, 0]] as const
+/** Head and face, in the order of `HEADS` and `MASKS`: what soldiers wear together. Nobody here shows a whole face: who wants one picks it. */
+const TOPS = [[1, 1], [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 1], [2, 1], [2, 3], [2, 4], [2, 5], [3, 1], [3, 2], [3, 3], [3, 4], [4, 1], [4, 5], [5, 4], [6, 1], [6, 5], [7, 1], [7, 5], [8, 0]] as const
 const pick = <T,>(l: readonly T[], r: () => number) => l[Math.floor(r() * l.length)]
 /** Somebody new, dressed so that it goes together. Everything else is there to be chosen by hand. */
 export function anyLook(seed = Math.random()): Look {
