@@ -17,6 +17,8 @@ const PAGES := "res://ui/menu/pages/%s_page.gd"
 const PORT: int = 5290
 ## How many addresses are remembered.
 const MOST: int = 5
+## For so many seconds at most the loading screen waits for the first news of the match.
+const NEWS: float = 3.0
 
 ## Where we are: "off" (nothing was started), "home", "joining", "lobby", "loading", "match", "results".
 var at: String = "off"
@@ -357,6 +359,10 @@ func _match_began() -> void:
 	var rest := shortest - (Time.get_ticks_msec() - _since) / 1000.0
 	if rest > 0.0:
 		await get_tree().create_timer(rest).timeout
+	# Which side we are on, the clock and what we carry come with the first news: until then the picture would be a guess. But nobody waits for ever.
+	var till := Time.get_ticks_msec() + int(NEWS * 1000.0)
+	while turn == _turn and not _news() and Time.get_ticks_msec() < till:
+		await get_tree().process_frame
 	if turn != _turn or at != "loading":
 		return
 	at = "match"
@@ -365,6 +371,11 @@ func _match_began() -> void:
 	# Whoever went to another window while it loaded keeps their mouse there.
 	if _away:
 		pause()
+
+## Whether the match has heard from the server. A stand-in for the match never does, and need not.
+func _news() -> bool:
+	var view: Variant = _game.get("view") if is_instance_valid(_game) else null
+	return not view is MatchView or view.time > 0.0
 
 func _match_over(r: Dictionary) -> void:
 	# Whoever was still loading has missed it, and sees how it went all the same.

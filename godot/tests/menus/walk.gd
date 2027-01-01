@@ -11,6 +11,7 @@ extends Node
 ##   --part join        joins 127.0.0.1:--port, changes team, gets ready, plays, and leaves
 ##   --part video       every row that changes the window or the picture, and what the system says of it afterwards
 ##   --part screens     every page with a made-up lobby (--only a,b,c)
+##   --pics a,b,c       only of the steps with one of these in their name is a picture taken: each costs a minute
 ## Settings are kept in a file of its own, so nobody's are touched. Leaves with 1 when something was not as it should be.
 
 const MODES := { "hp": 0, "snd": 1, "ctrl": 5, "tdm": 4 }
@@ -110,7 +111,7 @@ func _step(name: String, frames: int = 3) -> void:
 	_n += 1
 	var f := get_viewport().gui_get_focus_owner()
 	print("%3d s  %02d %-22s at %-8s page %-9s mouse %-8s focus %s" % [(Time.get_ticks_msec() - _began) / 1000, _n, name, App.at, _page(), _mouse(), f.name if f != null else &"-"])
-	if _shots == "":
+	if _shots == "" or not (_args.get("pics", "") == "" or Array(_args.pics.split(",")).any(func(w: String) -> bool: return w in name)):
 		return
 	var g := App._game
 	# Until it is drawn, seconds later, the match stands still.
@@ -188,6 +189,7 @@ func _into_match(name: String) -> bool:
 	_mouse_is("visible", "while it loads")
 	if not await _until(func() -> bool: return App.at == "match", "the match", 240.0):
 		return false
+	_is(App._game.view.time > 0.0, true, "the picture is what the server said")
 	return true
 
 func _live() -> bool:
