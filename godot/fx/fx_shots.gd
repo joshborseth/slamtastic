@@ -140,7 +140,8 @@ static func flash(k: FxKit, p: Vector3, dir: Vector3, gun: int, held: bool, aim:
 			_hang.life = randf_range(0.5, 1.0)
 			_hang.b = randf_range(0.4, 0.65) * (0.7 + smokes * 0.2)
 			_hang.pic = FxKit.PUFF[i & 1]
-			_hang.k = 0.09 * (1.0 - aim) if held else 0.11
+			# Thinner than the original's for our own: after half a second of fire it hung right beside the crosshair.
+			_hang.k = 0.055 * (1.0 - aim) if held else 0.11
 			_hang.spin = FxKit.any(0.6)
 			k.smoke.add(at, Vector3(dir.x * randf_range(1.0, 3.0) + FxKit.any(0.25), dir.y * 2.0 + randf_range(0.05, 0.4), dir.z * randf_range(1.0, 3.0) + FxKit.any(0.25)), _hang)
 

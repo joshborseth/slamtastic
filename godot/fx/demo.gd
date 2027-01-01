@@ -4,7 +4,7 @@ extends Node3D
 ## Effects: see `_begin`. Many pictures in one go, next to out.png as out-frag-0.1.png and so on: <effect>@<seconds>,<effect>@<seconds>,...
 ## Without a picture to take it goes on by itself, one effect after the other.
 
-const ALL: Array[String] = ["hip", "sights", "verdict", "foes", "through", "walls", "blood", "head", "kill", "frag", "stun", "boom", "smoke", "nades", "brass", "dazed", "planted", "ground_bomb", "carried", "hill", "fought", "control", "sites", "land", "slide"]
+const ALL: Array[String] = ["hip", "sights", "hornet", "sidekick", "verdict", "foes", "through", "wall0", "wall1", "wall2", "wall3", "wall4", "wall5", "blood", "head", "kill", "frag", "stun", "boom", "smoke", "nades", "brass", "dazed", "planted", "ground_bomb", "carried", "hill", "fought", "control", "sites", "land", "slide"]
 const FRAME := 1.0 / 60.0
 
 var what: String = "hip"
@@ -17,6 +17,7 @@ var _at := Vector3(0, 0, 4)
 var _base := Vector3.ZERO
 var _foundry := false
 var _men: Node3D
+var _hands: Node3D
 var _t: float = 0.0
 
 func _ready() -> void:
@@ -62,8 +63,10 @@ func _many(list: PackedStringArray, to: String) -> void:
 func _build() -> void:
 	view = DemoView.make({"planted": 1, "ground_bomb": 1, "carried": 1, "sites": 1, "boom": 1, "control": 5}.get(what, 0))
 	view.map = SlamMapData.load_map("foundry") if _foundry else FxRoom.map()
-	# In Foundry everything happens in the open yard in front of the hall.
-	_base = Vector3(0.0, 0.0, 0.0)
+	# In Foundry everything happens on the floor of the hall.
+	_base = Vector3(0.0, 0.04 if _foundry else 0.0, 0.0)
+	if _foundry:
+		view.m.zone = 4
 	view.m.zone_t = 40.0
 	for i in SlamK.SEATS:
 		view.seats[i].active = 0
@@ -80,6 +83,26 @@ func _build() -> void:
 	add_child(fx)
 	fx.runs = false
 	fx.attach(view)
+
+## The real hands and gun, where they are there to be had.
+func _arm(gun: int, ads: float = 0.0) -> void:
+	const HANDS := "res://actors/hands/hands.tscn"
+	var p := view.seats[0]
+	p.main = gun
+	p.slot = 0
+	if gun == SlamK.SIDEKICK:
+		p.second = gun
+		p.slot = 1
+	p.ads = ads
+	_first_person()
+	if not ResourceLoader.exists(HANDS):
+		return
+	_hands = (load(HANDS) as PackedScene).instantiate()
+	cam.add_child(_hands)
+	_hands.set_process(false)
+	_hands.call("attach", view)
+	for i in 50:
+		_hands.call("_process", FRAME)
 
 func _stand(i: int, at: Vector3, yaw: float, pitch: float = 0.0) -> SlamPlayer:
 	var p := view.seats[i]
@@ -131,6 +154,8 @@ func _run(seconds: float) -> void:
 	for i in n:
 		_during(_t)
 		_t += FRAME
+		if is_instance_valid(_hands):
+			_hands.call("_process", FRAME)
 		fx.advance(FRAME)
 	# What has just been told is shown at once.
 	fx.advance(0.0001)
@@ -150,6 +175,8 @@ func _process(dt: float) -> void:
 	_spent -= dt
 	_during(_t)
 	_t += dt
+	if is_instance_valid(_hands):
+		_hands.call("_process", dt)
 	fx.advance(dt)
 
 var _throw := Vector3.ZERO
@@ -157,11 +184,20 @@ var _throw := Vector3.ZERO
 func _begin() -> void:
 	_first_person()
 	match what:
-		"hip": shoot(0, SlamK.RIPSAW)
-		"sights":
-			view.seats[0].ads = 1.0
+		"hip":
+			_arm(SlamK.RIPSAW)
 			shoot(0, SlamK.RIPSAW)
-		"verdict": shoot(0, SlamK.VERDICT)
+		"sights":
+			_arm(SlamK.RIPSAW, 1.0)
+			shoot(0, SlamK.RIPSAW)
+		"hornet", "sidekick":
+			var gun := SlamK.HORNET if what == "hornet" else SlamK.SIDEKICK
+			_arm(gun)
+			shoot(0, gun)
+		"verdict":
+			_arm(SlamK.VERDICT)
+			shoot(0, SlamK.VERDICT)
+		"brass": _arm(SlamK.RIPSAW)
 		"foes":
 			_foe(1, Vector3(-3, 0, -4), PI - 0.3)
 			_foe(3, Vector3(2, 0, -5), PI + 0.2)
@@ -172,14 +208,12 @@ func _begin() -> void:
 			_look_at(Vector3(6.6, 1.8, -5.6), Vector3(4, 1.3, -3))
 			shoot(0, SlamK.RIPSAW, Vector3(4, 1.4, -3))
 			say(SlamK.E_PELLET, 0, SlamK.RIPSAW, 5, Vector3(4, 1.1, -8), Vector3.BACK)
-		"walls":
-			_look_at(Vector3(0, 1.7, -3.6), Vector3(0, 1.5, -8))
-			for i in 6:
-				_stand(0, Vector3(-7.5 + 3 * i, 0, -3), 0.0)
-				for k in 1:
-					var to := Vector3(-5.0 + 2.0 * i, 1.5, -8)
-					shoot(0, SlamK.RIPSAW, to)
-			fx.advance(0.0001)
+		"wall0", "wall1", "wall2", "wall3", "wall4", "wall5":
+			var x := -7.5 + 3.0 * int(what[4])
+			_stand(0, Vector3(x - 1.5, 0, -2), 0.0)
+			_look_at(Vector3(x + 0.7, 1.7, -5.6), Vector3(x, 1.4, -8))
+			for k in 3:
+				shoot(0, SlamK.RIPSAW, Vector3(x - 0.5 + 0.5 * k, 1.2 + 0.25 * (k % 2), -8))
 		"blood", "head", "kill":
 			var p := _foe(1, Vector3(-5, 0, -5), PI)
 			_look_at(Vector3(-2.2, 1.7, -2.6), Vector3(-5, 1.2, -6))
