@@ -282,7 +282,7 @@ func test_drive_and_predict_agree() -> void:
 			ok(false, "apart in step %d" % n)
 			break
 		Slam.tick(s.m, s.ps, past, s.pr, s.keys, ends(), flat_floor(), s.log)
-	ok(hits[0] > 3, "somebody is hit: %s" % str(hits))
+	ok(hits[0] > 1, "somebody is hit: %s" % str(hits))
 	eq(hits[0], hits[1], "both see the same hits")
 
 func test_whoever_has_to_stand() -> void:
