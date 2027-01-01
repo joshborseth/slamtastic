@@ -24,15 +24,26 @@ const MASKED: Thing[] = [
 
 /** Heads are measured from here, as in tools/soldiers/gear.py: the way out in 48 by 24 directions. */
 const HEART = [0, 1.7161, -0.0163], WIDE = 48, HIGH = 24
-/** What is under a helmet has to be smaller than it. Hair that stands up stays at home. */
+/** How much light a cap leaves a spot `r` from the middle of the head, `up` rows from below. */
+function shaded(c: Uint8Array, lon: number, up: number, r: number) {
+  const from = Math.max(0, Math.floor(up))
+  for (let l = from; l < HIGH && l < from + 8; l++) {
+    const k = c[l * WIDE + lon] / 1000; if (!k) continue
+    const below = Math.max(0, l - up), out = Math.max(0, Math.min(1, (k - r) / 0.03 + 0.25))
+    return 1 - 0.72 * out * Math.exp(-below * 0.55)
+  }
+  return 1
+}
+/** What is under a helmet has to be smaller than it, and gets less light; so does a brow under the rim, the less the further below it is and the less the rim stands out. Hair that stands up stays at home. */
 function under(names: string[], back: boolean): Change | undefined {
   const caps = names.filter(n => piece(n).cap).map(n => { const c = Uint8Array.from(atob(piece(n).cap!), x => x.charCodeAt(0)); return back && n === CAP ? c.map((_, i) => c[i - (i % WIDE) + ((i + WIDE / 2) % WIDE)]) : c })
   if (!caps.length) return
   return (at, i, raw) => {
     const o = i * 3, x = at[o] - HEART[0], y = at[o + 1] - HEART[1], z = at[o + 2] - HEART[2], r = Math.hypot(x, y, z)
     const lon = Math.min(WIDE - 1, Math.floor((Math.atan2(x, -z) / (2 * Math.PI) + 0.5) * WIDE)), lat = Math.min(HIGH - 1, Math.floor((Math.asin(Math.max(-1, Math.min(1, y / r))) / Math.PI + 0.5) * HIGH))
-    let most = r
-    for (const c of caps) { const k = c[lat * WIDE + lon] / 1000; if (k && k < most) most = k }
+    let most = r, light = 1
+    for (const c of caps) { const k = c[lat * WIDE + lon] / 1000; if (k && k < most) most = k; light = Math.min(light, shaded(c, lon, (Math.asin(Math.max(-1, Math.min(1, y / r))) / Math.PI + 0.5) * HIGH, r)) }
+    raw[i * CORNER + 31] *= light
     if (most < r) { if (raw[i * CORNER + 29] & HAIR) return true; const k = most / r; at[o] = HEART[0] + x * k; at[o + 1] = HEART[1] + y * k; at[o + 2] = HEART[2] + z * k }
   }
 }
