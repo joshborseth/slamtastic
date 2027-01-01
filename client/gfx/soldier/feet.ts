@@ -70,9 +70,18 @@ export type Going = {
   home: V; yaw: number; speed: V; low: number; calm: number
   /** Where the hips are, how far they turn toward where it goes, and 1 for ahead or -1 for backwards. */
   hips: V; heading: number; way: number
+  /** Which way the feet of someone who stands face, and which stance that is. */
+  base: number; style: number
+  /** How much they go sideways, 0 to 1: short, flat steps then, with no heel kicked up. */
+  across: number
 }
-/** Standing: the right foot a little behind, or on its toes with the knee down. */
-const STAND = { R: { x: 0.14, z: 0.1, yaw: -0.42 }, L: { x: -0.13, z: -0.23, yaw: 0.1 } }, EASY = { R: { x: 0.115, z: -0.1, yaw: -0.3 }, L: { x: -0.115, z: -0.17, yaw: 0.14 } }, KNEEL = { R: { x: 0.12, z: 0.205, yaw: -0.06 }, L: { x: -0.12, z: -0.19, yaw: 0.06 } }
+/** Standing: the right foot behind and turned out, knees apart. Each seat has its own way. Then at ease, and on one knee, the right one. */
+type Pair = Record<Side, { x: number; z: number; yaw: number }>
+const STAND: readonly Pair[] = [
+  { R: { x: 0.165, z: 0.09, yaw: -0.5 }, L: { x: -0.14, z: -0.22, yaw: 0.06 } }, { R: { x: 0.17, z: 0.06, yaw: -0.4 }, L: { x: -0.18, z: -0.18, yaw: 0.16 } }, { R: { x: 0.135, z: 0.105, yaw: -0.68 }, L: { x: -0.11, z: -0.225, yaw: -0.04 } }, { R: { x: 0.15, z: 0.07, yaw: -0.36 }, L: { x: -0.165, z: -0.19, yaw: 0.22 } },
+], EASY: readonly Pair[] = [
+  { R: { x: 0.115, z: -0.1, yaw: -0.3 }, L: { x: -0.115, z: -0.17, yaw: 0.14 } }, { R: { x: 0.165, z: -0.12, yaw: -0.34 }, L: { x: -0.165, z: -0.13, yaw: 0.34 } }, { R: { x: 0.12, z: -0.02, yaw: -0.55 }, L: { x: -0.09, z: -0.2, yaw: 0.02 } }, { R: { x: 0.1, z: -0.16, yaw: -0.12 }, L: { x: -0.16, z: -0.07, yaw: 0.5 } },
+], KNEEL: Pair = { R: { x: 0.12, z: 0.205, yaw: -0.06 }, L: { x: -0.12, z: -0.19, yaw: 0.06 } }
 
 export class Feet {
   readonly R = foot('R'); readonly L = foot('L')
@@ -82,10 +91,10 @@ export class Feet {
   steps = 0
   /** Where in the phase the right foot comes down. */
   comes = 0
-  /** The captured body at this speed. */
-  readonly now = track()
+  /** The captured body at this speed, and the loops it lies between. */
+  readonly now = track(); readonly loop = { a: 'stroll', b: 'stride', k: 0 }
   floor: Floor | null = null
-  private mode: 'none' | 'still' | 'walk' | 'free' = 'none'; private way = 1; private like = 1; private stride = 1; private walked = 0
+  private mode: 'none' | 'still' | 'walk' | 'free' = 'none'; private way = 1; private like = 1; private stride = 1; private walked = 0; private across = 0
   private dir = new V(0, 0, -1); private side = new V(); private frame = new Q(); private none = new V()
   /** How fast the ground goes up under them, metres a second, and where it was. */
   private rate = 0; private was = 0
@@ -99,7 +108,7 @@ export class Feet {
     const speed = g.speed.length(), going = speed > (this.mode === 'walk' ? 0.45 : 0.7), was = this.mode, now = going ? 'walk' : 'still'
     this.rate = was === 'none' || was === 'free' || dt <= 0 ? 0 : this.rate + (clamp((g.home.y - this.was) / dt, -7, 7) - this.rate) * (1 - Math.exp(-dt * 12)); this.was = g.home.y
     this.walked += ((going ? 1 : 0) - this.walked) * (was === 'none' ? 1 : 1 - Math.exp(-dt * 13))
-    this.pace(speed, g.low, was === 'none' ? 1 : 1 - Math.exp(-dt * 7))
+    this.across += (g.across - this.across) * (was === 'none' ? 1 : 1 - Math.exp(-dt * 9)); this.pace(speed, g.low, was === 'none' ? 1 : 1 - Math.exp(-dt * 7))
     if (going) this.lay(g, speed)
     if (was === 'none' || dt > 0.12) { this.mode = now; this.seat(g, speed); return }
     // Out of the air or a slide the feet come along with the body to the very ground.
@@ -134,7 +143,7 @@ export class Feet {
     this.most = mix(MOST[0], MOST[1], clamp((this.like - 3) / 3)) * (1 - 0.24 * low)
     this.like += (Math.max(speed, 1) * (1 + low * 0.2) - this.like) * k
     const like = this.like, g = going(like, this.phase, this.now), wide = Math.pow(Math.max(1, speed / 5.9), 0.45)
-    this.stride = g.long * wide * (1 - 0.24 * low); this.pair[0] = beats[g.a]; this.pair[1] = beats[g.b]; this.pair[2] = g.k
+    this.stride = g.long * wide * (1 - 0.24 * low) * (1 - 0.2 * this.across); this.pair[0] = beats[g.a]; this.pair[1] = beats[g.b]; this.pair[2] = g.k; this.loop.a = g.a; this.loop.b = g.b; this.loop.k = g.k
   }
   private most = MOST[0]; private b = { u: 0, on: 0, span: 0, ahead: 0, rel: 0 }
   /** Where in its beat a foot is: `u` from 0 to 1 through the air, or -1 while it is down. */
@@ -154,8 +163,8 @@ export class Feet {
   private place(f: Foot, g: Going, later: number, gone: number, out: V) {
     const b = this.b, y = f.asked ? f.to.y : g.home.y + clamp(this.rate * later, -0.5, 0.5) + FLAT, ahead = (this.way > 0 ? b.ahead : 1 - b.ahead) * b.span
     // The body is ahead of its feet, all the more when it goes backwards.
-    const back = (this.way > 0 ? 0.07 * clamp((this.like - 2.7) * 2) * (1 - clamp((this.like - 6) / 1.5)) : 0.13) - 0.05 * g.low
-    out.set(g.hips.x, 0, g.hips.z * (1 - 0.85 * g.low)).applyAxisAngle(Y, g.yaw).add(g.home).addScaledVector(g.speed, later).addScaledVector(this.dir, (ahead - gone) * this.stride - back).addScaledVector(a3.set(0, 0, -1).applyQuaternion(this.frame), AHEAD)
+    const back = (this.way > 0 ? 0.07 * clamp((this.like - 2.7) * 2) * (1 - clamp((this.like - 6) / 1.5)) : 0.13) - (this.way > 0 ? 0.06 : 0.05) * g.low
+    out.set(g.hips.x, 0, g.hips.z * (1 - 0.85 * g.low) * (this.way > 0 ? 1 : 0.3)).applyAxisAngle(Y, g.yaw).add(g.home).addScaledVector(g.speed, later).addScaledVector(this.dir, (ahead - gone) * this.stride - back).addScaledVector(a3.set(0, 0, -1).applyQuaternion(this.frame), AHEAD)
     // Closer together the more it goes sideways, where they would stick out before and behind. Low and straight on the knees need the room.
     const across = Math.abs(this.dir.dot(this.side))
     return out.addScaledVector(this.side, f.side * mix(0.075 - 0.025 * across, 0.12 - 0.05 * across, g.low)).setY(y)
@@ -191,7 +200,7 @@ export class Feet {
       const rel = b.rel + (this.way * left * speed) / this.stride, down = b.u < 0 ? clamp(rel, 0, b.span) : Math.max(0, rel - (this.way > 0 ? 1 : 0)); gone = this.way > 0 ? down : b.u < 0 ? b.span - down : 0
     } else {
       f.k = k
-      const [x, y, m] = this.pair, u = b.u < 0 ? 1 : b.u, wy = this.way > 0, along = (u: number) => wy ? look(x[f.d].along, y[f.d].along, m, u) : 1 - look(x[f.d].along, y[f.d].along, m, 1 - u), up = (u: number) => look(x[f.d].high, y[f.d].high, m, wy ? u : 1 - u) * (1 - 0.45 * g.low) * (wy ? 1 : 0.7), s0 = along(f.first)
+      const [x, y, m] = this.pair, u = b.u < 0 ? 1 : b.u, wy = this.way > 0, along = (u: number) => wy ? look(x[f.d].along, y[f.d].along, m, u) : 1 - look(x[f.d].along, y[f.d].along, m, 1 - u), up = (u: number) => look(x[f.d].high, y[f.d].high, m, wy ? u : 1 - u) * (1 - 0.45 * g.low) * (1 - 0.55 * this.across) * (wy ? 1 : 0.7), s0 = along(f.first)
       s = clamp((along(u) - s0) / (1 - s0 || 1)); high = Math.max(Math.sin(k * Math.PI) * 0.05, up(u) - up(f.first) * (1 - s)); left = (1 - k) * (1 - f.first) * air
     }
     this.place(f, g, left, gone, f.to); f.toTurn.copy(this.frame)
@@ -209,9 +218,9 @@ export class Feet {
     return there
   }
   private spot(f: Foot, g: Going, out: V) {
-    const a = STAND[f.d], b = EASY[f.d], c = KNEEL[f.d], x = mix(mix(a.x, b.x, g.calm), c.x, g.low), z = mix(mix(a.z, b.z, g.calm), c.z, g.low) + g.hips.z * 0.2 * (1 - g.low)
-    out.set(x + g.hips.x * 0.5, 0, z).applyAxisAngle(Y, g.yaw).add(g.home); out.y = f.asked ? f.to.y : g.home.y + FLAT
-    return mix(mix(a.yaw, b.yaw, g.calm), c.yaw, g.low) + g.yaw
+    const a = STAND[g.style % 4][f.d], b = EASY[g.style % 4][f.d], c = KNEEL[f.d], x = mix(mix(a.x, b.x, g.calm), c.x, g.low), z = mix(mix(a.z, b.z, g.calm), c.z, g.low) + g.hips.z * 0.2 * (1 - g.low)
+    out.set(x, 0, z).applyAxisAngle(Y, g.base).add(g.home); out.y = f.asked ? f.to.y : g.home.y + FLAT
+    return mix(mix(a.yaw, b.yaw, g.calm), c.yaw, g.low) + g.base
   }
   private stand(f: Foot, dt: number, g: Going) {
     const yaw = this.spot(f, g, a1), other = f.side > 0 ? this.L : this.R
@@ -253,9 +262,9 @@ export class Feet {
     f.pace += ((this.mode === 'walk' ? 1 : 0) - f.pace) * (dt > 0 ? 1 - Math.exp(-dt * 16) : 1)
     // Kneeling, the right foot stands on its toes.
     f.heel += ((f.side > 0 ? g.low * (1 - f.pace) : 0) - f.heel) * (dt > 0 ? 1 - Math.exp(-dt * 14) : 1); const heel = f.heel
-    rot.setFromAxisAngle(X, -1.15 * heel); if (f.pace > 0.01) rot.slerp(turned(this.now, f.d, q2), f.pace)
+    rot.setFromAxisAngle(X, -1.15 * heel); if (f.pace > 0.01) rot.slerp(turned(this.now, f.d, q2), f.pace * (1 - 0.6 * this.across))
     rot.premultiply(f.turn).premultiply(back)
-    toes.setFromAxisAngle(X, 1.05 * heel); if (f.pace > 0.01) toes.slerp(own(this.now, J[f.d][2] + 1, q1), f.pace)
+    toes.setFromAxisAngle(X, 1.05 * heel); if (f.pace > 0.01) toes.slerp(own(this.now, J[f.d][2] + 1, q1), f.pace * (1 - 0.6 * this.across))
     // Toes that point down bend up before they are in the ground, and a foot that comes down with the heel first stands on the heel.
     const high = Math.max(0, f.at.y - (f.asked ? f.to.y : g.home.y + FLAT)), least = -high / TIP, tip = a1.set(0, 0, -1).applyQuaternion(toes).applyQuaternion(rot).y
     if (least > -1 && tip < least) toes.multiply(q1.setFromAxisAngle(X, Math.min(1.2, Math.asin(least) - Math.asin(Math.max(-1, tip)))))

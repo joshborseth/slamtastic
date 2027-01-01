@@ -12,6 +12,7 @@ import { Badge } from './soldier/badge.ts'
 import { Fall, type Blow, type Cast, type Cause } from './soldier/fall.ts'
 import { camo, HITS, paint } from './soldier/paint.ts'
 import { armpits, COUNT, I, ready, rest, Rig, still } from './soldier/rig.ts'
+import { guard } from './soldier/guard.ts'
 import { Strap } from './soldier/strap.ts'
 import { Fist } from './soldier/held.ts'
 import { dressed, gather } from './soldier/wardrobe.ts'
@@ -120,7 +121,7 @@ export class Soldier {
     this.small = []; g.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.name !== 'body') { o.castShadow = false; if (!BIG.has(o.name)) this.small.push(o) } })
     for (const o of this.small) o.visible = o.name !== 'shell' && this.step === 0
     this.hold.clear(); this.hold.add(g.root); this.gun?.dispose()
-    this.gun = g; this.kit = kit; this.rig.butt = new THREE.Box3().setFromObject(g.parts.body).max.z
+    this.gun = g; this.kit = kit; this.rig.butt = new THREE.Box3().setFromObject(g.parts.body).max.z; this.rig.guard = guard(g)
   }
   set team(c: THREE.Color) { this.light(c, c.b > c.r) }
   private light(c: THREE.Color, ours: boolean) { this.paint.own.uTeam.value = c; this.ours = ours; this.badge.draw(this.look, ours, this.plays) }
