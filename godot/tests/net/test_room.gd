@@ -94,3 +94,24 @@ func test_command_line() -> void:
 	eq(NetService.read(["--server", "--bots=0", "--ready=all"]).setup.bots, false, "without bots")
 	for bad: Array in [["--mode", "ctf"], ["--port"], ["--best", "4"], ["--hello"]]:
 		ok(NetService.read(PackedStringArray(bad)).wrong != "", "wrong: %s" % [bad])
+
+func test_what_bots_take_along() -> void:
+	var r := NetRoom.new()
+	var guns := func(team: int) -> Array:
+		var l: Array = r.seated().filter(func(p: NetPerson) -> bool: return p.team == team).map(func(p: NetPerson) -> int: return p.gun)
+		l.sort()
+		return l
+	for i in 4:
+		r.enter_bot(0, false)
+	eq(guns.call(0), [SlamK.RIPSAW, SlamK.RIPSAW, SlamK.HORNET, SlamK.VERDICT], "four bots take along what a side needs")
+	# Whoever goes is replaced by somebody with the same.
+	for p in r.bots():
+		var had := p.gun
+		r.leave(p)
+		eq(r.enter_bot(0, false).gun, had, "the next one has what is missing")
+	var ada := r.enter("Ada")
+	ada.gun = SlamK.VERDICT
+	eq(ada.team, 1, "on the other side")
+	for i in 3:
+		r.enter_bot(1, false)
+	eq(guns.call(1), [SlamK.RIPSAW, SlamK.RIPSAW, SlamK.HORNET, SlamK.VERDICT], "and nobody has a second Verdict")

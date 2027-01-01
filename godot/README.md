@@ -17,6 +17,59 @@ The game uses port **5290**, over UDP; over TCP as well for those who join by a 
 
 **A server without a window**: `Dedicated server.bat` in the folder, or `slamtastic-server -- --server` on Linux (the artifact `Slamtastic-Server-Linux`). Options: `--port 5290`, `--mode hp|snd|ctrl|tdm`, `--best 1|3|5`, `--bots 0-8`, `--skill 0-3`, `--auto`.
 
+## Hosting
+
+A match can be hosted from the menu ("Host a match") or by a server without a window, which goes on when whoever started it leaves the game. Both use port **5290**, UDP and TCP. Everybody needs the same version: whoever has another one is told "This server runs another version of the game", with both versions.
+
+**On Windows**
+
+1. Unzip `Slamtastic.zip` and start `Dedicated server.bat` in the folder. A black window says `Slamtastic server on port 5290, UDP and WebSocket.` and then who comes and goes. It serves as long as that window is open; Ctrl+C ends it.
+2. When Windows asks whether the program may use the network, allow private networks, and public ones too if yours counts as one. If it never asked, and nobody gets in: Windows Security → Firewall → Allow an app, and add `Slamtastic.console.exe`.
+3. Options go after the name, in a command prompt in that folder: `"Dedicated server.bat" --mode hp --best 5 --ready all`.
+
+**On Linux** (64 bit; no screen, no graphics card, no Godot needed)
+
+```sh
+chmod +x slamtastic-server                                   # once: it is the one file in the artifact Slamtastic-Server-Linux that matters
+./slamtastic-server --headless -- --server --ready all       # the lone -- belongs there: what follows it is for the game and not for the engine
+sudo ufw allow 5290                                          # only if there is a firewall, here ufw: UDP and TCP
+```
+
+From source it is `godot --headless --path godot -- --server`. Ctrl+C ends it. It needs about 250 MB of memory and a part of one core.
+
+**Options**
+
+| Option | |
+|---|---|
+| `--port 5290` | another port, for both UDP and TCP |
+| `--mode hp`, `snd`, `ctrl`, `tdm` | Hardpoint, Search and Destroy, Control, Team Deathmatch; a series begins with this one |
+| `--best 1`, `3`, `5` | games in a series. Best of five from `hp`: Hardpoint, Search and Destroy, Control, Hardpoint, Search and Destroy |
+| `--ready all` | begins when everybody in the lobby is ready; without it as soon as one is |
+| `--bots 0` to `8` | at most so many bots, for seats that nobody has; `--bots 0` for none |
+| `--skill 0` to `3` | how good the bots are |
+| `--limit`, `--minutes` | points or rounds to win, and the clock |
+
+The first who joins is the host of the lobby and can change all of this there, and start. When the host leaves it is the next one, and the match goes on. There is no password: whoever knows the address can join.
+
+**The router.** In one house nothing has to be set up. For friends over the internet the router has to pass the port on (it calls this port forwarding, or virtual server):
+
+- port **5290**, **UDP and TCP**, to the address of the computer that hosts, in the house (`ipconfig` on Windows, `ip addr` on Linux: something like 192.168.1.20). UDP is what the game uses; TCP is only for those who join with `ws://`.
+- Friends need the address of the house from outside, which any "what is my IP" page shows. If the router shows another one for itself, the provider shares one address among many customers, and forwarding cannot work: use a VPN such as Tailscale or ZeroTier, and join by the address it gives the host.
+
+**Joining.** "Join a match", and one of these:
+
+| Address | |
+|---|---|
+| `192.168.1.20` | in the same house |
+| `203.0.113.7` or `play.example.com` | over the internet |
+| `203.0.113.7:6000` | when the server has another port |
+| `ws://203.0.113.7` | over TCP, for a network that lets no UDP through |
+| `wss://something.example.com` | through a tunnel (such as Cloudflare's) that leads to TCP port 5290 |
+
+Whoever loses the connection is back in the menu within ten seconds and can join again: a bot holds the seat meanwhile, and they come back to the side they were on, with the score of the match but not with their own kills.
+
+"Could not reach ..." means that nobody answered: the server is not running, the port is not passed on, or a firewall is in the way. Try `127.0.0.1` on the computer that hosts, then its address from another one in the house, and only then from outside: where it stops working is where to look.
+
 ## Work on it
 
 Read [AGENTS.md](AGENTS.md) first: how this folder is laid out, who owns what, how the rules are translated. You need Godot 4.7.2.

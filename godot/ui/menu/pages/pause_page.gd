@@ -8,7 +8,10 @@ func hints() -> Array:
 	return [["accept", "Select"], ["cancel", "Resume"]]
 
 func build() -> void:
-	dim(0.66)
+	# A click into the picture takes the mouse back.
+	dim(0.66).gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			app.resume())
 	add_child(MenuKit.shade(Vector2(0, 0), Vector2(1, 0), 0.9, 0.5))
 	var c := MenuKit.col(8)
 	c.add_child(MenuKit.caps("%s on %s" % [MenuText.mode(int(app.info.get("mode", 0))).name, MenuText.MAP_NAME], UiKit.DIM))

@@ -31,6 +31,7 @@ class Narrow:
 func test_hardpoint() -> void: _hold("hardpoint")
 func test_search() -> void: _hold("search")
 func test_deathmatch() -> void: _hold("deathmatch")
+func test_control() -> void: _hold("control")
 
 func _hold(name: String) -> void:
 	var raw := FileAccess.get_file_as_bytes("res://tests/match/host_%s.bin.gz" % name).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
