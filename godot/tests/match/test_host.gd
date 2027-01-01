@@ -444,3 +444,51 @@ func test_help_does_not_pass_to_whoever_comes_after() -> void:
 	h.sit(0, 0, MatchLoad.of(SlamK.RIPSAW), true)
 	wound.call(2, 60.0)
 	eq([h.ps[2].kills, h.ps[1].assists, h.ps[0].assists, h.ps[0].score], [1, 1, 0, 0], "the kill, the help, and nothing for the one who came after")
+
+## Somebody runs across, and the other shoots at where the runner was `back` steps ago and says that this is what they saw. Whether that hits.
+static func _shot_at_the_past(trip: int, back: int) -> bool:
+	var h := _duel(SlamK.VERDICT)
+	h.line(0, trip)
+	var p := h.ps[0]
+	var was: Dictionary[int, float] = {}
+	var seq := 1000
+	for n in 90:
+		h.ps[1].x = -6.0 + 0.15 * n
+		h.ps[1].safe_t = 0.0
+		h.ps[1].hp = 250.0
+		was[h.m.tick] = h.ps[1].x
+		seq += 1
+		var fire := n == 80
+		var dx: float = was.get(h.m.tick - back, 0.0) - p.x
+		var dz := h.ps[1].z - p.z
+		var c := _move(seq, SlamK.ADS | (SlamK.FIRE if fire else 0), 0.0, atan2(-dx, -dz), atan2(1.1 - 1.64, absf(dz)), h.m.tick - back)
+		h.input(0, [c] as Array[SlamCmd])
+		h.tick()
+		if h.ps[1].hp < 250.0:
+			return true
+	return false
+
+## A shot counts where the shooter saw it, but nobody sees farther back than their line is long.
+func test_nobody_shoots_farther_into_the_past_than_their_line_is_long() -> void:
+	ok(_shot_at_the_past(0, 3), "a good line, a moment ago")
+	ok(not _shot_at_the_past(0, 18), "a good line, and says it was a third of a second ago")
+	ok(_shot_at_the_past(200, 18), "a bad line, a third of a second ago")
+	ok(not _shot_at_the_past(400, 40), "two thirds of a second ago, whatever the line")
+
+## Whoever says they have heard what they were never told still gets it.
+func test_nobody_has_heard_what_they_were_not_told() -> void:
+	var h := _duel()
+	h.news(1)
+	SlamFight.hurt(h.m, h.ps, 0, 1, 500.0, 0, 1, 0.0, 0.0, 0.0, h._log)
+	h.tick()
+	var s := h.seats[1]
+	ok(not s.pending.is_empty(), "there is something to tell")
+	var c := _move(1, 0, 0.0, 0.0)
+	c.late = s.pending[-1].number + 50
+	h.input(1, [c] as Array[SlamCmd])
+	ok(not s.pending.is_empty(), "and it is still told")
+	h.news(1)
+	c = _move(2, 0, 0.0, 0.0)
+	c.late = s.told
+	h.input(1, [c] as Array[SlamCmd])
+	ok(s.pending.is_empty(), "until they say so")

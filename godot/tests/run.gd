@@ -8,12 +8,14 @@ func _ready() -> void:
 	files.sort()
 	var bad := 0
 	var ran := 0
+	var none := 0
 	for f in files:
 		if not only.is_empty() and not only.any(func(o: String) -> bool: return f.contains(o)):
 			continue
 		var script: GDScript = load(f)
-		if script == null:
-			print("FAIL  %s does not load" % f)
+		# One that does not parse is there, but empty.
+		if script == null or not script.get_script_method_list().any(func(m: Dictionary) -> bool: return m.name.begins_with("test_")):
+			print("FAIL  %s does not load, or has no tests" % f)
 			bad += 1
 			continue
 		for method in script.get_script_method_list():
@@ -25,7 +27,11 @@ func _ready() -> void:
 			await t.call(name)
 			ran += 1
 			var took := Time.get_ticks_msec() - began
-			if t.failed.is_empty():
+			if t.failed.is_empty() and t.checks == 0:
+				# Something it needs is not there, or it is one of the long ones: that is no "ok".
+				none += 1
+				print("skip  %s %s looked at nothing" % [f.get_file(), name])
+			elif t.failed.is_empty():
 				print("ok    %s %s (%d checks, %d ms)" % [f.get_file(), name, t.checks, took])
 			else:
 				bad += 1
@@ -34,7 +40,7 @@ func _ready() -> void:
 					print("        ", line)
 				if t.failed.size() > 12:
 					print("        ... and %d more" % (t.failed.size() - 12))
-	print("%d tests, %d failed" % [ran, bad])
+	print("%d tests, %d failed%s" % [ran, bad, ", %d looked at nothing" % none if none > 0 else ""])
 	get_tree().quit(1 if bad > 0 or ran == 0 else 0)
 
 func _find(dir: String, out: Array[String]) -> void:

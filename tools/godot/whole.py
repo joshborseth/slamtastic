@@ -70,7 +70,8 @@ def compare():
     for n in range(o.clients):
         c = notes(f'client{n}')
         who = f'client {n}'
-        other = [t for t in c['T'] if at.get((t[0], t[1])) != t[2:]]
+        # In the last step before the next game of a series is loaded our notebook of the server is already closed.
+        other = [t for t in c['T'] if at.get((t[0], t[1]), at.get((t[0], t[1] - 1)) if t[2] == 3 else None) != t[2:]]
         if other:
             bad.append(f'{who}: {len(other)} of {len(c["T"])} steps not as on the server, first {other[0]} and {at.get((other[0][0], other[0][1]))}')
         for kind, key in (('K', lambda k: (k[0], k[2], k[3], k[4])), ('E', lambda e: (e[0], e[2], e[3], e[4], e[5]))):

@@ -138,6 +138,11 @@ func climb(minutes: float) -> void:
 	print("HEIGHTS ", heights, "; places no bot knows: ", odd.size())
 	for o in odd.slice(0, 25):
 		print("  HIGH %s tall %.2f from %s %s" % [o[1][0], o[1][1], o[1][2], STYLES[o[1][3]]])
+	if _args.has("out"):
+		var to := FileAccess.open(_args.out, FileAccess.WRITE)
+		for k in next:
+			to.store_line("%.3f %.3f %.3f %.2f" % [perch[k][0].x, perch[k][0].y, perch[k][0].z, perch[k][1]])
+		to.close()
 	# Who gets away again? From everywhere, above all from where no bot goes.
 	var kept := 0
 	var asked := 0

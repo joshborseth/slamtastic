@@ -124,7 +124,10 @@ func _left(why: String) -> void:
 		_leave(1)
 
 func _say(result: Dictionary) -> void:
-	var c := game.client
+	var c := game.client if game != null else null
+	if c == null:
+		print("The match was over before this client had loaded it.")
+		return
 	var fell := 0
 	for p: Dictionary in result.get("players", []):
 		fell += p.deaths

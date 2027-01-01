@@ -34,6 +34,8 @@ func _heard(e: SlamEvent) -> void:
 
 func _say(result: Dictionary) -> void:
 	super(result)
+	if game == null or game.client == null:
+		return
 	write("END", { "run": Net._run, "view": [game.view.m.score_a, game.view.m.score_b, game.view.m.winner], "said": result, "table": _table, "fixes": game.client.fixes, "far": game.client.far_fixes, "most": game.client.fix_most, "steps": game.client.steps, "ping": Net.ping })
 	_table = []
 
