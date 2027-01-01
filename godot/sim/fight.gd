@@ -29,6 +29,10 @@ const SLID_AIM: float = 0.6
 const FLINCH: float = 0.009
 
 const LEGS: float = 0.26
+## Nothing of anybody is farther than this from the line they stand on: LEGS and a little more than SLIDE_LEGS.
+const REACH: float = 0.9
+## What `ray_body` says of a ray that meets nobody. Only for reading.
+const PAST_BY: Array = [SlamWorld.FAR, 0]
 ## Added to the part that was hit when the bullet came through something.
 const THROUGH: int = 4
 const CUT: float = 65.0
@@ -48,18 +52,16 @@ class Wound:
 	var z: float = 0.0
 	var walls: int = 0
 
-## Eight times NO_WOUND: what `volley` fills in, one for each seat.
+## Eight times NO_WOUND: what `volley` fills in, one for each seat. Nothing at all stands for NO_WOUND, as making these takes longer than the shot itself.
 static func no_wounds() -> Array[Wound]:
 	var got: Array[Wound] = []
-	for j in SEATS:
-		got.append(Wound.new())
+	got.resize(SEATS)
 	return got
 
-## Eight times Blood's NOBODY: a body without height is not there.
+## Eight times Blood's NOBODY, which is nothing at all here. A body without height is not there either.
 static func nobodies() -> Array[SlamPose]:
 	var them: Array[SlamPose] = []
-	for j in SEATS:
-		them.append(SlamPose.new())
+	them.resize(SEATS)
 	return them
 
 ## Runs a player's hands for one step: swapping, reloading, aiming and firing. Returns 1 when a shot
@@ -73,7 +75,7 @@ static func hands(p: SlamPlayer, c: SlamCmd, id: int, log: SlamLog) -> int:
 	# Whatever else the hands are asked for while they are at something waits until that is done. Only the same thing once more has to be asked for near its end: two quick presses are not two blows.
 	var loaded := p.ammo() > 0
 	var throws := p.nade_t > 0.0 or p.cook > 0.0
-	var waits := (p.want & FIRE != 0 and (loaded and p.sprint > 0.0 or (loaded or p.reload_t > 0.0) and c.keys & FIRE != 0)
+	var waits := p.want != 0 and (p.want & FIRE != 0 and (loaded and p.sprint > 0.0 or (loaded or p.reload_t > 0.0) and c.keys & FIRE != 0)
 		or p.want & RELOAD != 0 and (p.fire_cd > 0.0 or p.swap_t > 0.0)
 		or p.want & (RELOAD | SWAP | NADE | TAC) != 0 and p.melee_t > 0.0
 		or p.want & (RELOAD | SWAP | MELEE | TAC) != 0 and throws
@@ -283,14 +285,26 @@ static func upright(x: float, y: float, z: float, h: float) -> SlamPose:
 
 ## A body as it stands, with its legs where one sees them: a runner's hind leg trails behind, a slide goes feet first.
 static func pose(p: SlamPlayer) -> SlamPose:
-	var b := upright(p.x, p.y, p.z, p.height)
-	var v := len2(p.vx, p.vz)
-	if v < 0.01:
-		return b
-	var far: float = SLIDE_LEGS if p.slide_t > 0.0 else 0.0 - lo(v * STRIDE, STRIDE_MOST)
-	b.lx = p.vx / v * far
-	b.lz = p.vz / v * far
+	var b := SlamPose.new()
+	stand(p, b)
 	return b
+
+## The same, into a pose there is already.
+static func stand(p: SlamPlayer, b: SlamPose) -> void:
+	b.x = p.x
+	b.y = p.y
+	b.z = p.z
+	b.h = p.height
+	b.lx = 0.0
+	b.lz = 0.0
+	var vx := p.vx
+	var vz := p.vz
+	var v := sqrt(vx * vx + vz * vz)
+	if v < 0.01:
+		return
+	var far: float = SLIDE_LEGS if p.slide_t > 0.0 else 0.0 - lo(v * STRIDE, STRIDE_MOST)
+	b.lx = vx / v * far
+	b.lz = vz / v * far
 
 ## The legs: a post, drawn out to where a stride or a slide takes them.
 static func ray_legs(b: SlamPose, ox: float, oy: float, oz: float, dx: float, dy: float, dz: float) -> float:
@@ -306,9 +320,16 @@ static func ray_legs(b: SlamPose, ox: float, oy: float, oz: float, dx: float, dy
 	var fz := oz - b.z - b.lz * 0.5
 	return ray_post((fx * ux + fz * uz) * k, oy, fz * ux - fx * uz, (dx * ux + dz * uz) * k, dy, dz * ux - dx * uz, 0.0, 0.0, LEGS, b.y, top)
 
+## Whether a ray goes past a body for certain: nearly every one goes past nearly everybody, and this is soon said.
+static func goes_by(b: SlamPose, ox: float, oz: float, dx: float, dz: float) -> bool:
+	var beside := (ox - b.x) * dz - (oz - b.z) * dx
+	return beside * beside > (dx * dx + dz * dz) * REACH * REACH
+
 ## Where a ray meets a body, and whether that is the head (2), the trunk (1) or the legs (0): [float, int].
 ## Everyone has the same outline here, whatever their character looks like.
 static func ray_body(b: SlamPose, ox: float, oy: float, oz: float, dx: float, dy: float, dz: float) -> Array:
+	if goes_by(b, ox, oz, dx, dz):
+		return PAST_BY
 	var head := ray_ball(ox, oy, oz, dx, dy, dz, b.x, b.y + b.h - 0.2, b.z, 0.25)
 	var trunk := ray_post(ox, oy, oz, dx, dy, dz, b.x, b.z, 0.33, b.y + b.h * 0.44, b.y + b.h - 0.38)
 	var legs := ray_legs(b, ox, oy, oz, dx, dy, dz)
@@ -345,21 +366,32 @@ static func shows(w: SlamWorld, x: float, y: float, z: float, b: SlamPose) -> bo
 	var sx := (b.z - z) / far * 0.3
 	var sz := (x - b.x) / far * 0.3
 	var chest := b.y + b.h * 0.65
-	return (SlamWorld.sees(w, x, y, z, b.x, b.y + b.h - 0.15, b.z)
-		or SlamWorld.sees(w, x, y, z, b.x + sx, chest, b.z + sz)
-		or SlamWorld.sees(w, x, y, z, b.x - sx, chest, b.z - sz))
+	# What hides the head mostly hides the rest too, so that is asked first.
+	var n := SlamSight.blocker(w, x, y, z, b.x, b.y + b.h - 0.15, b.z, SlamSight.CLEAR, SlamSight.CLEAR)
+	if n != SlamSight.CLEAR:
+		n = SlamSight.blocker(w, x, y, z, b.x + sx, chest, b.z + sz, n, SlamSight.CLEAR)
+	if n != SlamSight.CLEAR:
+		n = SlamSight.blocker(w, x, y, z, b.x - sx, chest, b.z - sz, n, SlamSight.CLEAR)
+	return n == SlamSight.CLEAR
 
-## Everyone player `i` may hit, where they stood on that player's screen.
-static func aimed_at(m: SlamMatch, ps: Array[SlamPlayer], past: Array[SlamPose], w: SlamWorld, i: int, view: float, them: Array[SlamPose]) -> void:
+## Everyone player `i` may hit, where they stood on that player's screen. Somebody who `shoots` cannot hit whom the line of the shot goes past, so nobody asks whether
+## those are still in sight: that takes longer than all the rest.
+static func aimed_at(m: SlamMatch, ps: Array[SlamPlayer], past: Array[SlamPose], w: SlamWorld, i: int, view: float, them: Array[SlamPose], shoots: bool = false) -> void:
 	var now := float(m.tick)
 	var when := cap(view, now - 26.0, now)
 	var p := ps[i]
+	var late := now - when > GRACE
+	var line := late and shoots and p.gun().pellets == 1
+	var way := SlamGuns.aim(p, p.gun(), 0) if line else Vector3.ZERO
 	for j in SEATS:
 		if j == i or ps[j].active == 0 or ps[j].alive == 0 or ps[j].team == p.team and m.ff == 0:
 			continue
-		if now - when > GRACE and not shows(w, p.x, p.y + p.height - EYE, p.z, where_was(m, ps, past, j, now - GRACE)):
+		var b := where_was(m, ps, past, j, when)
+		if line and goes_by(b, p.x, p.z, way.x, way.z):
 			continue
-		them[j] = where_was(m, ps, past, j, when)
+		if late and not shows(w, p.x, p.y + p.height - EYE, p.z, where_was(m, ps, past, j, now - GRACE)):
+			continue
+		them[j] = b
 
 static func hurt(m: SlamMatch, ps: Array[SlamPlayer], by: int, j: int, much: float, how: int, zone: int, x: float, y: float, z: float, log: SlamLog) -> void:
 	if ps[j].alive == 0 or m.phase != 1:
@@ -451,7 +483,7 @@ static func volley(p: SlamPlayer, i: int, them: Array[SlamPose], w: SlamWorld, g
 			var who: int = 99
 			var zone: int = 0
 			for j in them.size():
-				if done & (1 << j) != 0 or them[j].h <= 0.0:
+				if done & (1 << j) != 0 or them[j] == null or them[j].h <= 0.0:
 					continue
 				var met := ray_body(them[j], p.x, oy, p.z, dx, dy, dz)
 				var t: float = met[0]
@@ -465,6 +497,8 @@ static func volley(p: SlamPlayer, i: int, them: Array[SlamPose], w: SlamWorld, g
 			var e := at(E_SHOT if k == 0 and n == 0 else E_PELLET, i, p.gun_id(), wall.brush, x, y, z)
 			if who < SEATS:
 				e.v = ON_BODY + who
+				if got[who] == null:
+					got[who] = Wound.new()
 				var b := got[who]
 				b.much += SlamGuns.damage_at(g, best) * force * (g.head if zone == 2 else (g.legs if zone == 0 else 1.0))
 				b.n += 1
@@ -498,12 +532,12 @@ static func volley(p: SlamPlayer, i: int, them: Array[SlamPose], w: SlamWorld, g
 ## Fires one shot and hurts whoever is in the way of each pellet.
 static func shoot(m: SlamMatch, ps: Array[SlamPlayer], past: Array[SlamPose], w: SlamWorld, i: int, view: float, log: SlamLog) -> void:
 	var them := nobodies()
-	aimed_at(m, ps, past, w, i, view, them)
+	aimed_at(m, ps, past, w, i, view, them, true)
 	var got := no_wounds()
 	volley(ps[i], i, them, w, got, log)
 	for j in SEATS:
 		var b := got[j]
-		if b.n > 0:
+		if b != null:
 			hurt(m, ps, i, j, b.much, ps[i].gun_id(), part_of(b) + (THROUGH if b.walls > 0 else 0), b.x, b.y, b.z, log)
 
 ## Whom the knife reaches: whoever of `them` stands nearest in front. SEATS or more is nobody.
@@ -514,7 +548,7 @@ static func knifed(p: SlamPlayer, i: int, them: Array[SlamPose], w: SlamWorld) -
 	var who: int = 99
 	for j in them.size():
 		var o := them[j]
-		if j == i or o.h <= 0.0 or absf(o.y - p.y) > 1.5:
+		if j == i or o == null or o.h <= 0.0 or absf(o.y - p.y) > 1.5:
 			continue
 		var d := len2(o.x - p.x, o.z - p.z)
 		if d < best and ((o.x - p.x) * fx + (o.z - p.z) * fz) / hi(d, 0.01) > 0.72 and SlamWorld.sees(w, p.x, p.y + 1.2, p.z, o.x, o.y + 1.0, o.z):
@@ -634,7 +668,8 @@ static func fly(m: SlamMatch, ps: Array[SlamPlayer], pr: Array[SlamProj], w: Sla
 ## How far (x, y, z) is from the middle of a body it can see, or FAR.
 static func bare_to(o: SlamPlayer, w: SlamWorld, x: float, y: float, z: float) -> float:
 	var mid := o.y + o.height * 0.55
-	if not (SlamWorld.sees(w, x, y, z, o.x, mid, o.z) or SlamWorld.sees(w, x, y, z, o.x, o.y + o.height - 0.1, o.z)):
+	var n := SlamSight.blocker(w, x, y, z, o.x, mid, o.z, SlamSight.CLEAR, SlamSight.CLEAR)
+	if n != SlamSight.CLEAR and SlamSight.blocker(w, x, y, z, o.x, o.y + o.height - 0.1, o.z, n, SlamSight.CLEAR) != SlamSight.CLEAR:
 		return SlamWorld.FAR
 	return sqrt((o.x - x) * (o.x - x) + (mid - y) * (mid - y) + (o.z - z) * (o.z - z))
 

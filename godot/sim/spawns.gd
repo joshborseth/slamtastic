@@ -86,23 +86,31 @@ static func come_back(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot
 		var anchor: float = 99.0
 		for k in mates.size():
 			var o := mates[k]
-			var d := len2(o.x - qx, o.z - qz)
+			var x := o.x - qx
+			var z := o.z - qz
+			var d := sqrt(x * x + z * z)
 			if d < 1.3:
 				v -= 500.0
-			mate = lo(mate, d)
-			if holds[k] == 1:
-				anchor = lo(anchor, d)
+			if d < mate:
+				mate = d
+			if d < anchor and holds[k] == 1:
+				anchor = d
 		if anchor < ANCHOR:
 			v += 22.0
 		for k in many:
 			var o := foes[k]
-			var d := len2(o.x - qx, o.z - qz)
+			var x := o.x - qx
+			var z := o.z - qz
+			var d := sqrt(x * x + z * z)
 			far[s * many + k] = d
-			if d < 1.3:
-				v -= 500.0
-			v -= 200.0 / hi(d, 4.0) + hi(BLOCK - d, 0.0) * (block if d < mate else 0.8)
+			if d >= BLOCK:
+				v -= 200.0 / d
+				continue
+			v -= 200.0 / (d if d > 4.0 else 4.0) + (BLOCK - d) * (block if d < mate else 0.8)
 			if d < SHUT:
 				v -= 1000.0
+			if d < 1.3:
+				v -= 500.0
 		worth[s] = NEVER if waits and v < SHUT_BELOW else v
 	if many > 0:
 		_look(spots, w, foes, far, worth, waits)
