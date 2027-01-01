@@ -8,6 +8,7 @@ Reads public/props/*.glb and public/props/t/*.webp, and the map itself through t
   godot/props/m/<key>.tres     the materials, which the import script (godot/props/import.gd) puts on the shapes by name; those of the map's surfaces are
                                made from godot/surfaces/*.tres, so tools/godot/look.ts comes first
   godot/maps/<map>/props/place.json   what stands where
+  godot/maps/<map>/props/shade.json   which of them need throw no shadow (tools/godot/props_shade.gd; also after the brushes or the sun have changed)
 
 Our glb files pack their numbers in a way Godot refuses (KHR_mesh_quantization) and keep their paint in `_PAINT`, which it
 drops. Here everything becomes plain floats in the prop's own space, and the paint becomes the vertex colour: rgb is the paint in linear
@@ -182,11 +183,11 @@ def picture(src, dst, slope=False):
 
 def scene(where, names):
     """props.tscn: only says what it is made of, so that whoever loads it in the background has everything when it is done."""
-    ext = [f'[ext_resource type="Script" path="res://maps/{where}/props/props.gd" id="script"]', f'[ext_resource type="JSON" path="res://maps/{where}/props/place.json" id="place"]']
+    ext = [f'[ext_resource type="Script" path="res://maps/{where}/props/props.gd" id="script"]', f'[ext_resource type="JSON" path="res://maps/{where}/props/place.json" id="place"]', f'[ext_resource type="JSON" path="res://maps/{where}/props/shade.json" id="shade"]']
     ext += [f'[ext_resource type="PackedScene" path="res://props/{n}.glb" id="{n}"]' for n in names]
     more = [('flat', 'PackedScene', f'maps/{where}/props/flat.glb'), ('lamp', 'Material', 'props/m/lamp_hanging.tres'), ('halo', 'Material', 'props/m/halo.tres')]
     ext += [f'[ext_resource type="{t}" path="res://{f}" id="{n}"]' for n, t, f in more]
-    lines = ['script = ExtResource("script")', 'place = ExtResource("place")', 'shapes = Array[PackedScene]([%s])' % ', '.join(f'ExtResource("{n}")' for n in names)] + [f'{n} = ExtResource("{n}")' for n, _, _ in more]
+    lines = ['script = ExtResource("script")', 'place = ExtResource("place")', 'shade = ExtResource("shade")', 'shapes = Array[PackedScene]([%s])' % ', '.join(f'ExtResource("{n}")' for n in names)] + [f'{n} = ExtResource("{n}")' for n, _, _ in more]
     write(f'godot/maps/{where}/props/props.tscn', '[gd_scene format=3]\n\n' + '\n'.join(ext) + '\n\n[node name="Props" type="Node3D"]\n' + '\n'.join(lines) + '\n')
 
 
@@ -210,6 +211,8 @@ def main(where):
     place = {k: map_[k] for k in ('props', 'kinds', 'lamps')}
     write(f'godot/maps/{where}/props/place.json', json.dumps(place, separators=(',', ':')).replace('},{"name"', '},\n{"name"') + '\n')
     scene(where, names)
+    # Which of them need throw no shadow. Godot has to know the new shapes first.
+    for more in (['--import'], ['--script', os.path.abspath('tools/godot/props_shade.gd'), '--', where]): subprocess.run(['godot', '--headless', '--path', 'godot', *more], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
     print(len(names), 'kinds,', len(map_['props']), 'props,', len(mats.known), 'materials,', len(os.listdir(PICS)) // 2, 'pictures')
 
 

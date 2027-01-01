@@ -138,17 +138,17 @@ func _cap() -> void:
 	var most := int(value("video/max_fps"))
 	Engine.max_fps = (mini(most, MENU_FPS) if most > 0 else MENU_FPS) if in_menu else most
 
-## The switches that are the same for every scene. The map reads `video/quality` itself for its light, its sky and how much stands about.
+## The switches that are the same for every scene. The map reads `video/quality` itself for its light and its props. What each level does, and what none of them may
+## change, stands at `set_quality` in maps/foundry/foundry.gd.
 func _quality(q: int) -> void:
 	var v := get_tree().root
 	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
 	# Without the other one edges crawl, and a crawling edge looks like somebody moving.
 	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	v.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][q]
-	v.mesh_lod_threshold = [4.0, 2.0, 1.0, 0.5][q]
-	v.positional_shadow_atlas_size = [1024, 2048, 4096, 8192][q]
+	# No lamp in the game throws a shadow: only the sun does.
+	v.positional_shadow_atlas_size = 0
 	RenderingServer.directional_shadow_atlas_set_size([2048, 2048, 4096, 8192][q], q < 3)
 	var soft: int = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q]
 	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
-	RenderingServer.positional_soft_shadow_filter_set_quality(soft)
 	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][q], q < 3, 0.5, 2, 50.0, 300.0)

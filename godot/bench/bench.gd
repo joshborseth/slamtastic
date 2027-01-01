@@ -124,6 +124,7 @@ func _run() -> void:
 	await _play(fight)
 	report.load_s = (Time.get_ticks_usec() - t) / 1000000.0
 	report.at_load = BenchReport.pipelines()
+	report.kinds_load = BenchReport.by_kind()
 	report.video_load = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
 	_put_marks()
 	if _args.has("no-window") and DisplayServer.get_name() != "headless":

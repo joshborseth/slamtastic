@@ -110,6 +110,8 @@ func begin(what: Dictionary) -> void:
 	if sound != null and sound.has_method("series") and not series.is_empty():
 		sound.call("series", series.wins[0], series.wins[1], series.modes.size())
 	view.began.emit()
+	if map_scene != null:
+		await MatchWarm.run(self, info.map)
 	if turn != _turn or not is_inside_tree():
 		return
 	if ClientRobot.wanted():

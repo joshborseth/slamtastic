@@ -9,7 +9,7 @@ extends RefCounted
 ##   orders      ms on the processor to tell the card what to draw: goes with draw calls and objects.
 ##   waiting     ms in which the processor waits for the card or hands the picture to the screen. Scripts, orders and waiting are the whole frame. If waiting is most of it, the card
 ##               holds the game up, unless the frame is much longer than what the card needs: then it is the way to the screen (see --bench-no-window in bench.gd).
-##   pipelines   what had to be made ready in the middle of it. "late" ones stopped the picture for somebody: none of them should be there.
+##   pipelines   what had to be made ready in the middle of it. "late" ones stopped the picture for it: none of them should be there. The others were made beside it, to go faster.
 
 ## The goal: this many frames a second on average, and never below the second number.
 const GOAL: float = 100.0
@@ -122,16 +122,22 @@ var quality: int
 var load_s: float = 0.0
 var at_load: PackedInt32Array = [0, 0]
 var video_load: float = 0.0
+var kinds_load: String = ""
 var blind: bool = false
 var _about: Dictionary = {}
 
-## Pipelines made so far: all of them, and those that were only made when something had to be drawn with them, which stops the picture.
+const KINDS: Array = [["HUD", Performance.PIPELINE_COMPILATIONS_CANVAS], ["shape", Performance.PIPELINE_COMPILATIONS_MESH], ["surface", Performance.PIPELINE_COMPILATIONS_SURFACE], ["draw", Performance.PIPELINE_COMPILATIONS_DRAW], ["beside", Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]]
+
+## Pipelines made so far: all of them, and those for which the picture had to wait. Godot makes the last kind on another thread, while a slower one does its work.
 static func pipelines() -> PackedInt32Array:
-	var late := int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))
-	var all := late
-	for k: Performance.Monitor in [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]:
-		all += int(Performance.get_monitor(k))
-	return [all, late]
+	var all := 0
+	for k: Array in KINDS:
+		all += int(Performance.get_monitor(k[1]))
+	return [all, all - int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION))]
+
+## The same by kind, for a person.
+static func by_kind() -> String:
+	return ", ".join(KINDS.map(func(k: Array) -> String: return "%s %d" % [k[0], int(Performance.get_monitor(k[1]))]))
 
 func about(q: int, size: Vector2i, drawn: Vector2, seconds: float) -> void:
 	quality = q
@@ -196,7 +202,7 @@ func text() -> String:
 		l.append("  NOTE: this was drawn on the processor. The counts are right, every time and every frame rate means nothing.")
 	if blind:
 		l.append("  NOTE: no picture was handed to the screen (--bench-no-window).")
-	l.append("  loading    %.1f s; %d pipelines made ready in it" % [load_s, at_load[0]])
+	l.append("  loading    %.1f s; %d pipelines made ready in it (by what asked for them: %s; now %s)" % [load_s, at_load[0], kinds_load, by_kind()])
 	l.append("")
 	l.append("%-11s %6s %6s %6s %6s %6s %5s | %6s | %7s %6s %7s | %11s %11s %10s %10s %4s | %9s %4s" % ["", "fps", "1% low", "worst", "first", ">16.7", ">33", "card", "scripts", "orders", "waiting", "draws", "triangles", "in shadows", "triangles", "HUD", "pipelines", "late"])
 	l.append("%-11s %6s %6s %6s %6s %6s %5s | %6s | %7s %6s %7s | %11s %11s %10s %10s %4s | %9s %4s" % ["", "", "", "ms", "5 s", "", "", "ms", "ms", "ms", "ms", "mean/most", "mean/most", "mean/most", "mean/most", "", "", ""])
