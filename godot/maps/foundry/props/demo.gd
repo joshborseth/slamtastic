@@ -9,7 +9,7 @@ const PLACES := {
 	"card": [Vector3(31, 12, 18), Vector3(0, 5, -2), 46.0],
 	"west_yard": [Vector3(-30, 1.7, 8), Vector3(-14, 2.5, -2), 60.0],
 	"west_gate": [Vector3(-19, 1.7, 2), Vector3(-32, 3.5, -1), 65.0],
-	"furnace": [Vector3(-9, 1.7, 7), Vector3(1, 2.2, 0), 65.0],
+	"hall": [Vector3(-9, 1.7, 7), Vector3(1, 2.2, 0), 65.0],
 	"hall_roof": [Vector3(11, 1.7, -2), Vector3(-6, 7, 2), 70.0],
 	"alley": [Vector3(-20, 1.7, -17), Vector3(4, 1.5, -17), 60.0],
 	"dock": [Vector3(-10, 3.0, 15), Vector3(4, 2.0, 18), 65.0],

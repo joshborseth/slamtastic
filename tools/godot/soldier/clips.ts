@@ -36,13 +36,30 @@ const chest = (m: Man): Q => m.r.rot[I.chest].clone()
 const upright = (() => { const m = man(); m.settle(); return pitchOf(chest(m)) })()
 const tilt = (x: number) => new Quat().setFromAxisAngle(new Vec(1, 0, 0), x)
 
+/** Bends the knees as hinges. The rig finds the turn of thigh and shin from the way the knee points, and where a shin lies along that way, as in a deep crouched stride, it jumps half round. Hip, knee and ankle lie in one plane, and what stands on it is always there. */
+const X = new Vec(1, 0, 0), restOf = (b: string) => new Vec(...(REST as any)[I[b]]), out = (a: string, b: string) => restOf(b).sub(restOf(a)).normalize()
+const hinged = (dir: V, d: V, axis: V) => { const f = (x: V, y: V) => { const z = new Vec().crossVectors(x, y).normalize(); return new Quat().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new Vec().crossVectors(z, x), z)) }; return f(d, axis).multiply(inv(f(dir, X))) }
+/** `low`: bent down their hips hang a hand over their heels, and a foot lifted as high as in an upright stride would fold the leg shut and throw the knee up to the chest. So it is lifted half as far, and the knee stays ahead. */
+function knees(r: any, low = false) {
+  for (const s of ['R', 'L']) {
+    const [hip, knee, foot] = ['leg', 'shin', 'foot'].map(b => (r.pos[I[b + s]] as V).clone()), pole = r.bent[`leg${s}`].pole.clone()
+    if (low) {
+      const lift = Math.max(0, foot.y - 0.125); foot.y -= lift * 0.5; r.rot[I[`foot${s}`]].slerp(new Quat(), Math.min(1, lift / 0.06) * 0.85)
+      const a = knee.distanceTo(hip), b = restOf(`shin${s}`).distanceTo(restOf(`foot${s}`)), to = foot.clone().sub(hip), d = Math.min(to.length(), (a + b) * 0.998), k = (a * a - b * b + d * d) / (2 * d); to.normalize(); foot.copy(hip).addScaledVector(to, d)
+      pole.set(s === 'R' ? 0.3 : -0.3, 0.3, -1); pole.addScaledVector(to, -pole.dot(to)).normalize(); knee.copy(hip).addScaledVector(to, k).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - k * k)))
+    }
+    const axis = new Vec().crossVectors(foot.clone().sub(hip).normalize(), pole).normalize()
+    r.rot[I[`leg${s}`]].copy(hinged(out(`leg${s}`, `shin${s}`), knee.clone().sub(hip).normalize(), axis)); r.rot[I[`shin${s}`]].copy(hinged(out(`shin${s}`, `foot${s}`), foot.clone().sub(knee).normalize(), axis))
+  }
+}
+
 /** One frame of the legs. `mean` is where the chest is in the middle of the stride. */
 function legs(c: Clip, m: Man, mean: Q) {
   const { r } = m; keep(c, 'hips:p', r.pos[0].toArray()); for (const b of LEGS) turn(c, `${b}:t`, local(r, b))
   turn(c, 'waist:t', chest(m).multiply(inv(mean))); turn(c, 'ribs:t', tilt(pitchOf(mean) - upright))
 }
 const middle = (l: Q[]) => { const s = l[0].clone(), o = [0, 0, 0, 0]; for (const q of l) { const k = q.dot(s) < 0 ? -1 : 1; o[0] += q.x * k; o[1] += q.y * k; o[2] += q.z * k; o[3] += q.w * k } return new Quat(...(o as [number, number, number, number])).normalize() }
-function pose(name: string, set: (m: Man) => void, style = 0) { const m = man('ripsaw', style); set(m); m.settle(); const c: Clip = { name: `legs/${name}`, long: 1, loop: true, frames: 2, tracks: {} }, q = chest(m); legs(c, m, q); legs(c, m, q); clips.push(c) }
+function pose(name: string, set: (m: Man) => void, style = 0) { const m = man('ripsaw', style); set(m); m.settle(); knees(m.r); const c: Clip = { name: `legs/${name}`, long: 1, loop: true, frames: 2, tracks: {} }, q = chest(m); legs(c, m, q); legs(c, m, q); clips.push(c) }
 /** One stride at a steady pace, from one fall of the right foot to the next. */
 const strides: Record<string, number> = {}
 function stride(name: string, set: (m: Man) => void, FRAMES = 24) {
@@ -50,25 +67,27 @@ function stride(name: string, set: (m: Man) => void, FRAMES = 24) {
   const speed = Math.hypot(m.d.forward, m.d.side), fine = 1 / 960, { feet } = m.r
   const fall = () => { let was = feet.R.down, t = 0; for (let i = 0; i < 9600; i++) { m.go(fine); t += fine; if (!was && feet.R.down) return t; was = feet.R.down } throw new Error(`${name}: the right foot never comes down`) }
   fall(); const long = fall(), sub = Math.max(1, Math.round(long / FRAMES * 480)), dt = long / FRAMES / sub, snaps: any[] = []
-  for (let f = 0; f < FRAMES; f++) { snaps.push({ pos: m.r.pos.map((p: V) => p.clone()), rot: m.r.rot.map((q: Q) => q.clone()), foot: [feet.R.down, feet.L.down] }); for (let i = 0; i < sub; i++) m.go(dt) }
+  for (let f = 0; f < FRAMES; f++) { knees(m.r, name.startsWith('low')); snaps.push({ pos: m.r.pos.map((p: V) => p.clone()), rot: m.r.rot.map((q: Q) => q.clone()), foot: [feet.R.down, feet.L.down] }); for (let i = 0; i < sub; i++) m.go(dt) }
   const c: Clip = { name: `legs/${name}`, long: 1, loop: true, frames: FRAMES + 1, tracks: {} }, mean = middle(snaps.map(s => s.rot[I.chest])), was = { pos: m.r.pos, rot: m.r.rot }
   for (let f = 0; f <= FRAMES; f++) { Object.assign(m.r, { pos: snaps[f % FRAMES].pos, rot: snaps[f % FRAMES].rot }); legs(c, m, mean) } Object.assign(m.r, was)
   strides[name] = +(speed * long).toFixed(4); clips.push(c)
 }
-const WAYS: [string, number, number][] = [['n', 0, 1], ['ne', 0.7071, 0.7071], ['e', 1, 0], ['se', 0.7071, -0.7071], ['s', 0, -1], ['sw', -0.7071, -0.7071], ['w', -1, 0], ['nw', -0.7071, 0.7071]]
+/** Which ways the legs go, in degrees from straight ahead to the right. Going back they face the other way and run in reverse, and between the two nothing can be mixed: the hips are turned against each other. So both reach past the side, `a` ahead and `b` back, and soldier.gd changes from the one to the other. The same numbers stand there. */
+const AHEAD = [0, 45, 90, 111], BACK = [82, 110, 135, 180], LOW_AHEAD = [0, 22, 45, 68, 90, 111], LOW_BACK = [82, 100, 120, 140, 160, 180]
+const both = (l: number[], of: number) => [...new Set(l.flatMap(a => [a, of - a]))].filter(a => a !== 360)
 if (PART === 'legs') {
 for (let s = 0; s < 4; s++) pose(`stand${s}`, () => {}, s)
 pose('kneel', m => { m.d.h = 1.12 })
-for (const [n, x, y] of WAYS) {
-  stride(`walk_${n}`, m => { m.d.side = 2.4 * x; m.d.forward = 2.4 * y })
-  stride(`run_${n}`, m => { m.d.side = 4.8 * x; m.d.forward = 4.8 * y })
-  stride(`low_${n}`, m => { m.d.h = 1.12; m.d.side = 2.6 * x; m.d.forward = 2.6 * y })
-  if (y > 0.5) stride(`sprint_${n}`, m => { m.d.sprint = 1; m.d.side = 6.5 * x; m.d.forward = 6.5 * y })
+for (const [family, angles, low] of [['a', both(AHEAD, 0), both(LOW_AHEAD, 0)], ['b', both(BACK, 360), both(LOW_BACK, 360)]] as const) {
+  const go = (name: string, a: number, speed: number, more: (m: Man) => void = () => {}) => stride(`${name}_${family}${a}`, m => { more(m); m.r.way = family === 'a' ? 1 : -1; m.d.side = speed * Math.sin(a * Math.PI / 180); m.d.forward = speed * Math.cos(a * Math.PI / 180) })
+  for (const a of angles) { go('walk', a, 2.4); go('run', a, 4.8); if (Math.abs(a) < 50) go('sprint', a, 6.5, m => { m.d.sprint = 1 }) }
+  // Legs that are folded up mix badly: the foot would drag. So there are more ways to go bent low.
+  for (const a of low) go('low', a, 2.6, m => { m.d.h = 1.12 })
 }
 pose('slide', m => { m.d.slide = true; m.d.h = 1.12; m.d.forward = 7 })
 { // In the air, by how fast they go up: 0 is falling at 6 m/s, 1 is going up as fast.
   const c: Clip = { name: 'legs/air', long: 1, loop: false, frames: 13, tracks: {} }
-  for (let f = 0; f < c.frames; f++) { const m = man(); m.d.ground = false; m.d.forward = 3; m.d.up = -6 + f; m.settle(); legs(c, m, chest(m)) }
+  for (let f = 0; f < c.frames; f++) { const m = man(); m.d.ground = false; m.d.forward = 3; m.d.up = -6 + f; m.settle(); knees(m.r); legs(c, m, chest(m)) }
   clips.push(c)
 }
 }

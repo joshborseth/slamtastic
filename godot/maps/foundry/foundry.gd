@@ -12,7 +12,6 @@ extends Node3D
 ##
 ## The exposure never changes. Dark places are raised in the baked light instead (RAISE in tools/godot/look.ts), so a fight through a door is seen from both sides.
 
-const PROPS := "res://maps/foundry/props/props.tscn"
 const Probes := preload("res://maps/foundry/probes.gd")
 
 ## From 0, the fastest, to 3: how many steps the sun's shadows get finer in toward the eye, corners that are dark, glow. What is the same for every scene, as how large
@@ -39,11 +38,6 @@ func _ready() -> void:
 	# The node Hall is one small mirror of the hall, drawn once (its size is in project.godot), so that steel in there does not show an open sky. The brushes are on layer 11 and know that by themselves.
 	get_viewport().use_occlusion_culling = true
 	$Brushes.set_instance_shader_parameter("light_patch", Vector4(0, 0, 1, 1))
-	# TODO: a plain child of the scene once the props have landed.
-	if not has_node("Props") and ResourceLoader.exists(PROPS):
-		var props: Node = load(PROPS).instantiate()
-		props.name = "Props"
-		add_child(props)
 	for n in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
 		_adopt(n)
 	var settings := get_node_or_null("/root/Settings")
