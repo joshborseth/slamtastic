@@ -17,7 +17,6 @@ func hints() -> Array:
 
 func build() -> void:
 	if app.at == "match":
-		over = true
 		dim(0.9)
 	else:
 		picture("foundry.webp", 0.22)
