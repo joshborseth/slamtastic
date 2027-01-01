@@ -171,6 +171,21 @@ test "Search and Destroy: the last two fall together: with a planted bomb the at
     assert m.phase == 1
 }
 
+test "Search and Destroy: between two rounds a grenade still comes down and goes off, but hurts nobody, and whoever was planting stops" {
+    let (m, ps, pr) = round_on()
+    use_for(mut m, mut ps, mut pr, 0, 60)
+    assert m.worker == 0 && ps[0].work > 0.1
+    pr[0] = Proj { on: 1, by: 1, t: 1.0, x: 1.0, y: 6.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, kind: T_FRAG, stuck: 0 }
+    ps[1].alive = 0
+    use_for(mut m, mut ps, mut pr, 0, 1)
+    assert m.phase == 2
+    let high = pr[0].y
+    use_for(mut m, mut ps, mut pr, 0, 20)
+    assert ps[0].work == 0.0 && m.worker == 99 && pr[0].y < high - 0.2
+    assert go_on(mut m, mut ps, mut pr, bomb_spots(), 60, E_BLAST) == 1
+    assert m.phase == 2 && pr[0].on == 0 && ps[0].alive == 1 && ps[0].hp == 100.0
+}
+
 test "Search and Destroy: the sides change every round, and at five each the last one decides" {
     let (m, ps, pr) = round_on()
     let side = m.attack

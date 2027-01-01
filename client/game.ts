@@ -168,12 +168,14 @@ export class Game {
 
   // ---- What the server says ----
   onSnapshot(s: Snapshot, raw: ArrayBuffer) {
-    const first = !this.last; this.clock.heard(s, performance.now() / 1000)
+    const first = !this.last, anew = !first && s.match[M.round] !== this.last!.match[M.round]; this.clock.heard(s, performance.now() / 1000)
     if (this.booth) { this.booth.heard(s, raw); this.last ??= s; return }
     // A server that broke off goes on from its last note, which is a while ago. What it told since then has not happened.
     if (this.last && s.tick <= this.last.tick) { this.snaps.length = 0; this.late = []; for (const o of this.people.all.values()) o.fell = 0 }
+    // A new round puts everybody somewhere else at once. The picture does not walk there out of the last one, in which some of them still lie.
+    if (anew) { this.snaps.length = 0; this.late = []; this.people.cut(s) }
     this.last = s; this.snaps.push(s); if (this.snaps.length > 50) this.snaps.shift()
-    if (this.self.take(s, first)) this.back()
+    if (this.self.take(s, first, anew)) this.back()
     if (s.match[M.phase] !== this.phase) { if (s.match[M.phase] === 0) this.calls.intro(); if (s.match[M.phase] === 0 || s.match[M.phase] === 3) this.pings.clear(); this.phase = s.match[M.phase] }
     this.tape.add(raw, s.tick)
     this.hits.settle(s); this.things.own.heard(s); let blast = false
@@ -188,8 +190,8 @@ export class Game {
     if (e.kind === L.E_SHOT || e.kind === L.E_PELLET) return e.v === L.ON_BODY + this.me
     return (e.kind === L.E_HIT || e.kind === L.E_KILL) && (e.a === this.me || e.b === this.me) && !this.trainer
   }
-  /** Alive again. */
-  private back() { this.eyes.dead?.leave(); this.self.back(); this.eyes.back(); this.sound.play('spawn') }
+  /** Alive again, or still alive in a new round. */
+  private back() { this.eyes.dead?.leave(); this.self.back(); this.eyes.back(); this.view.cut = true; this.sound.play('spawn') }
 
   // ---- Every frame ----
   frame(now: number, dt: number) {
