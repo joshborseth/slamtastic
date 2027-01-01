@@ -389,3 +389,22 @@ func test_a_mark_finds_the_enemy_but_not_through_smoke() -> void:
 	eq(h.cast_mark(0, 0.0, 0.0, false).get("danger", false), false, "nobody to be seen in it")
 	p.alive = 0
 	eq(h.cast_mark(0, 0.0, -0.5, false), {}, "the dead mark nothing")
+
+## Somebody hurts a foe and leaves, and a bot takes their seat. Whoever finishes the foe gets the kill, and the bot had no part in it.
+func test_help_does_not_pass_to_whoever_comes_after() -> void:
+	var h := MatchHost.new(SlamMapData.load_map("foundry"))
+	for i in SlamK.SEATS:
+		h.sit(i, i / 4, MatchLoad.of(SlamK.RIPSAW), false)
+	h.start(SlamK.M_TEAM, 50, 600.0, 7, true)
+	while h.m.phase != 1:
+		h.tick()
+	for p in h.ps:
+		p.safe_t = 0.0
+	var log := SlamLog.new()
+	var wound := func(by: int, much: float) -> void: SlamFight.hurt(h.m, h.ps, by, 4, much, 0, 1, h.ps[4].x, h.ps[4].y, h.ps[4].z, log)
+	wound.call(0, 30.0)
+	wound.call(1, 30.0)
+	h.stand(0)
+	h.sit(0, 0, MatchLoad.of(SlamK.RIPSAW), true)
+	wound.call(2, 60.0)
+	eq([h.ps[2].kills, h.ps[1].assists, h.ps[0].assists, h.ps[0].score], [1, 1, 0, 0], "the kill, the help, and nothing for the one who came after")

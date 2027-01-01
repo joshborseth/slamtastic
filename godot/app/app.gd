@@ -26,6 +26,7 @@ var at: String = "off"
 var net: Node
 var pad: bool = false
 var menu_open: bool = false
+var _paused: bool = false
 ## What `match_loading` and `match_over` said last.
 var info: Dictionary = {}
 var result: Dictionary = {}
@@ -183,6 +184,12 @@ func _drop() -> void:
 	_pages.clear()
 
 func _open(on: bool) -> void:
+	# Whoever plays alone finds the match where they left it: net/net.gd `pause`. The settings and the classes lie on top of the pause menu.
+	var away := at == "match" and _pages.any(func(p: MenuPage) -> bool: return p.name == "Pause")
+	if away != _paused:
+		_paused = away
+		if is_instance_valid(net) and net.has_method("pause"):
+			net.pause(away)
 	Settings.in_menu = at != "match" and at != "off"
 	if is_instance_valid(_lines):
 		_lines.writing = on and page() != null and page().name == "Chat"

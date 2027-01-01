@@ -20,6 +20,8 @@ signal snapshot(bytes: PackedByteArray)
 signal match_over(result: Dictionary)
 ## The connection is gone, with a sentence for the player, or "" if they asked for it.
 signal left(why: String)
+## The match stands still, or goes on again: see `pause`. Nothing comes meanwhile.
+signal stood_still(on: bool)
 ## A line of the chat. `name` is empty when the server says it.
 signal said(name: String, text: String)
 
@@ -209,6 +211,11 @@ func kick(id: int) -> void:
 func start() -> void:
 	_tell({ "t": "start" })
 
+## I look at the pause menu, or not any more. If the server is in this process and I am the only person in it, the match stands still until I am back or somebody else
+## comes in, and `stood_still` says so. Otherwise it goes on.
+func pause(on: bool) -> void:
+	_tell({ "t": "pause", "on": on })
+
 ## Breaks the match off and brings everybody back into the lobby: `lobby_changed` with phase "lobby", without a `match_over`.
 func stop() -> void:
 	_tell({ "t": "stop" })
@@ -292,6 +299,8 @@ func _told(m: Dictionary) -> void:
 					snapshot.emit(bytes)
 		"over":
 			match_over.emit(m.result)
+		"still":
+			stood_still.emit(m.on)
 		"said":
 			said.emit(m.name, m.text)
 		"bye":

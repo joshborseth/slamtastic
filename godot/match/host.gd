@@ -197,6 +197,12 @@ func _equip(p: SlamPlayer, l: MatchLoad) -> void:
 func sit(seat: int, team: int, load: MatchLoad, late: bool) -> void:
 	seats[seat] = Seat.new()
 	_later.erase(seat)
+	# Help with a kill belongs to whoever sat here before, and not to whoever has come since.
+	for i in SlamK.SEATS:
+		ps[i].hurt_by &= ~(1 << seat)
+		if seats[i]:
+			seats[i].real.hurt_by &= ~(1 << seat)
+			seats[i].guess.hurt_by &= ~(1 << seat)
 	var p := ps[seat]
 	p.copy_from(SlamPlayer.new())
 	p.team = team

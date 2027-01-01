@@ -163,7 +163,7 @@ func test_taken_ports() -> void:
 	while free == 0 or tcp.listen(free) != OK:
 		free = NetStage.a_port()
 	eq(other.net.host(free, "Ben"), OK, "without TCP there is still UDP")
-	ok(await s.until(func() -> bool: return other.lines.any(func(l: Array) -> bool: return l[1].contains("tunnel"))), "and the host is told")
+	ok(await s.until(func() -> bool: return other.lines.any(func(l: Array) -> bool: return l[1].contains("friends join with your address as always"))), "and the host is told")
 	tcp.stop()
 	s.host = other
 	await s.close()
