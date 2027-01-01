@@ -19,6 +19,9 @@ const PIT: float = -1000.0
 ## The list of a square starts with what only rays meet, then comes everything else in it, and then what is this near to it,
 ## so a body only asks the square under its middle.
 const NEAR: float = 0.85
+## Not in the original: each square also has a list for every metre of height, up to this many. A ray that stays within one metre while it crosses a square, as most do,
+## only looks at what reaches into that. The order is the same, so the answer is too.
+const BANDS: int = 8
 
 var count: int = 0
 var water: float = -10000.0
@@ -49,6 +52,13 @@ var _items: PackedInt32Array = []
 var _top: PackedFloat64Array = []
 ## What `near` answers for each square, cut out once.
 var _near: Array[PackedInt32Array] = []
+## Of those the turned and round ones, and the ramps: few squares have any, and `SlamMove` asks for them alone.
+var _near_turned: Array[PackedInt32Array] = []
+var _near_ramps: Array[PackedInt32Array] = []
+
+## What of `_items` rays can meet, metre by metre: band `k` of square `c` goes from `_band[c * BANDS + k]` to the next number.
+var _band: PackedInt32Array = []
+var _band_items: PackedInt32Array = []
 
 # The solids again, field by field. `mid` and `half` are of their plan; for a cylinder `half_x` is its radius.
 var _x0: PackedFloat64Array = []
@@ -71,11 +81,22 @@ func solid(i: int) -> SlamBrush:
 
 ## Numbers of the solids a body with its middle at (x, z) could touch. Everybody gets the same list: only read it.
 func near(x: float, z: float) -> PackedInt32Array:
+	return _near[square(x, z)]
+
+## The square of the grid (x, z) lies in. The last one is everything outside.
+func square(x: float, z: float) -> int:
 	var i := (x - x0) / size
 	var j := (z - z0) / size
 	if i >= 0.0 and j >= 0.0 and i < nx and j < nz:
-		return _near[int(j) * nx + int(i)]
-	return _near[nx * nz]
+		return int(j) * nx + int(i)
+	return nx * nz
+
+## The turned and round ones among `near(x, z)`, in the same order, and the ramps.
+func near_turned(x: float, z: float) -> PackedInt32Array:
+	return _near_turned[square(x, z)]
+
+func near_ramps(x: float, z: float) -> PackedInt32Array:
+	return _near_ramps[square(x, z)]
 
 # ---- Packing ----
 
@@ -216,6 +237,24 @@ static func pack(solids: Array[SlamBrush], heights: PackedFloat32Array, area: Di
 		w._items.append_array(beside[c])
 		w._end.append(w._items.size())
 		w._near.append(w._items.slice(w._bodies[c], w._end[c]))
+		var turned: PackedInt32Array = []
+		var ramps: PackedInt32Array = []
+		for n in w._near[c]:
+			if w._kind[n] >= 5:
+				turned.append(n)
+			elif w._kind[n] > 0:
+				ramps.append(n)
+		w._near_turned.append(turned)
+		w._near_ramps.append(ramps)
+
+	for c in outer:
+		for k in BANDS:
+			w._band.append(w._band_items.size())
+			for q in range(w._from[c], w._inside[c]):
+				var n := w._items[q]
+				if w._y0[n] < k + 1.0 and w._y1[n] > k:
+					w._band_items.append(n)
+	w._band.append(w._band_items.size())
 
 	# How high the ground gets in each square, so a ray above it can pass on.
 	for j in nz:
@@ -438,8 +477,10 @@ static func fits(w: SlamWorld, x: float, y: float, z: float, h: float) -> bool:
 func _fits(x: float, y: float, z: float, h: float) -> bool:
 	if gnx != 0 and y < land_at(x, z) - 0.03:
 		return false
+	# Crates of 1.2 m under ceilings at 3 m leave just the 1.8 m one needs. In 32 bits the sum comes out even, in 64 it is a hair too much: so a hair is let go.
+	var crown := y + h - 0.000001
 	for i in near(x, z):
-		if y + h > _y0[i] and y < _y1[i] - 0.002 and y < lid(i, x, z) - 0.002:
+		if crown > _y0[i] and y < _y1[i] - 0.002 and y < lid(i, x, z) - 0.002:
 			return false
 	return true
 
@@ -609,23 +650,52 @@ func _cast(ox: float, oy: float, oz: float, dx: float, dy: float, dz: float, mos
 			var yb := oy + dy * out
 			var low := minf(ya, yb) - 0.01
 			var high := maxf(ya, yb) + 0.01
-			for q in range(_from[c], _inside[c]):
-				var n := _items[q]
-				if _y0[n] < high and _y1[n] > low:
-					if _kind[n] < 5:
-						# What `_strike` begins with, written out: most are missed.
-						var ex := (_x0[n] - ox) * ix
-						var fx := (_x1[n] - ox) * ix
-						var ey := (_y0[n] - oy) * iy
-						var fy := (_y1[n] - oy) * iy
-						var ez := (_z0[n] - oz) * iz
-						var fz := (_z1[n] - oz) * iz
-						var first := maxf(maxf(minf(ex, fx), minf(ey, fy)), minf(ez, fz))
-						var last := minf(minf(maxf(ex, fx), maxf(ey, fy)), maxf(ez, fz))
-						if first > last or last < 0.0 or first > best_t:
+			var list := _items
+			var q0 := _from[c]
+			var q1 := _inside[c]
+			var band := floori(low)
+			if band >= 0 and band < BANDS and high < band + 1:
+				list = _band_items
+				q0 = _band[c * BANDS + band]
+				q1 = _band[c * BANDS + band + 1]
+			for q in range(q0, q1):
+				var n := list[q]
+				if _y0[n] >= high or _y1[n] <= low or _flags[n] & skip != 0:
+					continue
+				var kind := _kind[n]
+				if kind < 5:
+					# What `_strike` begins with, written out: most are missed.
+					var ex := (_x0[n] - ox) * ix
+					var fx := (_x1[n] - ox) * ix
+					var ey := (_y0[n] - oy) * iy
+					var fy := (_y1[n] - oy) * iy
+					var ez := (_z0[n] - oz) * iz
+					var fz := (_z1[n] - oz) * iz
+					var in_x := minf(ex, fx)
+					var in_y := minf(ey, fy)
+					var first := maxf(maxf(in_x, in_y), minf(ez, fz))
+					if first > best_t or first > minf(minf(maxf(ex, fx), maxf(ey, fy)), maxf(ez, fz)):
+						continue
+					if kind == 0:
+						# And for a plain box what it ends with. One that has the eye inside, or is behind it, stops nothing.
+						if first < 0.0:
 							continue
-					_strike(n, ox, oy, oz, dx, dy, dz, ix, iy, iz, skip, best)
-					best_t = best.t
+						best_t = first
+						best.t = first
+						best.nx = 0.0
+						best.ny = 0.0
+						best.nz = 0.0
+						if first == in_x:
+							best.nx = -1.0 if ix > 0.0 else 1.0
+						elif first == in_y:
+							best.ny = -1.0 if iy > 0.0 else 1.0
+						else:
+							best.nz = -1.0 if iz > 0.0 else 1.0
+						best.brush = n
+						best.hit = 1
+						continue
+				_strike(n, ox, oy, oz, dx, dy, dz, ix, iy, iz, skip, best)
+				best_t = best.t
 			out = minf(out, best_t)
 			if out > t and minf(ya, oy + dy * out) < _top[c]:
 				var g := strike_land(ox, oy, oz, dx, dy, dz, t, out)
