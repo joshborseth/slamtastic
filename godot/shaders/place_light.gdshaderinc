@@ -3,6 +3,8 @@
 //
 //   light_patch   an instance uniform: where in the light map the UV2 of this thing lies (left, top, width, height, 0 to 1).
 //                 Brushes have (0, 0, 1, 1). Zero, as it comes, means there is none: then Godot's own probes light it (see foundry.gd).
+//                 A mesh with a patch must have gi_mode = GI_MODE_DISABLED, or it gets the light of the probes on top of its own.
+//                 For a prop that is the patch of the browser's light map: (x / 2048, y / height, w / 2048, h / height), and its second UVs counted from the top.
 //   tint          an instance uniform: the paint a map gives a prop. It reaches only where the alpha of the vertex colour lets it.
 //
 // A shader has `varying vec2 place_at;`, sets it to `place_uv(UV2, light_patch)` in vertex() and ends fragment() with
