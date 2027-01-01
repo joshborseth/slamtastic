@@ -5,7 +5,7 @@ extends Node
 ##   * The match is res://game/game.tscn. Its root has `func begin(info: Dictionary) -> void`, with what `Net.match_loading` said. It may `await`: once it has returned
 ##     and two frames have been drawn, the app tells the server that we are ready (`Net.loaded()`). The loading screen stays until `Net.match_began`.
 ##   * While `App.menu_open` is true the keys and the mouse belong to the menus. `App.menu_changed(open)` says when that changes.
-##   * Escape, or Menu on a controller, opens the pause menu. `App.pause()` does the same. `App.show_page("classes")` opens the choice of a class, `App.show_page("chat")` a line to write.
+##   * Escape, or Menu on a controller, opens the pause menu, and so does losing the window. `App.pause()` does the same. `App.show_page("classes")` opens the choice of a class, `App.show_page("chat")` a line to write.
 ##   * When the match is over it stays in the tree behind the results, and is freed when the next one is loaded or one goes back to the lobby.
 
 signal menu_changed(open: bool)
@@ -46,10 +46,13 @@ var _stage: Node
 var _game: Node
 var _pages: Array[MenuPage] = []
 var _pads := MenuPads.new()
+var _lines: ChatLines
 var _turn: int = 0
 var _loading: String = ""
 var _since: int = 0
 var _address: String = ""
+## Another window has the keys now.
+var _away: bool = false
 ## The results have been seen enough: on to the lobby as soon as there is one.
 var _seen: bool = false
 
@@ -80,6 +83,9 @@ func start(host: Node, line: Node = null, page: String = "home") -> void:
 	_root.theme = load(UiKit.THEME)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(MenuKit.fill(_root))
+	_lines = ChatLines.new()
+	_lines.hide()
+	_root.add_child(_lines)
 	net = line if line != null else get_node_or_null("/root/Net")
 	if net == null or not net.has_method("host"):
 		net = MenuFakeNet.new()
@@ -87,6 +93,7 @@ func start(host: Node, line: Node = null, page: String = "home") -> void:
 	for s: Array in _wires():
 		net.connect(s[0], s[1])
 	Settings.changed.connect(_setting)
+	Input.joy_connection_changed.connect(_plugged)
 	set_process(true)
 	set_process_input(true)
 	set_process_unhandled_input(true)
@@ -106,6 +113,7 @@ func stop() -> void:
 		if is_instance_valid(net) and net.is_connected(s[0], s[1]):
 			net.disconnect(s[0], s[1])
 	Settings.changed.disconnect(_setting)
+	Input.joy_connection_changed.disconnect(_plugged)
 	_pages.clear()
 	for n: Node in [_layer, _stage]:
 		if is_instance_valid(n):
@@ -174,6 +182,9 @@ func _drop() -> void:
 
 func _open(on: bool) -> void:
 	Settings.in_menu = at != "match" and at != "off"
+	if is_instance_valid(_lines):
+		_lines.writing = on and page() != null and page().name == "Chat"
+		_lines.visible = at == "match" and (not on or _lines.writing)
 	if on:
 		_mouse()
 	if on != menu_open:
@@ -311,6 +322,7 @@ func _match_loading(i: Dictionary) -> void:
 	_since = Time.get_ticks_msec()
 	_unstage()
 	MenuKit.music("")
+	_lines.clear()
 	go("loading")
 	_turn += 1
 	if not ResourceLoader.exists(game_path):
@@ -350,6 +362,9 @@ func _match_began() -> void:
 	at = "match"
 	_drop()
 	_open(false)
+	# Whoever went to another window while it loaded keeps their mouse there.
+	if _away:
+		pause()
 
 func _match_over(r: Dictionary) -> void:
 	# Whoever was still loading has missed it, and sees how it went all the same.
@@ -384,7 +399,15 @@ func _said(name: String, text: String) -> void:
 	said.append([name, text])
 	if said.size() > 60:
 		said.pop_front()
+	_lines.say(name, text, _colour_of(name))
 	refresh()
+
+## The colour of whoever has this name: mine or theirs.
+func _colour_of(name: String) -> Color:
+	for p: Dictionary in net.lobby.get("people", []):
+		if p.name == name:
+			return MenuKit.side(0 if p.team == me().get("team", 0) else 1)
+	return UiKit.INK
 
 ## Whoever reads the keys (input/pilot.gd) puts them into Godot's InputMap, where the screen for setting them finds them.
 func _define() -> void:
@@ -463,12 +486,31 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif at == "match" and InputMap.has_action("chat") and e.is_action_pressed("chat"):
 			get_viewport().set_input_as_handled()
 			show_page("chat")
-	elif e.is_action_pressed("ui_cancel") or (start_ and page() is MenuPage and page().name == "Pause"):
+	elif start_ and at == "match" and not page().name in ["Ask", "Typer"]:
+		# The button that opened the menu closes all of it.
+		get_viewport().set_input_as_handled()
+		MenuKit.sound("back")
+		resume()
+	elif e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		page().back()
 
+## A controller came or went. Whoever played with the one that went, or whose battery is empty, gets the menu and their pointer back.
+func _plugged(_device: int, there: bool) -> void:
+	if not there and pad and Input.get_connected_joypads().is_empty():
+		pad = false
+		hands_changed.emit(false)
+		pause()
+		if menu_open:
+			_mouse()
+	for p in _pages:
+		p.show_hints()
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_away = true
 		pause()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_away = false
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and at != "off" and is_instance_valid(net):
 		net.leave()

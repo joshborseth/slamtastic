@@ -20,7 +20,10 @@ class Down:
 	var alone: bool
 
 var down: Down
+## What stands in the corner at the bottom left: the frame rate, and the line with its colour.
 var stats: String = ""
+var line: String = ""
+var line_colour: Color = HudInk.SOFT
 var _down_age: float = 9.0
 var _a: float = 0.0
 var _counted: int = 0
@@ -29,6 +32,7 @@ var _count_age: float = 9.0
 func clear() -> void:
 	down = null
 	stats = ""
+	line = ""
 	_a = 0.0
 	_counted = 0
 
@@ -43,8 +47,11 @@ func paint(dt: float) -> void:
 	_count(dt)
 	_card(dt)
 	_waiting()
+	var x := HudInk.X
 	if stats != "":
-		d.text(HudInk.TINY, stats, HudInk.X, HudInk.H - HudInk.Y * 0.5, HudInk.SOFT, 0.75)
+		x += d.text(HudInk.TINY, stats, x, HudInk.H - HudInk.Y * 0.5, HudInk.SOFT, 0.75) + HudInk.E
+	if line != "":
+		d.text(HudInk.TINY, line, x, HudInk.H - HudInk.Y * 0.5, line_colour, 0.75 if line_colour == HudInk.SOFT else 1.0)
 
 func _count(dt: float) -> void:
 	var n := ceili(f.m.phase_t) if f.m.phase == 0 else 0

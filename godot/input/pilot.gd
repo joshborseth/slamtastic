@@ -17,12 +17,12 @@ extends Node
 ## into the setting `input/binds` (action -> the list of all its InputEvents). `Pilot.define_actions()` puts them there; call it once when the game starts, so that the
 ## menus know of them before the first match. After that a pilot in play does it again whenever a setting changes.
 ##
-## Settings read, with their defaults (what they mean is in input/ways.gd; `-`: has no row in the menus):
-##   mouse/sens 2.01, mouse/sens_y 1.0, mouse/ads_mult 1.0, mouse/scope_mult 1.0, mouse/relative true, mouse/coef 1.33-, mouse/ads_timing 0-, mouse/invert_y false,
-##   input/ads_toggle false, input/crouch_toggle true, input/sprint_toggle false, input/sprint_always false-, input/use_toggle false, input/stand_first true-, input/binds {},
-##   pad/sens_x 6.0, pad/sens_y 5.0, pad/ads_mult 0.85, pad/scope_mult 1.0, pad/deadzone 0.08, pad/edge 0.98-, pad/curve 2, pad/trigger 0.12, pad/quick_trigger false-,
+## Settings read, with their defaults (what they mean is in input/ways.gd):
+##   mouse/sens 2.01, mouse/sens_y 1.0, mouse/ads_mult 1.0, mouse/scope_mult 1.0, mouse/relative true, mouse/coef 1.33, mouse/ads_timing 0, mouse/invert_y false,
+##   input/ads_toggle false, input/crouch_toggle true, input/sprint_toggle false, input/sprint_always false, input/use_toggle false, input/stand_first true, input/binds {},
+##   pad/sens_x 6.0, pad/sens_y 5.0, pad/ads_mult 0.85, pad/scope_mult 1.0, pad/deadzone 0.08, pad/edge 0.98, pad/curve 2, pad/trigger 0.12, pad/quick_trigger false,
 ##   pad/layout 0, pad/flip false, pad/southpaw false, pad/invert_y false, pad/aim_assist true, pad/rumble 1.0, pad/sprint 2 (0 held, 1 pressed, 2 always),
-##   pad/ads_toggle false, pad/crouch_toggle true, pad/use_first false-,
+##   pad/ads_toggle false, pad/crouch_toggle true, pad/use_first false,
 ##   video/fov 100.0, video/bob 1.0, video/shake 1.0 (these three for `Eyes`)
 
 ## Something was pressed in play: one of ACTIONS. "pause" and "chat" are for the menus and the HUD; the rest is only news.
@@ -215,7 +215,11 @@ func _capture(on: bool) -> void:
 	if on == _captured:
 		return
 	_captured = on
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+	if on:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# The menus may have freed it already, and hidden the pointer because a controller is in use.
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 ## Nothing is down any more, whatever the hands still hold.
 func _let_go() -> void:
