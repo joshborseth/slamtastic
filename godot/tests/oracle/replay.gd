@@ -10,6 +10,8 @@ const CLOSE_FAR: float = 0.003
 const PLAYERS := SlamK.SEATS
 
 var calls: int = 0
+## Calls in which anything was wrong.
+var bad: int = 0
 ## What was wrong: "drive/vx" -> [how often, the first time in words].
 var wrong: Dictionary = {}
 var spots: Array[SlamSpot] = []
@@ -141,7 +143,12 @@ func _is(got: Variant, want: Variant, close: float = CLOSE) -> bool:
 ## Of these events `v` is a measure cut to a whole number: how hard a landing, a wound, a bounce was. Right at a whole number the last bit decides which.
 const CUT: Array[int] = [SlamK.E_HIT, SlamK.E_LAND, SlamK.E_BOUNCE]
 
+var _last_bad: int = -1
+
 func _bad(key: String, text: String) -> void:
+	if _last_bad != calls:
+		_last_bad = calls
+		bad += 1
 	if wrong.has(key):
 		wrong[key][0] += 1
 	else:
