@@ -63,15 +63,16 @@ def skin(long, k):
 
 
 def collars(rows):
-    """How much room the four uniforms leave round the neck, in the same rows and columns."""
+    """How much room the uniforms leave round the neck, in the same rows and columns."""
     g = np.full((rows, TURN), 9.)
-    for i in range(4):
+    for i in range(6):
         p = np.load(f'{MADE}/kit{i}.npz')
         T = p['co'][p['tri']]
         near = (np.hypot(T[..., 0], T[..., 2] - AXIS).max(1) < .15) & (T[..., 1].min(1) > 1.45)
         d = points(p['co'], p['tri'][near], 200000) - MIDST
         j, k = np.round((A - d[:, 1]) / STEP).astype(int), np.round((np.arctan2(d[:, 0], -d[:, 2]) / (2 * np.pi) + .5) * TURN).astype(int) % TURN
-        ok = j < rows
+        # The high collars of the last two stand off the chin: there only the throat counts.
+        ok = (j < rows) & ((i < 4) | (j > .322 / STEP))
         np.minimum.at(g, (j[ok], k[ok]), np.hypot(d[ok, 0], d[ok, 2]))
     return minimum_filter(g, 7, mode=('nearest', 'wrap'))
 
@@ -232,7 +233,7 @@ def balaclava(t, dst):
     # The neck is ribbed, so that it stays up. So is the band round the eyes.
     neck = smooth(.006, .014, t_ - .278 + .02 * smooth(.7, 1.8, phi))
     rib = np.cos(phi * R0 / .0042 * 2 * np.pi)
-    h += neck * np.tanh(rib * 1.6) * .00042
+    h += neck * np.tanh(rib * 1.6) * .00012
     band = smooth(.0002, .0012, d) * (1 - smooth(.0118, .0128, d))
     h += band * np.tanh(np.cos(along / .0036 * 2 * np.pi) * 1.4) * .00016
     # Two rows of thread hold the hem.

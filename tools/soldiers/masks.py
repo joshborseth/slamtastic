@@ -1,4 +1,4 @@
-"""Step 4b. What covers the face. Breather, shades and respirator are pieces of others made to fit; the scarf and the skull are drawn here, the balaclava in knits.py.
+"""Step 4b. What covers the face. Breather, shades and respirator are pieces of others made to fit; the scarf is drawn here, the balaclava in knits.py, and the skull in fierce.py.
 
 uv run --with numpy,scipy,pillow python3 -I tools/soldiers/masks.py <assets folder> <scratch folder> [which]
 """
@@ -6,11 +6,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scipy.ndimage import distance_transform_edt, maximum_filter, zoom
+from scipy.ndimage import maximum_filter
 from gear import *
 
 AXIS = -.01
-SHEMAGH, HOODED, BONE = (0, 0, 1, .5), (0, .5, .5, 1), (.5, .5, 1, 1)
+SHEMAGH, HOODED = (0, 0, 1, .5), (0, .5, .5, 1)
 FACE, LENS, PLAIN = (0, 0, .7, .7), (.7, 0, 1, .15), (.72, .32, .98, .58)
 
 
@@ -147,84 +147,6 @@ def shemagh(t):
     t.lay((srgb(np.clip(shade, 0, 2) * .5)[..., None].repeat(3, -1), nor * .5 + .5, one * .93, np.stack([one * 0, one, one * 0], -1)), SHEMAGH)
 
 
-def skull(t):
-    ys = np.arange(1.52, 1.72, .002)
-    n = 300
-    R = usual(ys, n, .6, (1.6, 2.2)) + .0035
-    # Under the jaw it follows the throat only a little way.
-    hang = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
-    top = lambda p: 1.671 + .017 * np.exp(-(p / .105) ** 2) + .012 * hang(np.abs(p), .75, 1.35) - .008 * hang(np.abs(p), 1.7, 2.4)
-    bottom = lambda p: 1.566 + .022 * hang(np.abs(p), .5, 1.4) + .05 * hang(np.abs(p), 1.7, 2.4)
-    cols = np.r_[np.linspace(-np.pi, -1.7, 7)[:-1], np.linspace(-1.7, 1.7, 45), np.linspace(1.7, np.pi, 7)[1:]]
-    real = np.linspace
-    np.linspace = lambda a, b, k=50, **o: cols if (a, b) == (-np.pi, np.pi) else real(a, b, k, **o)
-    # Nearly all of the picture belongs to the front.
-    to = lambda uv: np.stack([np.interp(uv[:, 0], [0, .5 - 1.7 / 2 / np.pi, .5 + 1.7 / 2 / np.pi, 1], [0, .04, .96, 1]), uv[:, 1]], -1)
-    p = laid(R, ys, top, bottom, 14, len(cols) - 1, lambda uv: onto(0, BONE)(to(uv)), 10)
-    np.linspace = real
-    done('mask5', p, 1500)
-    from PIL import Image, ImageDraw
-    K = 2048
-    im, line = Image.new('L', (K, K)), Image.new('L', (K, K))
-    d, e = ImageDraw.Draw(im), ImageDraw.Draw(line)
-
-    def at(x, y):
-        """From centimetres across and height in metres to the picture."""
-        phi = x / 11.4
-        k = (top(np.array(phi)) - y) / (top(np.array(phi)) - bottom(np.array(phi)))
-        return (np.interp(phi, [-1.7, 1.7], [.04, .96]) * K, float(k) * K)
-
-    def smooth(pts, n=14):
-        """A soft closed curve through the points."""
-        P = np.array(pts, float)
-        out = []
-        for i in range(len(P)):
-            a, b, c, g = P[i - 1], P[i], P[(i + 1) % len(P)], P[(i + 2) % len(P)]
-            for s in np.arange(n) / n:
-                out.append(.5 * (2 * b + (c - a) * s + (2 * a - 5 * b + 4 * c - g) * s * s + (3 * b - a - 3 * c + g) * s ** 3))
-        return out
-    fill = lambda pts, v, dr=d: [dr.polygon([at(x * k, y) for x, y in smooth(pts)], fill=v) for k in (1, -1)]
-    # The upper jaw with the cheekbones, the lower jaw, then what is hollow.
-    fill([(-.5, 1.692), (1.2, 1.688), (2.2, 1.674), (4.5, 1.668), (7.5, 1.673), (11.5, 1.684), (13.5, 1.682), (11.5, 1.672), (8.6, 1.661), (6.4, 1.6525), (5.2, 1.645), (4.6, 1.634), (3.4, 1.628), (-.5, 1.628)], 235)
-    fill([(-.5, 1.6245), (3.2, 1.6245), (4.6, 1.629), (6.2, 1.6245), (7.8, 1.63), (9.0, 1.648), (10.4, 1.655), (11.2, 1.640), (10.3, 1.615), (8.0, 1.594), (5.2, 1.579), (2.4, 1.571), (-.5, 1.570)], 226)
-    fill([(.12, 1.672), (.55, 1.667), (1.05, 1.656), (1.35, 1.647), (.95, 1.6435), (.45, 1.6465), (.12, 1.649)], 6)
-    fill([(5.4, 1.6405), (6.9, 1.6475), (8.2, 1.652), (8.6, 1.646), (7.6, 1.634), (6.2, 1.6285), (5.2, 1.632)], 4)
-    # Teeth: dark behind, then one by one.
-    fill([(-.5, 1.6385), (2.4, 1.638), (4.4, 1.6355), (5.0, 1.629), (4.4, 1.6165), (2.4, 1.6115), (-.5, 1.611)], 10)
-    wide = [.86, .72, .8, .72, .7, .72, .6]
-    for low in (0, 1):
-        x = .04
-        for k, w in enumerate(wide):
-            w *= .86 if low else 1
-            m = x + w / 2
-            lift = .00011 * m ** 2.2
-            y0, y1 = (1.6385 + lift * .2, 1.6262 + lift * .5) if not low else (1.6242 + lift * .5, 1.6125 + lift)
-            if k == 2 and not low:
-                y1 -= .0014
-            a = w / 2 - .035
-            fill([(m - a, y0), (m, y0 + .0008), (m + a, y0), (m + a * 1.02, (y0 + y1) / 2), (m + a * .8, y1), (m, y1 - .0005), (m - a * .8, y1), (m - a * 1.02, (y0 + y1) / 2)], 245 - k * 9)
-            fill([(m - .02, y0 + (.008 if not low else -.0125)), (m + .02, y0 + (.008 if not low else -.0125)), (m + .02, y0 + (.002 if not low else -.012)), (m - .02, y0 + (.002 if not low else -.012))], 120, e)
-            x += w + .03
-    bone, roots = (np.asarray(i, np.float32) / 255 for i in (im, line))
-    down = lambda a: a.reshape(512, 4, 512, 4).mean((1, 3))
-    r2 = np.random.default_rng(4)
-    cloud = lambda s: (lambda a: (a - a.mean()) / a.std())(G(r2.random((K, K)), s))
-    inside = distance_transform_edt(bone > .4)
-    paint = np.clip(G(bone, 2.2), 0, 1)
-    # Bone is rounder and dirtier toward its edges, with cracks, and the paint has worn off here and there.
-    tone = .55 + .45 * np.clip(inside / 26, 0, 1) - .12 * np.clip(cloud(40), -1, 1) - .1 * np.clip(cloud(7), -1, 2) - G(roots, 5) * .35
-    cracks = np.abs(cloud(22) + .35 * cloud(6)) < .035
-    tone *= 1 - .45 * G((cracks & (cloud(90) > .5)).astype(np.float32), 1.3)
-    worn = np.clip((cloud(3) + cloud(12) * .8 - 1.75) * 2.5, 0, 1)
-    k = paint * (1 - worn)
-    colour = np.stack([k * np.clip(tone, .1, 1) * c for c in (.80, .76, .66)], -1) + (1 - k)[..., None] * np.array([.018, .018, .02])
-    h = down(G(bone, 5) * .0005 + G(bone, 16) * .0004)
-    nor = bump(h, .39 / 512, .11 / 512)
-    colour = np.stack([down(colour[..., c]) for c in range(3)], -1).astype(np.float32)
-    kk = down(k.astype(np.float32))
-    t.lay((srgb(colour), nor * .5 + .5, .82 - kk * .22, np.zeros((512, 512, 3), np.float32)), BONE)
-
-
 def balaclava(t):
     import knits
     knits.balaclava(t, HOODED)
@@ -331,7 +253,7 @@ def shades(t):
     done('mask4', p, cover=False)
 
 
-ALL = dict(patches=(patches, 'm1'), shemagh=(shemagh, 'm0'), skull=(skull, 'm0'), balaclava=(balaclava, 'm0'), breather=(breather, 'm1'), shades=(shades, 'm1'), respirator=(respirator, 'm1'))
+ALL = dict(patches=(patches, 'm1'), shemagh=(shemagh, 'm0'), balaclava=(balaclava, 'm0'), breather=(breather, 'm1'), shades=(shades, 'm1'), respirator=(respirator, 'm1'))
 if __name__ == '__main__':
     tiles = {n: Tile(n) for n in ('m0', 'm1')}
     for name, (make, tile) in ALL.items():

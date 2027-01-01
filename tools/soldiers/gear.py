@@ -1,4 +1,4 @@
-"""Step 4. What goes on the head: nine kinds of headgear and seven masks, each made to fit all fourteen heads.
+"""Step 4. What goes on the head: nine kinds of headgear and, in masks.py and fierce.py, what covers the face, each made to fit all fourteen heads.
 
 uv run --with numpy,scipy,pillow python3 -I tools/soldiers/gear.py <assets folder> <scratch folder> [which]
 """

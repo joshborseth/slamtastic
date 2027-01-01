@@ -76,6 +76,16 @@ The Siege armor and Raider outfits, the Raid helmet and the Patrol pack.
 - [Tactical Belt "Falcon B1"](https://sketchfab.com/3d-models/tactical-belt-falcon-b1-fef926b200b34bb1bcdaeaa8b23bf00d) by Mayess: magazine pouches
 - [Army boots](https://blendswap.com/blend/18191) by Albin
 
+### Goggles and masks
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changed by us: thinned out, made to fit our soldiers and repainted, with lenses, straps and an arm of our own.
+
+- [Quad Night Vision Goggle](https://sketchfab.com/3d-models/quad-night-vision-goggle-632dac677c02447abf205f503c50613e) by VassKacsoHunor: the Quad goggles
+- [Gas masks](https://sketchfab.com/3d-models/gas-masks-8d4ac12671a0459b889a7ab631d9501e) by stayalivedudexxx: the Gas mask
+- [Shatteredmask](https://sketchfab.com/3d-models/shatteredmask-a8356ee0fbe34bf5b12528ca07251e04) by Vitaliy.Dolzhikov: the Steel face
+- [Menpō - Samurai Mask](https://sketchfab.com/3d-models/menpo-samurai-mask-5c96f417588146c3a101a6375bb30d51) by denis_cliofas: the Demon
+
 ## Places
 
 ### Machines, boats and boxes

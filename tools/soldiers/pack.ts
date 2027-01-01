@@ -9,7 +9,7 @@ const head = await Bun.file(`${made}/parts.json`).json() as { parts: Record<stri
 /** What is left of the triangles from afar, and how many millimetres that may be off. */
 const THIN = [[0.42, 0.006], [0.13, 0.02]]
 /** These are sewn together from so many pieces that nothing would go if every seam had to stay. */
-const seamed = (name: string) => /^(kit\d|head([1238]|10)|mask[26])$/.test(name), hard = (name: string) => /^head[18]$/.test(name)
+const seamed = (name: string) => /^(kit\d|head([1238]|1[01])|mask([2689]|10))$/.test(name), hard = (name: string) => /^(head([18]|11)|mask10)$/.test(name)
 const files: Uint8Array[] = []
 let at = 0, all = [0, 0, 0]
 const put = (b: Uint8Array) => { files.push(b); const from = at; at += b.length; return [from, b.length] }

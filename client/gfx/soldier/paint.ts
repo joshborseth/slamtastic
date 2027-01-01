@@ -122,8 +122,9 @@ const COLOUR = /* glsl */ `
   if ( told > 0.0 && ( type & ${KNIT} ) == 0 && what.a > 0.68 ) { vec2 web = vCut * threads, in_ = fract( web ) - 0.5, id = floor( web ); if ( mod( id.x + id.y, 2.0 ) < 0.5 ) in_ = in_.yx; raw *= mix( 1.0, 0.6 + 0.62 * cos( in_.x * 3.0 ) * ( 1.0 - 1.6 * in_.y * in_.y ), told * dyedHere * ( what.r > 0.5 ? 0.4 : 0.7 ) ); }
   // Rubbed edges: the dye has gone and the fibre shows. Dust lies in what is deep, and comes up from the ground.
   raw += used.x * ( raw * 0.15 + light( raw ) * 0.33 + 0.007 );
+  // On black it is gray: as light as on sand it would look like mud.
   float speck = fine.r + GRAIN.r, low = clamp( 1.05 - vBody.y * 2.5, 0.0, 1.0 ); used.y *= 0.55 + speck;
-  raw = mix( raw, vec3( 0.108, 0.091, 0.069 ), badge ? 0.0 : max( used.y * 0.27, low * ( 0.07 + 0.3 * speck ) ) );
+  raw = mix( raw, min( vec3( 0.108, 0.091, 0.069 ), raw * 2.2 + 0.008 ), badge ? 0.0 : max( used.y * 0.27, low * ( 0.07 + 0.3 * speck ) ) );
   if ( ( type & ${TEAM} ) != 0 ) raw *= bright * 1.6;
   // Knitted: rows of stitches, two legs to each. "knit" is their slope, across and along.
   vec2 knit = vec2( 0.0 );
@@ -176,7 +177,7 @@ const GLOW = /* glsl */ `
     vec3 body = normalize( vNormal ); float side = 1.0 - saturate( dot( body, normalize( vViewPosition ) ) ), from = 0.25 + 0.75 * saturate( dot( body, vec3( 0.45, 0.8, -0.4 ) ) * 1.2 + 0.25 ), up = 0.4 + 0.6 * saturate( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).y * normal.y + 0.4 );
     if ( uSided > 0.5 ) totalEmissiveRadiance += vCalm * uLive * ( uTeam * ( pow( side, mix( 5.0, 3.2, vFar ) ) * from * vEdge ) + diffuseColor.rgb * ( skin ? 0.2 : 0.36 + mark * far * 1.15 ) * up * mix( open0, 1.0, mark * far * 0.5 ) );
     else totalEmissiveRadiance += uTeam * uRim * 0.1 * edge * edge * edge * up;
-    totalEmissiveRadiance += uTeam * uLive * ( line * 0.4 + ( ( type & ${LAMP} ) != 0 ? 1.6 : 0.0 ) ) 
+    totalEmissiveRadiance += uTeam * uLive * ( line * 0.4 + ( ( type & ${LAMP} ) != 0 ? shade * 0.4 : 0.0 ) ) 
       // A hit runs over the edges. All in white they would be a ghost for as long as one keeps hitting them.
       + vCalm * uFlash * vec3( 1.0, 0.72, 0.5 ) * ( 0.02 + side * side * side * 0.9 );
     // A glint, so that eyes never look dead.

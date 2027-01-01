@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes every packed file in public/soldiers and client/gfx/soldier/bones.ts from the sources, in the right order, a few steps at a time.
 #   tools/soldiers/build.sh <assets folder> <scratch folder> [kit.glb]
-# The scratch folder holds what raw.py, backs.py and armour.py took out of the sources, and <assets folder>/operators holds swat-operator/ and fsb-operator/; with kit.glb the vests, pouches and helmets are baked anew first (some minutes). motion.py and moves.bin are not part of this.
+# The scratch folder holds what raw.py, backs.py and armour.py took out of the sources, and <assets folder>/operators holds swat-operator/ and fsb-operator/, <assets folder>/masks the four models of fierce.py; with kit.glb the vests, pouches and helmets are baked anew first (some minutes). motion.py and moves.bin are not part of this.
 set -e
 cd "$(dirname "$0")/../.."
 A=$1 S=$2 KIT=$3
@@ -28,6 +28,9 @@ for part in helmets assault visor soft hood headset; do py gear $part & jobs+=($
 py packs & jobs+=($!)
 all
 for part in m0 m1; do py masks $part & jobs+=($!); done
+all
+# Quad goggles, gas mask, steel face, demon and skull.
+for part in n0 n1; do py fierce $part & jobs+=($!); done
 all
 py pack
 bun tools/soldiers/pack.ts "$S/../made"
