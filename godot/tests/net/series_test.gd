@@ -49,10 +49,12 @@ func through(web: bool) -> void:
 		eq(p.infos[1].team, 1 - p.infos[0].team, "%s has changed sides" % p.name)
 		eq([p.net.lobby.series.wins, p.net.lobby.team_names], [[0, 1], ["Redline", "Vanguard"]], "and so has what belongs to the sides")
 	# The defenders win the last round when time runs out, whoever they are.
+	var attack: int = s.server().room.attack()
+	eq(s.server().match_host.m.attack, attack, "whose turn it is to attack first")
 	ok(await s.run_out(5, 5), "it ends")
 	await s.until(func() -> bool: return s.players.all(func(p: NetStage.Player) -> bool: return p.results.size() == 2))
 	var winner: int = ada.results[1].winner
-	ok(winner == 1 - s.server().match_host.m.attack or winner == s.server().match_host.m.attack, "somebody has won: %d" % winner)
+	eq(winner, 1 - attack, "the defenders have won")
 	if winner == 0:
 		eq(ada.results[1].series, { "wins": [1, 1], "next": 5 }, "one each, and Control decides")
 		ok(await s.until(func() -> bool: return s.players.all(func(p: NetStage.Player) -> bool: return p.began == 3)), "the third game, when the time is up")
