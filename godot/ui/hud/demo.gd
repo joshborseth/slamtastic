@@ -382,7 +382,9 @@ func show_state(what: String) -> void:
 			view.seats[3].alive = 0
 			view.seats[4].alive = 0
 		"stats":
-			hud.words.stats = "144 fps   23 ms"
+			hud.words.stats = "144 fps"
+			hud.words.line = "96 ms   3 corrections, last 42 cm"
+			hud.words.line_colour = HudInk.FIGHT
 		"nomap":
 			view.map = null
 	if what == "ten":

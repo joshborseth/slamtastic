@@ -1,6 +1,6 @@
 /** The referee for whole steps: what the original compiled rules (public/slam.wasm) make of the steps that godot/tests/sim/steps_ask.gd has written down.
- *    for m in hardpoint search control team; do godot --headless --path godot --script res://tests/sim/steps_ask.gd -- $m /abs/path/$m.bin & done; wait
- *    bun tools/godot/modes_oracle.ts /abs/path/{hardpoint,search,control,team}.bin        into godot/tests/sim/steps.bin.gz, which godot/tests/sim/test_steps_oracle.gd reads
+ *    for m in hardpoint search control team bots; do godot --headless --path godot --script res://tests/sim/steps_ask.gd -- $m /abs/path/$m.bin & done; wait
+ *    bun tools/godot/modes_oracle.ts /abs/path/{hardpoint,search,control,team,bots}.bin        into godot/tests/sim/steps.bin.gz, which godot/tests/sim/test_steps_oracle.gd reads
  *  Each step is eight times `slam_drive` and one `slam_tick` from the state in the file, then `slam_predict`, `slam_assist` and `slam_burst` for one seat of it. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'

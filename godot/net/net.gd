@@ -32,9 +32,10 @@ var is_host: bool = false
 var ping: int = 0
 
 ## How long somebody waits for an answer when they join, and after how long without a word the server is gone: in a match or a lobby, and while anybody loads, in ms.
+## The server of somebody who hosts says nothing either while their own computer puts the map up.
 var join_ms: int = 12000
 var silent_ms: int = 10000
-var loading_ms: int = 60000
+var loading_ms: int = 30000
 
 var _server: NetServer
 ## The line to the server: in this process, or a pipe.
@@ -88,6 +89,7 @@ func _open(port: int, name: String) -> Error:
 		s.room.plan()
 	_server = s
 	_local = s.local()
+	NetServer.prepare(true)
 	_hello(name)
 	return OK
 
@@ -100,6 +102,8 @@ func join(address: String, name: String = "") -> Error:
 	var p := NetPipe.reach(address)
 	if p == null:
 		return ERR_CANT_CONNECT
+	# Somebody who was about to host and joins instead: the map is still being read for the match they will not have.
+	NetServer.prepared()
 	_pipe = p
 	_address = address.strip_edges()
 	_since = Time.get_ticks_msec()
@@ -126,7 +130,7 @@ func _connected() -> bool:
 func _hello(name: String) -> void:
 	if name != "":
 		_name = name
-	_tell({ "t": "hello", "v": NetServer.VERSION, "made": ProjectSettings.get_setting("application/config/version", ""), "name": _name, "gun": _gun })
+	_tell({ "t": "hello", "v": NetServer.VERSION, "wire": MatchWire.VERSION, "made": ProjectSettings.get_setting("application/config/version", ""), "name": _name, "gun": _gun })
 
 ## Out of everything, without a word to anybody here.
 func _end() -> void:

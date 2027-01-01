@@ -65,6 +65,12 @@ func begin(what: Dictionary) -> void:
 	view.m.thing_by = 99
 	view.m.worker = 99
 	view.m.zone_team = 3
+	# As it will begin, so that the first picture, which comes before the first news, has no empty clock.
+	view.m.phase_t = 6.0
+	view.m.clock = SlamK.ROUND if NetModes.in_rounds(info.mode) else info.minutes * 60.0
+	view.m.zone_t = SlamK.HILL
+	view.m.lives_a = SlamK.LIVES
+	view.m.lives_b = SlamK.LIVES
 	for q in view.projs:
 		q.on = 0
 	_line_up()
@@ -204,6 +210,8 @@ func _over(_result: Dictionary) -> void:
 	_menu(true)
 
 func _left(_why: String) -> void:
+	# Also out of a `begin` that is still on its way.
+	_turn += 1
 	_stop()
 
 func _stop() -> void:

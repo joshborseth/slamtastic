@@ -50,11 +50,12 @@ func cover(on: bool, whole: bool) -> void:
 # ---- What most pages have ----
 
 ## The darkness behind a page that lies over a match or over another page.
-func dim(how: float = 0.78) -> void:
+func dim(how: float = 0.78) -> Control:
 	var r := ColorRect.new()
 	r.color = Color(UiKit.NIGHT, how)
 	r.mouse_filter = MOUSE_FILTER_STOP
 	add_child(MenuKit.fill(r))
+	return r
 
 func picture(name: String, bright: float = 1.0) -> void:
 	var night := ColorRect.new()

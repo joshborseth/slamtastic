@@ -22,6 +22,8 @@ var shown_ms: int = 26000
 ## After this long without a word somebody is gone: in a match or the lobby, and while they load the map, which stops everything else on a slow machine.
 var silent_ms: int = 10000
 var loading_ms: int = 60000
+## More ms than this between two steps: the server itself stood still.
+const HELD_UP: int = 250
 ## Whoever connects has this long to say who they are.
 const HELLO_MS: int = 8000
 ## The longest message a client may send, how many a second and at once, and how many loose packets.
@@ -91,7 +93,7 @@ var _pipes: Array[NetPipe] = []
 var _links: Dictionary[int, Link] = {}
 var _next_link: int = 1
 ## By seat: who plays it if the server does, the number of their last move, and whether the match has anybody sitting there.
-var _minds: Array[Object] = []
+var _minds: Array[BotMind] = []
 var _seqs: PackedInt64Array = []
 var _taken: PackedByteArray = []
 ## Those who played in this match and have left, as they stood then.
@@ -99,6 +101,7 @@ var _left: Array[Dictionary] = []
 var _until: int = 0
 var _changed: bool = false
 var _pinged: int = 0
+var _looked: int = 0
 ## Something the host should know.
 var _notice: String = ""
 
@@ -135,7 +138,7 @@ func _add_pipe(p: NetPipe) -> void:
 	p.gone.connect(func(peer: int) -> void:
 		var l := _link_of(p, peer)
 		if l != null:
-			_lose(l))
+			_lose(l, "the line was closed"))
 	p.got.connect(func(peer: int, bytes: PackedByteArray) -> void:
 		var l := _link_of(p, peer)
 		if l != null:
@@ -163,8 +166,10 @@ func _add_link(p: NetPipe, peer: int) -> Link:
 func local() -> Link:
 	return _add_link(null, 0)
 
-## The line is gone, or somebody has hung up.
-func _lose(l: Link) -> void:
+## The line is gone, or somebody has hung up. `why` is for whoever runs the server, and empty for a proper goodbye.
+func _lose(l: Link, why: String = "") -> void:
+	if why != "" and l.person != null:
+		noted.emit("%s is gone: %s." % [l.person.name, why])
 	_links.erase(l.id)
 	var p := l.person
 	l.person = null
@@ -339,8 +344,8 @@ func _host_says(p: NetPerson, m: Dictionary) -> void:
 
 func _hello(l: Link, m: Dictionary) -> void:
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
-	if NetModes.number(m.get("v"), -1) != VERSION or str(m.get("made")) != version:
-		return _bye(l, "This server runs version %s of the game and you have %s. Both need the same one." % [version, NetRoom.tidy_name(m.get("made"), "another one")])
+	if NetModes.number(m.get("v"), -1) != VERSION or NetModes.number(m.get("wire"), -1) != MatchWire.VERSION or str(m.get("made")) != version:
+		return _bye(l, other_version(version, NetRoom.tidy_name(m.get("made"), "")))
 	var p := room.enter(m.get("name"))
 	if p == null:
 		return _bye(l, "The lobby is full.")
@@ -366,6 +371,11 @@ func _hello(l: Link, m: Dictionary) -> void:
 			# That game is no concern of theirs: nobody waits for them to have seen its end.
 			p.ready = true
 
+## What somebody is told whose game is not the one this server runs. Two that call themselves the same can still differ when they are run from source.
+static func other_version(ours: String, theirs: String) -> String:
+	var which := "" if theirs == "" or theirs == ours else " (%s, and you have %s)" % [ours, theirs]
+	return "This server runs another version of the game%s. Both need the same one." % which
+
 ## Somebody is the host.
 func _crown() -> void:
 	var folk := room.folk()
@@ -389,13 +399,21 @@ func _arm(p: NetPerson, gun: int) -> void:
 		return
 	p.gun = gun
 	_one_sniper(p)
-	if match_host != null and p.there and _taken[p.seat]:
-		match_host.arm(p.seat, MatchLoad.of(p.gun))
+	_hand(p)
 	_changed = true
 
-## One Verdict a side: whoever comes second has the Ripsaw.
+## Gives somebody who is in the match the gun they have by now.
+func _hand(p: NetPerson) -> void:
+	if match_host != null and p.there and _taken[p.seat]:
+		match_host.arm(p.seat, MatchLoad.of(p.gun))
+
+## One Verdict a side: whoever comes second has the Ripsaw. A bot gives it up for a person.
 func _one_sniper(p: NetPerson) -> void:
-	if p.gun == SlamK.VERDICT and room.sniper_taken(p):
+	var other := room.sniper(p) if p.gun == SlamK.VERDICT else null
+	if other != null and other.bot:
+		other.gun = SlamK.RIPSAW
+		_hand(other)
+	elif other != null:
 		p.gun = SlamK.RIPSAW
 		_tell(p, "Your side already has a Verdict, and there is one for each side. You have the Ripsaw.")
 
@@ -477,6 +495,28 @@ func _sit_bot(seat: int) -> NetPerson:
 
 # ---- From the lobby into a match, and back ----
 
+static var _task: int = -1
+static var _prepared: bool = false
+
+## Reads the map, and what the bots know of it: together well over a second, once in the life of a program. Done `aside`, on another thread, nobody notices.
+## Otherwise everybody would wait for it when the first match begins.
+static func prepare(aside: bool = false) -> void:
+	if _prepared or _task >= 0:
+		return
+	var read := func() -> void: BotMind.prepare(SlamMapData.load_map(NetModes.usual().map))
+	if aside:
+		_task = WorkerThreadPool.add_task(read)
+	else:
+		read.call()
+		_prepared = true
+
+## Waits until that is done, if it was begun. What it fills is for one thread at a time, so nobody touches a map before.
+static func prepared() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		_prepared = true
+
 ## Begins a series, or the one game there is.
 func _play() -> void:
 	if phase != LOBBY:
@@ -493,8 +533,8 @@ func _next_game() -> void:
 			var team := 0 if room.count(0) <= room.count(1) else 1
 			if here < most_bots and room.enter_bot(team, true) != null:
 				here += 1
-	if map == null or map.id != room.setup.map:
-		map = SlamMapData.load_map(room.setup.map)
+	prepared()
+	map = SlamMapData.load_map(room.setup.map)
 	match_host = MatchHost.new(map)
 	run += 1
 	_clear_seats()
@@ -522,7 +562,7 @@ func _seat(p: NetPerson, late: bool) -> void:
 		match_host.stand(p.seat)
 	_taken[p.seat] = 1
 	_seqs[p.seat] = 0
-	_minds[p.seat] = NetMinds.make(room.setup.skill, p.seat, map) if p.bot else null
+	_minds[p.seat] = BotMind.make(room.setup.skill, p.seat, map) if p.bot else null
 	match_host.sit(p.seat, p.team, MatchLoad.of(p.gun), late)
 	_tell_line(p)
 
@@ -645,6 +685,12 @@ static func _is_ready(p: NetPerson) -> bool:
 
 ## Pings, and whoever has gone without a word.
 func _look_after(now: int) -> void:
+	# While this computer itself was held up nobody could have been heard, so that time is no silence of theirs.
+	var gap := now - _looked
+	_looked = now
+	if gap > HELD_UP:
+		for l: Link in _links.values():
+			l.heard = mini(now, l.heard + gap)
 	for l: Link in _links.values():
 		if l.closing:
 			if now > l.closing:
@@ -655,7 +701,7 @@ func _look_after(now: int) -> void:
 			if now - l.since > HELLO_MS:
 				_lose(l)
 		elif now - l.heard > (loading_ms if match_host != null and not l.person.there else silent_ms):
-			_lose(l)
+			_lose(l, "not a word for %.1f s" % ((now - l.heard) / 1000.0))
 	if now - _pinged < 1000:
 		return
 	_pinged = now
