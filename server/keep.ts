@@ -14,7 +14,7 @@ import { Person, type Waiting } from './person.ts'
 
 /** How old a note may be, and how long a match waits for its people, in ms. */
 const OLD = 300e3, WAIT = 25e3
-type Who = { id: number; key: string; name: string; look: Look; load: Load; pad: boolean; account: number | null; mode: number; out: number }
+type Who = { id: number; key: string; name: string; look: Look; load: Load; pad: boolean; account: number | null; mode: number; out: number; bot?: true }
 type Seat = Omit<Tracked, 'person' | 'account' | 'mark'> & { who: number; mark: Omit<Mark, 'guns'> & { guns: [number, GunLine][] } }
 type Match = { kind: Kind; setup: Setup; place: string; form: string; playlist: number; lobby: string | null; ranked: { queue: Queue; input: Input } | null; run: number; flip: boolean; warm: boolean; age: number; sim: ReturnType<Sim['save']>; score: [number, number]; clock: number; attack: number; all: Seat[]; watchers: [number, number][]; srs: [number, number | null][]; waits?: Wait[]; /** It is over, and this comes next. */ after?: Arena['after']; /** What a note from an older server does not have. */ tale?: Tale }
 /** Somebody in a queue, or where they were in it. */
@@ -40,10 +40,10 @@ export function freeze(hall: Hall, rules: string, forms = new Map<string, string
   const lobbies = [...hall.lobbies.values()].map((l): Room => ({ code: l.code, room: l.room, doors: l.doors, host: l.host.id, people: [...l.people].map(([p, team]) => [p.id, team]), setup: l.setup, place: l.place, series: l.series, last: l.last, crossed: l.crossed, broken: l.broken, paused: l.paused, named: [...l.named].map(p => p.id) }))
   if (!matches.length && !waits.size && !lobbies.length) return null
   // Whoever has left a match has still played it, and pays for it when it ends.
-  const played = new Set([...hall.arenas].flatMap(a => [...a.all.values()].map(t => t.person)))
+  const played = new Set([...hall.arenas].flatMap(a => [...a.all.values()].map(t => t.person))), bots = [...hall.lobbies.values()].flatMap(l => l.bots)
   return JSON.stringify({
     at: Date.now(), rules, matches, lobbies, waits: [...waits].map(wait),
-    people: [...new Set([...hall.people.values(), ...played])].filter(p => p.arena || p.wait || p.draft || p.lobby || played.has(p)).map(p => ({ id: p.id, key: p.key, name: p.name, look: p.look, load: p.load, pad: p.pad, account: p.account?.id ?? null, mode: p.mode, out: p.out ? now - p.out : 0 })),
+    people: [...new Set([...hall.people.values(), ...bots, ...played])].filter(p => p.arena || p.wait || p.draft || p.lobby || played.has(p)).map(p => ({ id: p.id, key: p.key, name: p.name, look: p.look, load: p.load, pad: p.pad, account: p.account?.id ?? null, mode: p.mode, out: p.out ? now - p.out : 0, ...(p.bot && { bot: true as const }) })),
   } satisfies Note)
 }
 
@@ -63,8 +63,8 @@ export function thaw(hall: Hall, text: string, rules: string, ended: readonly nu
   // Whoever plays an open match stays for the next one, also when this one ended after the last note.
   const done = (m: Match) => !!m.after || ended.includes(m.run); note.matches = note.matches.filter(m => m.kind === 'casual' || !done(m)); countFrom(Math.max(0, ...ended))
   const people = new Map(note.people.map(w => {
-    const p = new Person(null); Object.assign(p, { key: w.key, name: w.name, look: w.look, load: w.load, pad: w.pad, mode: w.mode, account: w.account === null ? null : hall.store.account(w.account), gone: now, out: w.out ? now - w.out : 0 })
-    hall.people.set(p.key, p); return [w.id, p]
+    const p = new Person(null); Object.assign(p, { key: w.key, name: w.name, look: w.look, load: w.load, pad: w.pad, mode: w.mode, account: w.account === null ? null : hall.store.account(w.account), gone: w.bot ? 0 : now, out: w.out ? now - w.out : 0, bot: !!w.bot })
+    if (!p.bot) hall.people.set(p.key, p); return [w.id, p]
   })), wait = ({ waited, party, ...w }: Wait): Waiting => ({ ...w, since: now - waited, party: party.flatMap(id => people.get(id) ?? []) })
   const lobbies = new Map(note.lobbies.map(r => {
     const all = r.people.flatMap(([id, team]): [Person, number][] => { const p = people.get(id); return p ? [[p, team]] : [] }), l = new Lobby(r.code, people.get(r.host) ?? all[0][0], () => hall.now, hall.stands)

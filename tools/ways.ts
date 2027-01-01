@@ -5,8 +5,8 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import type { GameMap, Solid, V3 } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { flow, NEVER } from './flow.ts'
-import { Nav } from './nav.ts'
+import { flow, NEVER } from '../server/bots/flow.ts'
+import { Nav } from '../server/bots/nav.ts'
 import { Rules } from './solid.ts'
 
 /** Narrower than this is hard to run through: a body is 0.68 wide. */

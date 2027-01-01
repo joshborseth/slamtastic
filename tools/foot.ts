@@ -1,7 +1,7 @@
 /** Says what of a map can be reached on foot, and how far it is from each side's spawns to every hill, site, goal and Control zone. `bun tools/foot.ts [map]` */
 import { Core } from '../shared/core.ts'
 import { MAPS, wholeMap } from '../shared/maps/index.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 const NAME: Record<number, string> = { 2: 'hill', 3: 'site', 4: 'goal', 5: 'core', 9: 'zone' }
 const core = Core.now(new WebAssembly.Module(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()))
 for (const id of process.argv[2] ? [process.argv[2]] : Object.keys(MAPS).filter(id => !id.includes('_'))) { // A map at another hour has the same ground.

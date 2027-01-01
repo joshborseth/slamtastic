@@ -153,5 +153,5 @@ export class Hud {
     for (const l of rows) { l.pics.forEach((p, i) => { d.own(p, at + (l.pw[i] - 0.35 * E) / 2, mid, high, 0.95); at += l.pw[i] }); d.text('body', l.v.text, at + 0.15 * E, mid, SOFT, 0.95, 0, 0.86); at += l.w - l.pw.reduce((n, k) => n + k, 0) + 1.6 * E }
   }
   /** What else is known about somebody on the scoreboard. */
-  private told(r: Row): Row { const w = this.who.find(w => w.seat === r.seat); return w ? { ...r, ping: w.ping, load: w.load, badge: w.sr == null ? undefined : `badge${divisionAt(w.sr)}` } : r }
+  private told(r: Row): Row { const w = this.who.find(w => w.seat === r.seat); return w ? { ...r, ping: w.ping, bot: w.bot, load: w.load, badge: w.sr == null ? undefined : `badge${divisionAt(w.sr)}` } : r }
 }

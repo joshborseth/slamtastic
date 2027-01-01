@@ -6,6 +6,8 @@ import type { Person } from './person.ts'
 
 /** How long a captain has for a turn, and how long everybody looks at the plan once it stands, in ms. */
 const TURN = 20e3, SHOW = 6e3
+/** A bot makes up its mind sooner. */
+const BOT = 2e3
 /** All turns of a best of `best`, mode by mode. Each side bans one map of a mode as long as enough are left to play, then the maps are picked. The side that begins a mode is the one that did not begin the one before. */
 export function turnsOf(best: number): Turn[] {
   const modes = ORDER.slice(0, best), out: Turn[] = []; let first = 0
@@ -41,7 +43,7 @@ export class Veto {
   private leftovers() { if (this.turns[this.at]?.team === 2) this.settle(0) }
   /** Chance decides for a captain who does not. True once the plan stands and everybody has seen it. */
   step() {
-    if (this.now() < this.until) return false
+    const quick = !this.done && this.lobby.captain(this.turns[this.at].team)?.bot ? TURN - BOT : 0; if (this.now() < this.until - quick) return false
     if (this.done) return true
     this.settle(Math.floor(Math.random() * (this.turns[this.at].what === 'end' ? 2 : this.maps.length))); return false
   }

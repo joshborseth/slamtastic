@@ -6,6 +6,8 @@ import { dayOf, dayStart, ENOUGH, strength } from '../shared/ranks.ts'
 import { handOf, whyQueue } from '../shared/queues.ts'
 import { across, CODE, IDLE, type Command, type From, type Game, type Input, type Queue, type Setup } from '../shared/net.ts'
 import { Arena, EARLY, type Camera, type Kind, type Shoot } from './arena.ts'
+import type { Players } from './bots/crew.ts'
+import { recruit } from './bots/recruit.ts'
 import { Draft, LOST } from './draft.ts'
 import { anHour, anywhere, CHECK, ends, Lobby, mapIn, turned } from './lobby.ts'
 import { newKey, Person, type Waiting } from './person.ts'
@@ -36,13 +38,15 @@ export class Hall {
   private next = anywhere()
   /** Whoever makes films of matches: one line in main.ts puts them here. */
   films: { roll(s: Shoot): Camera } | null = null
+  /** Whoever plays the bots, in the same way. Without them they only stand there. */
+  crew: Players | null = null
   constructor(readonly store: Store, private rules: WebAssembly.Module) {}
   /** Fresh rules for one match, with memory of their own. */
   core() { return Core.now(this.rules) }
   /** Those with a line open right now. */
   get online() { let n = 0; for (const p of this.people.values()) if (!p.gone) n++; return n }
   /** How many are in a match of each mode, ranked and private ones too. */
-  get modes() { const n: number[] = MODES.map(() => 0); for (const a of this.arenas) n[a.setup.mode] += a.people.size; return n }
+  get modes() { const n: number[] = MODES.map(() => 0); for (const a of this.arenas) n[a.setup.mode] += a.folk.length; return n }
   /** How many are in ranked, waiting, choosing maps or playing. */
   get queues() {
     const n: Record<Queue, Record<Input, number>> = { duel: { pad: 0, mouse: 0 }, squad: { pad: 0, mouse: 0 } }
@@ -72,9 +76,9 @@ export class Hall {
   private part(p: Person) {
     const l = p.lobby; if (!l) return
     l.people.delete(p); l.ready.delete(p); l.named.delete(p); p.lobby = null
-    if (!l.people.size) { this.lobbies.delete(l.code); return }
+    if (!l.folk.length) { this.clear(l); this.lobbies.delete(l.code); return }
     // Only the host can end a match, so whoever leads from now on has to know it in the middle of one.
-    if (l.host === p) { l.host = [...l.people.keys()].find(o => !o.gone) ?? l.people.keys().next().value!; if (l.arena && l.host.arena === l.arena) this.company(l.host) }
+    if (l.host === p) { l.host = l.folk.find(o => !o.gone) ?? l.folk[0]; if (l.arena && l.host.arena === l.arena) this.company(l.host) }
     // One side alone has nobody to ban maps against.
     if (l.veto && (!l.count(0) || !l.count(1))) l.veto = null
     l.spread()
@@ -119,8 +123,9 @@ export class Hall {
   private party(p: Person) {
     const l = p.lobby
     // Alone in a lobby one keeps it, so that its code goes on being good, unless it is the lobby of the match one comes from.
-    if (!l || l.people.size < 2) { if (!l || (p.playing && p.arena!.lobby === l)) this.free(p); return [p] }
+    if (!l || l.folk.length < 2) { if (!l || (p.playing && p.arena!.lobby === l)) this.free(p); else this.clear(l); return [p] }
     if (l.host !== p || l.arena || l.veto) return null
+    this.clear(l)
     const all = [...l.people.keys()].filter(o => !o.gone), busy = all.filter(o => o !== p && o.arena && !o.arena.over)
     if (busy.length) { this.home(p); p.tell({ t: 'say', why: `${names(busy)} ${busy.length > 1 ? 'are' : 'is'} still in a match.` }); return null }
     l.check = 0; l.ready.clear(); l.room = false; return all
@@ -268,18 +273,18 @@ export class Hall {
     if (p.lobby === l) return l.arena && !p.playing ? this.late(p, l) : this.home(p)
     if (p.account && l.host.account && this.store.friends.blocks(l.host.account.id, p.account.id)) return no('That lobby is closed.')
     // Nothing is lost with a chair to watch from, so one whose owner is gone is there for the next.
-    if (l.count(0) + l.count(1) > 7 && !l.open(2)) for (const [o, t] of l.people) if (t === 2 && o.gone) { this.free(o); break }
+    if (l.count(0) + l.count(1) > 7 && !l.bots.length && !l.open(2)) for (const [o, t] of l.people) if (t === 2 && o.gone) { this.free(o); break }
     // The smaller side first, and whoever finds both of them full watches. Who has coached a side in this match knows too much for any other place in it.
-    const coached = l.arena?.coached(p) ?? -1, room = coached >= 0 ? (l.open(coached) ? coached : -1) : [0, 1].filter(t => l.open(t)).sort((a, b) => l.count(a) - l.count(b))[0] ?? (l.open(2) ? 2 : -1)
+    const coached = l.arena?.coached(p) ?? -1, room = coached >= 0 ? (l.open(coached) || l.spare(coached) ? coached : -1) : [0, 1].filter(t => l.open(t)).sort((a, b) => l.count(a) - l.count(b))[0] ?? this.taken(l) ?? (l.open(2) ? 2 : -1)
     if (room < 0) return no('That lobby is full.')
     if ([...l.people.keys()].some(o => o.wait || o.draft)) return no('That party is in the queue. Try again later.')
-    this.free(p); l.people.set(p, room); p.lobby = l; this.meet(l, p)
+    this.free(p); if (!l.open(room)) this.dismiss(l.spare(room)!); l.people.set(p, room); p.lobby = l; this.meet(l, p)
     if (l.arena) this.late(p, l); else { if (l.veto) this.company(p); l.spread() }
   }
   /** Whether a friend of `o` can go to them as things stand: into their party or private match while its doors are open, or into the open match they play, if nobody waits with them. */
   reaches(p: Person, o: Person) {
     const l = o.lobby, a = o.arena; if (l && (l === p.lobby || !l.doors)) return false
-    if (l && (l.people.size > 1 || l.room)) return !l.barred.has(p.id) && !(p.account && l.barred.has(-p.account.id)) && (l.room ? l.open(0) || l.open(1) || l.open(2) : l.people.size < 4) && ![...l.people.keys()].some(x => x.wait || x.draft)
+    if (l && (l.people.size > 1 || l.room)) return !l.barred.has(p.id) && !(p.account && l.barred.has(-p.account.id)) && (l.room ? l.open(0) || l.open(1) || l.open(2) || l.bots.length > 0 : l.people.size < 4) && ![...l.people.keys()].some(x => x.wait || x.draft)
     return o.playing && a!.kind === 'casual' && a !== p.arena && a!.people.size < 8
   }
   /** Goes to a friend: into their lobby, if they have one, and also into the open match they are playing, on their side if there is room. Whoever leads a party brings it along into a match. */
@@ -301,7 +306,9 @@ export class Hall {
   private mine(p: Person) { const l = p.lobby; return l?.host === p && !l.arena && !l.veto && !p.wait && !p.draft ? l : null }
   side(p: Person, team: number) {
     const l = p.lobby
-    if (!l || l.arena || l.veto || p.wait || p.draft || ![0, 1, 2, 3, 4].includes(team) || !l.open(team, p)) return
+    if (!l || l.arena || l.veto || p.wait || p.draft || ![0, 1, 2, 3, 4].includes(team) || (p.bot && team > 1)) return
+    // On a side that is full a bot makes room, and goes to where they come from.
+    if (!l.open(team, p)) { const b = p.bot ? undefined : l.spare(team), from = l.people.get(p)!; if (!b) return; if (from < 2) l.people.set(b, from); else this.dismiss(b) }
     if (team !== 2) p.behind = null
     if (l.people.get(p) !== team) l.named.delete(p)
     l.people.set(p, team); l.ready.delete(p); l.spread()
@@ -309,7 +316,7 @@ export class Hall {
   move(p: Person, id: number, team: number) { const o = [...this.mine(p)?.people.keys() ?? []].find(x => x.id === id); if (o) this.side(o, team) }
   /** The host says who bans and picks the maps for a side. */
   captain(p: Person, id: number) {
-    const l = this.mine(p), o = l && [...l.people.keys()].find(x => x.id === id), team = o ? l!.people.get(o)! : 2; if (!l || !o || team > 1) return
+    const l = this.mine(p), o = l && [...l.people.keys()].find(x => x.id === id), team = o ? l!.people.get(o)! : 2; if (!l || !o || o.bot || team > 1) return
     for (const [q, t] of l.people) if (t === team) l.named.delete(q)
     l.named.add(o); l.spread()
   }
@@ -326,6 +333,7 @@ export class Hall {
   kick(p: Person, id: number) {
     const l = p.lobby, o = l?.host === p && !p.wait && !p.draft ? [...l.people.keys()].find(x => x.id === id && x !== p) : undefined
     if (!l || !o) return
+    if (o.bot) { this.dismiss(o); if (l.veto && (!l.count(0) || !l.count(1))) l.veto = null; return l.spread() }
     l.barred.add(o.id); if (o.account) l.barred.add(-o.account.id)
     // A guest is somebody new with every page they open. So the lobby has a new code from now on, and they do not know it.
     this.lobbies.delete(l.code); l.code = this.code(); this.lobbies.set(l.code, l)
@@ -333,6 +341,16 @@ export class Hall {
     const why = 'The host removed you from the lobby.'; if (o.arena && o.arena !== l.arena) { this.part(o); this.company(o); o.tell({ t: 'say', why }) } else { this.free(o); o.tell({ t: 'home', why }) }
     if (p.account && o.account) this.store.mates.part(p.account.id, o.account.id)
   }
+  /** The host puts a bot on a side. */
+  bot(p: Person, team: number) { const l = this.mine(p); if (l?.room && (team === 0 || team === 1) && l.open(team)) { this.hire(l, team); l.spread() } }
+  /** One in every open seat, or none at all. */
+  bots(p: Person, on: boolean) { const l = this.mine(p); if (!l?.room) return; if (on) for (const t of [0, 1]) while (l.open(t)) this.hire(l, t); else this.clear(l); l.spread() }
+  private hire(l: Lobby, team: number) { const b = recruit([...l.people.keys()], [...l.people].flatMap(([o, t]) => (t === team ? [o] : []))); l.people.set(b, team); b.lobby = l }
+  /** Away with a bot, also out of the middle of a match. */
+  private dismiss(b: Person) { b.arena?.leave(b); b.lobby?.people.delete(b); b.lobby = null }
+  private clear(l: Lobby) { const { bots } = l; if (!bots.length) return; for (const b of bots) this.dismiss(b); if (!l.count(0) || !l.count(1)) l.veto = null }
+  /** The side on which somebody new takes the place of a bot: the one with fewer people. */
+  private taken(l: Lobby) { const folk = (t: number) => l.count(t) - l.bots.filter(b => l.people.get(b) === t).length; return [0, 1].filter(t => l.spare(t)).sort((a, b) => folk(a) - folk(b))[0] as number | undefined }
   set(p: Person, x: Partial<Setup>) {
     const l = this.mine(p); if (!l || !x || typeof x !== 'object') return
     const was = l.setup, now = (l.setup = tidySetup(was, x)), other = now.map !== was.map || now.mode !== was.mode || now.best !== was.best || now.veto !== was.veto
@@ -349,7 +367,7 @@ export class Hall {
     if (on) l.ready.add(p); else l.ready.delete(p)
     if (l.check && !l.missing.length) this.go(l); else l.spread()
   }
-  room(p: Person, on: boolean) { const l = this.mine(p); if (l && l.room !== on) { l.room = on; l.check = 0; l.spread() } }
+  room(p: Person, on: boolean) { const l = this.mine(p); if (l && l.room !== on) { l.room = on; l.check = 0; if (!on) this.clear(l); l.spread() } }
   start(p: Person, now = false) {
     const l = this.mine(p); if (!l) return
     // Nobody is taken out of another match for this one, least of all out of ranked.
@@ -369,7 +387,7 @@ export class Hall {
   }
   veto(p: Person, n: number, at?: number) { p.lobby?.veto?.take(p, n, at) }
   private play(l: Lobby, game: Game) {
-    const { pro, ff, from, names, out } = l.setup, a = (l.arena = this.arena('private', { ...setupFor(game.mode, mapIn(game.map)), ...lengthOf(l.setup, game.mode), pro, ff, names, out }, game.map, -1, l)), { flip, attack } = ends(game)
+    const { pro, ff, from, names, out, bots } = l.setup, a = (l.arena = this.arena('private', { ...setupFor(game.mode, mapIn(game.map)), ...lengthOf(l.setup, game.mode), pro, ff, names, out, bots }, game.map, -1, l)), { flip, attack } = ends(game)
     a.flip = flip; l.broken = null
     for (const [o, team] of l.people) { this.pull(o); a.sit(o, team) }
     let at: From | null = null, first = attack
@@ -441,8 +459,8 @@ export class Hall {
     this.now = Math.max(this.now, now)
     for (const a of this.arenas) {
       // One match that breaks must not stop the ones after it.
-      if (a.people.size) try { a.step(this.now) } catch (e) { console.error(e); a.broke() }
-      if (!a.people.size) { a.empty(); this.arenas.delete(a); if (a.lobby && !a.lobby.arena) a.lobby.spread() }
+      if (a.live) try { a.step(this.now) } catch (e) { console.error(e); a.broke() }
+      if (!a.live) { a.empty(); this.arenas.delete(a); if (a.lobby && !a.lobby.arena) a.lobby.spread() }
     }
     for (const p of this.people.values()) if (p.behind && !p.behind.flush(p.line)) p.behind = null
     if (this.drafts.size) this.draw()

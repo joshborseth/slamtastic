@@ -103,7 +103,7 @@ export class Friends {
 function where(h: Hall, p: Person, o: Person | undefined): Omit<Friend, keyof Face | 'seen'> {
   if (!o) return { at: 'away' }
   const at = doing(o), l = o.lobby, a = o.playing ? o.arena : null, ranked = o.wait ?? o.draft ?? a?.ranked
-  return { at, ...(l && l.people.size > 1 && { many: l.people.size }), ...(l?.room && { room: true }), ...(ranked && { queue: ranked.queue }), ...(a && { mode: a.setup.mode, map: a.place, kind: a.kind }), ...(h.reaches(p, o) && { open: true }) }
+  return { at, ...(l && l.folk.length > 1 && { many: l.folk.length }), ...(l?.room && { room: true }), ...(ranked && { queue: ranked.queue }), ...(a && { mode: a.setup.mode, map: a.place, kind: a.kind }), ...(h.reaches(p, o) && { open: true }) }
 }
 const NOBODY: Circle = { friends: [], asks: [], asked: [], blocked: [] }
 export function circle(h: Hall, p: Person): Circle {
@@ -144,7 +144,7 @@ export function greet(h: Hall, p: Person) { const at = here(h); for (const id of
 
 /** Says something to everybody in the same party or lobby. */
 export function chat(h: Hall, p: Person, said: unknown) {
-  const l = p.lobby, text = tidyText(said, LINE); if (!l || l.people.size < 2 || !text) return
+  const l = p.lobby, text = tidyText(said, LINE); if (!l || l.folk.length < 2 || !text) return
   p.talked = p.talked.filter(at => h.now - at < SPAN)
   if (p.talked.length >= TALK) return p.tell({ t: 'say', why: 'Too many messages. Wait a moment.' })
   p.talked.push(h.now)

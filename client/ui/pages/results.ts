@@ -40,7 +40,7 @@ export function results(app: App): Page {
   })
 
   // What comes next, and how long that takes.
-  const time = h('b'), say = h('span'), then = e.then, series = e.series, casts = g.me < 0, ready = button('Ready', () => { app.net.say({ t: 'ready' }); ready.classList.add('done') }, 'big first'), lead = app.lobby?.people.find(p => p.host)?.name, party = (app.lobby?.people ?? []).filter(p => p.id !== app.lobby!.you).map(p => p.name).join(', ')
+  const time = h('b'), say = h('span'), then = e.then, series = e.series, casts = g.me < 0, ready = button('Ready', () => { app.net.say({ t: 'ready' }); ready.classList.add('done') }, 'big first'), lead = app.lobby?.people.find(p => p.host)?.name, party = app.folk.filter(p => p.id !== app.lobby!.you).map(p => p.name).join(', ')
   const go = !ranked ? ready : app.led ? button('Home', () => app.quit(), 'big first') : button('Play again', () => app.again(), 'big first')
   // A caster belongs to no side, so they read which one leads.
   const [ours, others] = series ? [series.wins[mine], series.wins[1 - mine]] : [0, 0], stand = !casts || g.coach || ours === others ? `${ours} to ${others}` : `${g.teams[ours > others ? mine : 1 - mine].name} lead ${Math.max(ours, others)} to ${Math.min(ours, others)}`

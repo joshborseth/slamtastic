@@ -1,6 +1,6 @@
-/** Who sees whom, for all test players of a match at once. A look through the map is the dearest thing they do, so it is only made for pairs that could see each other at all, and holds for a moment. */
-import * as L from '../shared/layout.ts'
-import type { Seen, Snapshot } from '../shared/net.ts'
+/** Who sees whom, for all bots of a match at once. A look through the map is the dearest thing they do, so it is only made for pairs that could see each other at all, and holds for a moment. */
+import * as L from '../../shared/layout.ts'
+import type { Seen, Snapshot } from '../../shared/net.ts'
 import type { Ground } from './ground.ts'
 
 /** How near to the middle of a cloud a look must pass to end in it. */

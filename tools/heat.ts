@@ -2,7 +2,7 @@
 import type { GameMap } from '../shared/map.ts'
 import { inRounds, MODES } from '../shared/modes.ts'
 import type { Facts } from './match.ts'
-import type { Nav } from './nav.ts'
+import type { Nav } from '../server/bots/nav.ts'
 import { Paint } from './paint.ts'
 
 /** Dots a metre, the room between two pictures, and what stands above each. */

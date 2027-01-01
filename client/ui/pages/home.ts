@@ -43,7 +43,7 @@ function stand(app: App) {
 }
 /** Who comes along: four places, and the ways to fill them. */
 function squad(app: App) {
-  const { lobby: l, me } = app, others = (l?.people ?? []).filter(p => p.id !== l!.you), leads = !l || l.host, many = others.length + 1
+  const { lobby: l, me } = app, others = app.folk.filter(p => p.id !== l!.you), leads = !l || l.host, many = others.length + 1
   // A friend's code, for whoever was told it instead of being sent the link.
   const code = h('input', { type: 'text', key: 'code', label: 'Party code of a friend', maxLength: CODE, placeholder: 'Code', autocomplete: 'off', autocapitalize: 'characters', oninput: () => { code.value = code.value.toUpperCase(); if (code.value.length === CODE) { app.join(code.value); code.value = '' } } })
   const mine = className(app.settings.classes.list[app.settings.classes.at]), lead = () => h('i', { class: 'lead' })
@@ -57,7 +57,7 @@ function squad(app: App) {
 }
 
 export function home(app: App): Page {
-  const box = playbox(app), others = (app.lobby?.people.length ?? 1) - 1, count = h('span', { class: 'live', hidden: true })
+  const box = playbox(app), others = Math.max(1, app.folk.length) - 1, count = h('span', { class: 'live', hidden: true })
   const say = () => { const n = app.net.modes.reduce((a, b) => a + b, 0); count.hidden = !n; write(count, `${n} playing`) }; say()
   const main = h('main', { class: 'front' }, h('div', { class: 'picks-of' }, box.root,
     way('Quick play', 'Unranked. Join and leave at any time', 'mode/quick', 24, () => app.show('play'), count),

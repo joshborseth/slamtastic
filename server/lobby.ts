@@ -31,24 +31,29 @@ export class Lobby {
   /** Which side has had its pause in this series. */
   paused: [boolean, boolean] = [false, false]
   constructor(public code: string, public host: Person, private now: () => number, private stands: (p: Person, l: Lobby) => number | null) {}
+  /** Those in it who are people, and those who are not. */
+  get folk() { return [...this.people.keys()].filter(p => !p.bot) }
+  get bots() { return [...this.people.keys()].filter(p => p.bot) }
+  /** A bot of that side, the last that came: it goes when somebody wants its place. */
+  spare(team: number) { return [...this.people].findLast(([p, t]) => p.bot && t === team)?.[0] }
   /** Whether there is room on a side, among the casters or for a coach, not counting `but`. */
   open(team: number, but?: Person) { return this.count(team, but) < roomOn(team, this.setup.watch) }
   /** How many are on a side, watch, or coach a side. */
   count(team: number, but?: Person) { let n = 0; for (const [p, t] of this.people) if (t === team && p !== but) n++; return n }
-  /** Who bans and picks the maps for a side: whom the host has named, the host where he plays himself, or whoever came first. */
+  /** Who bans and picks the maps for a side: whom the host has named, the host where he plays himself, or whoever came first. A bot only where there is nobody else. */
   captain(team: number): Person | null {
-    const side = [...this.people].filter(([, t]) => t === team).map(([p]) => p), here = side.filter(p => !p.gone)
+    const side = [...this.people].filter(([, t]) => t === team).map(([p]) => p).sort((a, b) => +a.bot - +b.bot), here = side.filter(p => !p.gone)
     return here.find(p => this.named.has(p)) ?? (side.includes(this.host) ? this.host : here[0] ?? side[0] ?? null)
   }
   /** Who would come along into ranked. */
-  get here() { return [...this.people.keys()].filter(p => !p.gone) }
-  get faces(): LobbyState['people'] { const lead = [this.captain(0), this.captain(1)]; return [...this.people].map(([p, team]) => ({ id: p.id, name: p.name, team, pad: p.pad, host: p === this.host, captain: p === lead[team], look: p.look, gun: p.gun, kit: p.kit, ready: this.ready.has(p), away: p.gone > 0, sr: this.stands(p, this) })) }
+  get here() { return this.folk.filter(p => !p.gone) }
+  get faces(): LobbyState['people'] { const lead = [this.captain(0), this.captain(1)]; return [...this.people].map(([p, team]) => ({ id: p.id, name: p.name, team, bot: p.bot, pad: p.pad, host: p === this.host, captain: p === lead[team], look: p.look, gun: p.gun, kit: p.kit, ready: p.bot || this.ready.has(p), away: p.gone > 0, sr: this.stands(p, this) })) }
   state(you: Person): LobbyState { return { code: this.code, room: this.room, doors: this.doors, host: you === this.host, you: you.id, setup: this.setup, series: this.series, last: this.last, check: this.check ? Math.max(0, (this.check - this.now()) / 1000) : 0, people: this.faces } }
   /** Tells everybody who is in the lobby right now, and not in a match or a queue. */
   spread() { for (const p of this.people.keys()) if (!p.playing && !p.wait && !p.draft) this.tell(p) }
   tell(p: Person) { if (this.veto) p.tell({ t: 'veto', veto: this.veto.state(p) }); else p.tell({ t: 'lobby', lobby: this.state(p) }) }
   /** Everybody on a side who has not said they are ready. The host has, by starting. */
-  get missing() { return [...this.people].filter(([p, team]) => team < 2 && p !== this.host && !this.ready.has(p)).map(([p]) => p) }
+  get missing() { return [...this.people].filter(([p, team]) => team < 2 && p !== this.host && !p.bot && !this.ready.has(p)).map(([p]) => p) }
 
   /** What will be played: the mode and the map that were picked, then on through the others. A series that was broken off goes on where it was. */
   plan(settled?: readonly Game[]) {

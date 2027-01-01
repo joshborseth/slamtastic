@@ -1,9 +1,9 @@
 /** Where a body can stand on a map, floor above floor, and the way from anywhere to anywhere: on foot, up ledges and down drops.
- *  Only for the test players. */
-import { Arsenal } from '../shared/arsenal.ts'
-import type { Core, Room } from '../shared/core.ts'
-import * as L from '../shared/layout.ts'
-import type { GameMap } from '../shared/map.ts'
+ *  For the bots and the test players. */
+import { Arsenal } from '../../shared/arsenal.ts'
+import type { Core, Room } from '../../shared/core.ts'
+import * as L from '../../shared/layout.ts'
+import type { GameMap } from '../../shared/map.ts'
 import { flow, NEVER as FAR, type Net } from './flow.ts'
 
 const CELL = 0.5, TALL = 1.75, STEP = 0.5, CLIMB = 2.6

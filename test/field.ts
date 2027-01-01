@@ -1,8 +1,8 @@
 /** What tests with test players share: the rules, the maps as they know them, dice that always fall the same way, and a line between two ends. */
 import { beforeEach } from 'bun:test'
 import { packCommands, readCommands, type Command } from '../shared/net.ts'
-import type { Ground } from '../tools/ground.ts'
-import { groundOf, rulesNow } from '../tools/grounds.ts'
+import type { Ground } from '../server/bots/ground.ts'
+import { groundOf, rulesNow } from '../server/bots/grounds.ts'
 export { NAMES } from '../tools/match.ts'
 
 export const rules = rulesNow()

@@ -1,6 +1,6 @@
 /** A pair of eyes and the hand that follows them. The hand trembles, needs a moment to settle on somebody, sees them where they were a moment ago, and turns no faster than a hand can. */
-import * as L from '../shared/layout.ts'
-import type { Seen } from '../shared/net.ts'
+import * as L from '../../shared/layout.ts'
+import type { Seen } from '../../shared/net.ts'
 
 const P = L.Player, TAU = 2 * Math.PI, DT = 1 / 60
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), turn = (a: number) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, mix = (a: number, b: number, k: number) => a + (b - a) * k

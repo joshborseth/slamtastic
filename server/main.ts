@@ -7,6 +7,7 @@ import { tidyLoad } from '../shared/classes.ts'
 import { isMode } from '../shared/modes.ts'
 import { Sent } from '../shared/changes.ts'
 import { PROTOCOL, readCommands, type Input, type Queue, type ToServer } from '../shared/net.ts'
+import { Crew } from './bots/crew.ts'
 import { Films } from './films.ts'
 import { befriend, chat, follow, greet, tellMates } from './friends.ts'
 import { easy, fold, Gate, mixed, place, Turns } from './guard.ts'
@@ -25,6 +26,8 @@ const store = new Store(process.env.SLAM_DB ?? join(root, 'data/slam.db'))
 const wasm = await Bun.file(join(root, 'public/slam.wasm')).arrayBuffer(), compiled = await WebAssembly.compile(wasm), rules = Bun.hash(wasm).toString(36), made = await madeFrom(root), hall = new Hall(store, compiled), practice = new Practice(store.db, compiled), oops = new Oops(store.db)
 /** Films lie beside the accounts. `SLAM_FILMS` puts them elsewhere, and `SLAM_FILMS_MB` says how much room there is for them. */
 const films = (hall.films = new Films(process.env.SLAM_FILMS ?? (process.env.SLAM_DB === ':memory:' ? '' : join(root, 'data/films')), Number(process.env.SLAM_FILMS_MB ?? 2000) * 1e6))
+/** The bots of private matches. What they know of the maps lies beside the accounts, too: it takes them seconds to find out. */
+hall.crew = new Crew(wasm, process.env.SLAM_DB === ':memory:' ? '' : join(root, 'data/ground'))
 /** A clock that nobody can turn back. */
 const clock = () => performance.timeOrigin + performance.now()
 hall.now = clock()
@@ -211,7 +214,7 @@ const server = Bun.serve<Data>({
 const open = new Set<Bun.ServerWebSocket<Data>>()
 setInterval(() => { const now = clock(); for (const ws of open) try { if (now - ws.data.heard > 10e3) ws.terminate(); else { ws.data.asked ||= performance.now(); ws.ping() } } catch {} }, 3000)
 /** What messages cost. A player sends about 300 commands in five seconds, and a few words. Those that start a match cost the most, then those that are told to everybody around. */
-const BUDGET = 1200, DEAR = new Map<string, number>([['quick', 100], ['ranked', 100], ['host', 100], ['join', 50], ['start', 100], ['stop', 100], ['leave', 30], ['back', 50], ['me', 30], ['class', 30], ['setup', 20], ['room', 20], ['ready', 15], ['ban', 15], ['kick', 20], ['side', 20], ['move', 20], ['swap', 20], ['pause', 30], ['mates', 40], ['invite', 100], ['part', 50], ['friend', 60], ['follow', 100], ['decline', 40], ['doors', 20], ['chat', 60]])
+const BUDGET = 1200, DEAR = new Map<string, number>([['quick', 100], ['ranked', 100], ['host', 100], ['join', 50], ['start', 100], ['stop', 100], ['leave', 30], ['back', 50], ['me', 30], ['class', 30], ['setup', 20], ['room', 20], ['ready', 15], ['ban', 15], ['kick', 20], ['side', 20], ['move', 20], ['swap', 20], ['bot', 20], ['bots', 60], ['pause', 30], ['mates', 40], ['invite', 100], ['part', 50], ['friend', 60], ['follow', 100], ['decline', 40], ['doors', 20], ['chat', 60]])
 /** How often in ten minutes an account may ask, drop and block others. */
 const TIES = 60
 function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) {
@@ -266,6 +269,8 @@ function hear(ws: Bun.ServerWebSocket<Data>, raw: string | Buffer<ArrayBuffer>) 
     case 'swap': return hall.swap(p)
     case 'move': return hall.move(p, m.id, m.team)
     case 'kick': return hall.kick(p, m.id)
+    case 'bot': return hall.bot(p, m.team)
+    case 'bots': return hall.bots(p, m.on === true)
     case 'captain': return hall.captain(p, m.id)
     case 'veto': return hall.veto(p, m.pick, m.at)
     case 'pause': return hall.pause(p, m.on === true)

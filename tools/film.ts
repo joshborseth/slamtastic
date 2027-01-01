@@ -9,8 +9,8 @@ import { MAINS, setupFor } from '../shared/modes.ts'
 import { readSnapshot, type Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Films } from '../server/films.ts'
-import { Brain } from './brain.ts'
-import { groundOf } from './grounds.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const map = process.argv[2] ?? 'drydock', mode = +(process.argv[3] ?? 0), seconds = +(process.argv[4] ?? 0), films = new Films(process.env.SLAM_FILMS ?? 'data/films'), names = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable']
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), sim = new Sim(Core.now(rules), wholeMap(map)), ground = groundOf(rules, map), brains = names.map(n => new Brain(n, ground)), s = setupFor(mode, map)

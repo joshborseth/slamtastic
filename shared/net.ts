@@ -13,12 +13,12 @@ export const TICK = 1 / 60
 export type Input = 'pad' | 'mouse'
 export type Queue = 'duel' | 'squad'
 /** `gun` and `kit` are the gun they chose for their next life. What they hold right now is in `Seen`. */
-export type Who = { seat: number; team: number; name: string; look: Look; gun: number; kit: number; pad: boolean; away: boolean; guest: boolean; /** Where they stand in this queue, in ranked. */ sr?: number | null; /** The class they have now: only of the own side, and of everybody for those who watch. */ load?: Load; /** How long their line takes there and back, in ms, once it is known. */ ping?: number }
+export type Who = { seat: number; team: number; name: string; look: Look; gun: number; kit: number; pad: boolean; away: boolean; guest: boolean; /** Played by the server. */ bot?: true; /** Where they stand in this queue, in ranked. */ sr?: number | null; /** The class they have now: only of the own side, and of everybody for those who watch. */ load?: Load; /** How long their line takes there and back, in ms, once it is known. */ ping?: number }
 /** A private match as its host wants it. `hour` is the map as it looks at one hour, or '' for whichever chance picks. `pro` leaves out of every class what ranked leaves out, `ff` is friendly fire. Taking `pro` takes `ff` along unless it is said otherwise.
  *  `best` is how many maps a series can go, and with `veto` its captains ban and pick them in turn. With `check` everybody on a side has to say they are ready first.
  *  `watch` is how many seconds behind the match those are who watch it, 0 for not at all, and -1 if nobody may.
  *  `from` begins a series, or one match, where another one broke off: maps won, points in that match, and the seconds left on its clock (0 for the whole clock). */
-export type Setup = { map: string; hour: string; mode: number; limit: number; minutes: number; pro: boolean; ff: boolean; best: number; check: boolean; veto: boolean; watch: number; from: From | null; /** What the sides are called, '' for the names they always have. */ names: [string, string]; out: Out }
+export type Setup = { map: string; hour: string; mode: number; limit: number; minutes: number; pro: boolean; ff: boolean; best: number; check: boolean; veto: boolean; watch: number; from: From | null; /** What the sides are called, '' for the names they always have. */ names: [string, string]; out: Out; /** How good its bots are, a place in `BOTS`. */ bots: number }
 /** What two teams have agreed to play without, one bit for each gun, lethal and tactical by its number. */
 export type Out = { guns: number; lethals: number; tacs: number }
 export type From = { wins: [number, number]; score: [number, number]; clock: number }
@@ -29,7 +29,7 @@ export type Game = { map: string; mode: number; first: number }
 export type Series = { plan: Game[]; wins: [number, number]; at: number; won: (0 | 1 | null)[]; /** The numbers those are kept under, 0 where there is none. */ games: number[] }
 /** Friends in one place. While `room` is false they are a party in the menus, and go into a match together. Its host opens it for a private match, and then everybody sees both sides.
  *  `team` 2 is for casters, who see everything, `WATCHERS` at most. 3 and 4 are the coaches of the two sides, one each: a coach sees what their side knows. `check` is how many seconds a ready check still runs, or 0. `ready` counts in a check, and can be said before there is one. */
-export type LobbyState = { code: string; room: boolean; /** Friends of those in it can come in without being asked. */ doors: boolean; host: boolean; you: number; setup: Setup; series: Series | null; /** The number the last match of this lobby is kept under, or 0. */ last: number; check: number; people: { id: number; name: string; team: number; pad: boolean; host: boolean; /** Bans and picks the maps for their side. */ captain: boolean; look: Look; gun: number; kit: number; ready: boolean; away: boolean; /** Where they stand in ranked 4v4 with what is in their hands: null while they are being placed, or for a guest. */ sr: number | null }[] }
+export type LobbyState = { code: string; room: boolean; /** Friends of those in it can come in without being asked. */ doors: boolean; host: boolean; you: number; setup: Setup; series: Series | null; /** The number the last match of this lobby is kept under, or 0. */ last: number; check: number; people: { id: number; name: string; team: number; /** Played by the server, and always ready. */ bot: boolean; pad: boolean; host: boolean; /** Bans and picks the maps for their side. */ captain: boolean; look: Look; gun: number; kit: number; ready: boolean; away: boolean; /** Where they stand in ranked 4v4 with what is in their hands: null while they are being placed, or for a guest. */ sr: number | null }[] }
 export const WATCHERS = 4
 /** How long one line of the chat can be. */
 export const LINE = 160
@@ -81,6 +81,8 @@ export type ToServer =
   | { t: 'host' } | { t: 'room'; on: boolean } | { t: 'join'; code: string } | { t: 'setup'; setup: Partial<Setup> } | { t: 'side'; team: number }
   /** For the host: `now` does not wait for a ready check, `stop` breaks a match off and brings everybody back into the lobby, `swap` changes the sides over, `move` puts somebody on a side and `kick` sends them away. */
   | { t: 'start'; now?: boolean } | { t: 'stop' } | { t: 'swap' } | { t: 'move'; id: number; team: number } | { t: 'kick'; id: number } | { t: 'captain'; id: number }
+  /** For the host of a private match: `bot` puts one on a side, `bots` fills every open seat with them or sends all of them away. One alone is moved and sent away like anybody else. */
+  | { t: 'bot'; team: number } | { t: 'bots'; on: boolean }
   | { t: 'ban'; map: number }
   /** A captain's choice for turn `at`: the place in `veto.maps`, or 0 or 1 for an end. */
   | { t: 'veto'; at: number; pick: number }

@@ -10,9 +10,9 @@ import { readSnapshot, roundStick, type Command, type Snapshot } from '../shared
 import { Sim } from '../shared/sim.ts'
 import { Hits } from '../client/match/hits.ts'
 import { Rules } from '../client/match/rules.ts'
-import { Brain } from '../tools/brain.ts'
-import { Sights } from '../tools/sights.ts'
-import { Squad } from '../tools/squad.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { Sights } from '../server/bots/sights.ts'
+import { Squad } from '../server/bots/squad.ts'
 import { ground, NAMES, reseed, rules, SEED, wire } from './field.ts'
 
 const P = L.Player

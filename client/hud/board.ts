@@ -51,7 +51,7 @@ export class Board {
       const mid = y + h / 2, a = r.away ? 0.4 : 1; d.slab(x, y, w, h, r.me ? 0x2a323a : NIGHT, r.me ? 0.94 : 0.76); d.slab(x, y, 0.24 * E, h, r.me ? HOT : c, r.alive ? 1 : 0.35)
       // Who they are: division, name, what they hold in their hands and what they carry.
       let l = x + 0.9 * E; if (r.badge) d.own(r.badge, l + 0.95 * E, mid, 1.95 * E, a); if (r.badge) l += 2.5 * E
-      if (!r.alive) { d.sign('skull', l + 0.6 * E, mid, 1.15 * E, SOFT, 0.9 * a); l += 1.6 * E } const nw = d.text('bold', r.name, l, mid, r.me ? HOT : r.alive ? INK : SOFT, a, 0, 1.06); d.sign(r.pad ? 'pad' : 'mouse', l + nw + 1.2 * E, mid, 1.2 * E, SOFT, 0.7 * a)
+      if (!r.alive) { d.sign('skull', l + 0.6 * E, mid, 1.15 * E, SOFT, 0.9 * a); l += 1.6 * E } const nw = d.text('bold', r.name, l, mid, r.me ? HOT : r.alive ? INK : SOFT, a, 0, 1.06); if (r.bot) d.text('tiny', 'BOT', l + nw + 0.6 * E, mid, SOFT, 0.9 * a); else d.sign(r.pad ? 'pad' : 'mouse', l + nw + 1.2 * E, mid, 1.2 * E, SOFT, 0.7 * a)
       let at = x + w - 0.9 * E; for (const q of [...cols].reverse()) { const t = q.of(r); if (t) d.text(q.soft ? 'body' : 'bold', t, at, mid, q.soft ? SOFT : WHITE, a, 1, q.soft ? 0.95 : 1.06); at -= q.wide * E }
       if (r.load) { let g = at - 0.4 * E; for (const i of bits(r.load.perks).reverse()) if (i < PERKS.length) { d.sign(`perk${i}`, g - 0.65 * E, mid, 1.3 * E, SOFT, a); g -= 1.45 * E } if (r.load.gun !== NO_GUN) { const n = `arm${r.load.gun}`; d.flipped(n, g - 0.3 * E - d.across(n, 1.5 * E) / 2, mid, 1.5 * E, WHITE, 0.9 * a) } }
       y += h + 0.14 * E

@@ -37,7 +37,7 @@ export class Mates {
 }
 
 /** What somebody is in the middle of. Only those who are free, or sit in a party, can be asked. */
-export const doing = (p: Person): Mate['at'] => (p.arena || p.draft || p.lobby?.arena || p.lobby?.veto ? 'match' : p.wait ? 'queue' : p.lobby && p.lobby.people.size > 1 ? 'party' : 'free')
+export const doing = (p: Person): Mate['at'] => (p.arena || p.draft || p.lobby?.arena || p.lobby?.veto ? 'match' : p.wait ? 'queue' : p.lobby && p.lobby.folk.length > 1 ? 'party' : 'free')
 /** Everybody with an account who is here, by that account. */
 export function here(h: Hall) {
   const here = new Map<number, Person>()

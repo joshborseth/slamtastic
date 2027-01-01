@@ -1,7 +1,7 @@
 /** How good the places are where people come back: `bun tools/spawns.ts [mode] [matches] [map,map]` lets test players play whole matches on every map, side by side, and says
  *  how often somebody was down again within three seconds, came in before an enemy's eyes, or came in behind one. */
 import { PLAY_MAPS } from '../shared/modes.ts'
-import { groundOf, rulesNow } from './grounds.ts'
+import { groundOf, rulesNow } from '../server/bots/grounds.ts'
 import { match, type Facts, type Life } from './match.ts'
 
 type Part = Pick<Facts, 'lives' | 'secs' | 'score' | 'stabs' | 'pinned'>

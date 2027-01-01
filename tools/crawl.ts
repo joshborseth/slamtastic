@@ -8,7 +8,7 @@ import type { GameMap, Solid } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { lidOf, type Lid as Row } from '../shared/maps/lids.ts'
 import { Body } from './check.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 const P = L.Player, W = L.WIDE, CELL = 0.45
 /** Where somebody stood, how tall they were, and how they got there. */
