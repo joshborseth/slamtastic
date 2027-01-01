@@ -16,7 +16,7 @@ export type Look = {
 export const FACES = ['Rook', 'Slate', 'Hale', 'Vance', 'Cole', 'Onyx', 'Wren', 'Sable', 'Flint', 'Dune', 'Frost', 'Marsh', 'Ember', 'Lark']
 export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret', 'Raid helmet', 'Quad goggles']
 export const MASKS = ['None', 'Balaclava', 'Respirator', 'Shemagh', 'Shades', 'Skull', 'Breather', 'Goggles', 'Gas mask', 'Steel face', 'Demon']
-export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon', 'Siege armor', 'Raider']
+export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon', 'Siege armor', 'Raider', 'Shroud', 'Field jacket']
 /** What is carried on the back. */
 export const PACKS = ['Plates only', 'Radio', 'Breacher', 'Medic', 'Assault pack', 'Patrol pack']
 /** Patterns for cloth. */

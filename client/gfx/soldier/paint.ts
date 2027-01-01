@@ -100,7 +100,8 @@ const COLOUR = /* glsl */ `
   bool skin = ( type & ${SKIN} ) != 0 && ! badge, eye = ( type & ${EYE} ) != 0, hard = layer == ${HARD} && piece != ${PACK}; vec3 spot = vec3( vSheet, float( min( layer, ${LAYERS - 1} ) ) );
   vec4 what = texture( uWhat, spot ); vec3 ink = texture2D( uBadge, vSheet ).rgb, raw = texture( uColour, spot ).rgb;
   vec3 bright = max( uTeam / max( max( uTeam.r, uTeam.g ), uTeam.b ), 0.02 );
-  if ( skin && layer < 4 ) raw *= uSkin;
+  // Arms are as light or dark as the face; sheets 4 to 7 hold the faces themselves.
+  if ( skin && ( layer < 4 || layer > 7 ) ) raw *= uSkin;
   // See PALE: skin as it was photographed comes out of the film orange.
   if ( skin ) { float l = light( raw ); raw = mix( vec3( l ), raw, 0.72 ) * max( 0.95 - 0.8 * l, 0.58 ); }
   if ( badge ) { raw = ink * 0.8; what = vec4( 0.0, 0.0, 0.0, 0.78 ); }
@@ -138,7 +139,7 @@ const COLOUR = /* glsl */ `
   }
   // Strips in the side's pure colour where a soldier wears them: round the helmet, and across the back. They and the bands on the arms are a little wider on somebody farther off.
   if ( piece >= ${BACK} && piece <= ${SHELL} && uSided > 0.5 ) {
-    float strip = piece == ${SHELL} ? ( layer == 8 || layer == ${LAYERS - 1} ? 0.0105 + 0.007 * far - abs( vBody.y - BAND ) : -1.0 ) : min( 0.024 + 0.016 * far - abs( vBody.y - 1.37 ), 0.105 - abs( vBody.x ) );
+    float strip = piece == ${SHELL} ? ( layer == 8 || layer == 11 ? 0.0105 + 0.007 * far - abs( vBody.y - BAND ) : -1.0 ) : min( 0.024 + 0.016 * far - abs( vBody.y - 1.37 ), 0.105 - abs( vBody.x ) );
     strip = clamp( strip / span + 0.5, 0.0, 1.0 ); raw = mix( raw, mix( uPad * 1.7, uVest * 2.2, far ) * clamp( shade, 0.3, 1.2 ) * ( 1.0 + fine.g * 0.5 ), strip ); mark = max( mark, strip );
   }
   // The band on each upper arm: the team's colour between two dark seams, with a line of light.

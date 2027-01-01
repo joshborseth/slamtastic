@@ -15,6 +15,8 @@ const face = (i: number): Tile => [`f${i}`, 4 + (i >> 2), i & 3], whole = (name:
 const GEAR = whole('w', 2), KITS: Tile[][] = [[0, 1], [0, 1], [1, 3], [1, 3]].map(l => [...l.flatMap(i => whole(`k${i}`, i)), ...GEAR])
 /** The two outfits with cloth, boots and gloves of their own (tools/soldiers/operators.py). */
 const OWN: Tile[] = [['o0', 11, 0], ['o1', 11, 1]]; KITS.push([...OWN, ['o2', 11, 2]], [...OWN, ...GEAR])
+/** Bare arms, plates, and the net and the hood (tools/soldiers/bodies.py). */
+const ARMS: Tile = ['b0', 12, 0], PLATES: Tile = ['b1', 12, 1], RAGS: Tile = ['b2', 12, 2]; KITS[0] = [...OWN, ARMS, ...GEAR]; KITS[2] = [...OWN, PLATES, ...GEAR]; KITS.push([...OWN, RAGS, ...GEAR], [...OWN, RAGS, ...GEAR])
 const SOFT: Tile = ['s0', 10, 1], ASSAULT: Tile = ['h1', 8, 0]
 const HEADGEAR: Thing[] = [
   { names: [], tiles: [] }, { names: ['head1'], tiles: [ASSAULT] }, { names: ['head2'], tiles: [['h2', 8, 1]] }, { names: ['head3'], tiles: [['h3', 8, 2]] }, { names: ['head4'], tiles: [['e1', 7, 3]] },
@@ -99,6 +101,8 @@ function bent(face: number): Change {
   }
 }
 const BACKS: Thing[] = [{ names: [], tiles: [] }, { names: ['pack0'], tiles: [['p0', 9, 1]] }, { names: ['pack1'], tiles: [['p1', 9, 2]] }, { names: ['pack2'], tiles: [['p2', 9, 3]] }, { names: ['pack3'], tiles: [['p2', 9, 3]] }, { names: ['pack4'], tiles: [['o2', 11, 2]] }]
+/** These wear the operator's shirt, which goes up to the chin. */
+const TUCKED = [0, 2, 5, 6, 7]
 export function outfit(look: Look) {
   const top = HEADGEAR[look.head], extra: Thing[] = [top]
   // The visor helmet covers the whole face. The assault helmet comes with goggles, unless something else is over the eyes.
@@ -115,7 +119,7 @@ export function* sewn(look: Look) {
   const { names, over } = outfit(look); for (const name of names) if (fresh(name)) { piece(name); yield }
   const kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = [6, 8, 9].includes(look.mask), out = (kit.back as number) - 0.176
   // Wool lies a little higher than the face under it, whatever presses on both.
-  const hooded = look.head === 7, pressed = under(over.filter(n => OVER.test(n)), false, 0.0025), low = look.kit === 5, woollen = /mask(1|5)\b/.test(over.join()), deep = woollen && under(over.filter(n => OVER.test(n) || n === SKULL), false, -0.003)
+  const hooded = look.head === 7, pressed = under(over.filter(n => OVER.test(n)), false, 0.0025), low = TUCKED.includes(look.kit), woollen = /mask(1|5)\b/.test(over.join()), deep = woollen && under(over.filter(n => OVER.test(n) || n === SKULL), false, -0.003)
   const wool = all(hooded && tucked, pressed, [CAP, 'head9'].some(n => over.includes(n)) && under(over.filter(n => n === CAP || n === 'head9'), back, -0.002), hooded && under(['head7'], false, -0.004), hooded && within(0.1), low && throat(true)), bare = all(under(over, back), [1, 5, 9, 10].includes(look.mask) && blackened, deep, woollen && look.mask > 7 && drawn, woollen && hooded && under(['head7'], false, -0.009), woollen && hooded && within(0.17, 1.72), woollen && low && throat(false))
   const up = [6, 7, 8].includes(look.mask) ? lifted : undefined
   const how: Record<string, Change | undefined> = { [head]: bare, [CAP]: back ? behind : undefined, [STRAPPED]: [5, 8, 9, 10].includes(look.mask) ? loose : undefined, [WOOL]: wool, [SKULL]: wool, [TUBES]: up, [LENSES]: up, [HEADSET]: names.includes(HEADSET) ? bent(look.face) : undefined, [BACKS[look.pack].names[0]]: (at, i) => { at[i * 3 + 2] += out } }

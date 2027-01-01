@@ -4,7 +4,7 @@ import { pixels, type Loose } from '../../carrier.ts'
 import { spread } from '../spread.ts'
 import { build, ETC_LINE, ETC_PAIR, LINE, PAIR, squeezes, type CompressMode } from '../squeeze.ts'
 
-export const LAYERS = 12
+export const LAYERS = 13
 const WIDE = 2048, TILE = 1024, WHOLE = 'vec3 whole( vec3 c ) { return mix( c / 12.92, pow( max( ( c + 0.055 ) / 1.055, vec3( 0.04045 ) ), vec3( 2.4 ) ), step( 0.04045, c ) ); }\n'
 /** Where a tile keeps what: colours as they are, the two slopes side by side, cloth, vest, gear and roughness in quarters. */
 const READ = {

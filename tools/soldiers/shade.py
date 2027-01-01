@@ -22,6 +22,8 @@ RAYS, REACH, BADGE = 128, .3, 255
 CARRIER, POUCH, SHOULDER, BACK, SHELL, PACK = range(6)
 # The sheet of operators.py. Its pack is painted like a vest and not like the other packs, which are darker.
 OWN = 11
+# The sheet of bodies.py: whoever wears it says what each piece is.
+SAID = 12
 parts = {}
 for name, more in json.load(open(f'{CORNERS}/parts.json')).items():
     raw = np.fromfile(f'{CORNERS}/{name}.corners', np.uint8).reshape(-1, 32)
@@ -174,6 +176,7 @@ if __name__ == '__main__':
             raw, badge = p['raw'], p['raw'][:, 28] == BADGE
             what = pieces(name)
             raw[:, 31] = np.round(light * 255)
+            badge |= raw[:, 28] & 15 == SAID
             raw[~badge, 28] = (raw[~badge, 28] & 15) | (what[~badge] << 4)
             raw.tofile(f'{CORNERS}/{name}.corners')
             print(f'{name}: light', *np.quantile(light, [.05, .25, .5, .9]).round(2), ' pieces', *np.bincount(what, minlength=6), flush=True)
