@@ -248,6 +248,8 @@ func _things(o: HudInk) -> void:
 
 ## What places are called: below the sign that stands there, and below the name of a place under or over this one.
 func _names(o: HudInk) -> void:
+	if f.map == null:
+		return
 	var E := HudInk.E
 	var laid: Array[Vector3] = []
 	for c in f.map.calls:

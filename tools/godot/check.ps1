@@ -19,13 +19,11 @@ function Use-Scene([string]$scene) { [IO.File]::WriteAllText($other, "[applicati
 
 function Invoke-Game([string[]]$words) {
   Remove-Item $log -ErrorAction SilentlyContinue
-  # Slamtastic.exe has no console, so the small one beside it starts it, hands on what it prints, and leaves with its result.
-  $p = Start-Process (Join-Path $Folder 'Slamtastic.console.exe') -ArgumentList $words -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  # Slamtastic.exe has no console, so the small one beside it starts it, shows what it prints while it runs, and leaves with its result.
+  $p = Start-Process (Join-Path $Folder 'Slamtastic.console.exe') -ArgumentList (@('--log-file', "`"$log`"") + $words) -PassThru -NoNewWindow
   $null = $p.Handle # without this PowerShell forgets the exit code
   $late = -not $p.WaitForExit($Minutes * 60000)
-  if ($late) { taskkill /T /F /PID $p.Id | Out-Null; taskkill /F /IM Slamtastic.exe 2>$null | Out-Null }
-  Get-Content $log, "$log.err" -Encoding utf8 | Out-Host
-  if ($late) { throw "still running after $Minutes minutes" }
+  if ($late) { taskkill /T /F /PID $p.Id | Out-Null; taskkill /F /IM Slamtastic.exe 2>$null | Out-Null; throw "still running after $Minutes minutes" }
   return $p.ExitCode
 }
 
@@ -34,7 +32,7 @@ try {
     'tests' {
       Use-Scene 'res://tests/run.tscn'
       $code = Invoke-Game @('--headless')
-      $said = Get-Content $log, "$log.err" -Raw -Encoding utf8
+      $said = Get-Content $log -Raw -Encoding utf8
       if ("$said" -match 'SCRIPT ERROR|Parse Error') { throw 'script errors' }
       if ("$said" -notmatch '(?m)^[1-9]\d* tests, 0 failed') { throw "the tests did not come to a good end (the game left with $code)" }
       if ($code -ne 0) { throw "the game left with $code" }

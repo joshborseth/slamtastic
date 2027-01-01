@@ -92,6 +92,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/godot
+        with:
+          templates: true # check.sh draws with the release program where it finds it
       - if: matrix.part == 'server'
         uses: actions/download-artifact@v8
         with:
@@ -123,7 +125,7 @@ jobs:
     name: Windows, ${{ matrix.part }} ${{ matrix.share }}
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -145,6 +147,8 @@ jobs:
       run:
         shell: pwsh
     steps:
+      # A test compares files of the game with those of the repository, to the byte.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
@@ -175,7 +179,7 @@ jobs:
       # Cannot prove: the same for the driver of a real card.
       - name: Everything with Direct3D 12
         if: matrix.part == 'direct3d12'
-        run: tools/godot/check.ps1 draw Slamtastic pictures default d3d12 -Minutes 40 -Share ${{ matrix.share }}
+        run: tools/godot/check.ps1 draw Slamtastic pictures default d3d12 -Minutes 25 -Share ${{ matrix.share }}
 
       # Windows itself has no Vulkan, it comes with the drivers of a card. Here Mesa's stands in for them. It is written into the registry, as
       # a driver would: the loader does not listen to VK_DRIVER_FILES when an administrator runs it, and everything here runs as one.
@@ -190,14 +194,14 @@ jobs:
           $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
           New-Item $key -Force | Out-Null
           New-ItemProperty $key -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
-          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 40 -Share ${{ matrix.share }}
+          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 25 -Share ${{ matrix.share }}
 
       # Proves: the file "If it does not start - OpenGL.bat" leads to a picture even where Windows has no OpenGL worth the name, by way of
       # ANGLE and Direct3D 11, and that the plainer renderer takes all our shaders.
       # Cannot prove: OpenGL itself, which needs a card's driver.
       - name: Everything with OpenGL, which is ANGLE here
         if: matrix.part == 'opengl'
-        run: tools/godot/check.ps1 draw Slamtastic pictures opengl3 opengl3_angle -Minutes 40 -Share ${{ matrix.share }}
+        run: tools/godot/check.ps1 draw Slamtastic pictures opengl3 opengl3_angle -Minutes 25 -Share ${{ matrix.share }}
 
       # A machine with neither Direct3D 12 nor Vulkan: a d3d12.dll that is none lies next to the game, where Windows looks first.
       # Proves: the game then finds its own way to ANGLE without being told.
@@ -205,7 +209,7 @@ jobs:
         if: matrix.part == 'nothing'
         run: |
           Set-Content Slamtastic\d3d12.dll 'not a library'
-          tools/godot/check.ps1 draw Slamtastic pictures default opengl3_angle -Minutes 40 -Share ${{ matrix.share }}
+          tools/godot/check.ps1 draw Slamtastic pictures default opengl3_angle -Minutes 25 -Share ${{ matrix.share }}
 
       - uses: actions/upload-artifact@v7
         if: always() && matrix.part != 'tests'

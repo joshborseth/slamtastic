@@ -10,8 +10,9 @@ extends Node
 ## here whether that is right. tools/godot/check.sh and check.ps1 run this, here and on Windows.
 
 const SIZE := Vector2i(640, 360)
-## Not drawn one by one: what belongs to the tests and tools, and the game itself, which takes the window over (check.ps1 starts that whole).
-const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn"]
+## Not drawn one by one: what belongs to the tests and tools (gun_pics takes pictures for the menus), and the game itself, which takes the
+## window over (check.ps1 starts that whole).
+const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn", "res://ui/menu/gun_pics.tscn"]
 ## At least so many frames of each thing, and at most so many while pipelines are still being made for it.
 const FRAMES := 8
 const MOST := 90
@@ -273,6 +274,8 @@ static func same(small: Image, whole: Image) -> bool:
 
 ## Takes the last thing away and sets up an empty stage: "3d" a floor under a sky with a sun and a camera, "2d" a board of two colours.
 func _clear(kind: String) -> void:
+	# The menus hold on to what they stand on.
+	App.stop()
 	if stage != null:
 		stage.queue_free()
 		remove_child(stage)

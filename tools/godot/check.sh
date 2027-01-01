@@ -1,7 +1,8 @@
 #!/bin/bash
 # Checks the game, or a build of it, without a screen and without the graphics card.
 #   tools/godot/check.sh tests <program>        the project's tests inside an exported Linux program, such as the server
-#   tools/godot/check.sh tests <file.exe|pck>   the same with the files of a Windows build, run by the Godot of this machine
+#   tools/godot/check.sh tests <file.exe|pck>   the same with the files of a Windows build, run by Godot's release program for Linux, which
+#                                               like the one for Windows dies without a word where the editor's prints an error and goes on
 #   tools/godot/check.sh draw <folder> [source|file.exe|pck] [part of a path ...]
 #                                               draws everything there is to draw (godot/tests/draw/draw.gd) on the processor, Forward+ through
 #                                               Mesa's Vulkan. DRIVER=opengl3 draws with the renderer old machines fall back to.
@@ -15,8 +16,19 @@ log=$(mktemp)
 side=
 trap 'rm -rf "$log" "$side"' EXIT
 
+# Godot's release program with somebody else's files next to it. Without export templates on this machine the editor's has to do.
+template=$HOME/.local/share/godot/export_templates/4.7.2.stable/linux_release.x86_64
+with_files() {
+  ln -s "$(realpath "$1")" "$side/game.pck"
+  if [ -e "$template" ]; then
+    cp "$template" "$side/game" && chmod +x "$side/game"; run=("$side/game")
+  else
+    echo "no export templates here: drawn and tested with the editor's Godot instead"; run=("$GODOT" --main-pack "$side/game.pck")
+  fi
+}
+
 # Exported programs refuse a scene on the command line, so another main scene is laid next to them, in a file Godot reads for that purpose.
-other_scene() { printf '[application]\n\nrun/main_scene="%s"\n' "$1"; }
+other_scene() { printf '[application]\n\nrun/main_scene="%s"\nrun/flush_stdout_on_print=true\n' "$1"; }
 
 case "$what" in
 tests)
@@ -24,7 +36,7 @@ tests)
   side=$(mktemp -d)
   other_scene res://tests/run.tscn >"$side/override.cfg"
   case "$prog" in
-  *.exe|*.pck) ln -s "$prog" "$side/game.pck"; run=("$GODOT" --headless --main-pack "$side/game.pck") ;;
+  *.exe|*.pck) with_files "$prog"; run+=(--headless) ;;
   *) ln "$prog" "$side/game" 2>/dev/null || cp "$prog" "$side/game"; run=("$side/game" --headless) ;;
   esac
   (cd "$side" && timeout "${TEST_TIMEOUT:-900}" "${run[@]}" -- "$@") 2>&1 | tee "$log"
@@ -38,7 +50,9 @@ draw)
   if [ "$from" = source ]; then
     run=("$GODOT" --path "$here/godot" res://tests/draw/draw.tscn)
   else
-    run=("$GODOT" --main-pack "$(realpath "$from")" res://tests/draw/draw.tscn)
+    side=$(mktemp -d)
+    other_scene res://tests/draw/draw.tscn >"$side/override.cfg"
+    with_files "$from"
   fi
   # Pictures on the processor take turns on a shared machine, see godot/tools/shot.sh.
   locks=${SHOT_LOCKS:-$HOME/.cache/slamtastic-godot/locks}

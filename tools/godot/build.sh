@@ -2,6 +2,8 @@
 # From a clean checkout to the game for Windows and the server for Linux, in one command:
 #   tools/godot/build.sh                      -> godot/build/windows/Slamtastic.zip and godot/build/server/
 #   SKIP_TESTS=1 tools/godot/build.sh         the same without running the tests first
+#   TEMPLATE=debug tools/godot/build.sh       with Godot's debug program: slower, but a script error is written down and the game goes on,
+#                                             where the release program is simply gone. For trying things out with others.
 # Needs: Godot 4.7.2 as `godot` (or GODOT=...) with its export templates, python3, git; bun and ffmpeg for the sounds.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -39,7 +41,7 @@ if [ "${SKIP_TESTS:-}" = 1 ]; then echo "skipped, as asked"; else godot/tools/te
 # Godot can leave with 0 although something is missing from what it exported, so the words count too.
 export_as() {
   step "$1"
-  timeout 1800 "$GODOT" --headless --path godot --export-release "$1" "$PWD/$2" >"$log" 2>&1 || { tail -40 "$log"; echo "export failed"; exit 1; }
+  timeout 1800 "$GODOT" --headless --path godot "--export-${TEMPLATE:-release}" "$1" "$PWD/$2" >"$log" 2>&1 || { tail -40 "$log"; echo "export failed"; exit 1; }
   if grep -E -A3 "ERROR" "$log"; then echo "errors on export"; exit 1; fi
   [ -s "$2" ] || { tail -40 "$log"; echo "no $2"; exit 1; }
 }
