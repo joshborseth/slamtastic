@@ -88,3 +88,21 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 - An exported game refuses a scene on its command line. `tools/godot/check.sh` and `check.ps1` therefore lay an `override.cfg` with another main scene next to it.
 - `.github/workflows/godot.yml` builds all of it, then starts, tests and draws the game on real Windows, and says at each step what that proves.
 - Windows begins with Direct3D 12, then tries Vulkan, OpenGL 3.3 and Direct3D 11 (ANGLE) by itself. The last two use Godot's plainer Compatibility renderer: a shader has to work there too.
+
+## Quality levels
+
+"Quality" in the settings under Video has four levels. They change how the fight looks and never what there is to see of an opponent: how far away things are drawn, what stands about, how far shadows reach and who throws them, the soldiers themselves, smoke and flashes are the same on all of them.
+
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Edges | FXAA | MSAA 2x | MSAA 4x | MSAA 4x |
+| Shadow picture of the sun | 2048, in one piece, hard | 2048, in two steps | 4096, in two steps | 8192, in four steps |
+| Darker corners (SSAO) | no | no | yes | yes |
+| Glow around bright things | no | yes | yes | yes |
+| Textures at a slant | 2x | 4x | 8x | 16x |
+| Fine shapes of props | half as far | 0.7 as far | as made | 1.5 as far |
+| Shadows of weeds | no | no | yes | yes |
+
+Medium is meant for a card like the GTX 1060 with 3 GB at 1920×1080. Whoever needs more frames than Low gives turns down "Resolution of the world" as well. What decides it stands at `set_quality` in `maps/foundry/foundry.gd`.
+
+To measure a level: `godot --path godot -- --bench --bench-quality 1 --bench-size 1920x1080` (or `Slamtastic.exe -- --bench ...`). It plays the same minute every time and prints where it put its report.

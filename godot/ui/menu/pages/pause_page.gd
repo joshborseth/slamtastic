@@ -1,5 +1,5 @@
 extends MenuPage
-## Over the match: go on, settings, another class, or leave. The match goes on meanwhile.
+## Over the match: go on, settings, another class, or leave. The match goes on meanwhile, unless one plays alone.
 
 func _init() -> void:
 	over = true

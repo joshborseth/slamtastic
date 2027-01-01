@@ -176,6 +176,20 @@ func test_a_snapshot_comes_out_as_it_went_in() -> void:
 	for cut: int in [5, 30]:
 		eq(MatchWire.read_snapshot(bytes.slice(0, -cut)) == null, true, "%d bytes short" % cut)
 
+func test_a_snapshot_read_over_an_old_one_is_as_good_as_new() -> void:
+	var fight := BenchFight.new(SlamMapData.load_map("foundry"), SlamK.M_ZONE, 3.0)
+	var used: MatchSnapshot = null
+	for bytes in fight.news:
+		var fresh := MatchWire.read_snapshot(bytes)
+		used = MatchWire.read_snapshot(bytes, used)
+		_same(fresh.own, used.own, SlamPlayer.FIELDS, "own")
+		_same(fresh.m, used.m, SlamMatch.FIELDS, "match")
+		for i in SlamK.SEATS:
+			_same(fresh.seen[i], used.seen[i], SlamPlayer.FIELDS, "seat %d" % i)
+		for k in SlamK.NADES:
+			_same(fresh.projs[k], used.projs[k], SlamProj.FIELDS, "thing %d" % k)
+		eq([used.numbers, used.ticks, used.events.size()], [fresh.numbers, fresh.ticks, fresh.events.size()], "what happened")
+
 func test_a_timer_in_whole_steps_stays_one() -> void:
 	# A timer counts down by DT, never quite exactly. What is left is told in steps, so the client sees neither one too many nor one too few.
 	var p := SlamPlayer.new()

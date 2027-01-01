@@ -109,8 +109,8 @@ var _turn: float = 0.0
 var _m: float = 1.0
 
 func _init(frame: HudFrame, known: News) -> void:
-	# Smooth on any screen, and above that not worth the time.
-	super(frame, 1.0 / 120.0)
+	# It is small, and three sheets with everybody on them: more often is not worth the time.
+	super(frame, 1.0 / 60.0)
 	news = known
 	_inside = _Layer.new(frame, _things)
 	_inside.clip_contents = true
@@ -122,7 +122,7 @@ func _init(frame: HudFrame, known: News) -> void:
 class _Layer extends HudPart:
 	var how: Callable
 	func _init(frame: HudFrame, h: Callable) -> void:
-		super(frame, 1.0 / 120.0)
+		super(frame, 1.0 / 60.0)
 		how = h
 	func paint(_dt: float) -> void:
 		how.call(d)
@@ -184,7 +184,12 @@ func paint(_dt: float) -> void:
 	var uv: PackedVector2Array = []
 	for q in at:
 		uv.append((((q - _mid) / _m).rotated(-_turn) + _at - f.map.bounds.position) * HudPlan.K / size_ + Vector2(HudPlan.RIM, HudPlan.RIM) / size_)
-	draw_polygon(at, [Color(1, 1, 1, d.fade)], uv, news.plan)
+	# In pieces of up to four corners, for the reason at the top of ink.gd.
+	for i in range(1, at.size() - 1, 2):
+		if i + 2 < at.size():
+			draw_primitive([at[0], at[i], at[i + 1], at[i + 2]], [Color(1, 1, 1, d.fade)], [uv[0], uv[i], uv[i + 1], uv[i + 2]], news.plan)
+		else:
+			draw_primitive([at[0], at[i], at[i + 1]], [Color(1, 1, 1, d.fade)], [uv[0], uv[i], uv[i + 1]], news.plan)
 
 ## What moves and what happened, cut off at the edge of the map.
 func _things(o: HudInk) -> void:
