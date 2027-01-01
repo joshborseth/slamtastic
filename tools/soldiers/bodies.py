@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from operators import *
-from kits import WEB, knees, laid, ring, stiff as on_plates
+from kits import ARM, WEB, knees, laid, ring, stiff as on_plates
 from shape import eased, finer, ribbon, soft
 import ink as I
 
@@ -374,7 +374,7 @@ def light():
     gear += [hung(*p, on) for p in [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1), ('dump', -.2, .9, -100, .7)]]
     gear.append(drop_leg(legs, on))
     pressed(body, True)
-    body = join(rolled(body), collar(body))
+    body = join(rolled(belted(body)), collar(body))
     return [body, *inked_arms(), boots, gloves], join(*gear), back
 
 
@@ -675,7 +675,7 @@ def plated_():
             t = np.clip((limb_far(p['co'], s) + .03) / .07, 0, 1)[:, None] * .75 + .25
             hard.append(p | dict(W=(rigid(p['co'], f'arm{s}') * t + rigid(p['co'], f'clav{s}') * (1 - t)).astype(np.float32)))
         mid, leg = round_leg(legs, s, .54, .87)
-        p = plate('thigh', on_leg(mid, leg, .62 * k, .575), POUCH_, .007, 9, 7, .003)
+        p = plate('thigh', on_leg(mid, leg, .50 * k, .575), POUCH_, .004, 9, 7, .003)
         bands = [strapped(mid, leg, .70, lay=dark_)]
         for q in (p, *bands):
             hard.append(q | dict(W=rigid(q['co'], f'leg{s}')))
@@ -690,14 +690,14 @@ def plated_():
     gear += [hung(*p, on) for p in [('radio', -.19, 1.2, -62, .85), ('util', -.2, .965, -80, .8), ('med', .16, .965, 140, .8)]]
     gear.append(knees(legs))
     pressed(body)
-    body = cuffed(body)
+    body = cuffed(belted(body))
     return [join(body, collar(body)), boots, gloves], join(*gear, *hard), back
 
 
 def raider_():
     """The free carrier over a combat shirt (operators.py), with a collar and cuffs."""
     body, boots, gloves, gear, back = raider()
-    body = cuffed(body)
+    body = cuffed(belted(body))
     return [join(body, collar(body)), boots, gloves], gear, back
 
 
@@ -912,6 +912,35 @@ def cowl():
     return p | dict(W=(rigid(p['co'], 'chest') * (1 - k) + rigid(p['co'], 'neck') * k).astype(np.float32))
 
 
+def ragged_hood():
+    """Net and strips for the hood of gear.py, which is worn under them."""
+    p = {k: v for k, v in np.load(f'{MADE}/head7.npz').items() if k in ('co', 'nor', 'uv', 'cuv', 'W', 'tri', 'layer', 'kind', 'isle')}
+    p = finer(p, np.full(len(p['co']), .03))
+    # Only its outside, back from the edge round the face, and not down where the cowl is.
+    mid = np.array([0, 1.66, .01])
+    out = ((p['co'] - mid) * p['nor']).sum(1) > 0
+    x, y, z = p['co'].T
+    a = np.arctan2(x, y - 1.62)
+    far = np.maximum(-.050 + .006 * np.sin(a * 11) + .005 * np.sin(a * 19 + 1) - z, 1.50 - y)
+    far[~out] = .1
+    top = sliced(p, far, 0.)
+    top = top | dict(co=top['co'] + top['nor'] * .0045)
+    top = netted(top, 0)
+    top['uv'] = net_at(top['co'][:, 2] * 1.0 + .3, top['co'][:, 1] + np.abs(top['co'][:, 0]) * -.8)
+    p = join(top, strips(top, 95, 0, 21, (.05, .12), edge=lambda c: (c[:, 2] < -.02) * .8 + (c[:, 1] > 1.72) * .5))
+    p['W'], p['band'] = rigid(p['co'], 'head'), np.zeros(len(p['co']))
+    save('head12', p)
+
+
+def belted(body):
+    """Cloth under the belt is pressed flat, or its folds come through."""
+    x, y, z = body['co'].T
+    k = .012 * soft(.90, .925, y) * (1 - soft(.985, 1.01, y)) * (np.abs(x) < .24) * (1 - np.clip(body['W'][:, ARM].sum(1) * 3, 0, 1))
+    r = np.hypot(x, z) + 1e-9
+    body['co'] = np.stack([x * (1 - k / r), y, z * (1 - k / r)], -1)
+    return body
+
+
 def shrouded():
     """A torn net full of strips over the shoulders, longer behind, on a light rig. It ends above the band on the arm."""
     body, boots, gloves = clothes(True)
@@ -942,7 +971,7 @@ def shrouded():
     wrap = join(top, neck, loose_, more)
     back = stands(join(gear[0], top))
     gear += [hung(*p, under) for p in [('mag', -.098, 1.165, 0, .95), ('mag', 0, 1.165, 0, .95), ('mag', .098, 1.165, 0, .95), ('util', -.19, .965, -78, .75), ('med', .1, .965, 155, .7)]]
-    body = cuffed(body)
+    body = cuffed(belted(body))
     return [join(body, collar(body)), wrap, boots, gloves], join(*gear), back
 
 
@@ -1032,4 +1061,6 @@ if __name__ == '__main__':
         plates_sheet()
     if not only or 'rags' in only:
         rags_sheet()
+    if not only or 'hood' in only:
+        ragged_hood()
     outfits_(only)

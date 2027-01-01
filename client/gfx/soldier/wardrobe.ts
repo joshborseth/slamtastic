@@ -22,6 +22,8 @@ const HEADGEAR: Thing[] = [
   { names: [], tiles: [] }, { names: ['head1'], tiles: [ASSAULT] }, { names: ['head2'], tiles: [['h2', 8, 1]] }, { names: ['head3'], tiles: [['h3', 8, 2]] }, { names: ['head4'], tiles: [['e1', 7, 3]] },
   { names: ['head5'], tiles: [SOFT] }, { names: ['head6'], tiles: [SOFT] }, { names: ['head7'], tiles: [['s1', 10, 2]] }, { names: ['head8'], tiles: [['h8', 9, 0]] }, { names: ['head9'], tiles: [SOFT] },
   { names: ['head10'], tiles: [['o3', 11, 3]] }, { names: ['head10', 'head11', 'head11g'], tiles: [['o3', 11, 3], ['n1', 7, 2]] },
+  // The hood with net and strips on it.
+  { names: ['head7', 'head12'], tiles: [['s1', 10, 2], RAGS] },
 ]
 const GOGGLES: Thing = { names: ['head1g'], tiles: [ASSAULT] }, SOFTS: Tile = ['m0', 10, 0], HARDS: Tile = ['m1', 10, 3], RUBBER: Tile = ['n0', 8, 3], STEEL: Tile = ['n1', 7, 2]
 const MASKED: Thing[] = [
@@ -44,7 +46,11 @@ function shaded(c: Uint8Array, lon: number, up: number, r: number) {
 }
 /** What is under a helmet has to be smaller than it, and gets less light; so does a brow under the rim, the less the further below it is and the less the rim stands out. Hair that stands up stays at home. */
 function under(names: string[], back: boolean, over = 0): Change | undefined {
-  const caps = names.filter(n => piece(n).cap).map(n => { const c = Uint8Array.from(atob(piece(n).cap!), x => x.charCodeAt(0)); return back && n === CAP ? c.map((_, i) => c[i - (i % WIDE) + ((i + WIDE / 2) % WIDE)]) : c })
+  const caps = names.filter(n => piece(n).cap).map(n => {
+    const c = Uint8Array.from(atob(piece(n).cap!), x => x.charCodeAt(0))
+    // Right at the top some directions met nothing when this was measured: there it is as high as it is next to them, or the crown of a balaclava would stand out of a cap.
+    for (let l = HIGH - 3; l < HIGH; l++) { const row = c.subarray(l * WIDE, l * WIDE + WIDE), low = Math.min(...[...row, ...c.subarray((l - 1) * WIDE, l * WIDE)].filter(k => k > 0)); if (row.some(k => k > 0) || l > HIGH - 3) for (let i = 0; i < WIDE; i++) if (!row[i] && Number.isFinite(low)) row[i] = low }
+    return back && n === CAP ? c.map((_, i) => c[i - (i % WIDE) + ((i + WIDE / 2) % WIDE)]) : c })
   if (!caps.length) return
   return (at, i, raw) => {
     const o = i * 3, x = at[o] - HEART[0], y = at[o + 1] - HEART[1], z = at[o + 2] - HEART[2], r = Math.hypot(x, y, z)
@@ -59,6 +65,11 @@ function under(names: string[], back: boolean, over = 0): Change | undefined {
 const blackened: Change = (at, i, raw) => {
   const o = i * 3, x = Math.abs(at[o]) - Math.abs(EYES[0]), y = at[o + 1] - EYES[1]
   if (!(raw[i * CORNER + 29] & EYE) && at[o + 2] < EYES[2] + 0.05 && x * x + y * y * 1.5 < 0.0016) raw[i * CORNER + 31] *= 0.12
+}
+/** And all round the quad goggles, past the temples: a sliver of skin beside them would be the brightest thing on him. */
+const darkened: Change = (at, i, raw) => {
+  const o = i * 3, y = at[o + 1] - EYES[1]
+  if (!(raw[i * CORNER + 29] & EYE) && y > -0.05 && y < 0.07 && at[o + 2] < EYES[2] + 0.13) raw[i * CORNER + 31] *= 0.1
 }
 /** Worn the other way round. */
 const behind: Change = (at, i, raw) => { const o = i * 3, n = new Int8Array(raw.buffer, raw.byteOffset + i * CORNER + 8, 3); at[o] *= -1; at[o + 2] = 2 * HEART[2] + 0.012 - at[o + 2]; n[0] = Math.max(-127, -n[0]); n[2] = Math.max(-127, -n[2]) }
@@ -119,8 +130,8 @@ export function* sewn(look: Look) {
   const { names, over } = outfit(look); for (const name of names) if (fresh(name)) { piece(name); yield }
   const kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = [6, 8, 9].includes(look.mask), out = (kit.back as number) - 0.176
   // Wool lies a little higher than the face under it, whatever presses on both.
-  const hooded = look.head === 7, pressed = under(over.filter(n => OVER.test(n)), false, 0.0025), low = TUCKED.includes(look.kit), woollen = /mask(1|5)\b/.test(over.join()), deep = woollen && under(over.filter(n => OVER.test(n) || n === SKULL), false, -0.003)
-  const wool = all(hooded && tucked, pressed, [CAP, 'head9'].some(n => over.includes(n)) && under(over.filter(n => n === CAP || n === 'head9'), back, -0.002), hooded && under(['head7'], false, -0.004), hooded && within(0.1), low && throat(true)), bare = all(under(over, back), [1, 5, 9, 10].includes(look.mask) && blackened, deep, woollen && look.mask > 7 && drawn, woollen && hooded && under(['head7'], false, -0.009), woollen && hooded && within(0.17, 1.72), woollen && low && throat(false))
+  const hooded = look.head === 7 || look.head === 12, pressed = under(over.filter(n => OVER.test(n)), false, 0.0025), low = TUCKED.includes(look.kit), woollen = /mask(1|5)\b/.test(over.join()), deep = woollen && under(over.filter(n => OVER.test(n) || n === SKULL), false, -0.003)
+  const wool = all(hooded && tucked, pressed, [CAP, 'head9'].some(n => over.includes(n)) && under(over.filter(n => n === CAP || n === 'head9'), back, -0.002), hooded && under(['head7'], false, -0.004), hooded && within(0.1), low && throat(true)), bare = all(under(over, back), look.head === 11 ? darkened : [1, 5, 9, 10, ...(hooded ? [3] : [])].includes(look.mask) && blackened, deep, woollen && look.mask > 7 && drawn, woollen && hooded && under(['head7'], false, -0.009), woollen && hooded && within(0.17, 1.72), woollen && low && throat(false))
   const up = [6, 7, 8].includes(look.mask) ? lifted : undefined
   const how: Record<string, Change | undefined> = { [head]: bare, [CAP]: back ? behind : undefined, [STRAPPED]: [5, 8, 9, 10].includes(look.mask) ? loose : undefined, [WOOL]: wool, [SKULL]: wool, [TUBES]: up, [LENSES]: up, [HEADSET]: names.includes(HEADSET) ? bent(look.face) : undefined, [BACKS[look.pack].names[0]]: (at, i) => { at[i * 3 + 2] += out } }
   if (hooded) for (const n of over) if (OVER.test(n)) how[n] = tucked

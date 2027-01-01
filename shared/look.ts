@@ -14,7 +14,7 @@ export type Look = {
   card: number; title: number
 }
 export const FACES = ['Rook', 'Slate', 'Hale', 'Vance', 'Cole', 'Onyx', 'Wren', 'Sable', 'Flint', 'Dune', 'Frost', 'Marsh', 'Ember', 'Lark']
-export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret', 'Raid helmet', 'Quad goggles']
+export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret', 'Raid helmet', 'Quad goggles', 'Ragged hood']
 export const MASKS = ['None', 'Balaclava', 'Respirator', 'Shemagh', 'Shades', 'Skull', 'Breather', 'Goggles', 'Gas mask', 'Steel face', 'Demon']
 export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon', 'Siege armor', 'Raider', 'Shroud', 'Field jacket']
 /** What is carried on the back. */
@@ -36,9 +36,9 @@ export type Wear = Pick<Look, 'head' | 'mask' | 'kit' | 'pack' | 'cloth' | 'vest
 const [BLACK, COAL, SLATE, OLIVE, TAN, SAND, WHITE] = ['#101215', '#22262a', '#3b4149', '#5b5f45', '#8a7a57', '#a59d8a', '#d9d6cd']
 /** Whole soldiers, each thought out as one, with the face covered: head, mask, kit, back, cloth, vest, gear and camo in the order of the lists above. Black and slate with one thing to remember each by. The first is what a new player wears; whoever is dressed by chance gets one of them. */
 export const OPERATORS: readonly { name: string; wear: Wear }[] = ([
-  ['Nightjar', 11, 1, 4, 0, BLACK, COAL, BLACK, 0], ['Grim', 10, 5, 5, 5, BLACK, BLACK, BLACK, 0], ['Vapor', 10, 8, 4, 2, BLACK, SLATE, BLACK, 0], ['Ronin', 7, 10, 5, 0, SLATE, BLACK, BLACK, 0],
-  ['Anvil', 10, 9, 4, 1, COAL, BLACK, BLACK, 0], ['Widow', 11, 10, 5, 4, BLACK, BLACK, BLACK, 7], ['Plague', 7, 8, 5, 5, BLACK, COAL, BLACK, 0], ['Whiteout', 11, 5, 5, 4, WHITE, SLATE, COAL, 4],
-  ['Hollow', 7, 5, 5, 0, COAL, BLACK, BLACK, 7], ['Bulwark', 11, 8, 4, 2, COAL, BLACK, BLACK, 8], ['Sirocco', 11, 3, 4, 5, SAND, TAN, COAL, 0], ['Scar', 7, 9, 5, 4, TAN, COAL, BLACK, 0],
+  ['Nightjar', 11, 1, 0, 0, COAL, BLACK, BLACK, 0], ['Grim', 10, 5, 5, 5, BLACK, BLACK, BLACK, 0], ['Vapor', 10, 8, 7, 0, SLATE, BLACK, BLACK, 0], ['Ronin', 7, 10, 0, 0, BLACK, COAL, BLACK, 0],
+  ['Anvil', 10, 9, 2, 0, BLACK, SLATE, BLACK, 0], ['Widow', 11, 10, 7, 0, COAL, BLACK, BLACK, 7], ['Plague', 12, 8, 6, 0, SLATE, BLACK, BLACK, 0], ['Whiteout', 11, 5, 2, 0, WHITE, SLATE, COAL, 4],
+  ['Hollow', 12, 5, 6, 0, BLACK, COAL, BLACK, 0], ['Bulwark', 11, 8, 2, 0, COAL, BLACK, BLACK, 8], ['Sirocco', 12, 3, 6, 0, SAND, TAN, COAL, 0], ['Scar', 7, 9, 0, 0, TAN, COAL, BLACK, 0],
 ] as const).map(([name, head, mask, kit, pack, cloth, vest, gear, camo]) => ({ name, wear: { head, mask, kit, pack, cloth, vest, gear, camo } }))
 /** Which of them a soldier is, or -1 for one dressed by hand. */
 export const operatorOf = (l: Wear) => OPERATORS.findIndex(({ wear }) => (Object.keys(wear) as (keyof Wear)[]).every(k => wear[k] === l[k]))
