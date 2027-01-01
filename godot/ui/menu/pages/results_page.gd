@@ -105,7 +105,7 @@ static func _extra(mode: int) -> Array:
 	match mode:
 		0: return [["Hill", func(p: Dictionary) -> String: return "%d:%02d" % [int(p.get("obj_a", 0)) / 60, int(p.get("obj_a", 0)) % 60]]]
 		1: return [["Plants", func(p: Dictionary) -> String: return str(int(p.get("obj_a", 0)))], ["Defuses", func(p: Dictionary) -> String: return str(int(p.get("obj_b", 0)))]]
-		5: return [["Zones", func(p: Dictionary) -> String: return str(int(p.get("obj_a", 0)))], ["Stops", func(p: Dictionary) -> String: return str(int(p.get("obj_b", 0)))]]
+		5: return [["Captures", func(p: Dictionary) -> String: return str(int(p.get("obj_a", 0)))], ["Stops", func(p: Dictionary) -> String: return str(int(p.get("obj_b", 0)))]]
 	return []
 
 func _table(t: int, k: int, mode: int, players: Array) -> Control:
