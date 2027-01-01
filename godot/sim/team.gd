@@ -11,11 +11,10 @@ static func fell(m: SlamMatch, team: int) -> void:
 
 ## Where the two ends of the map are: the middle of each side's spawns. [x0, z0, x1, z1].
 static func ends(spots: Array[SlamSpot]) -> Array:
-	var x: Array[float] = [0.0, 0.0]
-	var z: Array[float] = [0.0, 0.0]
-	var n: Array[float] = [0.0, 0.0]
-	for s in spots.size():
-		var q := spots[s]
+	var x: PackedFloat64Array = [0.0, 0.0]
+	var z: PackedFloat64Array = [0.0, 0.0]
+	var n: PackedFloat64Array = [0.0, 0.0]
+	for q in spots:
 		if q.kind != S_SPAWN or q.team > 1:
 			continue
 		var t := q.team
@@ -58,24 +57,24 @@ static func change_ends(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSp
 	var x1: float = of[2]
 	var z1: float = of[3]
 	var long := hi(len2(x1 - x0, z1 - z0), 1.0)
+	# Of each side, how many stand before their own end and how many are deep in the other one's.
+	var home: PackedInt32Array = [0, 0]
+	var deep: PackedInt32Array = [0, 0]
+	for i in SEATS:
+		var p := ps[i]
+		if p.active == 0 or p.alive == 0:
+			continue
+		# How far down the map from the first end, 0 to 1.
+		var k := ((p.x - x0) * (x1 - x0) + (p.z - z0) * (z1 - z0)) / (long * long)
+		var from_own := k if half(m, p.team) == 0 else 1.0 - k
+		if from_own < 0.4:
+			home[p.team] += 1
+		var from_theirs := k if half(m, 1 - p.team) == 0 else 1.0 - k
+		if from_theirs < 0.25:
+			deep[p.team] += 1
 	var lost := false
 	for t in 2:
-		var side := half(m, t)
-		var foes: int = 0
-		var mates: int = 0
-		for i in SEATS:
-			var p := ps[i]
-			if p.active == 0 or p.alive == 0:
-				continue
-			# How far down the map from this end, 0 to 1.
-			var k := ((p.x - x0) * (x1 - x0) + (p.z - z0) * (z1 - z0)) / (long * long)
-			var deep := k if side == 0 else 1.0 - k
-			if p.team == t:
-				if deep < 0.4:
-					mates += 1
-			elif deep < 0.25:
-				foes += 1
-		if foes > 1 and foes > mates:
+		if deep[1 - t] > 1 and deep[1 - t] > home[t]:
 			lost = true
 	m.zone_acc = m.zone_acc + DT if lost else 0.0
 	if m.zone_acc < 0.7 or m.zone_t > 0.0:
@@ -110,6 +109,12 @@ static func behind(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], 
 		else:
 			foes.append(o)
 	var many := foes.size()
+	# Which way each enemy looks.
+	var look_x: PackedFloat64Array = []
+	var look_z: PackedFloat64Array = []
+	for o in foes:
+		look_x.append(0.0 - sin(o.yaw))
+		look_z.append(0.0 - cos(o.yaw))
 	var worth: PackedFloat64Array = []
 	worth.resize(spots.size())
 	worth.fill(SlamSpawns.NEVER)
@@ -134,30 +139,35 @@ static func behind(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], 
 			if len2(o.x - qx, o.z - qz) < 10.0:
 				v -= 6.0
 		for o in mates:
-			var d := len2(o.x - qx, o.z - qz)
+			var x := qx - o.x
+			var z := qz - o.z
+			var d := sqrt(x * x + z * z)
 			if d < 1.6:
 				v -= 500.0
 			# Somebody under fire is no company.
-			if o.regen_t > 2.0 and d < 14.0:
+			if d < 14.0 and o.regen_t > 2.0:
 				v -= 8.0
-			else:
-				mate = lo(mate, d)
+			elif d < mate:
+				mate = d
 		for k in many:
 			var o := foes[k]
 			var x := qx - o.x
 			var z := qz - o.z
 			var d := sqrt(x * x + z * z)
 			far[s * many + k] = d
-			near = lo(near, d)
-			v -= 200.0 / hi(d, 4.0) + hi(32.0 - d, 0.0) * 2.5
+			if d < near:
+				near = d
 			if d >= 45.0:
+				v -= 200.0 / d
 				continue
+			v -= 200.0 / (d if d > 4.0 else 4.0) + (32.0 - d if d < 32.0 else 0.0) * 2.5
+			var close := d if d > 0.1 else 0.1
 			# Nor right in the way of somebody who runs at it.
-			var comes := (o.vx * x + o.vz * z) / hi(d, 0.1)
+			var comes := (o.vx * x + o.vz * z) / close
 			if comes > 2.0:
 				v -= comes * 2.0
 			# Behind somebody's back is a gift nobody has earned.
-			if d < 26.0 and (x * (0.0 - sin(o.yaw)) + z * (0.0 - cos(o.yaw))) / hi(d, 0.1) < -0.2:
+			if d < 26.0 and (x * look_x[k] + z * look_z[k]) / close < -0.2:
 				v -= 14.0
 		v += 9.0 if mate < 24.0 else (4.0 if mate < 36.0 else 0.0)
 		# Not across the whole map from the fight either.
