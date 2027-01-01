@@ -6,6 +6,8 @@ extends CanvasLayer
 ##   * the card's driver puts off a part of the work, and the pictures of a thing may not be on the card, until somebody draws with them. So for a few frames nothing is
 ##     left out of the picture, wherever it stands and whether or not its node is visible: the guns in the bag, frags, the bomb, all of the map.
 ##   * nothing is made ready for what is flat, the HUD. So every way of drawing it uses is used here once, and its sheets and the table of scores are shown.
+##   * the sounds are read off to the side from the moment the match is set up (audio/bank.gd), and whoever fires before theirs is there waits for the disk: thirty to seventy
+##     milliseconds for each, all through the first seconds. So the loading screen waits until they are read.
 ##   * nobody has somebody in every outfit and with every gun around. So four stand there.
 ## No node is told to be visible, only the renderer: whoever owns a node would take it back in the same frame, or be confused.
 
@@ -15,6 +17,8 @@ const FRAMES: int = 3
 const MOST: float = 4.0
 ## As long nothing new was made, and it is over.
 const CALM: int = 5
+## For the sounds we wait as long at most: a slow disk may not keep anybody out of a match.
+const READ: float = 20.0
 
 ## The maps it was done for. What is ready stays ready until the game ends.
 static var _done: Dictionary[String, bool] = {}
@@ -70,6 +74,9 @@ func _all(game: ClientGame) -> void:
 		var now := _made()
 		calm = calm + 1 if now == made else 0
 		made = now
+	till = Time.get_ticks_msec() + int(READ * 1000.0)
+	while not Sfx.bank.warmed() and Time.get_ticks_msec() < till:
+		await tree.process_frame
 	for n in _forced:
 		if is_instance_valid(n):
 			_show(n, false)
@@ -110,6 +117,8 @@ class Every:
 	extends Control
 
 	const FAINT := Color(1, 1, 1, 0.004)
+	# Kept: what is drawn is only the name of it.
+	var _mesh: ArrayMesh
 
 	func _draw() -> void:
 		var three: PackedVector2Array = [Vector2(10, 10), Vector2(30, 10), Vector2(20, 30)]
@@ -150,6 +159,29 @@ class Every:
 			box.shadow_size = round_
 			box.skew = Vector2(0.1, 0.0) if round_ == 0 else Vector2.ZERO
 			draw_style_box(box, Rect2(0, 0, 30, 20))
+		_hud(picture)
 		var font := get_theme_default_font()
 		draw_string_outline(font, Vector2(0, 20), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 2, FAINT)
 		draw_string(font, Vector2(0, 20), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, FAINT)
+
+	## How the HUD draws (ui/hud/ink.gd): stretched frames, shapes it keeps, and primitives with a picture on them.
+	func _hud(picture: Texture2D) -> void:
+		var three: PackedVector2Array = [Vector2(10, 10), Vector2(30, 10), Vector2(20, 30)]
+		var four: PackedVector2Array = [Vector2(10, 10), Vector2(30, 10), Vector2(30, 30), Vector2(10, 30)]
+		for mode: int in [RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_TILE]:
+			for middle: bool in [false, true]:
+				RenderingServer.canvas_item_add_nine_patch(get_canvas_item(), Rect2(0, 0, 30, 20), Rect2(0, 0, 4, 4), picture.get_rid(), Vector2.ONE, Vector2.ONE, mode, mode, middle, FAINT)
+		for shape: PackedVector2Array in [three, four]:
+			var colours: PackedColorArray = []
+			colours.resize(shape.size())
+			colours.fill(FAINT)
+			draw_primitive(shape, colours, shape, picture)
+			draw_primitive(shape, colours, [])
+		var parts := []
+		parts.resize(Mesh.ARRAY_MAX)
+		parts[Mesh.ARRAY_VERTEX] = three
+		parts[Mesh.ARRAY_COLOR] = PackedColorArray([FAINT, FAINT, FAINT])
+		parts[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+		_mesh = ArrayMesh.new()
+		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+		draw_mesh(_mesh, null)

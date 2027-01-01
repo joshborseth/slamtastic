@@ -177,6 +177,8 @@ func _window() -> void:
 ## The game with the map and everybody who plays in it, and nobody at the keys but the one who knows what was done.
 func _play(f: BenchFight) -> void:
 	Net.lobby = f.lobby()
+	# Also where nothing is drawn: the sounds are waited for in there.
+	MatchWarm.always = true
 	await _game.begin(f.info)
 	if _game.pilot != null:
 		_game.pilot.free()
@@ -328,6 +330,7 @@ func _note(now: int, pipes: PackedInt32Array, at: float) -> void:
 		var n := RenderingServer.viewport_get_render_info(_vp, c[1], c[2])
 		s.sum[k] += n
 		s.most[k] = maxi(s.most[k], n)
+	s.close()
 	s.video = maxf(s.video, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
 	_passes(s)
 

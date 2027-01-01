@@ -40,7 +40,20 @@ class Section:
 	var most: PackedInt64Array = [0, 0, 0, 0, 0, 0, 0]
 	var video: float = 0.0
 
+	## For each frame the part of it that took longest, and how long, as the worst ones are told with it.
+	var blame: PackedStringArray = []
+	var _dear: float = 0.0
+	var _dearest: String = ""
+
+	## The frame is over.
+	func close() -> void:
+		blame.append("%s %.0f" % [_dearest, _dear])
+		_dear = 0.0
+
 	func add(part: String, ms: float) -> void:
+		if ms > _dear:
+			_dear = ms
+			_dearest = part
 		parts[part] = parts.get(part, 0.0) + ms
 
 	func mean(what: float) -> float:
@@ -152,7 +165,7 @@ func _worst() -> Array:
 	var all: Array = []
 	for s in sections:
 		for i in s.frames.size():
-			all.append([s.frames[i], s.name, s.at[i], s.pipes[i], s.late_pipes[i]])
+			all.append([s.frames[i], s.name, s.at[i], s.pipes[i], s.late_pipes[i], s.blame[i]])
 	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	return all.slice(0, 8)
 
@@ -182,7 +195,7 @@ func data() -> Dictionary:
 	all.erase("frames_ms")
 	return { "about": _about, "load_s": snappedf(load_s, 0.01), "pipelines_at_load": at_load[0], "late_pipelines_at_load": at_load[1], "video_at_load_mb": snappedf(video_load / 1048576.0, 0.1),
 		"all": all, "sections": sections.map(func(s: Section) -> Dictionary: return s.data()), "costs": costs,
-		"worst": _worst().map(func(w: Array) -> Dictionary: return { "ms": snappedf(w[0], 0.01), "section": w[1], "at": snappedf(w[2], 0.01), "pipelines": w[3], "late": w[4] }),
+		"worst": _worst().map(func(w: Array) -> Dictionary: return { "ms": snappedf(w[0], 0.01), "section": w[1], "at": snappedf(w[2], 0.01), "pipelines": w[3], "late": w[4], "dearest": w[5] }),
 		"hosting_ms_a_step": fights.map(func(f: BenchFight) -> Array: return [snappedf(f.bots_ms, 0.01), snappedf(f.rules_ms, 0.01), snappedf(f.news_ms, 0.01)]) }
 
 static func _k(n: float) -> String:
@@ -213,7 +226,7 @@ func text() -> String:
 			s.mean(s.sum[6]), Section.total(s.pipes), Section.total(s.late_pipes)])
 	l.append("")
 	l.append("Video memory   %.0f MB at most (pictures %.0f MB, shapes and the like %.0f MB at the end)" % [every.video / 1048576.0, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0])
-	l.append("Worst frames   " + "; ".join(_worst().map(func(w: Array) -> String: return "%.1f ms in %s at %.1f s%s" % [w[0], w[1], w[2], ", %d pipelines (%d late)" % [w[3], w[4]] if w[3] > 0 else ""])))
+	l.append("Worst frames   " + "; ".join(_worst().map(func(w: Array) -> String: return "%.1f ms in %s at %.1f s (%s)%s" % [w[0], w[1], w[2], w[5], ", %d pipelines (%d late)" % [w[3], w[4]] if w[3] > 0 else ""])))
 	l.append("")
 	l.append("WHERE THE PROCESSOR'S TIME GOES, ms a frame")
 	for s in sections:

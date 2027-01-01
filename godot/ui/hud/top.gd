@@ -24,6 +24,22 @@ func clear() -> void:
 static func mode_name(mode: int) -> String:
 	return {SlamK.M_ZONE: "Hardpoint", SlamK.M_FUSE: "Search and Destroy", SlamK.M_TEAM: "Team Deathmatch", SlamK.M_CTRL: "Control"}.get(mode, "")
 
+var _drawn: Array = []
+
+func still() -> bool:
+	if minf(_bump[0], _bump[1]) < 0.4 or minf(_spent[0], _spent[1]) < 0.45 or _more < 2.1:
+		return false
+	var now: Array = [HudInk.W, HudInk.E, f.us, f.them, f.clock_text, f.urgent, f.m.mode, f.m.round, f.attack, f.limit, f.stake, f.lives, f.status, f.status_tone, f.status_time, f.status_part, f.inside, f.hill, f.next, ceili(f.left), f.alone, f.bomb and fmod(f.m.thing_t, 1.0) > 0.5]
+	for list: Array[HudFrame.Mate] in [f.ours, f.theirs]:
+		for q in list:
+			now.append_array([q.seat, q.up, ceili(q.hp) if list == f.ours else 0, q.me, q.carry])
+	for z in f.zones:
+		now.append_array([z.done, z.tone, z.here])
+	if now == _drawn:
+		return true
+	_drawn = now
+	return false
+
 func paint(dt: float) -> void:
 	var E := HudInk.E
 	var LEAN := HudInk.LEAN
