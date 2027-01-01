@@ -304,7 +304,10 @@ func section(name: String, long: float, step: Callable, keep: bool = true) -> Be
 		t += dt
 		_client_us = 0
 		step.call(t, dt)
-	return _s
+	# What is drawn from here on, as the next match behind its loading screen, is not part of it.
+	var done := _s
+	_s = null
+	return done
 
 static func _vec_minus(a: PackedInt32Array, b: PackedInt32Array) -> PackedInt32Array:
 	var out := a.duplicate()
