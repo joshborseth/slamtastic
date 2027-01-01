@@ -22,7 +22,7 @@ func build() -> void:
 	var r := MenuKit.row(14)
 	for g in MenuText.GUNS:
 		var k := ClassCard.make(g, _choose)
-		k.custom_minimum_size.y = 190
+		k.custom_minimum_size.y = 290
 		r.add_child(k)
 		_cards.append(k)
 	c.add_child(r)
