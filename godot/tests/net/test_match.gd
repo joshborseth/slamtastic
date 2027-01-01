@@ -118,6 +118,63 @@ func test_practice_and_breaking_off() -> void:
 	eq([Array(p.lefts), p.net.lobby], [[""], {}], "gone")
 	await s.close()
 
+func test_the_match_waits_for_whoever_is_alone() -> void:
+	var s := NetStage.new()
+	s.open("Ada")
+	var ada := s.host
+	var still: Array[bool] = []
+	ada.net.stood_still.connect(func(on: bool) -> void: still.append(on))
+	await s.until(func() -> bool: return ada.phase() == "lobby")
+	ada.net.start()
+	await s.until(func() -> bool: return ada.news > 30)
+	var h := s.server().match_host
+	ada.net.pause(true)
+	ok(await s.until(func() -> bool: return still == [true]), "it stands still")
+	var at: int = h.m.tick
+	var news := ada.news
+	await s.frames(60)
+	eq([h.m.tick, ada.news], [at, news], "nothing happens, and nothing is told")
+	ada.net.pause(false)
+	ok(await s.until(func() -> bool: return h.m.tick > at + 30), "it goes on")
+	eq(still, [true, false], "and says so")
+	ada.net.pause(true)
+	await s.until(func() -> bool: return still.size() == 3)
+	# Somebody comes in: nobody can hold them up.
+	var ben := s.join("Ben")
+	ok(await s.until(func() -> bool: return ben.news > 30), "it goes on by itself")
+	eq(still, [true, false, true, false], "and says so again")
+	ben.net.pause(true)
+	at = h.m.tick
+	await s.frames(60)
+	ok(h.m.tick > at + 40, "also with both of them in the menu")
+	ben.net.leave()
+	ok(await s.until(func() -> bool: return still.size() == 5 and still[4]), "until the first one is alone again, and still there")
+	ada.net.stop()
+	ok(await s.until(func() -> bool: return ada.phase() == "lobby"), "it can be broken off as it stands")
+	await s.close()
+
+func test_nobody_stops_a_server_somewhere_else() -> void:
+	var s := NetStage.new()
+	var srv := NetServer.new()
+	srv.open_house = true
+	srv.starts = "one"
+	while srv._pipes.size() < 2:
+		srv.close()
+		s.port = NetStage.a_port()
+		srv.listen(s.port)
+	var step := func() -> void: srv.step()
+	NetStage.tree().physics_frame.connect(step)
+	var a := s.join("Ada")
+	await s.until(func() -> bool: return a.phase() == "lobby")
+	a.net.set_ready(true)
+	ok(await s.until(func() -> bool: return a.news > 10), "a match")
+	a.net.pause(true)
+	var news := a.news
+	ok(await s.until(func() -> bool: return a.news > news + 60), "goes on")
+	NetStage.tree().physics_frame.disconnect(step)
+	srv.close()
+	await s.close()
+
 func test_a_server_for_everybody() -> void:
 	# As `--server` runs it: nobody in it owns it.
 	var s := NetStage.new()
