@@ -56,7 +56,7 @@ func _count(dt: float) -> void:
 		return
 	var k := _count_age
 	var a := k / 0.16 if k < 0.16 else 1.0 - (k - 0.8) / 0.2 if k > 0.8 else 1.0
-	d.text(HudInk.HUGE, str(n), HudInk.W / 2.0, HudInk.H * 0.4, HudInk.HOT if n <= 3 else HudInk.INK, clampf(a, 0.0, 1.0), 0.5, 1.25 if n <= 3 else 0.88, 0.85, 1.5 - 0.5 * HudInk.ease_(k / 0.16))
+	d.text(HudInk.HUGE, str(n), HudInk.W / 2.0, HudInk.H * 0.365, HudInk.HOT if n <= 3 else HudInk.INK, clampf(a, 0.0, 1.0), 0.5, 1.25 if n <= 3 else 0.88, 0.85, 1.5 - 0.5 * HudInk.ease_(k / 0.16))
 
 ## Who it was, with what, from how far, and how it stands between the two of us.
 func _card(dt: float) -> void:

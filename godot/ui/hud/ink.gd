@@ -254,11 +254,12 @@ static func _file(name: String) -> Font:
 	return load(path) if ResourceLoader.exists(path) else null
 
 ## The letters of the game have no digits of their own: those come from a second file, and whatever is in neither from Godot's own font.
-static func font(weight: int, italic: bool) -> Font:
-	var key := weight * 2 + int(italic)
+## `room` is added to every space, in pixels: theirs are so narrow that two words read as one when they are small.
+static func font(weight: int, italic: bool, room: int = 0) -> Font:
+	var key := (weight * 2 + int(italic)) * 64 + room
 	if _fonts.has(key):
 		return _fonts[key]
-	var slant := Transform2D(Vector2(1.0, 0.0), Vector2(0.2, 1.0), Vector2.ZERO)
+	var slant := Transform2D(Vector2(1.0, 0.0), Vector2(0.25, 1.0), Vector2.ZERO)
 	var made: Array[Font] = []
 	for name: String in ["slam-%d" % weight, "digits-%d" % weight]:
 		var f := _file(name)
@@ -268,6 +269,7 @@ static func font(weight: int, italic: bool) -> Font:
 		v.base_font = f
 		if italic:
 			v.variation_transform = slant
+		v.spacing_space = room
 		made.append(v)
 	var last := FontVariation.new()
 	last.base_font = ThemeDB.fallback_font
@@ -301,7 +303,7 @@ static func _line(face: int, s: String, scale: float) -> TextLine:
 	if shelf.size() > 300:
 		shelf.clear()
 	var l := TextLine.new()
-	l.add_string(s, font(of[0], of[2]), size)
+	l.add_string(s, font(of[0], of[2], mini(63, roundi(size * 0.07))), size)
 	shelf[s] = l
 	return l
 

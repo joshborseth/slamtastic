@@ -3,8 +3,8 @@ extends CanvasLayer
 ## What lies over the picture during a match: client/hud.ts, and what client/match/calls.ts and medals.ts tell it. It reads the `MatchView` every frame and listens to what happens,
 ## and asks neither the network nor the rules. Quiet on purpose: it shows what decides the fight and nothing else, and nothing shakes.
 ##
-## Settings it knows (all may be missing): `hud_size` 0.8 to 1.3, `hud_edge` room around it as a part of the height, `hud_fade` 0.3 to 1, `map_turns`, `cross` (a code, see cross.gd),
-## `ours` and `theirs` (colours), `dim_flashes`, and `hud/stats`.
+## Settings it knows: `look/ours`, `look/theirs` and `hud/stats`, and, as long as no menu has them, what they are without one: `hud/size` 0.8 to 1.3, `hud/edge` room around it as a part
+## of the height, `hud/fade` 0.3 to 1, `hud/map_turns`, `hud/cross` (a code, see cross.gd) and `look/dim_flashes`.
 
 ## Why a round ended, by the numbers of the rules. shared/modes.ts.
 const ENDED: PackedStringArray = ["", "Team eliminated", "Bomb defused", "Bomb exploded", "Time ran out", "Both zones captured"]
@@ -64,7 +64,7 @@ func _init() -> void:
 	sights = HudSights.new(frame)
 	body = HudBody.new(frame, 1.0 / 60.0)
 	radar = HudRadar.new(frame, news)
-	top = HudTop.new(frame, 1.0 / 60.0)
+	top = HudTop.new(frame, 1.0 / 30.0)
 	ticker = HudTicker.new(frame, 1.0 / 60.0)
 	words = HudWords.new(frame, 1.0 / 60.0)
 	board = HudBoard.new(frame, HudRadar.new(frame, news))
@@ -99,15 +99,15 @@ static func setting(key: String, fallback: Variant) -> Variant:
 	return v if v != null else fallback
 
 func _settings() -> void:
-	_wish = clampf(float(setting("hud_size", 1.0)), 0.7, 1.4)
-	_edge = clampf(float(setting("hud_edge", 0.0)), 0.0, 0.15)
-	_fade = clampf(float(setting("hud_fade", 1.0)), 0.2, 1.0)
-	_dim = bool(setting("dim_flashes", false))
+	_wish = clampf(float(setting("hud/size", 1.0)), 0.7, 1.4)
+	_edge = clampf(float(setting("hud/edge", 0.0)), 0.0, 0.15)
+	_fade = clampf(float(setting("hud/fade", 1.0)), 0.2, 1.0)
+	_dim = bool(setting("look/dim_flashes", false))
 	_stats_on = bool(setting("hud/stats", false))
-	radar.turns = bool(setting("map_turns", true))
-	sights.cross = HudCross.of(str(setting("cross", "")))
-	HudInk.ours = _colour(setting("ours", UiKit.OURS), UiKit.OURS)
-	HudInk.theirs = _colour(setting("theirs", UiKit.THEIRS), UiKit.THEIRS)
+	radar.turns = bool(setting("hud/map_turns", true))
+	sights.cross = HudCross.of(str(setting("hud/cross", "")))
+	HudInk.ours = _colour(setting("look/ours", UiKit.OURS), UiKit.OURS)
+	HudInk.theirs = _colour(setting("look/theirs", UiKit.THEIRS), UiKit.THEIRS)
 	HudKeys.forget()
 	_size = Vector2.ZERO
 
@@ -172,6 +172,7 @@ func _process(dt: float) -> void:
 	frame.read(view, port.get_camera_3d() if port != null else null)
 	var f := frame
 	var p := f.p
+	sights.watch()
 	_follow()
 	news.pass_by(dt)
 	if hidden:
@@ -325,6 +326,7 @@ func _tone(good: bool) -> int:
 func _heard(e: SlamEvent) -> void:
 	frame.read(view, get_viewport().get_camera_3d() if is_inside_tree() else null)
 	var f := frame
+	sights.watch()
 	news.heard(e, f)
 	var me := view.me
 	match e.kind:

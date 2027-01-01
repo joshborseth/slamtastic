@@ -109,7 +109,8 @@ var _turn: float = 0.0
 var _m: float = 1.0
 
 func _init(frame: HudFrame, known: News) -> void:
-	super(frame)
+	# Smooth on any screen, and above that not worth the time.
+	super(frame, 1.0 / 120.0)
 	news = known
 	_inside = _Layer.new(frame, _things)
 	_inside.clip_contents = true
@@ -121,7 +122,7 @@ func _init(frame: HudFrame, known: News) -> void:
 class _Layer extends HudPart:
 	var how: Callable
 	func _init(frame: HudFrame, h: Callable) -> void:
-		super(frame)
+		super(frame, 1.0 / 120.0)
 		how = h
 	func paint(_dt: float) -> void:
 		how.call(d)
@@ -172,7 +173,14 @@ func paint(_dt: float) -> void:
 	d.shape(at, HudInk.NIGHT, 0.9 if whole else 0.74)
 	if news.plan == null or f.map == null:
 		return
+	# Only the map itself: whatever lies beyond its edge would be that edge, smeared.
 	var size_ := HudPlan.size_of(f.map)
+	var land := f.map.bounds.grow(-0.15)
+	var ground: PackedVector2Array = [_xy(land.position.x, land.position.y), _xy(land.end.x, land.position.y), _xy(land.end.x, land.end.y), _xy(land.position.x, land.end.y)]
+	var cuts := Geometry2D.intersect_polygons(at, ground)
+	if cuts.is_empty():
+		return
+	at = cuts[0]
 	var uv: PackedVector2Array = []
 	for q in at:
 		uv.append((((q - _mid) / _m).rotated(-_turn) + _at - f.map.bounds.position) * HudPlan.K / size_ + Vector2(HudPlan.RIM, HudPlan.RIM) / size_)
@@ -237,9 +245,6 @@ func _things(o: HudInk) -> void:
 		if me != null and absf(s.y - me.y) > 2.0:
 			var up := s.y > me.y
 			o.sign_("down", at.x, at.y + (-0.82 if up else 0.82) * E * k, 0.42 * E * k, HudInk.WHITE, a, 1.0, PI if up else 0.0)
-	if me != null:
-		var at := _xy(me.x, me.z)
-		o.sign_("dart", at.x, at.y, 1.05 * E * k, HudInk.WHITE, 1.0, 1.0, _turn - me.yaw)
 
 ## What places are called: below the sign that stands there, and below the name of a place under or over this one.
 func _names(o: HudInk) -> void:
@@ -270,14 +275,22 @@ func _near(x: float, z: float) -> Vector2:
 
 func _signs(o: HudInk) -> void:
 	var E := HudInk.E
-	# Places that count stay on the edge when they are farther away, by their number or letter.
+	var up := f.eyes >= 0 and f.p != null and f.p.alive == 1
+	var me := _xy(f.p.x, f.p.z) if up else Vector2.INF
+	# Places that count stay on the edge when they are farther away, by their number or letter. The one we stand on makes room for us.
 	for q in f.places:
 		if q.on > 0 or whole:
-			_badge(o, q, _xy(q.x, q.z) if whole else _near(q.x, q.z), 1.2 if whole else 1.0)
+			var at := _xy(q.x, q.z) if whole else _near(q.x, q.z)
+			if up and absf(at.x - me.x) < 1.2 * E and absf(at.y - me.y) < 1.3 * E:
+				at.y = me.y - 1.45 * E
+			_badge(o, q, at, 1.2 if whole else 1.0)
 	for q in f.marks:
 		if not q.area:
 			var at := _xy(q.at.x, q.at.z) if whole else _near(q.at.x, q.at.z)
 			o.sign_(q.icon, at.x, at.y, 1.5 * E, HudMarks.tone_color(q.tone), 1.0, 1.0)
+	# We ourselves stand over every sign, or we would lose ourselves on the hill.
+	if up:
+		o.sign_("dart", me.x, me.y, (1.3 if whole else 1.05) * E, HudInk.WHITE, 1.0, 1.0, _turn - f.p.yaw)
 	if whole:
 		return
 	if turns and f.p != null:

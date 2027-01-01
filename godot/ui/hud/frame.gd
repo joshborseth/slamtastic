@@ -114,9 +114,12 @@ var fov: float = 70.0
 var _places_of: SlamMapData
 var _places_mode: int = -1
 var _spots: Dictionary = {}
+var _asked: Vector3 = Vector3.INF
+var _crew: Array[Mate] = []
 
 ## Throws away what was built for the last map.
 func clear() -> void:
+	_asked = Vector3.INF
 	_places_of = null
 	_places_mode = -1
 
@@ -212,7 +215,13 @@ func read(v: MatchView, camera: Camera3D) -> void:
 	status_time = ""
 	status_part = 0.0
 	inside = false
-	place = map.call_at(p.x, p.y, p.z) if map != null and p != null and not map.calls.is_empty() else ""
+	# It takes a while to ask, and nobody is somewhere else after half a step.
+	if map == null or p == null:
+		place = ""
+		_asked = Vector3.INF
+	elif _asked.distance_squared_to(Vector3(p.x, p.y, p.z)) > 0.1:
+		_asked = Vector3(p.x, p.y, p.z)
+		place = map.call_at(p.x, p.y, p.z) if not map.calls.is_empty() else ""
 	match m.mode:
 		SlamK.M_ZONE: _hardpoint()
 		SlamK.M_FUSE: _bomb()
@@ -226,13 +235,15 @@ func _crews() -> void:
 	theirs.clear()
 	up_ours = 0
 	up_theirs = 0
+	while _crew.size() < SlamK.SEATS:
+		_crew.append(Mate.new())
 	for pass_ in 2:
 		for i in SlamK.SEATS:
 			var q := view.seats[i]
 			# Ourselves first, then by seat.
 			if q.active == 0 or (i == view.me) != (pass_ == 0):
 				continue
-			var x := Mate.new()
+			var x := _crew[i]
 			x.seat = i
 			x.up = q.alive == 1
 			x.hp = q.hp
@@ -412,4 +423,7 @@ func _prompt() -> void:
 				prompt = "Planting" if p.work > 0.0 else "Hold to plant"
 	elif m.thing == 3 and p.team != m.attack and Vector2(p.x - m.thing_x, p.z - m.thing_z).length() < 1.6 and absf(p.y - m.thing_y) < 1.2:
 		prompt = "Defusing" if p.work > 0.0 else "Hold to defuse"
+	# Of somebody else only what they do, not what they could.
+	if not mine and p.work <= 0.0:
+		prompt = ""
 	hold = p.work if prompt != "" else -1.0

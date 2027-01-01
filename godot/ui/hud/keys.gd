@@ -48,7 +48,7 @@ static func _find(action: String) -> String:
 			return MOUSE.get((e as InputEventMouseButton).button_index, "")
 		if not pad and e is InputEventKey:
 			var k := e as InputEventKey
-			var code := k.keycode if k.keycode != KEY_NONE else DisplayServer.keyboard_get_keycode_from_physical(k.physical_keycode)
+			var code := k.keycode if k.keycode != KEY_NONE or DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_keycode_from_physical(k.physical_keycode)
 			if code == KEY_NONE:
 				code = k.physical_keycode
 			return OS.get_keycode_string(code)

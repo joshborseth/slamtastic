@@ -27,6 +27,12 @@ var _shown: float = 0.0
 var _gap: float = 20.0
 var _for: int = -1
 
+## Somebody else's eyes have their own wounds. Before anything that happens is told, or the first shot would be lost.
+func watch() -> void:
+	if _for != f.eyes:
+		_for = f.eyes
+		clear()
+
 func clear() -> void:
 	hit_age = 9.0
 	hurts.clear()
@@ -76,10 +82,6 @@ func paint(dt: float) -> void:
 		hit_age = 9.0
 		hurts.clear()
 		return
-	# Somebody else's eyes have their own wounds.
-	if _for != f.eyes:
-		_for = f.eyes
-		clear()
 	if scope:
 		_lines()
 	_wounds()
