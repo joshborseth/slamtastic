@@ -89,18 +89,20 @@ func begin(what: Dictionary) -> void:
 		fx = made[1]
 		sound = made[2]
 		hud = made[3]
+		if turn != _turn:
+			return
 		# The camera that looks back at the fallen asks the soldiers where they lie.
-		if soldiers != null and soldiers.has_method("body_of") and "body_of" in eyes:
-			eyes.set("body_of", Callable(soldiers, "body_of"))
+		if soldiers != null and "body_of" in eyes:
+			eyes.set("body_of", _lies)
 		for part: Node in [eyes, hands, soldiers, fx, sound, hud]:
-			if part != null:
-				# Who wants to know where a muzzle is, or whose eyes these are, finds the others here.
-				if part.has_method("meet"):
-					part.call("meet", self)
-				if part.has_method("attach"):
-					part.call("attach", view)
+			if part != null and part.has_method("attach"):
+				part.call("attach", view)
 	# The HUD and the soldiers look for whoever holds the picture.
-	(eyes as Camera3D).make_current()
+	eyes.make_current()
+	# The voice of the match says who is ahead in the series.
+	var series: Dictionary = Net.lobby.get("series", {})
+	if sound != null and sound.has_method("series") and not series.is_empty():
+		sound.call("series", series.wins[0], series.wins[1], series.modes.size())
 	view.began.emit()
 	if turn != _turn or not is_inside_tree():
 		return
@@ -175,6 +177,13 @@ func _who() -> void:
 	for p: Dictionary in Net.lobby.get("people", []):
 		view.names[p.seat] = p.name
 		view.bots[p.seat] = 1 if p.bot else 0
+
+## Where the soldier of a seat is drawn, for the camera that looks back at the fallen. Null if nobody is drawn there.
+func _lies(seat: int) -> Variant:
+	var list: Array = soldiers.get("list")
+	if list == null or seat < 0 or seat >= list.size() or list[seat] == null or not list[seat].visible:
+		return null
+	return (list[seat] as Node3D).global_position
 
 ## Net writes them into the lobby every second, without a word about it.
 func _pings() -> void:
