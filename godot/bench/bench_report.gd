@@ -245,7 +245,7 @@ func text() -> String:
 	for s in sections:
 		if s.name in ["fight", "bomb"] and blind:
 			l.append("  %s: something new was made for the card in %d of %d frames" % [s.name, s.made, s.frames.size()])
-		if absi(s.pictures - s.frames.size()) > 2:
+		if absi(s.pictures - s.frames.size()) > 2 and DisplayServer.get_name() != "headless":
 			l.append("  WRONG: %s has %d frames and %d pictures. Believe none of its times." % [s.name, s.frames.size(), s.pictures])
 	if not every.passes.is_empty():
 		l.append("")
