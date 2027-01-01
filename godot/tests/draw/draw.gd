@@ -364,17 +364,20 @@ func _has_clock() -> bool:
 					all.append(n.get_surface_override_material(i))
 		for m: Material in all:
 			while m != null:
-				if m is ShaderMaterial and m.shader != null and _ticks(m.shader.code):
+				if m is ShaderMaterial and m.shader != null and _ticks(m.shader.code, m.shader.resource_path.get_base_dir()):
 					return true
 				m = m.next_pass
 	return false
 
-static func _ticks(code: String) -> bool:
+static func _ticks(code: String, folder: String) -> bool:
 	if code.contains("TIME"):
 		return true
 	for found in RegEx.create_from_string("#include \"([^\"]+)\"").search_all(code):
-		var part := load(found.get_string(1)) as ShaderInclude
-		if part != null and _ticks(part.code):
+		var path := found.get_string(1)
+		if not path.begins_with("res://"):
+			path = folder.path_join(path).simplify_path()
+		var part := load(path) as ShaderInclude
+		if part != null and _ticks(part.code, path.get_base_dir()):
 			return true
 	return false
 
