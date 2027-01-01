@@ -29,6 +29,7 @@ static func act(p: SlamPlayer, c: SlamCmd, w: SlamWorld, id: int, still: int, lo
 
 ## Sets up a match. The host has filled in `mode`, `limit`, `clock` and `seed`, and who sits where.
 static func start(m: SlamMatch, ps: Array[SlamPlayer], pr: Array[SlamProj], spots: Array[SlamSpot], w: SlamWorld, log: SlamLog) -> void:
+	SlamSight.prepare(w)
 	m.zone_t = HILL
 	m.zone_team = 3
 	m.thing_by = 99

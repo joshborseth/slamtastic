@@ -38,8 +38,9 @@ func _ready() -> void:
 	get_tree().quit(1 if bad > 0 or ran == 0 else 0)
 
 func _find(dir: String, out: Array[String]) -> void:
-	for d in DirAccess.get_directories_at(dir):
-		_find(dir.path_join(d), out)
-	for f in DirAccess.get_files_at(dir):
-		if f.begins_with("test_") and f.ends_with(".gd"):
+	# ResourceLoader and not DirAccess: in an exported game the files have other names.
+	for f in ResourceLoader.list_directory(dir):
+		if f.ends_with("/"):
+			_find(dir.path_join(f), out)
+		elif f.begins_with("test_") and f.ends_with(".gd"):
 			out.append(dir.path_join(f))

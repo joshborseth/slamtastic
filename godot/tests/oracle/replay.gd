@@ -16,7 +16,7 @@ var bad: int = 0
 var wrong: Dictionary = {}
 var spots: Array[SlamSpot] = []
 var mode: int = 0
-## Time in the rules, in microseconds, and how often: by kind of call.
+## Time in the rules, in microseconds, how often, and the longest: by kind of call. A tick in which somebody comes back has its own line.
 var spent: Dictionary = {}
 
 var _w: SlamWorld
@@ -219,9 +219,12 @@ func _one() -> void:
 		4:
 			began = Time.get_ticks_usec()
 			Slam.join(_m, _ps, spots, _w, who, log)
-	var took: Array = spent.get_or_add(call, [0, 0])
-	took[0] += Time.get_ticks_usec() - began
+	var lasted := Time.get_ticks_usec() - began
+	var back := kind == 2 and log.list.any(func(e: SlamEvent) -> bool: return e.kind == SlamK.E_SPAWN)
+	var took: Array = spent.get_or_add(call + " with a spawn" if back else call, [0, 0, 0])
+	took[0] += lasted
 	took[1] += 1
+	took[2] = maxi(took[2], lasted)
 	_changes(false)
 	_told(call, where, log.list.slice(told), _events())
 	_held(call, where + ": match", _m, "match", 0)
