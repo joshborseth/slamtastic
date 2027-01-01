@@ -1,6 +1,6 @@
 /** The live picture behind the menus: your soldier and your party in the gun room, or one gun on the bench, seen from a camera that glides from place to place. */
 import * as THREE from 'three'
-import { camoOf, type Look } from '../../shared/look.ts'
+import { camoOf, OPERATORS, type Look } from '../../shared/look.ts'
 import { withPart } from '../../shared/kits.ts'
 import { MAINS } from '../../shared/modes.ts'
 import type { LobbyState } from '../../shared/net.ts'
@@ -45,7 +45,7 @@ const SHOWS: (Mark | Seat)[] = ['rail', 'nose', 'under', 'well']
 const GREY = { gun: '#7b838b', gunCamo: 0 }, CUTS: [number, number, number][] = [[0.19, 0.012, 0], [0.19, -0.02, -0.045], [0.22, -0.045, 0], [0.32, -0.09, 0]]
 /** Where your soldier tries things on for the small pictures. For each thing: how high it is, from how far and how wide it is seen, and from which side. */
 const BOOTH = new THREE.Vector3(-0.9, 0, -0.4)
-const FIT = { face: [1.66, 1.1, 19, 0.35], head: [1.7, 1.2, 21, 0.45], mask: [1.66, 1.1, 19, 0.3], kit: [1.22, 1.9, 27, 0.35], pack: [1.3, 2, 24, Math.PI - 0.6], camo: [0.95, 1.7, 21, 0.5], win: [1.02, 3, 40, 0.3] } as const
+const FIT = { face: [1.66, 1.1, 19, 0.35], head: [1.7, 1.2, 21, 0.45], mask: [1.66, 1.1, 19, 0.3], kit: [1.22, 1.9, 27, 0.35], pack: [1.3, 2, 24, Math.PI - 0.6], camo: [0.95, 1.7, 21, 0.5], win: [1.02, 3, 40, 0.3], op: [1.38, 2.1, 30, 0.35] } as const
 export type Fit = keyof typeof FIT
 /** What moves on a gun when it is taken up, and how it sounds. */
 const RACK: Record<number, [PartName, string]> = { 0: ['handle', 'bolt'], 1: ['bolt', 'bolt'], 2: ['bolt', 'bolt'], 3: ['bolt', 'bolt'], 4: ['slide', 'bolt'], 5: ['pump', 'pump'], 6: ['cover', 'cover'], 7: ['handle', 'bolt'], 8: ['bolt', 'bolt'] }
@@ -178,7 +178,7 @@ export class Stage {
     const worn = JSON.stringify({ ...settings.look, [key]: 0 }), kept = (i: number) => `${key}:${i}:${worn}`, due = list.flatMap((canvas, i) => { const had = this.shots.get(kept(i)); if (had) paste(had, canvas); return had ? [] : [{ canvas, i }] })
     const man = this.dummy, [high, far, fov, side] = FIT[key], at = new THREE.Vector3(0, high, 0).add(BOOTH), eye = new THREE.Vector3(Math.sin(side) * far, 0.05, -Math.cos(side) * far).add(at), bare = key === 'face' || key === 'mask' ? { head: 0 } : {}
     void this.studio.open(due.map(({ canvas, i }) => ({ canvas, make: async () => {
-      await man.wear({ ...settings.look, ...bare, ...(key === 'face' || key === 'head' ? { mask: 0 } : {}), [key]: i })
+      await man.wear({ ...settings.look, ...bare, ...(key === 'face' || key === 'head' ? { mask: 0 } : {}), ...(key === 'op' ? OPERATORS[i].wear : { [key]: i }) })
       // A move is shown a good second in, when it says what it is.
       if (key === 'win') { man.doing.win = -1; man.update(0.1, eye); man.doing.win = i }
       for (let k = 0; k < 12; k++) man.update(0.1, eye)
