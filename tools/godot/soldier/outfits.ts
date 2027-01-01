@@ -8,7 +8,7 @@ const { outfit, sewn } = await at('client/gfx/soldier/wardrobe.ts'), { parts } =
 
 /** Who there is, by their names in `OPERATORS` of shared/look.ts, and the face behind it all. */
 export const MEN: [string, number][] = [['Nightjar', 5], ['Grim', 1], ['Vapor', 7], ['Ronin', 4]]
-const SIZE = 2048, SKIN = 1, METAL = 2, LAMP = 8, EYE = 16, KNIT = 32, HAIR = 64, POUCH = 1, SHOULDER = 2, BACK = 3, SHELL = 4, PACK = 5, TILE = 1024, BADGE = 15
+const SIZE = 2048, SKIN = 1, METAL = 2, LAMP = 8, EYE = 16, POUCH = 1, SHOULDER = 2, BACK = 3, SHELL = 4, PACK = 5, TILE = 1024, BADGE = 15
 /** How bright what is dyed in the side's colour is before the picture shades it. */
 const SIDE = 0.05
 type V3 = [number, number, number]

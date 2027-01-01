@@ -6,7 +6,7 @@
 #   check.ps1 start <folder> <pictures>                   starts the game the way a player does, waits, and takes a picture of the whole screen
 #   check.ps1 match <folder>                              a server and two players, each a game of its own, play one match over the network
 #   check.ps1 play  <folder> <pictures>                   one match against bots, drawn, with pictures of it
-#   check.ps1 bench <folder> <pictures>                   the game's own benchmark (godot/bench), a few seconds of it, small. Its report lands in <pictures>
+#   check.ps1 bench <folder> <pictures>                   the game's own benchmark (godot/bench), a few seconds of it, small, twice. Its reports land in <pictures>
 #         -Share 2/4 draws every fourth thing only, from the second on, for several machines that share the work.
 param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start', 'match', 'play', 'bench')][string]$What, [Parameter(Mandatory)][string]$Folder,
   [string]$Pictures = '', [string]$Driver = 'default', [string]$Want = '', [int]$Minutes = 20,
@@ -83,22 +83,39 @@ try {
       if ($shots.Count -lt 3) { throw 'there are not three pictures' }
     }
     'bench' {
-      # As a person would measure: the game as it is, with words behind it.
+      # As a person would measure: the game as it is, with words behind it. Small, because a processor draws here. Nobody has started this copy
+      # before, so the first time shows how long the first start takes, and the second what is saved once Windows and Godot have their caches.
       Remove-Item $other -ErrorAction SilentlyContinue
-      $code = Invoke-Game @('--audio-driver', 'Dummy', '--', '--bench', '--bench-quality', '1', '--bench-size', '640x360', '--bench-seconds', '4', '--bench-into', "`"$Pictures`"")
-      if ($code -ne 0) { throw "the game left with $code" }
-      if ((Get-Content $log -Raw -Encoding utf8) -match 'SHADER ERROR|SCRIPT ERROR') { throw 'errors in the benchmark' }
-      foreach ($f in 'bench.txt', 'bench.json') { if (-not (Test-Path (Join-Path $Pictures $f))) { throw "there is no $f" } }
-      $parts = @((Get-Content (Join-Path $Pictures 'bench.json') -Raw -Encoding utf8 | ConvertFrom-Json).sections)
-      Write-Host "parts measured: $($parts.Count)"
-      if ($parts.Count -lt 9) { throw 'not every part was measured' }
+      foreach ($time in 'first', 'second') {
+        $to = Join-Path $Pictures $time
+        $long = if ($time -eq 'first') { @('--bench-seconds', '10') } else { @('--bench-seconds', '1', '--bench-only', 'views') }
+        $code = Invoke-Game (@('--audio-driver', 'Dummy', '--', '--bench', '--bench-quality', '1', '--bench-size', '640x360', '--bench-into', "`"$to`"") + $long)
+        if ($code -ne 0) { throw "the game left with $code" }
+        if ((Get-Content $log -Raw -Encoding utf8) -match 'SHADER ERROR|SCRIPT ERROR') { throw 'errors in the benchmark' }
+        foreach ($f in 'bench.txt', 'bench.json') { if (-not (Test-Path (Join-Path $to $f))) { throw "there is no $f" } }
+        $said = Get-Content (Join-Path $to 'bench.json') -Raw -Encoding utf8 | ConvertFrom-Json
+        Write-Host "$time start: $($said.load_s) s to load the match, $($said.pipelines_at_load) pipelines made for it, $($said.all.late_pipelines) late ones while playing"
+        if (Select-String -Quiet -CaseSensitive 'WRONG' (Join-Path $to 'bench.txt')) { throw 'the benchmark says that something is wrong, see bench.txt' }
+        if ($time -eq 'first' -and @($said.sections).Count -lt 9) { throw 'not every part was measured' }
+      }
     }
     'start' {
       Remove-Item $other -ErrorAction SilentlyContinue
       $p = Start-Process (Join-Path $Folder 'Slamtastic.exe') -ArgumentList @('--log-file', "`"$log`"") -PassThru
       $null = $p.Handle
-      Start-Sleep -Seconds 45
       Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+      # How much there is to see, second by second: when it jumps, the menu is there.
+      $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      $small = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+      $since = [Diagnostics.Stopwatch]::StartNew()
+      $seen = while ($since.Elapsed.TotalSeconds -lt 45) {
+        Start-Sleep -Milliseconds 500
+        $pen = [System.Drawing.Graphics]::FromImage($small); $pen.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $pen.Dispose()
+        $set = @{}
+        for ($y = 20; $y -lt $b.Height; $y += 40) { for ($x = 20; $x -lt $b.Width; $x += 40) { $set[$small.GetPixel($x, $y).ToArgb()] = 1 } }
+        "$([math]::Round($since.Elapsed.TotalSeconds, 1)):$($set.Count)"
+      }
+      Write-Host "seconds since the start, and how many colours are on the screen: $($seen -join '  ')"
       $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
       $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
       $g = [System.Drawing.Graphics]::FromImage($shot)

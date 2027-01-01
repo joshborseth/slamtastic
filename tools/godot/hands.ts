@@ -9,7 +9,7 @@ import { mkdirSync, copyFileSync, writeFileSync, readFileSync, readdirSync, exis
 import { $ } from 'bun'
 
 const { plain } = await import('../../shared/look.ts'), { Hands, LENS } = await import('../../client/gfx/hands.ts'), { moveSets, AT } = await import('../../client/gfx/hands/moves.ts')
-const { PATHS, TURN } = await import('../../client/gfx/hands/holds.ts'), { ITEMS, LEAVES } = await import('../../client/gfx/hands/items.ts'), { waysOf } = await import('../../client/gfx/hands/gait.ts')
+const { TURN } = await import('../../client/gfx/hands/holds.ts'), { ITEMS, LEAVES } = await import('../../client/gfx/hands/items.ts'), { waysOf } = await import('../../client/gfx/hands/gait.ts')
 const { GUN_FILES, bring } = await import('../../client/gfx/guns.ts'), { equipment } = await import('../../client/gfx/things/equipment.ts'), { device } = await import('../../client/gfx/hands/kit.ts'), { pulled, swapped } = await import('../../client/sound/hands.ts')
 const { slopes } = await import('../../shared/mesh.ts')
 

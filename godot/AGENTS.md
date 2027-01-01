@@ -110,6 +110,7 @@ Autoloads are named in `project.godot`: `Settings` (`app/settings.gd`), `App` (`
 - Commit `*.import` and `*.uid` files next to what they belong to. Never commit `.godot/`.
 - Big source files that Godot only needs in converted form are not copied in: convert them into `godot/`, and keep the script that did it in `tools/godot/`.
 - **Sounds**: the licence of most sound effects forbids passing them on as loose files, so unpacked `.wav` and `.ogg` files are never committed. They are git-ignored and made from `public/sound/*.pack` by a script (owner: sound).
+- The browser game's CI type-checks everything under `tools/`, so after changing a `.ts` file in `tools/godot/` run `bun run check` from the repository root: unused names and imports are errors there.
 - Anything CC BY must keep its credit: if you bring in a file, check `CREDITS.md` says where it is from.
 - Never write the name of the machine you run on in anything that is committed.
 

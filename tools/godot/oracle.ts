@@ -68,7 +68,7 @@ const BIG = `${homedir()}/.cache/slamtastic-godot/oracle`
 /** The whole state as one row of words: the match, the players, what flies, and where everybody was in the last steps. */
 const SIZES = { match: L.MatchWords, player: L.PlayerWords * 8, proj: L.ProjWords * NADES, pose: L.PoseWords * 8 * L.PAST }, STATE = SIZES.match + SIZES.player + SIZES.proj + SIZES.pose
 /** What is written down: a new beginning with nothing known, and the calls of the rules. `PREDICT` is asked now and then on a copy of somebody, as their own page would. */
-const NEW = 0, DRIVE = 1, TICK = 2, START = 3, JOIN = 4, PREDICT = 5
+const NEW = 0, DRIVE = 1, TICK = 2, START = 3, JOIN = 4
 /** So many steps go into one piece, which can be read without those before it. */
 const PIECE = 90
 class Writer {

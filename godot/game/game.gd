@@ -11,8 +11,15 @@ const HANDS := "res://actors/hands/hands.tscn"
 ## The rest, in the order in which they see a frame. Each has `attach(view)`.
 const PARTS: PackedStringArray = ["res://actors/soldiers.tscn", "res://fx/fx.tscn", "res://audio/match_sound.tscn", "res://ui/hud/hud.tscn"]
 
+## What of a map has an `Image` inside it, which Godot 4.7.2 must not load on another thread. There the image goes to the renderer by a queue, which lets go of it while it keeps itself locked,
+## and letting go of something with a path asks for the lock of the cache. Whoever loads a texture at that moment has that one and wants the queue: then both wait for ever, and the
+## loading screen stands still. Seen once in about 250 matches. Here it is loaded at once, without the queue, in forty milliseconds, and the other thread finds it.
+## tests/game/test_loading.gd says when there is another one.
+const AT_ONCE: PackedStringArray = ["res://maps/%s/light.res", "res://maps/%s/lean.res"]
+
 ## Everything loaded so far, by its path.
 static var _loaded: Dictionary[String, PackedScene] = {}
+static var _at_once: Dictionary[String, Resource] = {}
 
 var view := MatchView.new()
 var client: ClientMatch
@@ -81,6 +88,7 @@ func begin(what: Dictionary) -> void:
 	if _map_id != info.map:
 		if map_scene != null:
 			map_scene.free()
+		at_once(info.map)
 		map_scene = await _make("res://maps/%s/%s.tscn" % [info.map, info.map], self)
 		_map_id = info.map
 		# One floor under everything: whoever needs the map's own light finds it there first.
@@ -127,6 +135,13 @@ func begin(what: Dictionary) -> void:
 		pilot = Pilot.new()
 		add_child(pilot)
 	client = ClientMatch.new(view, map, view.me, robot if robot != null else pilot, Net.send_commands)
+
+## Loads what of a map has to be loaded by this thread, and keeps it.
+static func at_once(id: String) -> void:
+	for each in AT_ONCE:
+		var path := each % id
+		if not _at_once.has(path) and ResourceLoader.exists(path):
+			_at_once[path] = load(path)
 
 ## A scene out of its file, under `parent`, or null if there is none yet. Loads on another thread, so the loading screen goes on.
 func _make(path: String, parent: Node) -> Node:

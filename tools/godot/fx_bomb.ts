@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 // The recipe is tied to the page it is drawn on, of which there is none here: anything asked of it answers with itself.
-const any = (): any => new Proxy(function () {} as any, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : any()), set: () => true, apply: () => any(), construct: () => any() })
+const any = (): any => new Proxy(function () {} as any, { get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : any()), set: () => true, apply: () => any(), construct: () => any() })
 const G = globalThis as any
 G.document = any(); G.window ??= G; G.Worker = class { postMessage() {} addEventListener() {} }; G.Path2D = class {}
 const { Bomb } = await import('../../client/gfx/things/bomb.ts')

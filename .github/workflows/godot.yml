@@ -49,16 +49,53 @@ jobs:
       - run: tools/godot/build.sh
         env:
           SKIP_TESTS: "1"
+          PROJECT: ${{ github.workspace }}/project.tgz
+      # Whole, but without compiled shaders. The one for players is made from it on Windows, in the next job.
+      - run: mv godot/build/windows/Slamtastic.zip Slamtastic-made-on-Linux.zip
       - uses: actions/upload-artifact@v7
         with:
-          path: godot/build/windows/Slamtastic.zip
+          path: Slamtastic-made-on-Linux.zip
           archive: false # the zip itself, not another one around it; its name is the artifact's
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          path: project.tgz
+          archive: false
+          retention-days: 1
       - run: tar -C godot/build/server -cf slamtastic-server.tar .
       - uses: actions/upload-artifact@v7
         with:
           name: Slamtastic-Server-Linux
           path: slamtastic-server.tar
+          retention-days: 14
+
+  # Slamtastic.zip, the one to give to people: the same once more with Direct3D 12's shaders compiled, so that the first start need not do it.
+  # Godot can only do that on Windows and with a window, see tools/godot/export.ps1.
+  release:
+    name: Build on Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Slamtastic-made-on-Linux.zip
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: project.tgz
+          skip-decompress: true
+      - run: Expand-Archive Slamtastic-made-on-Linux.zip -DestinationPath .
+      - run: tools/godot/export.ps1 project.tgz Slamtastic
+      - run: 7z a -tzip -mx=5 Slamtastic.zip Slamtastic
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Slamtastic.zip
+          archive: false
           retention-days: 14
 
   # Proves that the tests pass from source, as an engineer runs them.
@@ -108,11 +145,11 @@ jobs:
       - if: matrix.part == 'drawing'
         uses: actions/download-artifact@v8
         with:
-          name: Slamtastic.zip
+          name: Slamtastic-made-on-Linux.zip
           skip-decompress: true
       - if: matrix.part == 'drawing'
         run: |
-          unzip -q Slamtastic.zip
+          unzip -q Slamtastic-made-on-Linux.zip
           DRAW_TIMEOUT=2100 tools/godot/check.sh draw pictures Slamtastic/Slamtastic.exe --share=${{ matrix.share }}
       - if: always() && matrix.part == 'drawing'
         uses: actions/upload-artifact@v7
@@ -122,28 +159,32 @@ jobs:
           retention-days: 14
 
   windows:
-    name: Windows, ${{ matrix.part }} ${{ matrix.share }}
-    needs: build
+    name: Windows, ${{ matrix.part }} ${{ matrix.share }}${{ matrix.from }}
+    needs: release
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # Foundry alone takes 12 minutes with Vulkan here
     strategy:
       fail-fast: false
       matrix:
         include:
           - { part: tests }
           - { part: start }
+          - { part: start, from: -made-on-Linux } # these two to see what the compiled shaders save a player
           - { part: match }
           - { part: play }
           - { part: bench }
+          - { part: bench, from: -made-on-Linux }
           - { part: direct3d12, share: 1/5 }
           - { part: direct3d12, share: 2/5 }
           - { part: direct3d12, share: 3/5 }
           - { part: direct3d12, share: 4/5 }
           - { part: direct3d12, share: 5/5 }
-          - { part: vulkan, share: 1/4 }
-          - { part: vulkan, share: 2/4 }
-          - { part: vulkan, share: 3/4 }
-          - { part: vulkan, share: 4/4 }
+          - { part: vulkan, share: 1/6 }
+          - { part: vulkan, share: 2/6 }
+          - { part: vulkan, share: 3/6 }
+          - { part: vulkan, share: 4/6 }
+          - { part: vulkan, share: 5/6 }
+          - { part: vulkan, share: 6/6 }
           - { part: opengl, share: 1/1 }
           - { part: nothing, share: 1/1 }
     defaults:
@@ -155,9 +196,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: Slamtastic.zip
+          name: Slamtastic${{ matrix.from }}.zip
           skip-decompress: true
-      - run: Expand-Archive Slamtastic.zip -DestinationPath . ; Get-ChildItem Slamtastic
+      - run: Expand-Archive Slamtastic${{ matrix.from }}.zip -DestinationPath . ; Get-ChildItem Slamtastic
       - name: What this machine can draw with
         run: |
           Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version
@@ -216,7 +257,7 @@ jobs:
           $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
           New-Item $key -Force | Out-Null
           New-ItemProperty $key -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
-          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 25 -Share ${{ matrix.share }}
+          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 40 -Share ${{ matrix.share }}
 
       # Proves: the file "If it does not start - OpenGL.bat" leads to a picture even where Windows has no OpenGL worth the name, by way of
       # ANGLE and Direct3D 11, and that the plainer renderer takes all our shaders.
