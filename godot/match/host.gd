@@ -201,6 +201,9 @@ func sit(seat: int, team: int, load: MatchLoad, late: bool) -> void:
 	p.copy_from(SlamPlayer.new())
 	p.team = team
 	_equip(p, load)
+	if late and _has_it(seat, load):
+		_equip(p, MatchLoad.of(SlamK.RIPSAW))
+		_later[seat] = load.clone()
 	p.active = 1
 	if not late:
 		return
@@ -249,11 +252,23 @@ func arm(seat: int, load: MatchLoad) -> void:
 	_later[seat] = load.clone()
 	_rearm()
 
-## Hands out what was asked for to everybody who may have theirs now.
+## Whether another one of their side carries the Verdict that `load` has. There is one for each side, and whoever lays it down for another gun has it until they fall:
+## who gets it next waits for that. (Ours: the original has no such rule.)
+func _has_it(seat: int, load: MatchLoad) -> bool:
+	if load.gun != SlamK.VERDICT:
+		return false
+	for i in SlamK.SEATS:
+		if i != seat and seats[i] and ps[i].team == ps[seat].team and ps[i].main == SlamK.VERDICT:
+			return true
+	return false
+
+## Hands out what was asked for to everybody who may have theirs now. First to those who take no Verdict: one of them may lay it down.
 func _rearm() -> void:
-	for seat: int in _later.keys():
+	var asked: Array[int] = _later.keys()
+	asked.sort_custom(func(a: int, b: int) -> bool: return _later[a].gun != SlamK.VERDICT and _later[b].gun == SlamK.VERDICT)
+	for seat in asked:
 		var p := ps[seat]
-		if p.alive and m.phase != _BEFORE:
+		if p.alive and m.phase != _BEFORE or _has_it(seat, _later[seat]):
 			continue
 		var was := p.clone()
 		_equip(p, _later[seat])
