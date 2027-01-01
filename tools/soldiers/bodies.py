@@ -736,7 +736,7 @@ def rags_sheet():
         thread = np.sin((X[None] * (7 + i % 3) + sway * .10) * 2 * np.pi)
         weft = np.sin(np.arange(512)[:, None] / (5.2 + i % 2) * 2 * np.pi + sway * .8)
         fray = np.clip((np.abs(X - .5) * 2 - .55) / .4, 0, 1)[None] + np.linspace(0, .7, 512)[:, None] ** 3
-        h = thread * .5 + weft * .32 * np.clip(1 - fray * 1.2, 0, 1)
+        h = thread * .28 + weft * .26 * np.clip(1 - fray * 1.2, 0, 1) + noise((26, 1.1), (512, w)) * .30 + noise((9, 7), (512, w)) * .22
         gap = np.clip((noise((18, 2.2), (512, w)) * .5 + fray * .9 - .95) * 2.2, 0, 1)
         tone = [1.0, .74, 1.24, .88, 1.1, .66, .95, 1.35][i]
         high[:512, x0:x0 + w], dark[:512, x0:x0 + w] = h * .0007 - gap * .0012, tone * (1 + .18 * h) * (1 - .6 * gap) * (1 + .10 * noise((60, 20), (512, w)))
@@ -765,7 +765,7 @@ def rags_sheet():
     roll = np.clip(1 - np.abs(V - hem + .024) / .024, 0, 1) ** .5
     high[:, 512:] = f * .0032 + roll * .0022 - seam * .0022 - edge * .002
     dark[:, 512:] = (1 + .16 * f) * (1 - .55 * seam) * (1 - .5 * edge) * (1 + .25 * stitch) * (1 + .05 * np.sin((U * n + V * 512) / 3.1 * 2 * np.pi))
-    M[:, 512:, 0] = 1
+    M[:, 512:, 2] = 1
     gy, gx = np.gradient(G(high, .8))
     sl = np.stack([-gx, gy], -1) * n / .42
     nn = np.concatenate([sl, np.ones((n, n, 1))], -1)
@@ -774,7 +774,7 @@ def rags_sheet():
     write('b2', srgb(np.clip(np.repeat(shade[..., None], 3, -1) * .5, 0, 1)), nn * .5 + .5, rough, M)
 
 
-def draped(body, gear, far, up=.011, most=.06):
+def draped(body, gear, far, up=.007, most=.05):
     """A cloth laid over the clothes and what is worn on them, where `far` is below nothing."""
     p = sliced({k: v for k, v in body.items() if k != 'band'}, far, 0.)
     p = finer(p, np.full(len(p['co']), .03))
@@ -807,7 +807,7 @@ def draped(body, gear, far, up=.011, most=.06):
         m = many if v.ndim == 1 else many[:, None]
         return np.where(m > 0, v * (1 - k) + k * s_ / np.maximum(m, 1), v)
     z = lift.copy()
-    for _ in range(14):
+    for _ in range(9):
         z = np.maximum(round_(z, .8), lift)
     for _ in range(5):
         z = round_(z, .6)
@@ -831,8 +831,8 @@ def netted(p, sort):
     return p | dict(uv=net_at(u, v), cuv=np.stack([u, v], -1), layer=np.full(n, LAYER | sort << 4), kind=np.zeros(n, int), isle=np.full(n, 840))
 
 
-def strips(on, many, sort, seed=5, long=(.05, .105), edge=None):
-    """Strips tied into the net: they hang down, lie on each other and thin out to a point."""
+def strips(on, many, sort, seed=5, long=(.07, .15), edge=None):
+    """Strips tied into the net: they hang down and lie on each other."""
     r_ = np.random.default_rng(seed)
     T = on['co'][on['tri']]
     size = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
@@ -855,12 +855,12 @@ def strips(on, many, sort, seed=5, long=(.05, .105), edge=None):
     for q, t, b in zip(got, ids, bar):
         c = on['tri'][t]
         nn, w = unit(b @ on['nor'][c]), b @ on['W'][c]
-        L, wide, sheet_, lean = r_.uniform(*long), r_.uniform(.0085, .0145), r_.integers(STRIPS), r_.normal(0, .28)
+        L, wide, sheet_, lean = r_.uniform(*long), r_.uniform(.0055, .0105), r_.integers(STRIPS), r_.normal(0, .22)
         down = np.array([0, -1., 0])
-        at, steps = q + nn * .004, 3
-        path, outs = [at - down * .0], [nn]
+        at, steps = q + nn * .003, 4
+        path, outs = [at], [nn]
         for s_ in range(steps):
-            d = down - (down @ nn) * nn * .9 + np.cross(nn, down) * lean
+            d = down - (down @ nn) * nn * .9 + np.cross(nn, down) * (lean + r_.normal(0, .22))
             # Lying flat on top of a shoulder they fall outwards.
             d = unit(d + np.array([np.sign(at[0]) * .35, 0, np.sign(at[2]) * .2]) * max(nn[1], 0))
             at = at + d * L / steps
@@ -868,27 +868,29 @@ def strips(on, many, sort, seed=5, long=(.05, .105), edge=None):
             _, i = tree.query(at)
             if gap < .035:
                 nn = unit(allN[i] + nn * .4)
-                at = skin_[j] + nn * (.006 + .004 * (s_ + 1) * r_.uniform(.5, 1.4))
+                at = skin_[j] + nn * (.005 + .002 * (s_ + 1) * r_.uniform(.4, 1.6))
             path.append(at), outs.append(nn)
         path, outs = np.array(path), np.array(outs)
         go = np.gradient(path, axis=0)
         side = np.cross(go, outs)
         side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-9
-        ws = wide * np.array([.8, 1, .8]) * r_.uniform(.85, 1.15, 3)
-        run = np.linspace(0, 1, steps + 1) * L + r_.uniform(0, STRIP_LONG - long[1])
-        for j in range(3):
+        # Torn off crooked, and hardly narrower there.
+        ws = wide * np.array([.7, 1, 1, .95, .75]) * r_.uniform(.8, 1.2, 5)
+        run = np.linspace(0, 1, steps + 1) * min(L, STRIP_LONG)
+        skew = r_.normal(0, .010)
+        for j in range(steps + 1):
             for x in (-.5, .5):
-                co.append(path[j] + side[j] * x * ws[j] * 2)
+                co.append(path[j] + side[j] * x * ws[j] * 2 + (go[j] / (np.linalg.norm(go[j]) + 1e-9) * skew * x * 2 if j == steps else 0))
                 nor.append(unit(outs[j] + side[j] * x * .9))
                 uv.append(strip_at(sheet_, x + .5, run[j])), cuv.append([x * wide * 2, run[j]])
-        co.append(path[3]), nor.append(outs[3]), uv.append(strip_at(sheet_, .5, run[3])), cuv.append([0, run[3]])
-        f = np.array([[0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4], [4, 5, 6]])
-        P = np.array(co[k:k + 7])
+        m = 2 * steps + 2
+        f = np.array([t_ for j in range(steps) for t_ in ((2 * j, 2 * j + 1, 2 * j + 2), (2 * j + 1, 2 * j + 3, 2 * j + 2))])
+        P = np.array(co[k:k + m])
         if np.cross(P[1] - P[0], P[2] - P[0]) @ outs[0] < 0:
             f = f[:, ::-1]
         tri.append(f + k)
-        W += [w] * 7
-        k += 7
+        W += [w] * m
+        k += m
     return dict(co=np.array(co), nor=np.array(nor), uv=np.array(uv), cuv=np.array(cuv), W=np.array(W, np.float32), tri=np.concatenate(tri), layer=np.full(k, LAYER | sort << 4), kind=np.zeros(k, int), isle=np.full(k, 841))
 
 
@@ -923,7 +925,7 @@ def shrouded():
     a = np.arctan2(x, -z)
     torn = .012 * np.sin(a * 9 + 1) + .010 * np.sin(a * 17 + 2) + .008 * np.sin(a * 31)
     behind = soft(-.01, .07, z)
-    hem = (1.375 - .02 * np.cos(a * 2)) * (1 - behind) + 1.10 * behind + torn * (1 + behind)
+    hem = (1.375 - .02 * np.cos(a * 2)) * (1 - behind) + 1.075 * behind + torn * (1 + 1.6 * behind)
     far = hem - y
     for s, k in (('R', 1), ('L', -1)):
         t, turn, _, _ = limb(body['co'], s)
@@ -934,12 +936,12 @@ def shrouded():
     far = np.where((body['isle'] // 20 == names.index(SHIRT[0])) & (np.hypot(x, z) > .05), far, .2)
     top = netted(draped(body, np.concatenate([dense(p, 40000) for p in gear]), far), CARRIER)
     top['layer'][:] = LAYER
-    loose_ = strips(top, 250, 0, 5, edge=lambda c: np.clip(1 - np.abs(c[:, 1] - 1.15) / .06, 0, 1) * (c[:, 2] > 0))
+    loose_ = strips(top, 330, 0, 5, edge=lambda c: np.clip(1 - np.abs(c[:, 1] - 1.13) / .06, 0, 1) * (c[:, 2] > 0))
     neck = cowl()
-    more = strips(neck, 34, 0, 8, (.04, .08))
+    more = strips(neck, 48, 0, 8, (.05, .10))
     wrap = join(top, neck, loose_, more)
     back = stands(join(gear[0], top))
-    gear += [hung(*p, under) for p in [('mag', -.098, 1.165, 0, .95), ('mag', 0, 1.165, 0, .95), ('mag', .098, 1.165, 0, .95), ('util', -.19, .965, -78, .8), ('dump', .2, .93, 100, .75), ('med', .1, .965, 155, .8)]]
+    gear += [hung(*p, under) for p in [('mag', -.098, 1.165, 0, .95), ('mag', 0, 1.165, 0, .95), ('mag', .098, 1.165, 0, .95), ('util', -.19, .965, -78, .75), ('med', .1, .965, 155, .7)]]
     body = cuffed(body)
     return [join(body, collar(body)), wrap, boots, gloves], join(*gear), back
 
@@ -950,9 +952,9 @@ def hood_down(body):
     u = np.linspace(0, 1, n + 1)
     a = (u - .5) * 2 * 2.72
     S = (np.cos(a) + 1) / 2
-    tip, sway = S ** 2.2, lambda i: .005 * np.sin(a * 3 + i * .8) + .004 * np.sin(a * 5 - i * 1.1)
-    rows = [(.080 + 0 * a, 1.490 + 0 * a), (.088 + .004 * S, 1.535 + .018 * S), (.101 + .010 * S, 1.552 + .026 * S), (.120 + .018 * S, 1.552 + .024 * S), (.138 + .030 * S, 1.532 + .012 * S),
-            (.150 + .042 * S, 1.505 - .016 * S), (.153 + .046 * S, 1.478 - .050 * tip), (.148 + .040 * S, 1.460 - .095 * tip), (.135 + .024 * S, 1.450 - .125 * tip), (.110 + .010 * S, 1.450 - .105 * tip)]
+    tip, sway = S ** 2.2, lambda i: .006 * np.sin(a * 3 + i * .8) + .006 * np.sin(a * 5 - i * 1.3)
+    rows = [(.080 + 0 * a, 1.490 + 0 * a), (.089 + .006 * S, 1.538 + .020 * S), (.104 + .018 * S, 1.556 + .034 * S), (.126 + .030 * S, 1.554 + .036 * S), (.144 + .046 * S, 1.534 + .026 * S),
+            (.152 + .068 * S, 1.506 - .002 * S), (.154 + .076 * S, 1.478 - .055 * tip), (.149 + .072 * S, 1.460 - .110 * tip), (.136 + .060 * S, 1.450 - .150 * tip), (.110 + .030 * S, 1.450 - .130 * tip)]
     co, uv, cuv = [], [], []
     for i, (R, y) in enumerate(rows):
         v = i / (len(rows) - 1)
@@ -984,6 +986,12 @@ def jacket():
     gear += [hung(*p, under) for p in [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1), ('radio', .19, 1.2, 62, .85)]]
     pressed(body, True)
     body = cuffed(body)
+    # The hood's strings, one longer than the other.
+    for x, low in ((-.034, 1.335), (.038, 1.36)):
+        y = np.linspace(1.455, low, 7)
+        z = np.array([np.quantile(skin_[(np.abs(skin_[:, 0] - x) < .02) & (np.abs(skin_[:, 1] - h) < .012) & (skin_[:, 2] < 0), 2], .05) for h in y])
+        q = ribbon(np.c_[x + .004 * np.sin(y * 60), y, G1(z, 1, mode='nearest') - .003], np.tile([0, .2, -1.], (7, 1)), .0075, .005, laid(WEB), 2)
+        gear.append(q | dict(W=torso(q['co'])))
     return [join(body, collar(body, -.004)), hood_down(body), boots, gloves], join(*gear), back
 
 
