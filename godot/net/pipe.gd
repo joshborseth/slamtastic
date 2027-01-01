@@ -185,6 +185,9 @@ func flush() -> void:
 ## Cuts somebody off. Nothing more is heard of them, and what was sent last may not arrive.
 func drop(id: int) -> void:
 	if ids.erase(id) and peer != null:
+		if not web:
+			# The engine waits for them to agree, for as long as it waits for anything of theirs. Somebody who has vanished never does, and until then they have one of our few places.
+			(peer as ENetMultiplayerPeer).get_peer(id).set_timeout(8, 500, 1500)
 		peer.disconnect_peer(id, true)
 
 func close() -> void:

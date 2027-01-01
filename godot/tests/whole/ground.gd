@@ -34,6 +34,12 @@ func _go() -> void:
 		climb(float(_args.get("minutes", "8")))
 	if what in ["nades", "all"]:
 		nades()
+	# What was climbed before, so that the bomb knows where people get to.
+	if _args.has("spots"):
+		for l in FileAccess.get_file_as_string(_args.spots).split("\n", false):
+			var n := l.split_floats(" ")
+			var at := Vector3(n[0], n[1], n[2])
+			perch[_cell(at)] = [at, n[3], at, 0]
 	if what in ["bomb", "all"]:
 		bomb()
 	if what in ["spawns", "all"]:
@@ -207,6 +213,17 @@ func nades() -> void:
 						print("LOST grenade from %s yaw %.2f pitch %.1f: (%.2f, %.2f, %.2f)%s%s%s" % [at, p.yaw, pitch, q.x, q.y, q.z, " outside" if out else "", ", nothing below" if under.hit == 0 else "", " in " + _in(Vector3(q.x, q.y, q.z))])
 	print("NADES %d thrown, lowest %.2f, %d ended somewhere they should not" % [n, low, bad])
 
+## Whether somebody who was where the bomb was dropped, and lives, can pick it up: straight at it, walking, jumping or ducking.
+func _gets(from: SlamPlayer, at: Vector3) -> bool:
+	var c := SlamCmd.new()
+	for style in STYLES.size():
+		var p := from.clone()
+		for t in 240:
+			_move(p, c, atan2(-(at.x - p.x), -(at.z - p.z)), _keys(style, t))
+			if Vector2(p.x - at.x, p.z - at.z).length() < 1.1 and absf(p.y + 0.5 - at.y) < 1.4:
+				return true
+	return false
+
 ## Dropped wherever a body can be, in the air too: can somebody who walks up to it take it?
 func bomb() -> void:
 	var m := SlamMatch.new()
@@ -250,8 +267,15 @@ func bomb() -> void:
 							var r: Variant = perch.get(_cell(at) + Vector3i(a, b, e))
 							if r != null and absf(r[0].y + 0.5 - at.y) < 1.4:
 								near = minf(near, Vector2(r[0].x - at.x, r[0].z - at.z).length())
-			if near > 1.0:
+			if near > 1.0 and not _gets(p, at):
 				far[_cell(at)] = [at, near, Vector3(p.x, p.y, p.z)]
+	# The last word: somebody comes from anywhere within eight metres.
+	for k: Vector3i in far.keys():
+		var at: Vector3 = far[k][0]
+		for r: Array in perch.values():
+			if r[0].distance_to(at) < 8.0 and _gets(body(r[0], r[1]), at):
+				far.erase(k)
+				break
 	print("BOMB %d dropped, %d places out of the reach of anybody who walks; fastest still rolling %.2f" % [n, far.size(), rest])
 	for k in far:
 		print("  FAR %s, the next place to walk %.2f m off, fell with a body at %s" % far[k])

@@ -196,6 +196,10 @@ func _events() -> void:
 		var p := host.ps[i]
 		if p.active == 0:
 			continue
+		# Somebody else sits there now, and begins with nothing. Their bot may not have fallen yet, so either number says it.
+		if p.deaths < _was[i].deaths or p.kills < _was[i].kills:
+			_deaths[i] = p.deaths
+			_kills[i] = p.kills
 		if p.deaths != _deaths[i] and _was[i].active == 1 and p.deaths >= _was[i].deaths:
 			bad("deaths do not add up", "seat %d has %d, %d were told" % [i, p.deaths, _deaths[i]])
 			_deaths[i] = p.deaths
