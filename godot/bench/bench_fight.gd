@@ -42,7 +42,7 @@ func _init(map: SlamMapData, mode_: int, seconds: float) -> void:
 	_host = MatchHost.new(map)
 	for i in SlamK.SEATS:
 		people.append({ "id": i + 1, "name": NAMES[i], "team": i / 4, "seat": i, "ready": true, "gun": GUNS[i], "bot": i != ME, "host": i == ME, "ping": 0 })
-		_minds.append(NetMinds.make(3, i, map))
+		_minds.append(BotMind.make(3, i, map))
 		_host.sit(i, i / 4, MatchLoad.of(GUNS[i]), false)
 	_host.start(mode, info.limit, maxf(60.0, info.minutes * 60.0), SEED, true)
 	_host.m.phase_t = SlamK.DT
