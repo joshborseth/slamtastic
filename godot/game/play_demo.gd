@@ -38,7 +38,7 @@ func _ready() -> void:
 	if _args.has("shots"):
 		for t in _arg("at", "8").split(","):
 			_at.append(float(t))
-		RenderingServer.render_loop_enabled = false
+		_draw(false)
 	Net.match_loading.connect(_load)
 	Net.match_over.connect(_over)
 	Net.left.connect(_left)
@@ -89,6 +89,8 @@ func _load(info: Dictionary) -> void:
 	await game.begin(info)
 	if _args.has("far") and game.client != null:
 		game.client.far_limit = float(_arg("far"))
+	if _args.has("tell") and game.client != null:
+		game.client.say_far = true
 	# What is drawn for the first time takes longest: better now than in the first fight.
 	for i in 2:
 		await get_tree().process_frame
@@ -141,6 +143,11 @@ func _leave(code: int) -> void:
 func shot_ready() -> bool:
 	return _done or (_args.has("shots") and _at.is_empty() and not _busy and _begun >= 0.0)
 
+## On the processor a picture takes seconds. What happens to the window has some drawn even while the loop is off, so the world is out of those.
+func _draw(on: bool) -> void:
+	RenderingServer.render_loop_enabled = on
+	get_viewport().disable_3d = not on
+
 var _next_word: int = 0
 
 func _process(_dt: float) -> void:
@@ -155,7 +162,7 @@ func _process(_dt: float) -> void:
 		return
 	_busy = true
 	var when: float = _at.pop_front()
-	RenderingServer.render_loop_enabled = true
+	_draw(true)
 	if _args.has("hide") and game.hud != null:
 		game.hud.set("hidden", true)
 	# Lights and shadows take a few pictures to settle.
@@ -170,4 +177,4 @@ func _process(_dt: float) -> void:
 		if get_tree().current_scene == self:
 			_leave(0)
 	else:
-		RenderingServer.render_loop_enabled = false
+		_draw(false)

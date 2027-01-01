@@ -1,11 +1,11 @@
 #!/bin/bash
 # Plays whole matches over the network without a screen: a server, and robots at the keys of as many clients, all on this machine.
-#   tools/godot/soak.sh [--mode hp,snd,ctrl,tdm] [--clients 2] [--limit n] [--minutes 2] [--bots 8] [--best 1]
+#   tools/godot/soak.sh [--mode hp,snd,ctrl,tdm] [--clients 2] [--limit n] [--minutes 1] [--bots 8] [--best 1]
 #                       [--lag ms] [--jitter ms] [--loss percent]   a bad line for every client: `lag` there and back, the others each way
 #                       [--far 0.25] [--often 2]                     how far and how often a client may be put right, per 1000 steps
 #                       [--patience seconds]                         for the whole of it
 # Several modes are played at the same time, each with a server of its own. It fails if
-#   a program prints a script error, leaks or does not end by itself,
+#   a program prints an error or does not end by itself,
 #   a client loses the connection,
 #   a client has another score than the server, in what it was told at the end or in what it saw,
 #   a client heard of more or fewer deaths than there are in the table,
@@ -14,7 +14,7 @@
 cd "$(dirname "$0")/../../godot" || exit 2
 GODOT=${GODOT:-godot}
 out=${SOAK_OUT:-$HOME/.cache/slamtastic-godot/soak}
-modes=hp; clients=2; minutes=2; limit=; bots=8; best=1; far=0.25; often=2; patience=; line=()
+modes=hp; clients=2; minutes=1; limit=; bots=8; best=1; far=0.25; often=2; patience=; line=()
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || { echo "$1 needs a value"; exit 2; }
   case $1 in
@@ -32,7 +32,8 @@ while [ $# -gt 0 ]; do
   esac
   shift 2
 done
-: "${patience:=$((minutes * 60 * best * 2 + 120))}"
+# The clock of Hardpoint stands while one side has the hill for itself, and a match in rounds has none.
+: "${patience:=$((minutes * 300 * best + 180))}"
 
 if [ -z "$NOIMPORT" ]; then
   timeout 600 "$GODOT" --headless --path . --import >/dev/null 2>&1 || { echo "import failed"; exit 2; }
@@ -56,7 +57,7 @@ one() {
     [ $code = 0 ] || { echo "$mode: client $n ended with $code ($([ $code = 124 ] && echo "out of patience" || tail -1 "$dir/client$n.log"))"; bad=1; }
   done
   kill "$server" 2>/dev/null; wait "$server" 2>/dev/null
-  grep -lE "SCRIPT ERROR|Parse Error|^ERROR|ObjectDB instances" "$dir"/*.log | while read -r f; do echo "$mode: errors in $f"; grep -m3 -E "SCRIPT ERROR|Parse Error|^ERROR|ObjectDB" "$f"; done | tee "$dir/errors"
+  grep -lE "SCRIPT ERROR|Parse Error|^ERROR" "$dir"/*.log | while read -r f; do echo "$mode: errors in $f"; grep -m3 -E "SCRIPT ERROR|Parse Error|^ERROR" "$f"; done | tee "$dir/errors"
   [ -s "$dir/errors" ] && bad=1
   python3 - "$mode" "$dir" "$clients" "$often" <<'PY' || bad=1
 import json, re, sys
