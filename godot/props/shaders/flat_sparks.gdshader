@@ -34,5 +34,5 @@ void vertex() {
 
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0; float r = length(q), edge = max(1.0 - r, 0.0);
-	ALBEDO = shine * (glows > 0.5 ? edge * edge * (0.05 / (r * r * 6.0 + 0.012) + 0.1) * soft(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, 0.5) : (1.0 - q.x * q.x) * soft(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, 0.06));
+	ALBEDO = shine * (glows > 0.5 ? edge * edge * (0.05 / (r * r * 6.0 + 0.012) + 0.1) * soft(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, 0.5) : max(1.0 - q.x * q.x, 0.0) * soft(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z, 0.06));
 }
