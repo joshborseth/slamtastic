@@ -40,7 +40,7 @@ function play(name: string, mode: number, steps: number, seed: number) {
     else if (what === 'start') sim.start(a[0], a[1], a[2], a[3], !!a[4]); else if (what === 'still') sim.still = !!a[0]; else if (what === 'hold') sim.hold()
   }
   for (const [i, gun] of GUNS.entries()) { call(0, 'sit', i, i & 1, gun, 0); call(0, 'line', i, i * 25) }
-  call(0, 'start', mode, mode === L.M_FUSE ? 6 : 250, 300, seed, mode === L.M_TEAM ? 1 : 0)
+  call(0, 'start', mode, mode === L.M_FUSE ? 6 : mode === L.M_CTRL ? 3 : 250, 300, seed, mode === L.M_TEAM ? 1 : 0)
   for (let i = 0; i < 8; i++) yaw[i] = sim.player(i, 'yaw')
   for (let n = 1; n <= steps; n++) {
     if (n < 20) call(n, 'hold')
@@ -78,4 +78,4 @@ function play(name: string, mode: number, steps: number, seed: number) {
   console.log(`${file}: ${steps} steps, ${Math.round(packed.length / 1024)} KB, events by kind`, Object.fromEntries(count))
 }
 const steps = Number(process.argv[2] ?? 1200)
-play('hardpoint', L.M_ZONE, steps, 7); play('search', L.M_FUSE, steps, 11); play('deathmatch', L.M_TEAM, steps, 5)
+play('hardpoint', L.M_ZONE, steps, 7); play('search', L.M_FUSE, steps, 11); play('deathmatch', L.M_TEAM, steps, 5); play('control', L.M_CTRL, steps, 3)

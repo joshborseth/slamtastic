@@ -23,6 +23,10 @@ var web: bool
 ## Who is at the other end. A client has only the server there, 1.
 var ids: Dictionary[int, bool] = {}
 var _server: bool
+## Who has come and who has gone since that was last told, and whether a client has been told that it is over.
+var _new: Array[int] = []
+var _old: Array[int] = []
+var _over: bool = false
 
 ## A server on this port, or null and why not in `error`.
 static func serve(port: int, over_web: bool) -> NetPipe:
@@ -106,8 +110,11 @@ static func read_address(address: String) -> Dictionary:
 		port = PORT
 	return { "web": true, "url": "%s://%s%s%s" % [scheme, host, ":%d" % port if port > 0 else "", path if path != "" else "/"] }
 
+## The engine says these two in the middle of its `poll`. Whoever hears of it may close the pipe and let go of it, and then the engine would go on in something that is no longer there,
+## which takes the whole program down. So what it says is only written down here, and told in `poll` when the engine has come back from its own.
 func _on_came(id: int) -> void:
 	ids[id] = true
+	_new.append(id)
 	if web:
 		# Small packets go at once instead of waiting for more.
 		(peer as WebSocketMultiplayerPeer).get_peer(id).set_no_delay(true)
@@ -117,24 +124,39 @@ func _on_came(id: int) -> void:
 		e.throttle_configure(5000, 32, 0)
 		# Whoever loads a map says nothing for a while. Who is really gone is for the server and the client to say.
 		e.set_timeout(64, 50000, 60000)
-	came.emit(id)
 
 func _on_gone(id: int) -> void:
 	if ids.erase(id):
-		gone.emit(id)
+		_old.append(id)
 
-## Hands on everything that has come in.
+## Hands on everything that has come in: who is there, what they have said, and who is gone. Any of it may lead to this being closed, and then nothing more is told.
 func poll() -> void:
-	if peer == null:
+	# Held here, so that it is there until the end whoever lets go of it.
+	var p := peer
+	if p == null:
 		return
-	peer.poll()
-	while peer != null and peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED and peer.get_available_packet_count() > 0:
-		var from := peer.get_packet_peer()
-		var bytes := peer.get_packet()
-		if ids.has(from):
+	p.poll()
+	var new := _new
+	var old := _old
+	_new = []
+	_old = []
+	for id in new:
+		if peer == p:
+			came.emit(id)
+	while peer == p and p.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED and p.get_available_packet_count() > 0:
+		var from := p.get_packet_peer()
+		var bytes := p.get_packet()
+		if ids.has(from) or old.has(from):
 			got.emit(from, bytes)
-	if peer != null and not _server and peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
-		_on_gone(1)
+	for id in old:
+		if peer == p:
+			gone.emit(id)
+	# A client is told once that there is no server, also if it never got there.
+	if peer == p and not _server and not _over and p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		_over = true
+		ids.clear()
+		if not old.has(1):
+			gone.emit(1)
 
 ## Whether a client is still on its way to the server.
 func trying() -> bool:
@@ -142,6 +164,9 @@ func trying() -> bool:
 
 func send(id: int, bytes: PackedByteArray, how: int = SURE) -> void:
 	if peer == null or not ids.has(id) or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	# The other end may have hung up already, which is told with the next poll.
+	if web and (peer as WebSocketMultiplayerPeer).get_peer(id).get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	peer.set_target_peer(id)
 	peer.transfer_mode = _MODES[how]
