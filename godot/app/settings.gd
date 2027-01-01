@@ -146,6 +146,8 @@ func _quality(q: int) -> void:
 	# Without the other one edges crawl, and a crawling edge looks like somebody moving.
 	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	v.anisotropic_filtering_level = [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][q]
+	# The glow is soft enough by itself: the smoother way of making it large again takes the card four times the looks at it.
+	RenderingServer.environment_glow_set_use_bicubic_upscale(q > 1)
 	# No lamp in the game throws a shadow: only the sun does.
 	v.positional_shadow_atlas_size = 0
 	RenderingServer.directional_shadow_atlas_set_size([2048, 2048, 4096, 8192][q], q < 3)
