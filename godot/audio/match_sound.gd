@@ -36,7 +36,8 @@ class Body:
 	var met: Vector3
 	var met_at: float = -9.0
 	## Whether whoever draws this body says itself when a foot comes down.
-	var told: bool = false
+	## When a foot was last told of (`foot`). Whoever is drawn has their steps from there, all others by the clock.
+	var told: float = -9.0
 
 var view: MatchView
 var caller := SoundCaller.new()
@@ -503,7 +504,7 @@ func _body(i: int, dt: float) -> void:
 		_slid(i)
 	b.sliding = sliding
 	var speed := Vector2(p.vx, p.vz).length()
-	if p.ground == 1 and not sliding and speed > 0.7 and not b.told:
+	if p.ground == 1 and not sliding and speed > 0.7 and (mine or Sfx.now - b.told > 1.0):
 		b.phase += dt * pace(speed)
 		if b.phase >= 1.0:
 			b.phase = fmod(b.phase, 1.0)
@@ -546,9 +547,15 @@ func step(seat: int) -> void:
 		o.side = _side(seat)
 	Sfx.play("step_" + floor_at(p.x, p.y, p.z), o)
 
-## For the soldiers, if they know better: a foot of this seat comes down now. From then on nobody here counts steps for it.
+## The soldiers say that a foot of this seat comes down now. For as long as they do, nobody here counts steps for it.
 func foot(seat: int) -> void:
-	_bodies[seat].told = true
+	if seat >= _bodies.size() or seat == view.eyes:
+		return
+	# Two feet at once, as after a jump or on the spot, are one step.
+	if Sfx.now - _bodies[seat].told < 0.12:
+		return
+	_bodies[seat].told = Sfx.now
+	_bodies[seat].phase = 0.0
 	step(seat)
 
 ## One hears a grenade blink, so there is time to get away from it.

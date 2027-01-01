@@ -13,6 +13,9 @@ func _ready() -> void:
 	var frames := int(a[2]) if a.size() > 2 else 30
 	var size := Vector2i(int(a[3]) if a.size() > 3 else 1280, int(a[4]) if a.size() > 4 else 720)
 	get_window().size = size
+	# The Mesa driver that draws on the processor makes black specks where a picture lies very flat to the look, if it filters along it.
+	if "llvmpipe" in RenderingServer.get_video_adapter_name():
+		get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
 	var packed: PackedScene = load(a[0])
 	if packed == null:
 		push_error("shot: cannot load " + a[0])

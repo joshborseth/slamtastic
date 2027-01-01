@@ -99,6 +99,8 @@
 [ext_resource type="PackedScene" path="res://maps/foundry/props/flat.glb" id="flat"]
 [ext_resource type="Material" path="res://props/m/lamp_hanging.tres" id="lamp"]
 [ext_resource type="Material" path="res://props/m/halo.tres" id="halo"]
+[ext_resource type="Texture3D" path="res://maps/foundry/props/glow.png" id="glow"]
+[ext_resource type="Shader" path="res://maps/foundry/props/glow.gdshader" id="air"]
 
 [node name="Props" type="Node3D"]
 script = ExtResource("script")
@@ -108,3 +110,5 @@ shapes = Array[PackedScene]([ExtResource("bags"), ExtResource("barrel"), ExtReso
 flat = ExtResource("flat")
 lamp = ExtResource("lamp")
 halo = ExtResource("halo")
+glow = ExtResource("glow")
+air = ExtResource("air")

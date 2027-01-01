@@ -185,7 +185,8 @@ def scene(where, names):
     """props.tscn: only says what it is made of, so that whoever loads it in the background has everything when it is done."""
     ext = [f'[ext_resource type="Script" path="res://maps/{where}/props/props.gd" id="script"]', f'[ext_resource type="JSON" path="res://maps/{where}/props/place.json" id="place"]', f'[ext_resource type="JSON" path="res://maps/{where}/props/shade.json" id="shade"]']
     ext += [f'[ext_resource type="PackedScene" path="res://props/{n}.glb" id="{n}"]' for n in names]
-    more = [('flat', 'PackedScene', f'maps/{where}/props/flat.glb'), ('lamp', 'Material', 'props/m/lamp_hanging.tres'), ('halo', 'Material', 'props/m/halo.tres')]
+    more = [('flat', 'PackedScene', f'maps/{where}/props/flat.glb'), ('lamp', 'Material', 'props/m/lamp_hanging.tres'), ('halo', 'Material', 'props/m/halo.tres'),
+            ('glow', 'Texture3D', f'maps/{where}/props/glow.png'), ('air', 'Shader', f'maps/{where}/props/glow.gdshader')]  # tools/godot/glow.ts
     ext += [f'[ext_resource type="{t}" path="res://{f}" id="{n}"]' for n, t, f in more]
     lines = ['script = ExtResource("script")', 'place = ExtResource("place")', 'shade = ExtResource("shade")', 'shapes = Array[PackedScene]([%s])' % ', '.join(f'ExtResource("{n}")' for n in names)] + [f'{n} = ExtResource("{n}")' for n, _, _ in more]
     write(f'godot/maps/{where}/props/props.tscn', '[gd_scene format=3]\n\n' + '\n'.join(ext) + '\n\n[node name="Props" type="Node3D"]\n' + '\n'.join(lines) + '\n')

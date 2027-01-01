@@ -17,6 +17,12 @@ extends Node3D
 @export var flat: PackedScene
 @export var lamp: Material
 @export var halo: Material
+## The box of light for the air (tools/godot/glow.ts), and the sheet that shows it.
+@export var glow: Texture3D
+@export var air: Shader
+
+## What tools/godot/glow.ts said of its box, and `air.lamps` of the browser's map.
+const GLOW := {"corner": Vector3(-34, 0.35, -21), "apart": Vector3(2, 1.6, 2), "many": Vector3(35, 8, 22), "brightest": 3.586, "power": 0.8}
 
 ## Coming back takes a step more than going, or whoever walks up and down one line would see a prop change all the time.
 const SLACK := 0.06
@@ -61,6 +67,7 @@ func _ready() -> void:
 	for i: int in place.data.props.size(): _stand(place.data.props[i], by[place.data.props[i].name], dark.has(i))
 	_lamps(place.data.lamps)
 	_flat()
+	_glow()
 	set_process(not _moving.is_empty())
 
 ## The near and the far shape of a kind, and the box around both.
@@ -142,6 +149,15 @@ func _flat() -> void:
 		elif o.name.begins_with("smoke"): o.extra_cull_margin = 120.0
 		add_child(o)
 	root.free()
+
+## One sheet over the picture, before everything else one can see through.
+func _glow() -> void:
+	var sheet := QuadMesh.new(); sheet.size = Vector2(2, 2)
+	var m := ShaderMaterial.new(); m.shader = air; m.render_priority = Material.RENDER_PRIORITY_MIN; m.set_shader_parameter("box", glow)
+	for k: String in GLOW: m.set_shader_parameter(k, GLOW[k])
+	var o := _shown(sheet, m, Vector3.ZERO, "Glow"); o.extra_cull_margin = 16384.0; o.ignore_occlusion_culling = true; o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	# Mirrors know nothing of depth: they draw all layers but this.
+	o.layers = 1 << 19
 
 func _process(dt: float) -> void:
 	_time += dt
