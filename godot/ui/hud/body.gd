@@ -5,6 +5,9 @@ extends HudPart
 const GUNS: Dictionary = {SlamK.RIPSAW: "Ripsaw", SlamK.HORNET: "Hornet", SlamK.VERDICT: "Verdict", SlamK.SIDEKICK: "Sidekick"}
 ## How high the plates beside the rounds are, in steps.
 const TALL := 2.9
+## How high a key is drawn, before what one can do here and before "Reload".
+const CAP := 1.6
+const CAP_LOW := 1.45
 
 var _calm: float = 0.0
 var _last_hp: int = 100
@@ -19,6 +22,10 @@ var _asked: float = 0.0
 var _prompt: String = ""
 var _hold: float = -1.0
 var _for: int = -1
+
+func prepare() -> void:
+	for high: float in [CAP, CAP_LOW]:
+		HudInk.cap_ready(high * HudInk.E)
 
 func clear() -> void:
 	_gun = -1
@@ -179,10 +186,10 @@ func _reload() -> void:
 	var y := HudInk.H * 0.8 if scope else HudInk.H / 2.0 + (7.0 + 4.0 * f.p.ads) * E
 	var a := _few * (1.0 if dry else 0.92)
 	var key := HudKeys.of("reload")
-	var kw := HudInk.cap_wide(key, 1.45 * E) + 0.45 * E if key != "" else 0.0
+	var kw := HudInk.cap_wide(key, CAP_LOW * E) + 0.45 * E if key != "" else 0.0
 	var w := kw + HudInk.wide(HudInk.BOLD, "Reload", 1.08)
 	d.slab(x - w / 2.0 - 0.7 * E, y - 1.05 * E, w + 1.4 * E, 2.1 * E, HudInk.NIGHT, (0.7 if dry else 0.5) * a, HudInk.LEAN)
-	d.cap(key, x - w / 2.0, y, 1.45 * E, a)
+	d.cap(key, x - w / 2.0, y, CAP_LOW * E, a)
 	d.text(HudInk.BOLD, "Reload", x - w / 2.0 + kw, y, HudInk.BAD if dry else HudInk.HOT, a, 0.0, 1.08)
 
 ## What can be done right here, and how far it is done.
@@ -198,11 +205,11 @@ func _ask(dt: float) -> void:
 	var y := HudInk.H * 0.675 + (1.0 - _asked) * 0.5 * E
 	var a := _asked
 	var key := HudKeys.of("use") if f.mine else ""
-	var kw := HudInk.cap_wide(key, 1.6 * E) + 0.6 * E if key != "" else 0.0
+	var kw := HudInk.cap_wide(key, CAP * E) + 0.6 * E if key != "" else 0.0
 	var w := kw + HudInk.wide(HudInk.LEAD, _prompt, 0.9)
 	var h := 2.5 * E
 	d.slab(x - w / 2.0 - 0.9 * E, y - h / 2.0, w + 1.8 * E, h, HudInk.NIGHT, 0.68 * a, HudInk.LEAN)
-	d.cap(key, x - w / 2.0, y, 1.6 * E, a)
+	d.cap(key, x - w / 2.0, y, CAP * E, a)
 	d.text(HudInk.LEAD, _prompt, x - w / 2.0 + kw, y, HudInk.INK, a, 0.0, 0.9)
 	if _hold >= 0.0:
 		d.slab(x - w / 2.0 - 1.1 * E, y + h / 2.0 + 0.16 * E, w + 1.8 * E, 0.34 * E, HudInk.NIGHT, 0.7 * a, HudInk.LEAN)

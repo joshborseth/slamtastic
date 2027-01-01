@@ -196,12 +196,12 @@ func _process(dt: float) -> void:
 	# Through the sight, and through a stun.
 	var eyes_up := p != null and f.eyes >= 0 and p.alive == 1 and not f.over
 	sights.scope = eyes_up and p.ads > 0.9 and p.gun_id() == SlamK.VERDICT
-	_lens.visible = sights.scope
-	if sights.scope:
+	_lens.visible = sights.scope or warming
+	if _lens.visible:
 		(_lens.material as ShaderMaterial).set_shader_parameter("size", Vector2(HudInk.W, HudInk.H))
 	_flash = lerpf(_flash, 0.0, 1.0 - exp(-dt * 12.0)) if _flash > 0.002 else 0.0
 	_dazed = minf(1.0, p.stun_t * 2.0) if eyes_up else 0.0
-	_stun.visible = _flash > 0.0 or _dazed > 0.0
+	_stun.visible = _flash > 0.0 or _dazed > 0.0 or warming
 	if _stun.visible:
 		var m := _stun.material as ShaderMaterial
 		m.set_shader_parameter("flash", minf(0.05, _flash * 0.2) if _dim else _flash)
@@ -228,6 +228,19 @@ func _line() -> void:
 	if view.put_right > 0:
 		words.line += "   %d correction%s, last %s" % [view.put_right, "" if view.put_right == 1 else "s", "%d cm" % roundi(view.put_right_by * 100.0) if view.put_right_by < 1.0 else "%.1f m" % view.put_right_by]
 	words.line_colour = [HudInk.SOFT, HudInk.FIGHT, HudInk.BAD][line_is(view.ping, view.time < _put_right_till, view.put_right_by)]
+
+## Behind the loading screen: the sheets for the sight and the stun are shown as well, though they have nothing to show. The one of the stun reads the picture, and the room
+## for that copy of it, as large as the screen, is made then too.
+var warming: bool = false
+
+## Makes every shape the HUD can need on a screen of this size. Nothing, when that was done already.
+func prepare() -> void:
+	_measure()
+	if HudInk.ready_for == HudInk.E:
+		return
+	HudInk.ready_for = HudInk.E
+	for p: HudPart in [marks, sights, body, radar, board.radar, words, ticker, top]:
+		p.prepare()
 
 ## For the demo and for a menu that shows the board by itself.
 var force_board: bool = false

@@ -7,6 +7,9 @@ extends Node
 ##   ... --bench-only fight,bomb                                only these parts: views, walk, fight, bomb
 ##   ... --bench-no-window                                      draws everything but never hands a picture to the screen: for a machine without one, where that alone can take longer
 ##                                                               than the game (Xvfb gets every picture over the processor)
+##   ... --bench-strict                                         leaves with 3 if anything was made for the card or any pipeline compiled in the fight or the bomb (bench/strict.sh)
+##   godot --render-thread separate --path godot -- --bench      draws on a thread of its own. Then nothing is asked of the card, because every question would wait for that thread:
+##                                                               only the frames and the scripts are measured
 ##   godot --gpu-profile --path godot -- --bench                 also says how long each pass takes on the card (the switch goes before the --)
 ##
 ## It plays the same minute every time, with vsync off and no limit: six views of the map that are heavy to draw, a walk through the hall, a fight seen through a player's
@@ -63,6 +66,11 @@ var _has: bool = false
 var _began: int = 0
 var _vp: RID
 var _blind: bool = false
+## Drawing goes on beside the scripts, and asking how far it is would stop both.
+var _apart: bool = false
+## Memory on the card for pictures, shapes and the like, as it was most so far in this section.
+var _mem: float = 0.0
+var _stood: float = 0.0
 
 static func wanted() -> bool:
 	_args.clear()
@@ -107,7 +115,10 @@ func _run() -> void:
 	_window()
 	seed(1)
 	_vp = get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(_vp, true)
+	var engine := OS.get_cmdline_args()
+	_apart = engine.find("--render-thread") >= 0 and engine.find("separate") == engine.find("--render-thread") + 1
+	report.apart = _apart
+	RenderingServer.viewport_set_measure_render_time(_vp, not _apart)
 	RenderingServer.frame_pre_draw.connect(func() -> void: _pre = Time.get_ticks_usec())
 	RenderingServer.frame_post_draw.connect(func() -> void:
 		_post = Time.get_ticks_usec()
@@ -160,6 +171,8 @@ func _run() -> void:
 		await _play(bomb)
 		RenderingServer.render_loop_enabled = not _blind
 		await _fight("bomb", bomb, seconds * BOMB_PART)
+		if _args.has("costs"):
+			await BenchCosts.new(self, _eye, _game).run_fight("bomb")
 	_end()
 
 func _since() -> float:
@@ -277,7 +290,8 @@ func section(name: String, long: float, step: Callable, keep: bool = true) -> Be
 		report.sections.append(_s)
 		print("bench: %s, after %.1f s" % [name, _since()])
 	var t := 0.0
-	var pipes := BenchReport.pipelines()
+	var pipes := _pipelines()
+	_mem = 0.0
 	step.call(0.0, 0.0)
 	_prev = 0
 	while t < long or _s.frames.size() < 3:
@@ -288,17 +302,23 @@ func section(name: String, long: float, step: Callable, keep: bool = true) -> Be
 			RenderingServer.force_draw(false, get_process_delta_time())
 		# Although it was told not to, Godot draws by itself after every frame in which something new was made for the card (Main::iteration, has_pending_resources_for_processing).
 		# Then the picture is there already, and a second one would count as the cost of whatever made something.
-		if itself and _prev > 0:
+		# Where there is a window it does so anyway. But what is made takes room, and that can be counted.
+		var mem := 0.0 if _apart else Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) + Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)
+		# Not in the first two pictures: there this bench brings people, hands and HUD back out of hiding, which no match does.
+		if _s.frames.size() >= 2 and (itself or mem > _mem and _mem > 0.0):
 			_s.made += 1
+			_s.made_at.append(snappedf(t, 0.01))
+		_mem = maxf(mem, _mem)
 		_has = false
 		var now := Time.get_ticks_usec()
 		# What this frame has is what was asked for since the last time we were here.
 		if _prev > 0:
-			var all := BenchReport.pipelines()
+			var all := _pipelines()
 			_note(now, _vec_minus(all, pipes), t)
 			pipes = all
 		else:
-			pipes = BenchReport.pipelines()
+			pipes = _pipelines()
+			_stood = _waited()
 		_prev = now
 		var dt := minf(get_process_delta_time(), LONGEST)
 		t += dt
@@ -308,6 +328,14 @@ func section(name: String, long: float, step: Callable, keep: bool = true) -> Be
 	var done := _s
 	_s = null
 	return done
+
+func _pipelines() -> PackedInt32Array:
+	return [0, 0] if _apart else BenchReport.pipelines()
+
+## For how long, in ms, the main thread has stood ready in all and no processor was free for it: then whatever else runs on the machine has made the frame longer. Linux says so, others do not.
+static func _waited() -> float:
+	var f := FileAccess.open("/proc/%d/task/%d/schedstat" % [OS.get_process_id(), OS.get_process_id()], FileAccess.READ) if OS.get_name() == "Linux" else null
+	return float(f.get_line().get_slice(" ", 1)) / 1000000.0 if f != null else 0.0
 
 static func _vec_minus(a: PackedInt32Array, b: PackedInt32Array) -> PackedInt32Array:
 	var out := a.duplicate()
@@ -319,6 +347,9 @@ func _note(now: int, pipes: PackedInt32Array, at: float) -> void:
 	var s := _s
 	s.frames.append((now - _prev) / 1000.0)
 	s.at.append(at)
+	var stood := _waited()
+	s.stood.append(stood - _stood)
+	_stood = stood
 	s.pipes.append(pipes[0])
 	s.late_pipes.append(pipes[1])
 	s.add("the client", _client_us / 1000.0)
@@ -331,6 +362,9 @@ func _note(now: int, pipes: PackedInt32Array, at: float) -> void:
 	if _pre > last and last > 0:
 		# The physics step is in here too, and where the card has only one queue (software, some built into processors) a wait for it: then this is large.
 		s.add("between scripts and drawing", (_pre - last) / 1000.0)
+	if _apart:
+		s.close()
+		return
 	var orders := RenderingServer.viewport_get_measured_render_time_cpu(_vp) + RenderingServer.get_frame_setup_time_cpu()
 	s.draw_cpu += orders
 	if _post > _pre:
@@ -372,7 +406,10 @@ func _end() -> void:
 	print("bench: %s" % into.path_join("bench.txt"))
 	print("bench: %s" % into.path_join("bench.json"))
 	Net.lobby = {}
-	get_tree().quit(0 if ok else 1)
+	var bad := report.news()
+	if _args.has("strict") and bad != "":
+		print("bench: made in the middle of play: " + bad)
+	get_tree().quit(1 if not ok else 3 if _args.has("strict") and bad != "" else 0)
 
 static func _write(path: String, text: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)

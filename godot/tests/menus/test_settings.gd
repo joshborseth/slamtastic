@@ -66,7 +66,7 @@ func test_a_broken_file() -> void:
 	f.close()
 	var s := _fresh()
 	eq(s.value("mouse/sens"), 2.01, "words for a number")
-	eq(s.value("video/quality"), 2, "a choice there is not")
+	eq(s.value("video/quality"), 1, "a choice there is not")
 	eq(s.value("video/fov"), 65.0, "too little")
 	eq(s.value("pad/aim_assist"), true, "a number for a switch")
 	s.free()

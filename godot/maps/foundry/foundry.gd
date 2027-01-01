@@ -17,11 +17,15 @@ const Probes := preload("res://maps/foundry/probes.gd")
 
 ## What changes here with the quality, from 0 to 3. See `set_quality` for all of it.
 const QUALITY := [
-	{"splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "corners": false, "glow": false},
-	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": false, "glow": true},
-	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": true, "glow": true},
-	{"splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "corners": true, "glow": true},
+	{"splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "corners": false, "glow": false, "mirrors": MOVES},
+	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": false, "glow": true, "mirrors": MOVES},
+	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": true, "glow": true, "mirrors": ALL},
+	{"splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "corners": true, "glow": true, "mirrors": ALL},
 ]
+
+## The layer on which everything is that has no patch in the light map: people, guns, what flies. And what the mirror of the hall shows itself in: those alone, or all but the brushes.
+const MOVES: int = 1 << 11
+const ALL: int = 0xFFBFF
 
 @onready var _sun: DirectionalLight3D = $Sun
 @onready var _air: Environment = $Air.environment
@@ -45,16 +49,16 @@ func _ready() -> void:
 		if settings.has_signal("changed"):
 			settings.connect("changed", _settings_changed)
 		if settings.has_method("value"):
-			set_quality(int(settings.call("value", "video/quality", 2)))
+			set_quality(int(settings.call("value", "video/quality", 1)))
 			return
-	set_quality(2)
+	set_quality(1)
 
 func _settings_changed(key: String = "") -> void:
 	if key != "" and key != "video/quality":
 		return
 	var settings := get_node("/root/Settings")
 	if settings.has_method("value"):
-		set_quality(int(settings.call("value", "video/quality", 2)))
+		set_quality(int(settings.call("value", "video/quality", 1)))
 
 ## The quality of the picture, 0 to 3. Three places do it: this one, `_quality` in app/settings.gd for what is the same in every scene, and `LEVELS` in props/props.gd.
 ##
@@ -65,6 +69,8 @@ func _settings_changed(key: String = "") -> void:
 ##   its edge                     hard         soft, low    soft         soft, high
 ##   corners get darker (SSAO)    no           no           yes          yes        the dearest of them: every shape is drawn once more for it, with the way it faces
 ##   glow around what is bright   no           yes          yes          yes
+##   the mirror of the hall       people, guns people, guns all steel    all steel  in what it is seen. What stands still has the light of its place from the light map, which already
+##                                                                                 says what a mirror would show there. People look the same on all of them
 ##   looks into the lit air       5            6            9            9          of the hall (Props/Glow): coarser, never darker. It may not go: people stand out against dark iron by it
 ##   textures seen at a slant     2x           4x           8x           16x
 ##   fine shapes of props up to   half as far  0.7          1            1.5        then the simple shape stands there, in the same place and as large
@@ -80,14 +86,20 @@ func set_quality(level: int) -> void:
 	_sun.directional_shadow_mode = q.splits
 	_air.ssao_enabled = q.corners
 	_air.glow_enabled = q.glow
+	$Hall.reflection_mask = q.mirrors
 	($Props as MapProps).set_level(level)
 
 ## Gives a mesh the light of the place it is in.
 func _adopt(n: Node) -> void:
 	var g := n as GeometryInstance3D
-	if g == null or g.gi_mode != GeometryInstance3D.GI_MODE_STATIC:
+	if g == null:
 		return
 	var patch: Variant = g.get_instance_shader_parameter("light_patch")
-	if patch is Vector4 and (patch as Vector4).z > 0.0:
+	# What stands still has its light from the map: in the light map, or written down for it alone (props.gd).
+	if patch is Vector4 and (patch as Vector4).z > 0.0 or g.get_instance_shader_parameter("own_red") != null:
+		g.layers &= ~MOVES
 		return
-	g.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	# Also what has been imported without light of its own, as soldiers are.
+	g.layers |= MOVES
+	if g.gi_mode == GeometryInstance3D.GI_MODE_STATIC:
+		g.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC

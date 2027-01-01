@@ -32,8 +32,11 @@ class Section:
 	var late_pipes: PackedInt32Array = []
 	## Pictures drawn in it. One for each frame, or the report says so: then every time in it is wrong.
 	var pictures: int = 0
-	## Frames in which something new was made for the card: a shape, a picture. Only known without a window, when Godot then draws by itself.
+	## Frames in which something new was made for the card, a shape or a picture, or an old one thrown away: seen by the memory it takes, and without a window also by Godot then drawing by itself.
 	var made: int = 0
+	var made_at: PackedFloat32Array = []
+	## For each frame how long the main thread stood ready without a processor, in ms.
+	var stood: PackedFloat32Array = []
 	var gpu: float = 0.0
 	var gpu_all: PackedFloat32Array = []
 	var draw_cpu: float = 0.0
@@ -96,6 +99,12 @@ class Section:
 				n += 1
 		return n
 
+	func stands() -> float:
+		var all := 0.0
+		for x in stood:
+			all += x
+		return all
+
 	static func total(l: PackedInt32Array) -> int:
 		var n := 0
 		for x in l:
@@ -116,7 +125,7 @@ class Section:
 	func data() -> Dictionary:
 		var d := { "name": name, "frames": frames.size(), "seconds": snappedf(seconds(), 0.001), "fps": snappedf(fps(), 0.1), "low_1": snappedf(low(), 0.1), "worst_ms": snappedf(worst(), 0.01), "worst_first_ms": snappedf(worst(Bench.FIRST), 0.01),
 			"over_16_7": over(16.7), "over_33": over(33.3), "gpu_ms": snappedf(mean(gpu), 0.01), "scripts_ms": snappedf(scripts(), 0.01), "draw_cpu_ms": snappedf(mean(draw_cpu), 0.01), "waiting_ms": snappedf(mean(wait), 0.01),
-			"pipelines": total(pipes), "late_pipelines": total(late_pipes), "pictures": pictures, "made": made, "video_mb": snappedf(video / 1048576.0, 0.1), "parts_ms": {}, "passes_ms": {} }
+			"pipelines": total(pipes), "late_pipelines": total(late_pipes), "pictures": pictures, "made": made, "stood_ms": snappedf(mean(stands()), 0.01), "video_mb": snappedf(video / 1048576.0, 0.1), "parts_ms": {}, "passes_ms": {} }
 		for k in COUNTS.size():
 			d[COUNTS[k][0]] = roundi(mean(sum[k]))
 			d[COUNTS[k][0] + "_most"] = most[k]
@@ -141,6 +150,8 @@ var at_load: PackedInt32Array = [0, 0]
 var video_load: float = 0.0
 var kinds_load: String = ""
 var blind: bool = false
+## Drawn on a thread of its own.
+var apart: bool = false
 var _about: Dictionary = {}
 
 const KINDS: Array = [["HUD", Performance.PIPELINE_COMPILATIONS_CANVAS], ["shape", Performance.PIPELINE_COMPILATIONS_MESH], ["surface", Performance.PIPELINE_COMPILATIONS_SURFACE], ["draw", Performance.PIPELINE_COMPILATIONS_DRAW], ["beside", Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]]
@@ -217,6 +228,8 @@ func text() -> String:
 	l.append("  computer   %s, %d threads, %s" % [a.processor, a.threads, a.system])
 	if card.containsn("llvmpipe"):
 		l.append("  NOTE: this was drawn on the processor. The counts are right, every time and every frame rate means nothing.")
+	if apart:
+		l.append("  NOTE: drawn on a thread of its own (--render-thread separate). Only frames and scripts were measured.")
 	if blind:
 		l.append("  NOTE: no picture was handed to the screen (--bench-no-window).")
 	l.append("  loading    %.1f s; %d pipelines made ready in it (by what asked for them: %s; now %s)" % [load_s, at_load[0], kinds_load, by_kind()])
@@ -243,8 +256,12 @@ func text() -> String:
 	for f in fixes:
 		l.append("  " + f)
 	for s in sections:
-		if s.name in ["fight", "bomb"] and blind:
-			l.append("  %s: something new was made for the card in %d of %d frames" % [s.name, s.made, s.frames.size()])
+		if s.name in ["fight", "bomb"] and not apart:
+			l.append("  %s: something new was made for the card in %d of %d frames%s" % [s.name, s.made, s.frames.size(), ", at " + ", ".join(Array(s.made_at.slice(0, 12)).map(func(x: float) -> String: return "%.2f s" % x)) if s.made > 0 else ""])
+		if s.stands() > 0.0:
+			var long := Array(s.stood)
+			long.sort()
+			l.append("  %s: the game stood ready without a free processor for %.2f ms a frame, %.1f at most and more than 5 in %d frames. That is the other work on this machine" % [s.name, s.mean(s.stands()), long[-1], long.filter(func(x: float) -> bool: return x > 5.0).size()])
 		if absi(s.pictures - s.frames.size()) > 2 and DisplayServer.get_name() != "headless":
 			l.append("  WRONG: %s has %d frames and %d pictures. Believe none of its times." % [s.name, s.frames.size(), s.pictures])
 	if not every.passes.is_empty():
@@ -262,6 +279,17 @@ func text() -> String:
 	l.append("")
 	l.append(verdict(every))
 	return "\n".join(l)
+
+## What was made in the fight and the bomb that should have been there before, or nothing.
+func news() -> String:
+	var out: PackedStringArray = []
+	for s in sections:
+		if s.name in ["fight", "bomb"]:
+			if Section.total(s.late_pipes) > 0:
+				out.append("%s: %d pipelines" % [s.name, Section.total(s.late_pipes)])
+			if s.made > 0:
+				out.append("%s: something for the card in %d frames" % [s.name, s.made])
+	return "; ".join(out)
 
 func verdict(every: Section) -> String:
 	var bad: PackedStringArray = []

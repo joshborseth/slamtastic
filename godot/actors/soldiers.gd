@@ -14,6 +14,8 @@ const NAME_HIGH: float = 0.019
 const NAME_OVER: float = 0.34
 ## Shots, hits and falls are told with the picture, not before it. A hit counts for a fall that comes this soon after.
 const JUST: float = 0.25
+## So far around somebody the picture has to reach for them to count as seen, in metres: their shadow falls into it from there.
+const ROUND: float = 3.5
 
 ## Draws the three shapes the rules shoot at over everyone: the ball of the head, the trunk, the legs.
 @export var shapes: bool = false
@@ -26,6 +28,9 @@ var _shapes: Array[Node3D] = []
 var _team: PackedInt32Array = []
 var _last_hit: Array = []
 var _shot_way: Array[Vector3] = []
+## Time that has passed for somebody out of sight since they were last moved.
+var _owed := PackedFloat32Array()
+var _turn: int = 0
 var _ours := UiKit.OURS
 var _theirs := UiKit.THEIRS
 
@@ -70,6 +75,7 @@ func _clear() -> void:
 	_team.clear()
 	_last_hit.clear()
 	_shot_way.clear()
+	_owed.clear()
 	for i in SlamK.SEATS:
 		list.append(null)
 		_names.append(null)
@@ -77,6 +83,7 @@ func _clear() -> void:
 		_team.append(-1)
 		_last_hit.append([-9.0, 1])
 		_shot_way.append(Vector3.ZERO)
+		_owed.append(0.0)
 
 ## Where the muzzle of somebody's gun is in the world, as it is drawn. For a seat that is not drawn, a place in front of their eyes.
 func muzzle(seat: int) -> Vector3:
@@ -112,6 +119,12 @@ func _make(i: int) -> void:
 	list[i].name = "Seat%d" % i
 	list[i].visible = false
 	add_child(list[i])
+	if _names[i] == null:
+		_names[i] = tag()
+		_names[i].modulate = _ours.lerp(Color.WHITE, 0.25)
+		_names[i].visible = false
+		add_child(_names[i])
+	_names[i].text = view.names[i]
 	list[i].stand_in(view.map.world if view.map != null else null)
 	_team[i] = view.seats[i].team
 
@@ -121,6 +134,10 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var eye := cam.global_position if cam != null else Vector3.ZERO
 	var zoom := tan(deg_to_rad(30.0)) / tan(deg_to_rad(cam.fov * 0.5)) if cam != null else 1.0
+	var sight: Array[Plane] = []
+	if cam != null:
+		sight = cam.get_frustum()
+	_turn += 1
 	for i in view.seats.size():
 		var p := view.seats[i]
 		if p.active == 0:
@@ -146,7 +163,14 @@ func _process(dt: float) -> void:
 			continue
 		s.side = _side(i)
 		var steps := s.brace.feet.steps
-		s.follow(p, view.m.attack, dt)
+		# Whoever is behind our back is moved in every other picture, and for both of them at once.
+		var past := dt + _owed[i]
+		if not lies and (_turn + i) & 1 != 0 and not s._fresh and _unseen(sight, Vector3(p.x, p.y + 1.0, p.z)):
+			_owed[i] = past
+			_shape(i, shapes)
+			continue
+		_owed[i] = 0.0
+		s.follow(p, view.m.attack, past)
 		if s.brace.feet.steps != steps and not lies:
 			stepped.emit(i)
 		# Whoever cannot be hurt yet blinks. And nobody looks out of somebody else's head.
@@ -156,32 +180,41 @@ func _process(dt: float) -> void:
 		_name(i, not lies and view.friend(i), zoom)
 		_shape(i, shapes and not lies)
 
+## Whether all around a place lies outside the picture. The planes of a camera look outwards.
+static func _unseen(sight: Array[Plane], at: Vector3) -> bool:
+	for p in sight:
+		if p.distance_to(at) > ROUND:
+			return true
+	return false
+
+## A name over a head, as yet without one.
+static func tag() -> Label3D:
+	var l := Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.shaded = false
+	l.double_sided = false
+	l.font_size = 48
+	# It is made larger and smaller by its scale: Godot makes all its letters anew, on the card as well, whenever this changes, and it did in every frame in which somebody took aim.
+	l.pixel_size = NAME_HIGH * 2.0 * tan(deg_to_rad(30.0)) / 48.0 * 1.4
+	l.outline_size = 14
+	l.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if ResourceLoader.exists(UiKit.FONT_TEXT):
+		l.font = load(UiKit.FONT_TEXT)
+	return l
+
 func _name(i: int, on: bool, zoom: float) -> void:
 	var l := _names[i]
 	if not on:
 		if l != null:
 			l.visible = false
 		return
-	if l == null:
-		l = Label3D.new()
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.fixed_size = true
-		l.shaded = false
-		l.double_sided = false
-		l.font_size = 48
-		l.outline_size = 14
-		l.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
-		l.modulate = _ours.lerp(Color.WHITE, 0.25)
-		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if ResourceLoader.exists(UiKit.FONT_TEXT):
-			l.font = load(UiKit.FONT_TEXT)
-		add_child(l)
-		_names[i] = l
 	if l.text != view.names[i]:
 		l.text = view.names[i]
 	# The same height on the screen from everywhere, through a scope as well.
-	l.pixel_size = NAME_HIGH * 2.0 * tan(deg_to_rad(30.0)) / zoom / 48.0 * 1.4
+	l.scale = Vector3.ONE / zoom
 	l.position = list[i].position + Vector3(0, view.seats[i].height + NAME_OVER - 0.1, 0)
 	l.visible = true
 

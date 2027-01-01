@@ -40,6 +40,10 @@ func _draw() -> void:
 	if f.view != null:
 		paint(dt)
 
+## Makes every shape this part can need, behind the loading screen. What changes its size all through a fight would otherwise be made in the middle of it.
+func prepare() -> void:
+	pass
+
 ## Draws it. `dt` is the time since it was last drawn.
 func paint(_dt: float) -> void:
 	pass

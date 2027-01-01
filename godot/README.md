@@ -86,6 +86,7 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 - A file that is no Godot resource (json, gz ...) is only in the build if `include_filter` in `export_presets.cfg` names its kind. `build.sh` stops when one is missing.
 - The build is made with Godot's release templates. There a script that reaches into `null` takes the game down without a word, where the same from source prints an error and goes on. `TEMPLATE=debug tools/godot/build.sh` makes one that does the same.
 - An exported game refuses a scene on its command line. `tools/godot/check.sh` and `check.ps1` therefore lay an `override.cfg` with another main scene next to it.
+- The `Slamtastic.zip` to give to people is the one CI makes on Windows (`tools/godot/export.ps1`): only there can Godot put Direct3D 12's compiled shaders into it. The one from `build.sh` is the same game, but compiles them at its first start: on GitHub's Windows, without a graphics card, the first match then took 116 seconds to load and not 78, and 65 from the second start on.
 - `.github/workflows/godot.yml` builds all of it, then starts, tests and draws the game on real Windows, and says at each step what that proves.
 - Windows begins with Direct3D 12, then tries Vulkan, OpenGL 3.3 and Direct3D 11 (ANGLE) by itself. The last two use Godot's plainer Compatibility renderer: a shader has to work there too.
 
@@ -101,9 +102,12 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 | Glow around bright things | no | yes | yes | yes |
 | Looks into the lit air of the hall | 5 | 6 | 9 | 9 |
 | Textures at a slant | 2x | 4x | 8x | 16x |
+| Steel that shows the hall around it | people and guns | people and guns | everything | everything |
 | Fine shapes of props | half as far | 0.7 as far | as made | 1.5 as far |
 | Shadows of weeds | no | no | yes | yes |
 
-Medium is meant for a card like the GTX 1060 with 3 GB at 1920×1080. Whoever needs more frames than Low gives turns down "Resolution of the world" as well. What decides it stands at `set_quality` in `maps/foundry/foundry.gd`.
+Medium is what a new player has. It is meant for a card like the GTX 1060 with 3 GB at 1920×1080. Whoever needs more frames than Low gives turns down "Resolution of the world" as well. What decides it stands at `set_quality` in `maps/foundry/foundry.gd`.
 
 To measure a level: `godot --path godot -- --bench --bench-quality 1 --bench-size 1920x1080` (or `Slamtastic.exe -- --bench ...`). It plays the same minute every time and prints where it put its report.
+
+`godot/bench/strict.sh` plays its fight and its bomb without a screen or a graphics card and fails if anything is made for the card, or any pipeline compiled, after the loading screen.

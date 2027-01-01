@@ -3,11 +3,25 @@ extends HudPart
 ## Signs that stand over places in the world: client/hud/marks.ts. The names over friends are not ours to draw (actors/soldiers).
 
 const RING := 0.1
+## How large a sign is, and how much smaller where its place is far off.
+const SIZE := 2.6
+const FAR := 0.86
 var _seen: Dictionary = {}
 var _taken: PackedVector2Array = []
 
 func clear() -> void:
 	_seen.clear()
+
+func prepare() -> void:
+	var E := HudInk.E
+	for size: float in [SIZE * E, SIZE * E * FAR]:
+		var r := size * 0.63
+		for pieces: int in [1, int(SlamK.PARTS)]:
+			var whole := PI / pieces
+			for i in 500:
+				HudInk.ring(r - RING * E, r + RING * E, whole * i / 499.0)
+		HudInk.ring(r - RING * E, r + RING * E, 4.0)
+		HudInk.ring(size * 0.44, size * 0.47, 4.0)
 
 static func tone_color(t: int) -> Color:
 	return HudInk.ours if t == HudFrame.OURS else HudInk.theirs if t == HudFrame.THEIRS else HudInk.FIGHT if t == HudFrame.FIGHT else HudInk.INK
@@ -46,7 +60,7 @@ func _mark(q: HudFrame.Mark, dt: float) -> void:
 	var scope := f.p != null and f.p.ads > 0.9 and f.p.gun_id() == SlamK.VERDICT
 	var ads := f.p.ads if f.p != null else 0.0
 	# It stands on its place with all that is written under it, so it covers nobody there.
-	var size := 2.6 * E * (0.86 if q.far > 45.0 else 1.0)
+	var size := SIZE * E * (FAR if q.far > 45.0 else 1.0)
 	var ring := q.part >= 0.0
 	var words := size * 0.5 + (0.98 if ring else 0.78) * E
 	var foot := 0.0 if q.borne else (words + 1.66 * E) * 2.0 / H

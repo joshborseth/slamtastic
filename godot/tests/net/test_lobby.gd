@@ -129,7 +129,11 @@ func test_nobody_there() -> void:
 	var began := Time.get_ticks_msec()
 	p.net.join("ws://127.0.0.1:%d" % NetStage.a_port())
 	ok(await s.until(func() -> bool: return p.lefts.size() == 2), "nobody answers there either")
-	ok(Time.get_ticks_msec() - began < 5000, "and nobody waits for that")
+	# Windows knocks at a closed port again for some seconds before it says no (over 5 s on GitHub's machines), so only elsewhere is it at once.
+	# There it must still come before our own patience ends, and the time is printed so that the log of a Windows run says what it is.
+	var took := Time.get_ticks_msec() - began
+	print("        a refused ws:// took %d ms on %s" % [took, OS.get_name()])
+	ok(took < (p.net.join_ms + 1000 if OS.get_name() == "Windows" else 5000), "and nobody waits for that: %d ms" % took)
 	await s.close()
 
 func test_another_version() -> void:

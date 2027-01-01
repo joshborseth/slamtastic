@@ -40,3 +40,16 @@ func test_only_what_nobody_can_see_throws_no_shadow() -> void:
 	ok(shade.size() > 200 and shade.size() < 400, "%d props throw no shadow. Were the props changed without tools/godot/props_shade.gd?" % shade.size())
 	for i: float in shade:
 		ok(int(i) >= 0 and int(i) < place.props.size(), "there is no prop %d" % int(i))
+
+func test_people_are_mirrored_in_the_hall_on_every_level() -> void:
+	var map: Node3D = await _map()
+	var s := Soldier.new()
+	map.get_tree().root.add_child(s)
+	var hall: ReflectionProbe = map.get_node("Hall")
+	for level in 4:
+		map.set_quality(level)
+		for m: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+			ok(m.layers & hall.reflection_mask != 0, "level %d: %s shows the hall in its steel" % [level, m.name])
+		ok(map.get_node("Brushes").layers & hall.reflection_mask == 0, "level %d: walls do not" % level)
+	s.free()
+	map.free()

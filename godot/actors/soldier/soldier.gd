@@ -35,6 +35,8 @@ const GOES := Vector2(0.7, 0.45)
 
 ## For a way there is no clip of: a sprint to the side.
 const MIDDLE: Array = [0.0, 0.25, 0.5, 0.25]
+## In these the gun does not go along with the look: the hands are at something that stands still.
+const STILL: PackedStringArray = ["climb", "arm", "cut"]
 
 static var _libs: Dictionary = {}
 static var _paints: Dictionary = {}
@@ -43,6 +45,14 @@ static var _upper: PackedStringArray = []
 static var _made: Dictionary = {}
 ## For each fall where its ends come to lie, seen from where they stood: head, hands, knees and so on.
 static var _ends: Dictionary = {}
+## The strides and the beats of the legs, by pace: `[walk, run, sprint, low]`.
+static var _paces: Array[Pace] = []
+
+## What the tree is told every frame, by name. Put together anew each time these names cost more than all that is worked out for them.
+const UP: Array[StringName] = [&"parameters/up_a/blend_position", &"parameters/up_b/blend_position"]
+const BENT: Array[StringName] = [&"parameters/bent_a/blend_position", &"parameters/bent_b/blend_position"]
+const ACTS: Array[StringName] = [&"parameters/act0/blend_amount", &"parameters/act1/blend_amount"]
+const ACTS_AT: Array[StringName] = [&"parameters/at0/seek_request", &"parameters/at1/seek_request"]
 
 var outfit: String = ""
 var gun_id: int = -1
@@ -63,13 +73,15 @@ var _body: Node3D
 var _lods: Array[MeshInstance3D] = []
 var _hand: BoneAttachment3D
 var _gun: Node3D
+## Every gun they can hold, by its file, in the hand from the start. Hanging up another one each time they draw it stopped the picture, and the card had to hear of it anew.
+var _guns: Dictionary[String, Node3D] = {}
+## All that is seen of them, guns as well.
+var _seen: Array[MeshInstance3D] = []
 var _mag: MeshInstance3D
 var _ball: MeshInstance3D
 var _knife: Node3D
 var _at: Dictionary = {}
 var _nodes: Dictionary = {}
-var _strides: Dictionary
-var _beats: Dictionary
 var _style: int = 0
 
 var _fresh: bool = true
@@ -130,6 +142,8 @@ static func _load() -> void:
 	_paints["knife"] = steel
 	for n: String in ["legs", "ripsaw", "hornet", "verdict", "sidekick", "fall", "rest"]:
 		_libs[n] = load("res://actors/soldier/clips/%s.res" % n)
+	for n: String in ["walk", "run", "sprint", "low"]:
+		_paces.append(Pace.new(n, _libs["legs"]))
 	var hold: Animation = (_libs["ripsaw"] as AnimationLibrary).get_animation("hold")
 	for t in hold.get_track_count():
 		var p := str(hold.track_get_path(t))
@@ -185,8 +199,6 @@ func _init(wears: int = 0, style: int = 0) -> void:
 	_load()
 	_style = style % 4
 	outfit = OUTFITS[wears % OUTFITS.size()]
-	_strides = (_libs["legs"] as AnimationLibrary).get_meta("strides")
-	_beats = (_libs["legs"] as AnimationLibrary).get_meta("beats")
 	_body = (_made[outfit] as PackedScene).instantiate()
 	add_child(_body)
 	skeleton = _body.get_node("Skeleton3D")
@@ -200,9 +212,46 @@ func _init(wears: int = 0, style: int = 0) -> void:
 	_hand = BoneAttachment3D.new()
 	_hand.bone_name = "gun"
 	skeleton.add_child(_hand)
+	_seen.assign(_lods)
+	for n: String in GUNS.values():
+		var g: Node3D = (_made[n] as PackedScene).instantiate()
+		g.visible = false
+		_hand.add_child(g)
+		_guns[n] = g
+		for m: MeshInstance3D in g.find_children("*", "MeshInstance3D"):
+			m.material_override = paint("guns")
+			_seen.append(m)
+	_things()
 	_plant_tree()
+	_dye()
 	_arm(SlamK.RIPSAW)
 	_rough(0)
+
+## What the left hand may hold: a frag and the knife. They wait there unseen.
+func _things() -> void:
+	if _paints.get("ball") == null:
+		var c := StandardMaterial3D.new()
+		c.albedo_color = Color(0.06, 0.075, 0.05)
+		c.roughness = 0.6
+		var m := SphereMesh.new()
+		m.radius = 0.032
+		m.height = 0.075
+		m.radial_segments = 12
+		m.rings = 6
+		m.material = c
+		_made["ball"] = m
+		_paints["ball"] = c
+	_ball = MeshInstance3D.new()
+	_ball.mesh = _made["ball"]
+	_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ball.visible = false
+	add_child(_ball)
+	_knife = (_made["knife"] as PackedScene).instantiate()
+	for m: MeshInstance3D in _knife.find_children("*", "MeshInstance3D"):
+		m.material_override = _paints["knife"]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_knife.visible = false
+	add_child(_knife)
 
 func _plant_tree() -> void:
 	tree = AnimationTree.new()
@@ -258,7 +307,7 @@ func _plant_tree() -> void:
 	_body.add_child(tree)
 	tree.root_node = NodePath("..")
 	tree.active = true
-	_put("both/blend_amount", 1.0)
+	tree.set(&"parameters/both/blend_amount", 1.0)
 
 ## Legs by where they go, in metres a second: to the right and ahead. One fan for each pace, and straight ahead one more for the sprint.
 func _space(middle: String, family: String, ways: Array[int], rings: Array) -> AnimationNodeBlendSpace2D:
@@ -289,20 +338,15 @@ func _space(middle: String, family: String, ways: Array[int], rings: Array) -> A
 		last = now
 	return s
 
-func _put(what: String, to: Variant) -> void:
-	tree.set("parameters/" + what, to)
-
 func _arm(id: int) -> void:
 	if id == gun_id:
 		return
 	gun_id = id
 	var n: String = GUNS.get(id, "sidekick")
 	if _gun != null:
-		_gun.free()
-	_gun = (_made[n] as PackedScene).instantiate()
-	_hand.add_child(_gun)
-	for m: MeshInstance3D in _gun.find_children("*", "MeshInstance3D"):
-		m.material_override = paint("guns")
+		_gun.visible = false
+	_gun = _guns[n]
+	_gun.visible = true
 	_mag = _gun.get_node_or_null("mag")
 	_at = (_libs[n] as AnimationLibrary).get_meta("at")
 	for k: String in ["hold", "aim", "sprint_"]:
@@ -310,15 +354,14 @@ func _arm(id: int) -> void:
 	for i in 2:
 		if _act[i] != "":
 			(_nodes["act%d_" % i] as AnimationNodeAnimation).animation = n + "/" + _act[i]
-	_dye()
 	if step >= 0:
 		var s := step
 		step = -1
 		_rough(s)
 
 func _dye() -> void:
-	for l: Node in _lods + (_gun.find_children("*", "MeshInstance3D") if _gun != null else []):
-		(l as MeshInstance3D).set_instance_shader_parameter("side", side)
+	for m in _seen:
+		m.set_instance_shader_parameter(&"side", side)
 
 ## How finely they are drawn. Shadows make do with the next rougher body, and small things far away throw none.
 func _rough(to: int) -> void:
@@ -384,12 +427,12 @@ func reset() -> void:
 	_falls_next = false
 	brace.fallen = -1.0
 	brace.reset()
-	_put("fall/blend_amount", 0.0)
+	tree.set(&"parameters/fall/blend_amount", 0.0)
 	_act_k = PackedFloat32Array([0.0, 0.0])
 	for s: String in ["_dip", "_bow", "_twist", "_tilt", "_kick"]:
 		set(s, Vector2.ZERO)
-	for m: Node in skeleton.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).set_instance_shader_parameter("live", 1.0)
+	for m in _seen:
+		m.set_instance_shader_parameter(&"live", 1.0)
 
 ## Puts them as `p` is now. `attack` is the side that attacks, which decides whether somebody at a bomb arms or ends it.
 func follow(p: SlamPlayer, attack: int, dt: float) -> void:
@@ -427,29 +470,31 @@ func follow(p: SlamPlayer, attack: int, dt: float) -> void:
 	_back = move_toward(_back, 1.0 if _backward else 0.0, 1.0 if fresh else dt / 0.12)
 	if on_ground and not slides and speed > 0.05:
 		_phase = fposmod(_phase + dt * speed / _stride(), 1.0)
-	for f: String in ["a", "b"]:
-		_put("up_%s/blend_position" % f, _go if speed <= SPRINT else _go * (SPRINT / speed))
-		_put("bent_%s/blend_position" % f, _go if speed <= LOW else _go * (LOW / speed))
-	_put("up/blend_amount", _back)
-	_put("bent/blend_amount", _back)
-	_put("low/blend_amount", _low)
-	_put("stride/seek_request", _phase)
-	_put("air/blend_amount", _air)
-	_put("rise/seek_request", clampf((p.vy + 6.0) / 12.0, 0.0, 1.0))
-	_put("slide/blend_amount", _down)
+	var upright := _go if speed <= SPRINT else _go * (SPRINT / speed)
+	var crouched := _go if speed <= LOW else _go * (LOW / speed)
+	for i in 2:
+		tree.set(UP[i], upright)
+		tree.set(BENT[i], crouched)
+	tree.set(&"parameters/up/blend_amount", _back)
+	tree.set(&"parameters/bent/blend_amount", _back)
+	tree.set(&"parameters/low/blend_amount", _low)
+	tree.set(&"parameters/stride/seek_request", _phase)
+	tree.set(&"parameters/air/blend_amount", _air)
+	tree.set(&"parameters/rise/seek_request", clampf((p.vy + 6.0) / 12.0, 0.0, 1.0))
+	tree.set(&"parameters/slide/blend_amount", _down)
 	# The upper body: where they look, what they aim at, what the hands do.
 	var fast := clampf(p.sprint, 0.0, 1.0) * run * (1.0 - p.ads)
-	_put("ads/blend_amount", p.ads)
-	_put("pitch/seek_request", clampf((p.pitch / PITCH + 1.0) * 0.5, 0.0, 1.0))
-	_put("sprint/blend_amount", fast)
-	_put("swing/seek_request", _phase)
+	tree.set(&"parameters/ads/blend_amount", p.ads)
+	tree.set(&"parameters/pitch/seek_request", clampf((p.pitch / PITCH + 1.0) * 0.5, 0.0, 1.0))
+	tree.set(&"parameters/sprint/blend_amount", fast)
+	tree.set(&"parameters/swing/seek_request", _phase)
 	_hands(p, attack, dt, fresh)
 	var still := 0.0
 	var level := 0.0
 	for i in 2:
 		var k := _act_k[i] if i == 1 else _act_k[0] * (1.0 - _act_k[1])
 		level += k
-		if _act[i] in ["climb", "arm", "cut"]:
+		if k > 0.0 and _act[i] in STILL:
 			still += k
 	brace.pitch = p.pitch * (level - still + (1.0 - level) * fast)
 	brace.loose = fast
@@ -497,58 +542,84 @@ func follow(p: SlamPlayer, attack: int, dt: float) -> void:
 		fallen = 0.0
 	tree.advance(dt)
 	brace.work(dt)
-	for o: Node3D in [_ball, _knife]:
-		if o != null:
-			o.position = brace.hand_at
+	if _ball.visible:
+		_ball.position = brace.hand_at
+	if _knife.visible:
+		_knife.position = brace.hand_at
+
+## One pace of the legs: for each way there is a clip for, how far a whole stride takes them and when each foot comes down in it.
+class Pace:
+	var ahead: Array[int]
+	var back: Array[int]
+	var long: Array[PackedFloat32Array] = [[], []]
+	var beats: Array[Array] = [[], []]
+
+	func _init(ring: String, of: AnimationLibrary) -> void:
+		ahead = LOW_AHEAD if ring == "low" else AHEAD
+		back = LOW_BACK if ring == "low" else BACK
+		var strides: Dictionary = of.get_meta("strides")
+		var all: Dictionary = of.get_meta("beats")
+		for f in 2:
+			for w: int in ahead if f == 0 else back:
+				var n := "%s_%s%d" % [ring, "a" if f == 0 else "b", w]
+				var b: Array = all.get(n, MIDDLE)
+				long[f].append(strides.get(n, 2.9))
+				beats[f].append(Vector4(b[0], b[1], b[2], b[3]))
+
+	## Between which two ways `turn` lies: the first of them, and behind the point how far on to the second.
+	static func _find(ways: Array[int], turn: float) -> float:
+		var i := 0
+		while i < ways.size() - 2 and ways[i + 1] < turn:
+			i += 1
+		return i + clampf((turn - ways[i]) / (ways[i + 1] - ways[i]), 0.0, 0.99999)
+
+	func stride(turn: float, over: float) -> float:
+		var x := _find(ahead, turn)
+		var i := int(x)
+		var a := lerpf(long[0][i], long[0][i + 1], x - i)
+		if over == 0.0:
+			return a
+		x = _find(back, fposmod(turn, 360.0))
+		i = int(x)
+		return lerpf(a, lerpf(long[1][i], long[1][i + 1], x - i), over)
+
+	func beat(turn: float, over: float) -> Vector4:
+		var x := _find(ahead, turn)
+		var i := int(x)
+		var a := (beats[0][i] as Vector4).lerp(beats[0][i + 1], x - i)
+		if over == 0.0:
+			return a
+		x = _find(back, fposmod(turn, 360.0))
+		i = int(x)
+		return a.lerp((beats[1][i] as Vector4).lerp(beats[1][i + 1], x - i), over)
 
 ## How far one whole stride takes them, for these legs at this pace.
 func _stride() -> float:
 	var turn := rad_to_deg(atan2(_go.x, _go.y))
 	var speed := _go.length()
-	var of := func(ring: String) -> float:
-		var ahead := _between(ring, "a", LOW_AHEAD if ring == "low" else AHEAD, turn)
-		return ahead if _back == 0.0 else lerpf(ahead, _between(ring, "b", LOW_BACK if ring == "low" else BACK, fposmod(turn, 360.0)), _back)
-	var walk: float = of.call("walk")
-	var up: float
-	if speed < WALK:
-		up = walk * speed / WALK
-	elif speed < RUN:
-		up = lerpf(walk, of.call("run"), (speed - WALK) / (RUN - WALK))
-	else:
-		up = lerpf(of.call("run"), of.call("sprint"), clampf((speed - RUN) / (SPRINT - RUN), 0.0, 1.0))
-	var bent: float = of.call("low") * minf(speed / LOW, 1.0)
-	return maxf(lerpf(up, bent, _low), 0.1)
+	var up := 0.0
+	if _low < 1.0:
+		if speed < RUN:
+			up = _paces[0].stride(turn, _back)
+			up = up * speed / WALK if speed < WALK else lerpf(up, _paces[1].stride(turn, _back), (speed - WALK) / (RUN - WALK))
+		else:
+			up = lerpf(_paces[1].stride(turn, _back), _paces[2].stride(turn, _back), minf((speed - RUN) / (SPRINT - RUN), 1.0))
+	if _low > 0.0:
+		up = lerpf(up, _paces[3].stride(turn, _back) * minf(speed / LOW, 1.0), _low)
+	return maxf(up, 0.1)
 
 ## When each foot comes down in this stride and for how long: right, then left. Mixed as the clips are.
 func _beat() -> Vector4:
 	var turn := rad_to_deg(atan2(_go.x, _go.y))
 	var speed := _go.length()
-	var of := func(ring: String) -> Vector4:
-		var ahead := _beat_of(ring, "a", LOW_AHEAD if ring == "low" else AHEAD, turn)
-		return ahead if _back == 0.0 else ahead.lerp(_beat_of(ring, "b", LOW_BACK if ring == "low" else BACK, fposmod(turn, 360.0)), _back)
 	var up: Vector4
-	if speed < WALK:
-		up = of.call("walk")
-	elif speed < RUN:
-		up = (of.call("walk") as Vector4).lerp(of.call("run"), (speed - WALK) / (RUN - WALK))
+	if speed < RUN:
+		up = _paces[0].beat(turn, _back)
+		if speed >= WALK:
+			up = up.lerp(_paces[1].beat(turn, _back), (speed - WALK) / (RUN - WALK))
 	else:
-		up = (of.call("run") as Vector4).lerp(of.call("sprint"), clampf((speed - RUN) / (SPRINT - RUN), 0.0, 1.0))
-	return up if _low < 0.01 else up.lerp(of.call("low"), _low)
-
-func _beat_of(ring: String, family: String, ways: Array[int], turn: float) -> Vector4:
-	var i := 0
-	while i < ways.size() - 2 and ways[i + 1] < turn:
-		i += 1
-	var a: Array = _beats.get("%s_%s%d" % [ring, family, ways[i]], MIDDLE)
-	var b: Array = _beats.get("%s_%s%d" % [ring, family, ways[i + 1]], MIDDLE)
-	return Vector4(a[0], a[1], a[2], a[3]).lerp(Vector4(b[0], b[1], b[2], b[3]), clampf((turn - ways[i]) / (ways[i + 1] - ways[i]), 0.0, 1.0))
-
-func _between(ring: String, family: String, ways: Array[int], turn: float) -> float:
-	var i := 0
-	while i < ways.size() - 2 and ways[i + 1] < turn:
-		i += 1
-	var a: float = _strides.get("%s_%s%d" % [ring, family, ways[i]], 2.9)
-	return lerpf(a, _strides.get("%s_%s%d" % [ring, family, ways[i + 1]], 2.9), clampf((turn - ways[i]) / (ways[i + 1] - ways[i]), 0.0, 1.0))
+		up = _paces[1].beat(turn, _back).lerp(_paces[2].beat(turn, _back), minf((speed - RUN) / (SPRINT - RUN), 1.0))
+	return up if _low < 0.01 else up.lerp(_paces[3].beat(turn, _back), _low)
 
 ## What the hands are about, and how far they are with it. The newest lies on top and the one before shows through until it is there.
 func _hands(p: SlamPlayer, attack: int, dt: float, fresh: bool) -> void:
@@ -587,44 +658,23 @@ func _hands(p: SlamPlayer, attack: int, dt: float, fresh: bool) -> void:
 	for i in 2:
 		var on := what != "" and _act[i] == what and i == _top
 		if on:
-			_act_at[i] = clampf(at, 0.0, 1.0) if what not in ["arm", "cut"] else at
+			_act_at[i] = at if what == "arm" or what == "cut" else clampf(at, 0.0, 1.0)
 		# The lower one waits under the upper one until that covers it.
 		if on or i == 1 or _act_k[1] > 0.98 or _act_k[1] < 0.02 or _top == 0:
 			_act_k[i] = (1.0 if on else 0.0) if fresh else _toward(_act_k[i], 1.0 if on else 0.0, dt, 22.0 if on or what != "" else 14.0)
-		_put("act%d/blend_amount" % i, _act_k[i])
-		_put("at%d/seek_request" % i, _act_at[i])
+		tree.set(ACTS[i], _act_k[i])
+		tree.set(ACTS_AT[i], _act_at[i])
 	if _mag != null:
 		_mag.visible = not (what == "reload" and at > 0.27 and at < 0.62)
-	var ball := what == "cook" or (what in ["throw", "lob"] and at < 0.14)
-	if ball and _ball == null:
-		_ball = MeshInstance3D.new()
-		var m := SphereMesh.new()
-		m.radius = 0.032
-		m.height = 0.075
-		m.radial_segments = 12
-		m.rings = 6
-		var c := StandardMaterial3D.new()
-		c.albedo_color = Color(0.06, 0.075, 0.05)
-		c.roughness = 0.6
-		m.material = c
-		_ball.mesh = m
-		_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_ball)
-	if _ball != null:
+	var ball := what == "cook" or at < 0.14 and (what == "throw" or what == "lob")
+	if _ball.visible != ball:
 		_ball.visible = ball
 	_cuts(what == "blow" and at < 0.8 and step < 2, at, p.pitch)
 
 ## The knife in the left hand while they strike. It goes across from the left. client/gfx/soldier.ts and rig.ts.
 func _cuts(on: bool, at: float, pitch: float) -> void:
-	if on and _knife == null:
-		_knife = (_made["knife"] as PackedScene).instantiate()
-		for m: MeshInstance3D in _knife.find_children("*", "MeshInstance3D"):
-			m.material_override = _paints["knife"]
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_knife)
-	if _knife == null:
-		return
-	_knife.visible = on
+	if _knife.visible != on:
+		_knife.visible = on
 	if on:
 		var way := Quaternion(Vector3.RIGHT, pitch) * Vector3(lerpf(-0.35, 0.75, smoothstep(0.02, 0.32, at)), 0.55, -0.75).normalized()
 		_knife.quaternion = Quaternion(Vector3.FORWARD, way)
@@ -657,9 +707,8 @@ func fall(p: SlamPlayer, way: Vector3, how: int, head: bool, world: SlamWorld) -
 		clip = "right" if turn > 0.0 else "left"
 		turn -= signf(turn) * PI / 2.0
 	_fall_clip = clip
-	for o: Node3D in [_ball, _knife]:
-		if o != null:
-			o.visible = false
+	_ball.visible = false
+	_knife.visible = false
 	(_nodes["fall_"] as AnimationNodeAnimation).animation = "fall/" + clip
 	_fall_yaw = p.yaw
 	_fall_turn = (of if blast else turn) if clip != "run" else turn * 0.5
@@ -765,8 +814,8 @@ func _lie(dt: float) -> void:
 	fallen += dt
 	brace.fallen = fallen
 	var a: Animation = (_libs["fall"] as AnimationLibrary).get_animation(_fall_clip)
-	_put("fall/blend_amount", 1.0)
-	_put("fall_at/seek_request", minf(fallen, a.length))
+	tree.set(&"parameters/fall/blend_amount", 1.0)
+	tree.set(&"parameters/fall_at/seek_request", minf(fallen, a.length))
 	var k := 1.0 - exp(-fallen * 6.0)
 	_fall_speed -= 14.0 * dt
 	position.x = _fall_from.x + _fall_drift.x * k
@@ -774,8 +823,9 @@ func _lie(dt: float) -> void:
 	position.y = move_toward(position.y, _fall_floor, 3.0 * dt) if position.y < _fall_floor else maxf(position.y + _fall_speed * dt, _fall_floor)
 	quaternion = Quaternion.IDENTITY.slerp(_fall_tilt, smoothstep(0.15, 0.6, fallen)) * Quaternion(Vector3.UP, _fall_yaw + _fall_turn * smoothstep(0.0, 0.3, fallen))
 	if fallen < 1.5:
-		for m: Node in skeleton.find_children("*", "MeshInstance3D", true, false):
-			(m as MeshInstance3D).set_instance_shader_parameter("live", clampf(1.0 - fallen / 0.9, 0.0, 1.0) * (1.0 if sin(fallen * 47.0) > -0.3 else 0.3))
+		var live := clampf(1.0 - fallen / 0.9, 0.0, 1.0) * (1.0 if sin(fallen * 47.0) > -0.3 else 0.3)
+		for m in _seen:
+			m.set_instance_shader_parameter(&"live", live)
 	# Once they lie still there is nothing left to work out.
 	if fallen < a.length + 0.4:
 		tree.advance(dt)

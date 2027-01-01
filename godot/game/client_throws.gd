@@ -76,6 +76,10 @@ func step(did: int, cook: float) -> void:
 		else:
 			_burn(k)
 
+## Nothing of ours has gone off of late that would have to do so again with a move made once more.
+func quiet() -> bool:
+	return _bursts.is_empty()
+
 func _end(k: int) -> void:
 	air[k].on = 0
 	_own[k] = Flying.new()
