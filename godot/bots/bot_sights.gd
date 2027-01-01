@@ -12,6 +12,9 @@ var g: BotGround
 ## The stand everybody is at, by seat, or -1 for who is down.
 var on: PackedInt32Array = [-1, -1, -1, -1, -1, -1, -1, -1]
 
+## The places among `MatchHost.pr` of the frags that are about to go off.
+var frags: PackedInt32Array = []
+
 var _ps: Array[SlamPlayer]
 var _clouds: Array[Vector3] = []
 var _when: PackedInt32Array = []
@@ -37,8 +40,14 @@ func step(tick: int, ps: Array[SlamPlayer], pr: Array[SlamProj]) -> void:
 	_ps = ps
 	_left.fill(MOST)
 	_clouds.clear()
-	for q in pr:
-		if q.on == 1 and q.kind == SlamK.T_CLOUD:
+	frags.clear()
+	for k in pr.size():
+		var q := pr[k]
+		if q.on == 0:
+			continue
+		if q.kind == SlamK.T_FRAG:
+			frags.append(k)
+		elif q.kind == SlamK.T_CLOUD:
 			_clouds.append(Vector3(q.x, q.y + 1.0, q.z))
 	for i in SlamK.SEATS:
 		var o := ps[i]

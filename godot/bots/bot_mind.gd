@@ -19,6 +19,8 @@ const PUSH: int = BotSquad.PUSH
 const HOLD: int = BotSquad.HOLD
 const WAIT: int = BotSquad.WAIT
 const NOWHERE: Vector3 = Vector3.INF
+## The steps from letting go of the key until something has left the hand.
+const HAND: int = ceili((SlamK.THROW - SlamK.OPEN) / SlamK.DT) + 2
 
 ## Something about to be thrown, and how.
 class Throw:
@@ -29,6 +31,19 @@ class Throw:
 	var cook: int
 	var till: int
 	var held: int = 0
+	# Where it must not catch one of ours: where it is to go off, how far it reaches, and how many seconds after it is begun.
+	var at: Vector3
+	var reach: float = 0.0
+	var secs: float
+	## For how many steps one still looks there once the key is up. The hand opens a little later, and whoever looks somewhere else by then throws it there.
+	var after: int = 0
+
+	func minds(where: Vector3, how_far: float, when: float) -> void:
+		at = where
+		reach = how_far
+		secs = when
+		after = HAND
+		till += HAND
 
 var skill: float
 var seat: int
@@ -70,6 +85,9 @@ var _pause: float = 12.0
 var _refuge: int = -1
 var _refuge_till: int = 0
 var _weigh: int = 0
+## Who of ours is in the way of a shot, as `BotCare.in_line` says it, and for how many steps somebody has been.
+var _blocked: int = 0
+var _held: int = 0
 # With nobody in sight: where to look, and until when. `_expect` is the stand somebody will show up at, and hot when somebody is known to be there.
 var _dread: int = -1
 var _gaze: float = 0.0
@@ -136,6 +154,7 @@ func _born(now: int, yaw: float) -> void:
 	aim.face(yaw)
 	_prey = -1
 	_refuge = -1
+	_held = 0
 	_expect = -1
 	_throw = null
 	_met.fill(-9999)
@@ -199,6 +218,11 @@ func _play(host: MatchHost, p: SlamPlayer, now: int, c: SlamCmd) -> void:
 
 	# Where to go: the job, unless there is a grenade at one's feet or one has to get out of a fight.
 	var flees := _dodge(host, p, now)
+	var heeds := host.m.ff == 1 and not _squad.calls.is_empty() and not use
+	if heeds and flees < 0:
+		var call := BotCare.called(_squad, at, here)
+		if call:
+			flees = _away(p, call.at.x, call.at.z)
 	var hiding := _refuge >= 0 and now < _refuge_till
 	var goal := order.goal
 	var goal_stand := order.stand
@@ -209,6 +233,9 @@ func _play(host: MatchHost, p: SlamPlayer, now: int, c: SlamCmd) -> void:
 	var away := _flat(leg.at, at)
 	var there := leg.how == BotGround.THERE and away < 0.7 and _around < 0
 	var climbs := leg.how == BotGround.CLIMB
+	# What one of ours has called out goes off first, and then one goes on.
+	var waits := heeds and flees < 0 and not climbs and BotCare.called(_squad, leg.at, g.stand(leg.at)) != null
+	there = there or waits
 	var way := _face(leg, at) if climbs else _toward(at, leg.at)
 
 	# Where to look. A throw comes first, then whoever is in sight, then where somebody will come from, and else a few steps ahead.
@@ -216,6 +243,8 @@ func _play(host: MatchHost, p: SlamPlayer, now: int, c: SlamCmd) -> void:
 	var wary := false
 	if _throw and (now > _throw.till or prey and near < 9.0 and _throw.held == 0):
 		_throw = null
+	if _throw and host.m.ff == 1 and (now + seat) % 5 == 0:
+		_mind_throw(host, p)
 	if _throw:
 		aim.to(_throw.yaw, _throw.pitch, 13.0, 9.0)
 	elif fight:
@@ -253,6 +282,10 @@ func _play(host: MatchHost, p: SlamPlayer, now: int, c: SlamCmd) -> void:
 	var hot := _expect >= 0 and _expect_hot
 	var facing := absf(BotAim.turn(way - aim.yaw)) < 0.9
 
+	# Nobody shoots at one of ours to get at one of them.
+	_blocked = _in_the_way(host, p, prey, near) if fight and host.m.ff == 1 else 0
+	_held = _held + 1 if _blocked else maxi(0, _held - 1)
+
 	# What the hands do.
 	if _throw:
 		keys |= _toss()
@@ -262,8 +295,9 @@ func _play(host: MatchHost, p: SlamPlayer, now: int, c: SlamCmd) -> void:
 		if near > aims and hands:
 			keys |= SlamK.ADS
 		if near < 1.9 and aim.off < 0.5:
-			keys |= SlamK.MELEE
-		elif on and ammo > 0 and (gun != SlamK.VERDICT or p.ads > 0.92 or near < 5.0):
+			if host.m.ff == 0 or not BotCare.in_reach(host.ps, seat, aim.yaw, near):
+				keys |= SlamK.MELEE
+		elif on and ammo > 0 and not _blocked and (gun != SlamK.VERDICT or p.ads > 0.92 or near < 5.0):
 			# Long shots go in short bursts, or the gun climbs away.
 			if _seq % pulls < 2 if pulls else near < 26.0 or now % 40 < lerpf(30.0, 22.0, skill):
 				keys |= SlamK.FIRE
@@ -296,12 +330,17 @@ func _play(host: MatchHost, p: SlamPlayer, now: int, c: SlamCmd) -> void:
 		# From side to side, nearer or farther as the gun likes it, and on with the job by and by.
 		var close := (0.1 if order.how == HOLD else 0.75) if near > likes + 4.0 else (-0.6 if near < likes - 3.0 else 0.0)
 		var on := 1.0 if hiding else (0.45 if order.how == PUSH else (0.6 if order.how == HOLD and away > 1.6 else 0.2))
-		mx = _strafe * (0.3 if hiding else 1.0) + mx * on
+		# With one of ours in the way: to the side they are not on, until the line is free.
+		mx = (-float(_blocked) if _blocked and not hiding else _strafe * (0.3 if hiding else 1.0)) + mx * on
 		my = close + my * on
+	elif fight and _blocked and flees < 0 and not order.hurry:
+		mx = -float(_blocked)
 	elif fight and not there:
 		mx += _strafe * 0.5
 	elif there and order.how == HOLD and hot and skill > 0.35:
 		mx = _strafe * 0.55
+	if waits:
+		my = minf(my, 0.0)
 	var corner := wary and _corner(here, at, leg)
 	var sprint := not use and not there and facing and not _throw and (not fight or flees >= 0 or hiding and near > 6.0) and not (wary and not corner) and keys & (SlamK.ADS | SlamK.FIRE) == 0
 	if sprint:
@@ -393,6 +432,9 @@ func _spot(host: MatchHost, p: SlamPlayer, now: int, busy: bool) -> SlamPlayer:
 		if now - _met[i] < _pause * (0.7 if aside < 0.12 else (1.3 if aside > 0.6 else 1.0)) * (0.85 if warned else 1.0):
 			continue
 		var v := d * (0.7 if i == _prey else 1.0) + aside * 6.0 + _left(i, now) / 25.0 + (5.0 if busy else 0.0)
+		# Rather somebody one can shoot at, if one of ours stays in the way.
+		if i == _prey and _held > 12:
+			v += 12.0
 		if v < least:
 			least = v
 			best = i
@@ -401,9 +443,18 @@ func _spot(host: MatchHost, p: SlamPlayer, now: int, busy: bool) -> SlamPlayer:
 		return null
 	if best != _prey:
 		_prey = best
+		_held = 0
 		_since = now
 		aim.fresh()
 	return host.ps[best]
+
+## Who of ours is in the way of a shot at `prey`, as `BotCare.in_line` says it.
+func _in_the_way(host: MatchHost, p: SlamPlayer, prey: SlamPlayer, near: float) -> int:
+	# The gun will follow them as they go.
+	var dx := prey.x - p.x
+	var dz := prey.z - p.z
+	var turns := ((prey.vx - p.vx) * dz - (prey.vz - p.vz) * dx) / maxf(1.0, near * near)
+	return BotCare.in_line(host.ps, seat, aim.yaw + p.kick_y, aim.pitch + p.kick_p, turns, near, g, _squad.sights.on)
 
 ## What one of the others has left, as far as our own hits tell.
 func _left(i: int, now: int) -> float:
@@ -454,15 +505,25 @@ func _decide(host: MatchHost, p: SlamPlayer, prey: SlamPlayer, near: float, orde
 	# Stunned first, then hit. What is thrown at somebody who is not there any more is thrown away, so it goes to where they were just now.
 	if p.tacs > 0 and p.tac == SlamK.STUN and foe and dice.randf() < 0.1 + skill * 0.25:
 		var a := g.lob(eye, foe.at, p.vx, p.vz)
-		if a != NOWHERE:
+		if a != NOWHERE and not _catches(host, foe.at, SlamFight.STUN_REACH, a.z + SlamK.TAC_FUSE):
 			_ready(a, SlamK.TAC, 0, now)
+			if host.m.ff == 1:
+				_throw.minds(foe.at, SlamFight.STUN_REACH, a.z + SlamK.TAC_FUSE)
 			return
 	if p.nades > 0 and d > 7.5 and (foe or kneels or order.how == WAIT or order.how == PUSH and d > 11.0) and dice.randf() < (0.25 + skill * 0.6 if kneels else 0.07 + skill * 0.13):
+		# A little this side of them.
 		var mark := foe.at if foe else to
-		var a := g.lob(eye, Vector3(mark.x + (at.x - mark.x) / d, mark.y, mark.z + (at.z - mark.z) / d), p.vx, p.vz)
+		mark = Vector3(mark.x + (at.x - mark.x) / d, mark.y, mark.z + (at.z - mark.z) / d)
+		var a := g.lob(eye, mark, p.vx, p.vz)
 		# It is held until it goes off as it gets there.
-		if a != NOWHERE:
+		if a != NOWHERE and not _catches(host, mark, SlamFight.FRAG_REACH, SlamK.FUSE):
 			_ready(a, SlamK.NADE, clampi(roundi((SlamK.FUSE - a.z - lerpf(0.75, 0.3, skill)) * 60.0), 0, 80), now)
+			if host.m.ff == 1:
+				_throw.minds(mark, SlamFight.FRAG_REACH, SlamK.FUSE)
+
+## Whether something that goes off there would catch one of ours.
+func _catches(host: MatchHost, at: Vector3, reach: float, secs: float) -> bool:
+	return host.m.ff == 1 and BotCare.too_near(_squad, host.ps, seat, at, reach, secs)
 
 func _ready(a: Vector3, key: int, cook: int, now: int) -> void:
 	_throw = Throw.new()
@@ -473,29 +534,45 @@ func _ready(a: Vector3, key: int, cook: int, now: int) -> void:
 	_throw.till = now + cook + 45
 	_poked = now
 
+## While something is in the hand: it is called off if one of ours has run there before the pin is pulled, and after that it still goes where it was meant to, wherever
+## the legs have got to by then. It may be held for more than a second.
+func _mind_throw(host: MatchHost, p: SlamPlayer) -> void:
+	if _throw.held == 0 and _catches(host, _throw.at, _throw.reach, _throw.secs):
+		_throw = null
+		return
+	var a := g.lob(Vector3(p.x, p.y + p.height - 0.2, p.z), _throw.at, p.vx, p.vz)
+	if a != NOWHERE:
+		_throw.yaw = a.x
+		_throw.pitch = a.y
+
 func _toss() -> int:
 	if _throw.held == 0 and (aim.off > 0.05 or aim.high > 0.07):
 		return 0
 	var key := _throw.key
 	_throw.held += 1
-	if _throw.held > _throw.cook + 3:
+	var lets_go := _throw.held > _throw.cook + 4
+	if _throw.held > _throw.cook + 3 + _throw.after:
 		_throw = null
-	return key
+	return 0 if lets_go else key
 
-## Away from what is about to go off, if it was not one of ours who threw it: the stand to run to, or -1.
+## Away from what is about to go off, unless it is from one of ours and does nothing to us: the stand to run to, or -1.
 func _dodge(host: MatchHost, p: SlamPlayer, now: int) -> int:
-	for k in host.pr.size():
+	for k in _squad.sights.frags:
 		var q := host.pr[k]
-		if q.on == 0 or q.kind != SlamK.T_FRAG:
-			continue
 		var d := SlamK.len2(q.x - p.x, q.z - p.z)
-		if d > 5.5 or absf(q.y - p.y) > 3.0 or q.by != seat and host.ps[q.by].team == p.team:
+		var ours := q.by != seat and host.ps[q.by].team == p.team
+		if d > (7.0 if ours else 5.5) or absf(q.y - p.y) > 3.0 or ours and host.m.ff == 0:
 			continue
-		if fmod(k * 7 + now / 90.0, 1.0) > 0.3 + skill * 0.7:
+		# Not everybody notices one of theirs each time. Who throws one calls it out to their own side.
+		if not ours and fmod(k * 7 + now / 90.0, 1.0) > 0.3 + skill * 0.7:
 			continue
-		d = maxf(0.3, d)
-		return g.stand(Vector3(p.x + (p.x - q.x) / d * 6.0, p.y, p.z + (p.z - q.z) / d * 6.0))
+		return _away(p, q.x, q.z)
 	return -1
+
+## The stand six metres on, straight away from (x, z).
+func _away(p: SlamPlayer, x: float, z: float) -> int:
+	var d := maxf(0.3, SlamK.len2(p.x - x, p.z - z))
+	return g.stand(Vector3(p.x + (p.x - x) / d * 6.0, p.y, p.z + (p.z - z) / d * 6.0))
 
 # ---- Nobody in sight ----
 

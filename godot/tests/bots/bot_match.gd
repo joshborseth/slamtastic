@@ -1,6 +1,7 @@
 class_name BotMatch
 extends RefCounted
 ## A match of eight bots at a real host, and what came of it. For the tests here, and for anybody else who needs a match that plays itself.
+## Friendly fire is on, as in the game, unless `ff` says otherwise.
 ##
 ##     var b := BotMatch.new(SlamK.M_ZONE, 250, 480.0, 7)       # mode, limit, seconds, seed, and how good the two sides are
 ##     while b.step(): pass
@@ -22,13 +23,15 @@ var held_up: int = 0
 ## How many steps anybody spent at each of these: sprint, slide, in the air, climbing, aiming, reloading, with the pistol, crouched.
 var did: Dictionary[String, int] = {}
 var kills: PackedInt32Array = [0, 0]
+## How many were brought down by their own side, and not by themselves.
+var own: int = 0
 ## Called after every step with this, when somebody wants to look on.
 var watcher: Callable
 
 var _from: Array[Vector3] = []
 var _since: PackedInt32Array = []
 
-func _init(mode: int, limit: int, seconds: float, seed: int, strong: Array[int] = [2, 2], swapped: bool = false) -> void:
+func _init(mode: int, limit: int, seconds: float, seed: int, strong: Array[int] = [2, 2], swapped: bool = false, ff: bool = true) -> void:
 	var map := SlamMapData.load_map("foundry")
 	host = MatchHost.new(map)
 	for i in K.SEATS:
@@ -36,7 +39,7 @@ func _init(mode: int, limit: int, seconds: float, seed: int, strong: Array[int] 
 		bots.append(BotMind.make(strong[i / 4], i, map))
 		_from.append(Vector3.ZERO)
 		_since.append(0)
-	host.start(mode, limit, seconds, seed, false)
+	host.start(mode, limit, seconds, seed, ff)
 
 func step() -> bool:
 	var cmds: Array[SlamCmd] = []
@@ -58,6 +61,8 @@ func step() -> bool:
 		told[e.kind] = told.get(e.kind, 0) + 1
 		if e.kind == K.E_KILL and host.ps[e.a].team != host.ps[e.b].team:
 			kills[host.ps[e.a].team] += 1
+		elif e.kind == K.E_KILL and e.a != e.b:
+			own += 1
 	for i in cmds.size():
 		_follow(i, cmds[i])
 	if watcher.is_valid():
@@ -119,7 +124,7 @@ static func _times(l: PackedInt32Array) -> String:
 
 func say() -> void:
 	var m := host.m
-	print("      %d to %d after %d:%02d, kills %d to %d; round %d" % [m.score_a, m.score_b, m.tick / 3600, m.tick / 60 % 60, kills[0], kills[1], m.round])
+	print("      %d to %d after %d:%02d, kills %d to %d and %d of their own; round %d" % [m.score_a, m.score_b, m.tick / 3600, m.tick / 60 % 60, kills[0], kills[1], own, m.round])
 	print("      plants %d, defusals %d, booms %d, parts captured %d, hill changes hands %d, throws %d, stunned %d, slides %d, jumps %d, blows %d, swaps %d, reloads %d" % [count(K.E_PLANT), count(K.E_DEFUSE), count(K.E_BOOM), count(K.E_CAP), count(K.E_HOLD), count(K.E_THROW), count(K.E_DAZE), count(K.E_SLIDE), count(K.E_JUMP), count(K.E_MELEE), count(K.E_SWAP), count(K.E_RELOAD)])
 	print("      steps spent: %s" % did)
 	print("      bots think %s" % _times(thought))

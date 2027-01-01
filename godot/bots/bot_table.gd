@@ -48,5 +48,5 @@ func squad(host: MatchHost, seat: int, skill: float) -> BotSquad:
 		if now - _last[i] < 3:
 			bots.append(i)
 	for side in 2:
-		squads[side].hear(host.m, host.ps, host.events, bots)
+		squads[side].hear(host.m, host.ps, host.pr, host.events, bots)
 	return squads[team]

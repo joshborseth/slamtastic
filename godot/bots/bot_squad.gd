@@ -19,6 +19,8 @@ const NOWHERE: Vector3 = Vector3.INF
 const CHOICES: int = 2
 ## So many metres in front of a site goes whoever meets the attackers instead of waiting for them.
 const MEETS: float = 15.0
+## How many steps ahead of its own each step takes something thrown, in `Call`.
+const AHEAD: int = 12
 
 ## What the side knows of one of the others: where they were, in which step, from which step on everybody has heard of it, and whether somebody has them in sight.
 class Foe:
@@ -69,6 +71,16 @@ class Trade:
 	var till: int
 	var by: int = -1
 
+## Something one of ours has thrown, where that hurts us too: they call it out, and everybody follows it with their eyes. It flies on ahead in `ghost` until it is clear
+## where it goes off; from then on `stand` is there, and nobody stays within `reach` of it until step `till`. Before that it is -1.
+class Call:
+	extends RefCounted
+	var ghost: SlamProj
+	var at: Vector3
+	var stand: int = -1
+	var reach: float
+	var till: int
+
 var g: BotGround
 var sights: BotSights
 var skill: float
@@ -76,6 +88,7 @@ var team: int
 var dice: RandomNumberGenerator = RandomNumberGenerator.new()
 var foes: Dictionary[int, Foe] = {}
 var orders: Array[Order] = []
+var calls: Array[Call] = []
 ## What the others have left, by seat, as far as our own hits tell, and when we last hit them.
 var left: PackedFloat32Array = []
 
@@ -145,6 +158,7 @@ func _init(ground: BotGround, eyes: BotSights, side: int, how_good: float, seed:
 
 func forget() -> void:
 	foes.clear()
+	calls.clear()
 	_tick = -1
 	_next = 0
 	_posts.fill(null)
@@ -194,12 +208,17 @@ func _know(o: SlamPlayer, seat: int, seen: bool, off: int) -> void:
 	f.stand = sights.on[seat]
 
 ## What went on in a step. `bots` are the seats that do what they are told. People play beside bots: what they see the side knows, and they count as many as anybody, but nobody gives them a job.
-func hear(m: SlamMatch, ps: Array[SlamPlayer], events: Array[SlamEvent], bots: PackedInt32Array) -> void:
+func hear(m: SlamMatch, ps: Array[SlamPlayer], pr: Array[SlamProj], events: Array[SlamEvent], bots: PackedInt32Array) -> void:
 	_m = m
 	_ps = ps
 	_tick = m.tick
 	_rounds = m.mode == SlamK.M_FUSE
 	var now := _tick
+	for i in range(calls.size() - 1, -1, -1):
+		if now > calls[i].till:
+			calls.remove_at(i)
+		elif calls[i].stand < 0:
+			_follow(calls[i])
 	if (now + team) & 1 == 0:
 		_look()
 	for e in events:
@@ -229,6 +248,14 @@ func hear(m: SlamMatch, ps: Array[SlamPlayer], events: Array[SlamEvent], bots: P
 					_trade.foe = e.a
 					_trade.at = _feet(by)
 					_trade.till = now + 170
+			SlamK.E_THROW:
+				# It may have gone off in the hand already.
+				if m.ff == 1 and ps[e.a].team == team and (e.v == SlamK.T_FRAG or e.v == SlamK.T_STUN) and pr[e.b].on == 1:
+					var c := Call.new()
+					c.ghost = pr[e.b].clone()
+					c.reach = SlamFight.FRAG_REACH if e.v == SlamK.T_FRAG else SlamFight.STUN_REACH
+					c.till = now + ceili(c.ghost.t * 60.0) + 1
+					calls.append(c)
 			SlamK.E_SPAWN:
 				_posts[e.a] = null
 				_lane_key[e.a] = ""
@@ -250,6 +277,9 @@ func hear(m: SlamMatch, ps: Array[SlamPlayer], events: Array[SlamEvent], bots: P
 				_side.append(i)
 				if bots.has(i):
 					ours.append(i)
+			if not bots.has(i):
+				# A person has come and taken the seat: what the bot there was told is no longer where that body goes.
+				orders[i] = null
 		if not ours.is_empty():
 			_plan(ours)
 
@@ -258,6 +288,14 @@ func _ours_within(p: Vector3, r: float) -> bool:
 		if u.active == 1 and u.alive == 1 and u.team == team and SlamK.len2(u.x - p.x, u.z - p.z) < r:
 			return true
 	return false
+
+func _follow(c: Call) -> void:
+	for _i in AHEAD:
+		SlamFight.roll(c.ghost, g.w)
+		if c.ghost.t <= 0.0:
+			c.at = Vector3(c.ghost.x, c.ghost.y, c.ghost.z)
+			c.stand = g.stand(c.at)
+			return
 
 ## What each of ours sees and hears of the others.
 func _look() -> void:
