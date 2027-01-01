@@ -29,7 +29,11 @@ static func forget() -> void:
 
 static func of(action: String) -> String:
 	if not _known.has(action):
-		_known[action] = _find(action)
+		var name := _find(action)
+		# The actions may be set up only after the first picture.
+		if name == "":
+			return ""
+		_known[action] = name
 	return _known[action]
 
 static func _find(action: String) -> String:

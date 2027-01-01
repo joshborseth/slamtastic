@@ -63,7 +63,7 @@ static func _match(net: MenuFakeNet, name: String) -> void:
 	net.sit("Marrow", 0, 0, { "bot": true })
 	net.sit("Teller", 1, 1, { "bot": true })
 	if name == "loading-control":
-		net.lobby.setup.mode = 5
+		net.set_setup({ "mode": 5 })
 		net._plan()
 	if on == "loading":
 		# Stays half way.

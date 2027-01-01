@@ -1,8 +1,9 @@
-// res://shaders/plain.gdshader, seen from both sides. Written by tools/godot/props.py: change that one and run this.
+// res://shaders/plain.gdshader for props. Written by tools/godot/props.py: change that one and run this.
 shader_type spatial;
 render_mode diffuse_lambert, specular_occlusion_disabled, cull_disabled;
 // A surface without a picture, in the colour it is painted: blind panes, bright steel and brass, lamps, glowing iron.
 #include "res://shaders/place_light.gdshaderinc"
+#include "own_light.gdshaderinc"
 
 varying vec2 place_at;
 
@@ -33,6 +34,10 @@ void fragment() {
 	}
 	if (light_patch.z > 0.0) {
 		PlaceLit l = place_lit(place_at, NORMAL, bent, VIEW_MATRIX);
+		IRRADIANCE = l.irradiance;
+		RADIANCE = l.radiance;
+	} else if (own_sky >= 0.0) {
+		PlaceLit l = own_lit(bent, VIEW, INV_VIEW_MATRIX);
 		IRRADIANCE = l.irradiance;
 		RADIANCE = l.radiance;
 	}

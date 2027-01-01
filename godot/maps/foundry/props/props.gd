@@ -56,6 +56,10 @@ func _stand(p: Dictionary, m: Dictionary) -> void:
 		o.name = "%s_%s" % [p.name, side]; o.mesh = m[side]; o.transform = at
 		if p.has("tint"): o.set_instance_shader_parameter("tint", Color(p.tint as String))
 		if p.has("patch"): o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; o.set_instance_shader_parameter("light_patch", Vector4(p.patch[0], p.patch[1], p.patch[2], p.patch[3]))
+		elif p.has("light"):
+			o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			for i in 3: o.set_instance_shader_parameter(["own_red", "own_green", "own_blue"][i], Vector4(p.light[i * 4], p.light[i * 4 + 1], p.light[i * 4 + 2], p.light[i * 4 + 3]))
+			o.set_instance_shader_parameter("own_sky", p.light[12])
 		else: o.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		if m.has("far"):
 			# Both are measured to the middle of one and the same box, or there would be a step where both show or neither.
@@ -67,7 +71,7 @@ func _stand(p: Dictionary, m: Dictionary) -> void:
 				if gone > 0.0: o.visibility_range_end = gone; o.visibility_range_end_margin = gone * SLACK / 2
 				if (at.basis * (m.box as AABB).size).length() < SMALL: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(o, true)
-		if p.has("move"): _moving.append({"node": o, "stand": at, "move": p.move, "turn": _v(p.turn), "size": _v(p.size)})
+		if p.has("move"): o.set_instance_shader_parameter("moves", true); _moving.append({"node": o, "stand": at, "move": p.move, "turn": _v(p.turn), "size": _v(p.size)})
 
 ## The hanging lamps, and the glow around every lamp. Their light on walls and floors is in the baked light already: these are only to be seen.
 func _lamps(list: Array) -> void:

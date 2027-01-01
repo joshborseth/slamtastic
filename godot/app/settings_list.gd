@@ -87,6 +87,13 @@ static func _list() -> Array[Dictionary]:
 		_text("Game", "You", "name", "Your name", "", "What the others read in the lobby and over your head. Up to 16 letters."),
 		_pick("Game", "Colors", "look/ours", "Your team", UiKit.OURS, [["Blue", UiKit.OURS], ["Cyan", Color("3df0ff")], ["Green", Color("5ee87a")], ["White", Color("f2f5f8")]], "The names, marks and points of your team."),
 		_pick("Game", "Colors", "look/theirs", "Enemies", UiKit.THEIRS, [["Red", UiKit.THEIRS], ["Orange", Color("ff9a1f")], ["Yellow", Color("ffe11a")], ["Pink", Color("ff5ec8")]], "The names and marks of the enemy. Orange and yellow stand out from blue for eyes that take red for green."),
+		_flag("Game", "Colors", "look/dim_flashes", "Dim flashes", false, "A stun grenade lights up the screen far less, for eyes that bright light hurts."),
+		# The codes are those of ui/hud/cross.gd, which are the ones players shared in the browser.
+		_pick("Game", "On the screen", "hud/cross", "Crosshair", "", [["Cross", ""], ["Green cross", "X08241111A1"], ["Small, holds still", "X05220001A1"], ["Dot", "X26200101A1"], ["Green dot", "X26200111A1"], ["Circle", "X35241101A1"]], "All but the small one and the dots open up as far as your shots can stray."),
+		_number("Game", "On the screen", "hud/size", "Size of the HUD", 1.0, 0.7, 1.4, 0.05, "%", "Health, ammunition, the map in the corner and the score."),
+		_number("Game", "On the screen", "hud/edge", "Distance from the edge", 0.0, 0.0, 0.15, 0.01, "%", "Brings the HUD in from the edge of a wide or curved screen."),
+		_number("Game", "On the screen", "hud/fade", "Brightness of the HUD", 1.0, 0.3, 1.0, 0.05, "%", "Lower it to see more of what is behind."),
+		_flag("Game", "On the screen", "hud/map_turns", "Map turns with you", true, "Off: north is always up."),
 		_flag("Game", "On the screen", "hud/stats", "Frame rate and ping", false, "Two small numbers in a corner."),
 	]
 

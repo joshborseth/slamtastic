@@ -1,8 +1,9 @@
-// res://shaders/surface.gdshader, seen from both sides. Written by tools/godot/props.py: change that one and run this.
+// res://shaders/surface.gdshader for props. Written by tools/godot/props.py: change that one and run this.
 shader_type spatial;
 render_mode diffuse_lambert, specular_occlusion_disabled, cull_disabled;
 // A surface of the map that has a picture: brick, concrete, sheet iron, floors. For brushes and props alike. See place_light.gdshaderinc for what each thing can set for itself.
 #include "res://shaders/place_light.gdshaderinc"
+#include "own_light.gdshaderinc"
 
 varying vec2 place_at;
 
@@ -54,6 +55,10 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 1.15;
 	if (light_patch.z > 0.0) {
 		PlaceLit l = place_lit(place_at, NORMAL, bend(NORMAL, TANGENT, BINORMAL, slope, 1.15), VIEW_MATRIX);
+		IRRADIANCE = l.irradiance;
+		RADIANCE = l.radiance;
+	} else if (own_sky >= 0.0) {
+		PlaceLit l = own_lit(bend(NORMAL, TANGENT, BINORMAL, slope, 1.15), VIEW, INV_VIEW_MATRIX);
 		IRRADIANCE = l.irradiance;
 		RADIANCE = l.radiance;
 	}
