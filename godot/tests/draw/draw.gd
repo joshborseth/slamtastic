@@ -10,7 +10,7 @@ extends Node
 
 const SIZE := Vector2i(960, 540)
 ## Not drawn one by one: what belongs to the tests and tools, and the game itself, which takes the window over (check.ps1 starts that whole).
-const SKIP: PackedStringArray = ["res://tests/", "res://tools/", "res://build/", "res://app/main.tscn"]
+const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn"]
 ## At least so many frames of each thing, and at most so many while pipelines are still being made for it.
 const FRAMES := 8
 const MOST := 90

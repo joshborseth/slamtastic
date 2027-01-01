@@ -1,0 +1,82 @@
+# Checks a build of the game on Windows. The folder is what one gets by unpacking Slamtastic.zip.
+#   check.ps1 tests <folder>                              the project's tests inside the game itself, without a window
+#   check.ps1 draw  <folder> <pictures> <driver> <want>   draws everything (godot/tests/draw/draw.gd) beginning with that driver (d3d12, vulkan,
+#                                                         opengl3, or "default" for what a player gets) and fails if another one than <want>
+#                                                         did the drawing in the end
+#   check.ps1 start <folder> <pictures>                   starts the game the way a player does, waits, and takes a picture of the whole screen
+# More words after these go to the tests or the drawing, as parts of the names to run.
+param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start')][string]$What, [Parameter(Mandatory)][string]$Folder,
+  [string]$Pictures = '', [string]$Driver = 'default', [string]$Want = '', [int]$Minutes = 20)
+$ErrorActionPreference = 'Stop'
+$Folder = (Resolve-Path $Folder).Path
+$log = Join-Path $Folder 'check.log'
+$other = Join-Path $Folder 'override.cfg'
+if ($Pictures) { New-Item -ItemType Directory -Force $Pictures | Out-Null; $Pictures = (Resolve-Path $Pictures).Path }
+
+# The exported game refuses a scene on its command line. It does read override.cfg next to itself, and that can name another first scene.
+function Use-Scene([string]$scene) { [IO.File]::WriteAllText($other, "[application]`n`nrun/main_scene=`"$scene`"`n") }
+
+function Invoke-Game([string[]]$words) {
+  Remove-Item $log -ErrorAction SilentlyContinue
+  # Slamtastic.exe has no console, so the small one beside it starts it, hands on what it prints, and leaves with its result.
+  $p = Start-Process (Join-Path $Folder 'Slamtastic.console.exe') -ArgumentList $words -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  $null = $p.Handle # without this PowerShell forgets the exit code
+  $late = -not $p.WaitForExit($Minutes * 60000)
+  if ($late) { taskkill /T /F /PID $p.Id | Out-Null; taskkill /F /IM Slamtastic.exe 2>$null | Out-Null }
+  Get-Content $log, "$log.err" -Encoding utf8 | Out-Host
+  if ($late) { throw "still running after $Minutes minutes" }
+  return $p.ExitCode
+}
+
+try {
+  switch ($What) {
+    'tests' {
+      Use-Scene 'res://tests/run.tscn'
+      $code = Invoke-Game @('--headless')
+      $said = Get-Content $log, "$log.err" -Raw -Encoding utf8
+      if ("$said" -match 'SCRIPT ERROR|Parse Error') { throw 'script errors' }
+      if ("$said" -notmatch '(?m)^[1-9]\d* tests, 0 failed') { throw "the tests did not come to a good end (the game left with $code)" }
+      if ($code -ne 0) { throw "the game left with $code" }
+    }
+    'draw' {
+      Use-Scene 'res://tests/draw/draw.tscn'
+      $words = @('--audio-driver', 'Dummy')
+      if ($Driver -ne 'default') { $words += @('--rendering-driver', $Driver) }
+      $code = Invoke-Game ($words + @('--', "`"$Pictures`""))
+      $said = Get-Content $log -Raw -Encoding utf8
+      if ("$said" -notmatch '(?m)^draw: finished with 0') { throw "the drawing did not come to a good end (the game left with $code)" }
+      $first = Get-Content (Join-Path $Pictures 'report.txt') -TotalCount 1
+      if ($Want -and -not $first.Trim().EndsWith(", $Want")) { throw "this was to be drawn by $Want, and was: $first" }
+    }
+    'start' {
+      Remove-Item $other -ErrorAction SilentlyContinue
+      $p = Start-Process (Join-Path $Folder 'Slamtastic.exe') -ArgumentList @('--log-file', "`"$log`"") -PassThru
+      $null = $p.Handle
+      Start-Sleep -Seconds 45
+      Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+      $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+      $g = [System.Drawing.Graphics]::FromImage($shot)
+      $g.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+      $shot.Save((Join-Path $Pictures 'start.png'))
+      if (Test-Path $log) { Get-Content $log -Encoding utf8 | Out-Host }
+      if ($p.HasExited) { throw "the game was gone after 45 seconds, with $($p.ExitCode)" }
+      $p.Refresh()
+      Write-Host "window: '$($p.MainWindowTitle)', answers: $($p.Responding), memory: $([int]($p.WorkingSet64 / 1MB)) MB, screen: $($area.Width) x $($area.Height)"
+      $answers = $p.Responding
+      Stop-Process $p -Force
+      if (-not $answers) { throw 'the window does not answer' }
+      # The middle of the screen, which the window covers. One colour there is the white (or black, or grey) screen this check is for.
+      $colours = @{}
+      for ($y = [int]($area.Height / 4); $y -lt $area.Height * 3 / 4; $y += 6) {
+        for ($x = [int]($area.Width / 4); $x -lt $area.Width * 3 / 4; $x += 6) { $colours[$shot.GetPixel($x, $y).ToArgb()] = 1 }
+      }
+      Write-Host "colours in the middle of the screen: $($colours.Count)"
+      if ((Get-Content $log -Raw -Encoding utf8) -match 'SHADER ERROR|SCRIPT ERROR') { throw 'errors while starting' }
+      if ($colours.Count -lt 8) { throw 'the game shows one flat colour' }
+    }
+  }
+  Write-Host "check.ps1: $What is fine"
+} finally {
+  Remove-Item $other -ErrorAction SilentlyContinue
+}
