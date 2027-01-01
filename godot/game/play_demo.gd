@@ -195,8 +195,10 @@ func _process(_dt: float) -> void:
 	_draw(true)
 	if _args.has("hide") and game.hud != null:
 		game.hud.set("hidden", true)
-	# The first ones are still without everything that takes a picture or two to settle.
-	for i in 2:
+	# One picture is laid over the one before, and here whole steps of the match lie between them: so it stands still until they agree.
+	await RenderingServer.frame_post_draw
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	for i in 6:
 		await RenderingServer.frame_post_draw
 	var path := "%s/%s_%02d%s.png" % [_arg("shots"), _arg("name", "play"), int(when), "_" + _on[0] if not _on.is_empty() else ""]
 	if not _on.is_empty():
@@ -205,6 +207,7 @@ func _process(_dt: float) -> void:
 	var p := game.view.mine()
 	print("picture: %s, me at (%.2f, %.2f, %.2f), camera at %s, alive %d, eyes %d" % [path, p.x, p.y, p.z, game.eyes.global_position, p.alive, game.view.eyes])
 	_busy = false
+	game.process_mode = Node.PROCESS_MODE_INHERIT
 	if _at.is_empty():
 		if get_tree().current_scene == self:
 			_leave(0)
