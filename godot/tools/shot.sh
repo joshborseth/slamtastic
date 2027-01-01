@@ -2,7 +2,7 @@
 # Takes a picture of a scene on the processor, without the graphics card and without a screen:
 #   godot/tools/shot.sh res://maps/foundry/look.tscn /path/out.png [frames=30] [width=1280] [height=720]
 # Slow (a frame can take a second) but the same renderer the game uses on Windows, Forward+, here through Mesa's llvmpipe.
-# At most four pictures are taken at once on the whole machine, each on four cores: more than that and it runs out of memory.
+# At most three pictures are taken at once on the whole machine, each on four cores: one of the whole game takes 6 GB, and more than that runs the machine out of memory.
 # The others wait their turn, so do not start several and do not give up early.
 cd "$(dirname "$0")/.." || exit 2
 # A picture run that was killed leaves its screen (Xvfb) running for ever: xvfb-run only clears up when it ends by itself.
@@ -20,7 +20,7 @@ locks=${SHOT_LOCKS:-$HOME/.cache/slamtastic-godot/locks}
 mkdir -p "$locks"
 waited=0
 while :; do
-  for n in 1 2 3 4; do
+  for n in 1 2 3; do
     exec 9>"$locks/shot.$n"
     if flock -n 9; then break 2; fi
     exec 9>&-
