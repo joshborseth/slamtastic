@@ -56,6 +56,10 @@ func _stand(p: Dictionary, m: Dictionary) -> void:
 		o.name = "%s_%s" % [p.name, side]; o.mesh = m[side]; o.transform = at
 		if p.has("tint"): o.set_instance_shader_parameter("tint", Color(p.tint as String))
 		if p.has("patch"): o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; o.set_instance_shader_parameter("light_patch", Vector4(p.patch[0], p.patch[1], p.patch[2], p.patch[3]))
+		elif p.has("light"):
+			o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			for i in 3: o.set_instance_shader_parameter(["own_red", "own_green", "own_blue"][i], Vector4(p.light[i * 4], p.light[i * 4 + 1], p.light[i * 4 + 2], p.light[i * 4 + 3]))
+			o.set_instance_shader_parameter("own_sky", p.light[12])
 		else: o.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		if m.has("far"):
 			# Both are measured to the middle of one and the same box, or there would be a step where both show or neither.

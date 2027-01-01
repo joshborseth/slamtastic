@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, skip_vertex_transform;
+render_mode unshaded, fog_disabled, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, skip_vertex_transform;
 // Sparks from a tap or a broken cable, and the glow where they come from: worked out on the card alone (client/gfx/hot.ts).
 // CUSTOM0: the way they go and how fast, below zero for the glow. CUSTOM1: colour and seconds between bursts. CUSTOM2: dice, and where in its turn the burst is. UV2.x: how far down the floor is.
 #include "air.gdshaderinc"

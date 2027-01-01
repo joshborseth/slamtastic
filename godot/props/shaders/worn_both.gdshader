@@ -1,9 +1,10 @@
-// res://shaders/worn.gdshader, seen from both sides. Written by tools/godot/props.py: change that one and run this.
+// res://shaders/worn.gdshader for props. Written by tools/godot/props.py: change that one and run this.
 shader_type spatial;
 render_mode diffuse_lambert, specular_occlusion_disabled, cull_disabled;
 // Steel under paint that chips, line for line the browser's WORN (client/gfx/materials.ts). The alpha of the vertex colour says how whole the paint is:
 // its upper half takes the map's tint, its lower half keeps its own colour. Slow noise moves the rust about, so no two boxes of one kind look alike.
 #include "res://shaders/place_light.gdshaderinc"
+#include "own_light.gdshaderinc"
 
 varying vec2 place_at;
 
@@ -73,6 +74,10 @@ void fragment() {
 	NORMAL_MAP_DEPTH = depth;
 	if (light_patch.z > 0.0) {
 		PlaceLit l = place_lit(place_at, NORMAL, bend(NORMAL, TANGENT, BINORMAL, slope, depth), VIEW_MATRIX);
+		IRRADIANCE = l.irradiance;
+		RADIANCE = l.radiance;
+	} else if (own_sky >= 0.0) {
+		PlaceLit l = own_lit(bend(NORMAL, TANGENT, BINORMAL, slope, depth), VIEW, INV_VIEW_MATRIX);
 		IRRADIANCE = l.irradiance;
 		RADIANCE = l.radiance;
 	}
