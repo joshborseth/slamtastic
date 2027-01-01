@@ -85,12 +85,14 @@ const WHITE = 16, SIDE = 64
 const whole = (v: number) => { const e = (v >> 10) & 31, m = v & 1023; return e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24 }
 const sun = map.sunColor, mean = sun[0] * 0.25 + sun[1] * 0.65 + sun[2] * 0.1, used = sun[0] > sun[2] ? 0.42 : 0.12, own = map.grade?.gain ?? [1, 1, 1]
 const box = filmBox({ ...map.grade, gain: sun.map((v, i) => (mean / v) ** used * own[i]) as [number, number, number] }), film = new Uint8Array(SIDE ** 3 * 4), sums = [0, 0, 0]
-/** Eyes see into the glare too: the browser holds bright places back by their surroundings. Here each colour is held back by its own light, from HOLD[1] stops over middle grey up, which costs nothing. */
-const HOLD = [0.22, 0.45]
+/** Eyes see into the shade and into the glare at once. The browser looks at what is around each pixel for that; here each colour is moved by its own light, which costs nothing, reaches
+ *  the map, the props and the soldiers alike and has no halos. How strongly dark is lifted and by how many stops at most, how strongly bright is held back and from how many stops over middle grey. */
+const EVEN = [0.36, 1.9, 0.29, 0.45]
 const axis = Array.from({ length: SIDE }, (_, i) => { const s = (i + 0.5) / SIDE, t = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4, q = 1 - t, W2 = WHITE * WHITE; return (-q + Math.sqrt(q * q + (4 * t) / W2)) * W2 / 2 })
 for (let z = 0, o = 0; z < SIDE; z++) for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++, o += 4) {
-  const c = [axis[x], axis[y], axis[z]], over = Math.log2((c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1) / 0.18 + 0.002) - HOLD[1], held = over > 0 ? 2 ** (-HOLD[0] * over) : 1
-  const p = c.map(v => Math.max(0, Math.min(1, (Math.log2(v * held + 2 ** LOW) - LOW) / (HIGH - LOW))) * (N - 1)), lo = p.map(v => Math.min(N - 2, Math.floor(v)))
+  const c = [axis[x], axis[y], axis[z]], at = Math.log2((c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1) / 0.18 + 0.002)
+  const even = 2 ** (EVEN[1] * (1 - Math.exp(Math.min(at + 0.3, 0) * EVEN[0] / EVEN[1])) - EVEN[2] * Math.max(at - EVEN[3], 0))
+  const p = c.map(v => Math.max(0, Math.min(1, (Math.log2(v * even + 2 ** LOW) - LOW) / (HIGH - LOW))) * (N - 1)), lo = p.map(v => Math.min(N - 2, Math.floor(v)))
   for (let k = 0; k < 8; k++) {
     let f = 1, at = 0; for (let a = 2; a >= 0; a--) { const up = (k >> a) & 1, t = p[a] - lo[a]; f *= up ? t : 1 - t; at = at * N + lo[a] + up }
     if (f) for (let a = 0; a < 3; a++) sums[a] += f * whole(box[at * 4 + a])

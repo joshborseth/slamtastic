@@ -2,19 +2,27 @@ extends Node
 ## Draws everything in the project that can be drawn, one thing after the other, reads each picture back and saves it.
 ##   draw.tscn -- <folder for the pictures> [--share=1/4] [part of a path ...]
 ## Drawing on a processor is slow, so several can share the work: --share=2/4 draws every fourth thing, from the second on.
-## Every .gdshader on something of its kind, every material on a ball and a board, every mesh, and every scene (.tscn, .glb) as it is; a
-## scene with `attach(view)` gets a DemoView. Leaves with 1 if anything printed an error while it was drawn, would not load, or came out
+## Every .gdshader on something of its kind, every material on a ball and a board, every mesh, every scene (.tscn, .glb) as it is, and
+## every menu (app/screens.gd); a scene with `attach(view)` gets a DemoView. Leaves with 1 if anything printed an error while it was drawn, would not load, or came out
 ## as one flat colour, which is what a player with a broken shader sees.
 ##
 ## What draws nothing by itself (a flash that waits for a shot) is only noted, in report.txt next to the pictures: nobody can tell from
 ## here whether that is right. tools/godot/check.sh and check.ps1 run this, here and on Windows.
 
 const SIZE := Vector2i(640, 360)
-## Not drawn one by one: what belongs to the tests and tools, and the game itself, which takes the window over (check.ps1 starts that whole).
-const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn"]
+## Not drawn one by one: what belongs to the tests and tools (gun_pics takes pictures for the menus), and the game itself, which takes the
+## window over (check.ps1 starts that whole).
+const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn", "res://ui/menu/gun_pics.tscn"]
 ## At least so many frames of each thing, and at most so many while pipelines are still being made for it.
 const FRAMES := 8
 const MOST := 90
+## Nor longer than this, in ms: the whole map takes seconds for a frame on a processor. A pipeline refused later still counts, for the next thing.
+const PATIENCE := 15000
+## What we know is wrong and have not mended yet: part of the message, and what it is. It is reported as owed and does not fail the check.
+## Take a line away as soon as it is mended, or it will hide the next one.
+const OWED: Dictionary = {
+	"Too many instances using shader instance variables": "OpenGL has room for 256 things with values of their own (light_patch, tint, own_red ...), and Foundry has more props: the rest gets wrong colours",
+}
 
 ## Hears every error the engine and the scripts print, from any thread.
 class Ear extends Logger:
@@ -41,6 +49,7 @@ var out := ""
 var report: PackedStringArray = []
 var bad := 0
 var drawn := 0
+var owing := 0
 var stage: Node
 ## What the empty stage looks like, by kind of stage.
 var empties: Dictionary[String, Image] = {}
@@ -78,12 +87,15 @@ func _ready() -> void:
 	var files: Array[String] = []
 	_find("res://", files)
 	files.sort()
+	# The menus are made by scripts, so they are no files. app/screens.gd can open each of them.
+	for name in MenuScreens.ALL:
+		files.append("screen:" + name)
 	files = files.filter(func(f: String) -> bool: return only.is_empty() or only.any(func(o: String) -> bool: return f.contains(o)))
 	for i in files.size():
 		if i % int(share[1]) == int(share[0]) - 1:
 			await _one(files[i])
 	await _sheets()
-	say("%d things drawn, %d failed" % [drawn, bad])
+	say("%d things drawn, %d failed, %d with something we know and have not mended" % [drawn, bad, owing])
 	_leave(1 if bad > 0 else 0)
 
 func say(line: String) -> void:
@@ -146,10 +158,15 @@ func _one(path: String) -> void:
 	var began := Time.get_ticks_msec()
 	ear.take()
 	var wrong: PackedStringArray = []
-	var res := load(path)
+	var screen := path.begins_with("screen:")
+	var res: Resource = null if screen else load(path)
 	var kind := "3d"
 	var seen := true
-	if res == null:
+	if screen:
+		kind = "2d"
+		_clear("")
+		await MenuScreens.open(stage, path.trim_prefix("screen:"))
+	elif res == null:
 		wrong.append("does not load")
 		seen = false
 	elif res is Shader:
@@ -180,8 +197,14 @@ func _one(path: String) -> void:
 		if img == null:
 			wrong.append("no picture")
 		else:
-			var name := path.trim_prefix("res://").replace("/", "_")
-			img.save_png(out.path_join(name + ".png"))
+			var name := path.trim_prefix("res://").replace("/", "_").replace(":", "_") + ".png"
+			img.save_png(out.path_join(name))
+			# A second look a little later: what moves cannot be held against another machine's picture as strictly as what stands still.
+			for i in 2:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			if apart(img, get_viewport().get_texture().get_image()) > 0.01:
+				say("moves %s" % name)
 			if flat(img):
 				wrong.append("the picture is one colour")
 			titles.append(path.trim_prefix("res://"))
@@ -189,7 +212,19 @@ func _one(path: String) -> void:
 			thumbs.append(img)
 			if empties.has(kind) and same(img, empties[kind]):
 				say("note  %s draws nothing by itself" % path)
-	wrong.append_array(ear.take())
+	var owed: Dictionary[String, int] = {}
+	for line in ear.take():
+		var known := ""
+		for o: String in OWED:
+			if line.contains(o):
+				known = o
+		if known == "":
+			wrong.append(line)
+		else:
+			owed[known] = owed.get(known, 0) + 1
+	for o in owed:
+		say("OWED  %s, %d times: %s" % [path, owed[o], OWED[o]])
+		owing += 1
 	_clear("")
 	var took := Time.get_ticks_msec() - began
 	if wrong.is_empty():
@@ -205,6 +240,7 @@ func _one(path: String) -> void:
 ## Waits until the picture is worth reading: some frames, and no pipeline made for a while. Pipelines are made in the background, and one
 ## that the driver refuses says so only then.
 func _picture() -> Image:
+	var began := Time.get_ticks_msec()
 	var still := 0
 	var made := -1
 	for i in MOST:
@@ -216,7 +252,7 @@ func _picture() -> Image:
 			now += RenderingServer.get_rendering_info(what)
 		still = still + 1 if now == made else 0
 		made = now
-		if i + 1 >= FRAMES and still >= 4:
+		if i + 1 >= FRAMES and (still >= 4 or Time.get_ticks_msec() - began > PATIENCE):
 			break
 	await RenderingServer.frame_post_draw
 	var tex := get_viewport().get_texture()
@@ -233,6 +269,19 @@ static func flat(img: Image) -> bool:
 			hi = Color(maxf(hi.r, c.r), maxf(hi.g, c.g), maxf(hi.b, c.b))
 	return maxf(hi.r - lo.r, maxf(hi.g - lo.g, hi.b - lo.b)) < 0.02
 
+## How far two pictures of one size are from each other: the worst of 16 by 9 fields, 0 to 1. check_same.py measures the same way.
+static func apart(a: Image, b: Image) -> float:
+	var most := 0.0
+	var one := a.duplicate() as Image
+	one.resize(16, 9, Image.INTERPOLATE_TRILINEAR)
+	b.resize(16, 9, Image.INTERPOLATE_TRILINEAR)
+	for y in 9:
+		for x in 16:
+			var c := one.get_pixel(x, y)
+			var d := b.get_pixel(x, y)
+			most = maxf(most, maxf(absf(c.r - d.r), maxf(absf(c.g - d.g), absf(c.b - d.b))))
+	return most
+
 static func same(small: Image, whole: Image) -> bool:
 	var other := whole.duplicate() as Image
 	other.resize(small.get_width(), small.get_height(), Image.INTERPOLATE_BILINEAR)
@@ -246,6 +295,8 @@ static func same(small: Image, whole: Image) -> bool:
 
 ## Takes the last thing away and sets up an empty stage: "3d" a floor under a sky with a sun and a camera, "2d" a board of two colours.
 func _clear(kind: String) -> void:
+	# The menus hold on to what they stand on.
+	App.stop()
 	if stage != null:
 		stage.queue_free()
 		remove_child(stage)

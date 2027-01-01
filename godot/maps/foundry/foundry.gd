@@ -10,7 +10,8 @@ extends Node3D
 ##   A mesh takes one light for the whole of it. Cut things that are longer than a few metres, or give each part its own mesh.
 ##   Do not light the map with lamps of your own: the lamps are in the baked light already. Short flashes (muzzles, blasts) are fine.
 ##
-## The exposure never changes. Dark places are raised in the baked light instead (RAISE in tools/godot/look.ts), so a fight through a door is seen from both sides.
+## The exposure never changes. Dark places are raised in the baked light (RAISE in tools/godot/look.ts) and, whatever stands in them, in the film (EVEN, there too): soldiers and props as well
+## as walls. So a fight through a door is seen from both sides, and nobody hides before dark iron.
 
 const Probes := preload("res://maps/foundry/probes.gd")
 

@@ -62,6 +62,10 @@ var fixes: int = 0
 var fix_last: float = 0.0
 var fix_most: float = 0.0
 var far_fixes: int = 0
+## The phase of the match in the last news.
+var _phase: int = -1
+## Writes every one of them down, for whoever looks for the reason.
+var say_far: bool = false
 var far_limit: float = 0.25
 ## Steps taken, steps in which we stood still because nothing got through, and news that came late or twice.
 var steps: int = 0
@@ -228,6 +232,7 @@ func _tell(e: SlamEvent) -> void:
 func _take(s: MatchSnapshot, first: bool, anew: bool) -> bool:
 	var o := own
 	var stood := Vector3(o.x, o.y, o.z)
+	var was_speed := Vector3(o.vx, o.vy, o.vz)
 	var was := o.alive
 	o.copy_from(s.own)
 	var late := _pending.size() - _usual
@@ -267,12 +272,15 @@ func _take(s: MatchSnapshot, first: bool, anew: bool) -> bool:
 	if o.alive and was and not first and not anew:
 		var by := stood - Vector3(o.x, o.y, o.z)
 		var far := by.length()
-		if far > WORTH:
+		# When a round or the match ends the server stops everybody, and we were a few steps ahead: that is no wrong guess of ours.
+		if far > WORTH and s.m.phase == _phase:
 			fixes += 1
 			fix_last = far
 			fix_most = maxf(fix_most, far)
 			if far > far_limit:
 				far_fixes += 1
+				if say_far:
+					print("put right at tick %d, move %d of %d, by %s, now %s, speed %s, was %s, slide %.2f mantle %.2f stun %.2f" % [s.tick, s.ack, _seq, -by, Vector3(o.x, o.y, o.z), Vector3(o.vx, o.vy, o.vz), was_speed, o.slide_t, o.mantle_t, o.stun_t])
 		soft += by
 		if soft.length() > 2.0:
 			soft = Vector3.ZERO
@@ -284,6 +292,7 @@ func _take(s: MatchSnapshot, first: bool, anew: bool) -> bool:
 		_before.copy_from(o)
 		_older.copy_from(o)
 		soft = Vector3.ZERO
+	_phase = s.m.phase
 	return o.alive == 1 and (was == 0 or first or anew)
 
 # ---- Our own steps ----
