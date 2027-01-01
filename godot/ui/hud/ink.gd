@@ -2,6 +2,10 @@ class_name HudInk
 extends RefCounted
 ## Draws on a control the way client/hud/ink.ts draws on the screen: leaning slabs, arcs, signs and words, all measured in steps of the HUD.
 ## One step `E` grows with the screen, so 720p and 1440p look alike. The parts of the HUD say each time they are drawn what stands where.
+##
+## What is drawn here must not make anything new on the card, for it is drawn in every frame of a fight. Godot makes new buffers each time for every polygon, arc, circle, line of
+## many points and StyleBoxFlat: that alone took five milliseconds a frame. Rects, pictures, stretched frames (`_box`), primitives of up to four points and kept shapes (`_kept`) cost none.
+## tests/hud/test_ink.gd looks after it. A part that does not change says so with `still()`, see part.gd.
 
 const INK := Color("f7f8f8")
 const WHITE := Color.WHITE
