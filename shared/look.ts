@@ -14,11 +14,11 @@ export type Look = {
   card: number; title: number
 }
 export const FACES = ['Rook', 'Slate', 'Hale', 'Vance', 'Cole', 'Onyx', 'Wren', 'Sable', 'Flint', 'Dune', 'Frost', 'Marsh', 'Ember', 'Lark']
-export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret']
+export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret', 'Raid helmet']
 export const MASKS = ['None', 'Balaclava', 'Respirator', 'Shemagh', 'Shades', 'Skull', 'Breather', 'Goggles']
-export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon']
+export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon', 'Siege armor', 'Raider']
 /** What is carried on the back. */
-export const PACKS = ['Plates only', 'Radio', 'Breacher', 'Medic', 'Assault pack']
+export const PACKS = ['Plates only', 'Radio', 'Breacher', 'Medic', 'Assault pack', 'Patrol pack']
 /** Patterns for cloth. */
 export const CAMOS = ['Plain', 'Woodland', 'Digital', 'Tiger', 'Splinter', 'Fleck', 'Brush', 'Contour', 'Hex']
 /** Patterns for guns: the first ones take the gun's colour, the rest bring their own. The last nine are for winners: one for each division, a wreath, and what falls from the roof after a final. Everybody has them all. */
@@ -44,6 +44,8 @@ const DRESS: readonly { cloth: readonly string[]; vest: readonly string[]; gear:
 ]
 /** Head and face, in the order of `HEADS` and `MASKS`: what soldiers wear together. Nobody here shows a whole face: who wants one picks it. */
 const TOPS = [[1, 1], [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 1], [2, 1], [2, 3], [2, 4], [2, 5], [3, 1], [3, 2], [3, 3], [3, 4], [4, 1], [4, 5], [5, 4], [6, 1], [6, 5], [7, 1], [7, 5], [8, 0]] as const
+/** The two outfits with real folds are worn more often than the rest, and with a covered face. */
+const WORN = [0, 1, 2, 3, 4, 4, 4, 5, 5, 5], COVERED = [[10, 1], [10, 1], [10, 5], [10, 3], [1, 1], [3, 1], [2, 1], [7, 1]] as const
 const pick = <T,>(l: readonly T[], r: () => number) => l[Math.floor(r() * l.length)]
 /** Somebody new, dressed so that it goes together. Everything else is there to be chosen by hand. */
 export function anyLook(seed = Math.random()): Look {
@@ -51,9 +53,9 @@ export function anyLook(seed = Math.random()): Look {
   const r = () => (n = (n * 48271) % 2147483647) / 2147483647
   r()
   const at = (l: readonly unknown[]) => Math.floor(r() * l.length)
-  const dress = pick(DRESS, r), [head, mask] = pick(TOPS, r)
+  const dress = pick(DRESS, r), kit = pick(WORN, r), [head, mask] = pick<readonly [number, number]>(kit > 3 ? COVERED : TOPS, r)
   return {
-    face: at(FACES), build: r(), head, mask, kit: at(KITS), pack: at(PACKS), cloth: pick(dress.cloth, r), vest: pick(dress.vest, r), gear: pick(dress.gear, r), camo: pick(dress.camo, r),
+    face: at(FACES), build: r(), head, mask, kit, pack: at(PACKS), cloth: pick(dress.cloth, r), vest: pick(dress.vest, r), gear: pick(dress.gear, r), camo: pick(dress.camo, r),
     gun: pick(COLORS, r), gunCamo: at(GUN_CAMOS), patch: at(PATCHES), tag: '', win: at(WINS), card: at(CARDS), title: at(TITLES), sideCamo: at(GUN_CAMOS),
   }
 }

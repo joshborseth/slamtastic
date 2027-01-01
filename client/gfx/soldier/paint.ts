@@ -4,7 +4,7 @@ import type { Look } from '../../../shared/look.ts'
 import { CALM, eyes } from '../air.ts'
 import { lit } from '../materials.ts'
 import { DYES, LIGHT, lum, OURS, THEIRS } from '../sides.ts'
-import { sheets } from './sheets.ts'
+import { LAYERS, sheets } from './sheets.ts'
 import { asset } from '../../file.ts'
 import { ask } from '../../helper.ts'
 import { FIELD, PATTERNS } from '../../helper/patterns.ts'
@@ -92,7 +92,7 @@ const FRAGMENT = /* glsl */ `#include <common>
   vec3 grains( vec2 p ) { return texture( uCamos, vec3( p, 4.0 ) ).rgb - GRAIN; }
   float light( vec3 c ) { return dot( c, vec3( 0.25, 0.65, 0.1 ) ); }`
 const COLOUR = /* glsl */ `
-  int type = vKind.y, piece = vKind.z; bool badge = vKind.x == 255, skin = ( type & ${SKIN} ) != 0 && ! badge, eye = ( type & ${EYE} ) != 0, hard = vKind.x == ${HARD} && piece != ${PACK}; vec3 spot = vec3( vSheet, float( min( vKind.x, 10 ) ) );
+  int type = vKind.y, piece = vKind.z; bool badge = vKind.x == 255, skin = ( type & ${SKIN} ) != 0 && ! badge, eye = ( type & ${EYE} ) != 0, hard = vKind.x == ${HARD} && piece != ${PACK}; vec3 spot = vec3( vSheet, float( min( vKind.x, ${LAYERS - 1} ) ) );
   vec4 what = texture( uWhat, spot ); vec3 ink = texture2D( uBadge, vSheet ).rgb, raw = texture( uColour, spot ).rgb;
   vec3 bright = max( uTeam / max( max( uTeam.r, uTeam.g ), uTeam.b ), 0.02 );
   if ( skin && vKind.x < 4 ) raw *= uSkin;
