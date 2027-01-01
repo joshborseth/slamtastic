@@ -67,6 +67,6 @@ for i in range(4):
     for k in ('co', 'nor'):
         b[k] = b[k] * [-1, 1, 1]
     b['tri'] = b['tri'][:, ::-1]
-    done(f'pack{i}', join(a, b), [4600, 4800, 4000, 4600][i], cover=False)
+    done(f'pack{i}', join(a, b), [3100, 3200, 2800, 3100][i], cover=False)
 colour, slopes, rough, mask = (np.concatenate(a, 1) for a in zip(*HALF))
 write('p2', colour, slopes, rough[..., 0], mask)

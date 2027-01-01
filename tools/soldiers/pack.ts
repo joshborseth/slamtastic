@@ -9,7 +9,7 @@ const head = await Bun.file(`${made}/parts.json`).json() as { parts: Record<stri
 /** What is left of the triangles from afar, and how many millimetres that may be off. */
 const THIN = [[0.42, 0.006], [0.13, 0.02]]
 /** These are sewn together from so many pieces that nothing would go if every seam had to stay. */
-const seamed = (name: string) => /^(kit\d|head[23])$/.test(name)
+const seamed = (name: string) => /^(kit\d|head[1238]|mask[26])$/.test(name), hard = (name: string) => /^head[18]$/.test(name)
 const files: Uint8Array[] = []
 let at = 0, all = [0, 0, 0]
 const put = (b: Uint8Array) => { files.push(b); const from = at; at += b.length; return [from, b.length] }
@@ -24,8 +24,8 @@ for (const [name, p] of Object.entries(head.parts)) {
   const across = (i: number) => view.getUint16(i * WIDE + 12, true), knit = Array.from({ length: p.corners }, (_, i) => i).filter(i => view.getUint8(i * WIDE + 29) & 32), ends = knit.length ? [Math.min(...knit.map(across)), Math.max(...knit.map(across))] : []
   const held = knit.length ? new Uint8Array(p.corners) : null; for (const i of knit) if (ends.some(e => Math.abs(across(i) - e) < 40)) held![i] = 1
   const thin = (many: number, off: number, ...how: ('Prune' | 'Permissive')[]) => MeshoptSimplifier.simplifyWithAttributes(tri, place, 3, rest, 6, [0.25, 0.25, 0.25, 1.2, 1.2, 0.5], held, Math.floor(many) * 3, off, ['ErrorAbsolute', ...how])[0] as Uint32Array<ArrayBuffer>
-  const near = Math.min(p.tris, p.most ?? p.tris), steps = [near < p.tris ? thin(near, 0.004) : tri]
-  for (const [part, off] of THIN) steps.push(thin(near * part, off, 'Prune', ...(seamed(name) ? ['Permissive' as const] : [])))
+  const near = Math.min(p.tris, p.most ?? p.tris), steps = [near < p.tris ? (hard(name) ? thin(near, 0.008, 'Prune', 'Permissive') : thin(near, 0.004)) : tri]
+  for (const [part, off] of THIN) steps.push(thin(near * part, hard(name) ? off * 2.5 : off, 'Prune', ...(seamed(name) ? ['Permissive' as const] : [])))
   // Corners in the order they are drawn squeeze best.
   const flat = new Uint32Array(steps.reduce((n, s) => n + s.length, 0)); let k = 0
   for (const s of steps) { flat.set(s, k); k += s.length }

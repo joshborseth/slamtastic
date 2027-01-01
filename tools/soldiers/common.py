@@ -47,11 +47,12 @@ def person(who):
     return d
 
 
-# Slightly larger than life, about each joint: head, hands, boots and shoulders. The hit boxes know nothing of it.
-SCALE = {'head': 1.075, 'eyeR': 1.075, 'eyeL': 1.075, 'lidR': 1.075, 'lidL': 1.075, 'jaw': 1.075, 'neck': 1.04}
+# A little larger than life, about each joint: hands and boots, or they would look lost at the ends of wide sleeves and trousers. Arms, shins and neck say where the next joint is, and the poses, the feet and the hit boxes count on those: leave them alone.
+HEAD, HAND, BOOT = 1.015, 1.045, 1.04
+SCALE = {n: HEAD for n in ('head', 'eyeR', 'eyeL', 'lidR', 'lidL', 'jaw')} | {'neck': 1.04}
 for s in 'RL':
-    SCALE |= {f'arm{s}': (1.05, 1.02, 1.05), f'fore{s}': (1.05, 1.02, 1.06), f'hand{s}': 1.12, f'foot{s}': 1.09, f'toe{s}': 1.09, f'shin{s}': (1.04, 1, 1.04)}
-    SCALE |= {f'{f}{s}{k}': 1.12 for f in FINGERS for k in (1, 2, 3)}
+    SCALE |= {f'arm{s}': (1.05, 1.02, 1.05), f'fore{s}': (1.05, 1.02, 1.06), f'hand{s}': HAND, f'foot{s}': BOOT, f'toe{s}': BOOT, f'shin{s}': (1.04, 1, 1.04)}
+    SCALE |= {f'{f}{s}{k}': HAND for f in FINGERS for k in (1, 2, 3)}
 SCALES = np.array([np.broadcast_to(SCALE.get(n, 1.0), 3) for n in NAMES], float)
 WIDER = 0.013
 
@@ -68,6 +69,7 @@ def grown(rest):
     return out
 
 
+FACES_BY_EYE = {'head', 'eyeR', 'eyeL', 'lidR', 'lidL', 'jaw'}
 MALE = person('Military_Male_04')['rest']
 REST = grown(MALE)
 for s, k in (('R', 1), ('L', -1)):
@@ -83,7 +85,7 @@ def fit(co, W, rest):
         w = W[:, i]
         k = w > 0
         if k.any():
-            a, b = (eyes, ours) if SCALE.get(name) == 1.075 else (rest[i], REST[i])
+            a, b = (eyes, ours) if name in FACES_BY_EYE else (rest[i], REST[i])
             out[k] += w[k, None] * ((co[k] - a) * SCALES[i] + b)
     return out
 
@@ -237,7 +239,7 @@ def write(name, colour, normal, rough, mask):
     b = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
     half = lambda a: a.reshape(n // 2, 2, n // 2, 2).mean((1, 3))
     assert colour.shape == (n, n, 3), colour.shape
-    Image.fromarray(b(colour)).save(f'{OUT}/{name}_c.webp', quality=86, method=6)
-    Image.fromarray(b(np.concatenate([normal[..., 0], normal[..., 1]], 1)), 'L').save(f'{OUT}/{name}_n.webp', quality=84, method=6)
+    Image.fromarray(b(colour)).save(f'{OUT}/{name}_c.webp', quality=84, method=6)
+    Image.fromarray(b(np.concatenate([normal[..., 0], normal[..., 1]], 1)), 'L').save(f'{OUT}/{name}_n.webp', quality=80, method=6)
     m = [half(mask[..., k]) for k in range(3)] + [half(rough)]
     Image.fromarray(b(np.concatenate([np.concatenate(m[:2], 1), np.concatenate(m[2:], 1)], 0)), 'L').save(f'{OUT}/{name}_m.webp', quality=80, method=6)
