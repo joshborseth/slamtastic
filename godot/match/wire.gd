@@ -13,7 +13,8 @@ extends RefCounted
 ## `late` of the last move of the list to its `heard` before `pack_commands`, and `MatchHost.input` reads it out of what `read_commands` gives.
 ## A client plays its own moves as `round_off` leaves them, so both ends walk the same way.
 ##
-## SNAPSHOT, server to client, one for each step of the match (`MatchHost.news`):
+## SNAPSHOT, server to client, one for each step of the match (`MatchHost.news`). One whose `tick` is not above that of the last one came late or twice, and its picture is thrown away
+## (what happened in it is known already, or comes again):
 ##   u8   SNAPSHOT
 ##   u8   the seat it is for
 ##   u32  ack      the last move of this seat that has been made
@@ -48,7 +49,7 @@ extends RefCounted
 ##
 ## Events: every event has a number, one higher than that of the one before it, over all matches a server ever plays. A snapshot tells this seat everything it has not
 ## said yet that it has heard, the oldest first, as much as fits. So nothing is lost with a packet. The client skips what it knows by the number (`MatchSnapshot.fresh`),
-## so nothing comes twice. Only what is a second old and was worth nothing but its moment (a shot, a step) is given up; kills, rounds and points wait for as long as it takes.
+## so nothing comes twice. A client keeps its `heard` from one match to the next on the same server, and begins at 0 when it connects. Only what is a second old and was worth nothing but its moment (a shot, a step) is given up; kills, rounds and points wait for as long as it takes.
 ##   u8   kind | 64 if it has a `v` | 128 if it has a normal
 ##   u8   how far its number is from the one before it, counted from 0 (so almost always 0);  u8 how many steps ago it happened
 ##   u8   a, u8 b, [u16 v], i16 x, y, z * 256, [i16 nx, ny, nz * 256]
