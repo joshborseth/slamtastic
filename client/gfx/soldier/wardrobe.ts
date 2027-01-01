@@ -12,10 +12,13 @@ type Thing = { names: string[]; tiles: Tile[] }
 const face = (i: number): Tile => [`f${i}`, 4 + (i >> 2), i & 3], whole = (name: string, i: number): Tile[] => [0, 1, 2, 3].map(q => [name + q, i, q])
 /** The scans whose clothes each outfit is put together from. Carriers, belts and pouches share a sheet. */
 const GEAR = whole('w', 2), KITS: Tile[][] = [[0, 1], [0, 1], [1, 3], [1, 3]].map(l => [...l.flatMap(i => whole(`k${i}`, i)), ...GEAR])
+/** The two outfits with cloth, boots and gloves of their own (tools/soldiers/operators.py). */
+const OWN: Tile[] = [['o0', 11, 0], ['o1', 11, 1]]; KITS.push([...OWN, ['o2', 11, 2]], [...OWN, ...GEAR])
 const SOFT: Tile = ['s0', 10, 1], ASSAULT: Tile = ['h1', 8, 0]
 const HEADGEAR: Thing[] = [
   { names: [], tiles: [] }, { names: ['head1'], tiles: [ASSAULT] }, { names: ['head2'], tiles: [['h2', 8, 1]] }, { names: ['head3'], tiles: [['h3', 8, 2]] }, { names: ['head4'], tiles: [['e1', 7, 3]] },
   { names: ['head5'], tiles: [SOFT] }, { names: ['head6'], tiles: [SOFT] }, { names: ['head7'], tiles: [['s1', 10, 2]] }, { names: ['head8'], tiles: [['h8', 9, 0]] }, { names: ['head9'], tiles: [SOFT] },
+  { names: ['head10'], tiles: [['o3', 11, 3]] },
 ]
 const GOGGLES: Thing = { names: ['head1g'], tiles: [ASSAULT] }, SOFTS: Tile = ['m0', 10, 0], HARDS: Tile = ['m1', 10, 3]
 const MASKED: Thing[] = [
@@ -48,7 +51,7 @@ function bent(face: number): Change {
     at[o] = x * k; at[o + 1] = y0 + y * k
   }
 }
-const BACKS: Thing[] = [{ names: [], tiles: [] }, { names: ['pack0'], tiles: [['p0', 9, 1]] }, { names: ['pack1'], tiles: [['p1', 9, 2]] }, { names: ['pack2'], tiles: [['p2', 9, 3]] }, { names: ['pack3'], tiles: [['p2', 9, 3]] }]
+const BACKS: Thing[] = [{ names: [], tiles: [] }, { names: ['pack0'], tiles: [['p0', 9, 1]] }, { names: ['pack1'], tiles: [['p1', 9, 2]] }, { names: ['pack2'], tiles: [['p2', 9, 3]] }, { names: ['pack3'], tiles: [['p2', 9, 3]] }, { names: ['pack4'], tiles: [['o2', 11, 2]] }]
 export function outfit(look: Look) {
   const top = HEADGEAR[look.head], extra: Thing[] = [top]
   // The visor helmet covers the whole face. The assault helmet comes with goggles, unless something else is over the eyes.
