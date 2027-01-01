@@ -166,9 +166,9 @@ func _worth_it() -> bool:
 	var me := v.mine()
 	match _on[0]:
 		"dead":
-			return me.alive == 0 and v.time - _shot_at > 0.0
+			return me.alive == 0
 		"fire":
-			return me.alive == 1 and v.time - _shot_at < 0.02
+			return me.alive == 1 and v.time - _shot_at < 0.08
 	# Somebody who is stunned sees everything twice.
 	if me.alive == 0 or me.stun_t > 0.0:
 		return false
