@@ -4,7 +4,7 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { inSpot, type GameMap } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 const P = L.Player, C = L.Cmd
 type Place = readonly [number, number, number]

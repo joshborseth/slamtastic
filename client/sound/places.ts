@@ -69,6 +69,10 @@ const SCENES: Record<string, (m: GameMap) => Scene> = {
       ],
     }
   },
+  crosswind: () => ({
+    packs: ['field', 'odds'], out: [['meadow', 0]], in: [['meadow', -9]], hums: [['genset', [-20.4, 0.8, 25.4]]],
+    strays: [{ name: 'bird', every: [6, 16], far: [20, 60], up: [3, 14] }, { name: 'creak', every: [9, 26], on: [spot(0, 7, 18.7, 13, 6)] }],
+  }),
   range: () => ({ packs: ['field'], out: [['meadow', 0]], in: [['meadow', -9]], strays: [{ name: 'bird', every: [4, 12], far: [14, 45], up: [3, 12] }] }),
 }
 /** The packs of sound a place is made of. */

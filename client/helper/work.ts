@@ -17,6 +17,7 @@ const PLACES: Record<string, () => Promise<GameMap>> = {
   halden: () => import('../../shared/maps/halden.ts').then(m => m.halden), halden_storm: () => import('../../shared/maps/halden.storm.ts').then(m => m.haldenStorm),
   lowtown: () => import('../../shared/maps/lowtown.ts').then(m => m.lowtown), lowtown_dawn: () => import('../../shared/maps/lowtown.dawn.ts').then(m => m.lowtownDawn),
   medina: () => import('../../shared/maps/medina.ts').then(m => m.medina), medina_noon: () => import('../../shared/maps/medina.noon.ts').then(m => m.medinaNoon),
+  crosswind: () => import('../../shared/maps/crosswind.ts').then(m => m.crosswind),
   range: () => import('../../shared/maps/range.ts').then(m => m.range), front: () => import('../../shared/maps/front.ts').then(m => m.front),
 }
 /** The mesh in lists that change threads without being copied. */

@@ -23,11 +23,16 @@ test('the kill that wins the match is shown once, at the end of its round', () =
   const { d, run, seen } = match(6, 6); run(1, 1); run(2, 6.2); expect(seen.films).toBe(1)
   run(3, 4); expect(seen.films).toBe(1); expect(d.done).toBe(true)
 })
+test('a round that began while one was in another tab has its own last kill to show, and no film of the last one goes on in it', () => {
+  const { d, run, seen } = match(1, 6), g = (d as unknown as { g: { last: { match: Uint32Array }; replay: { start(): boolean } } }).g
+  run(1, 1); run(2, 6.2); expect(seen.films).toBe(1)
+  // Nothing is seen of the seconds before the next round.
+  g.last.match[M.round] = 1; run(1, 1); expect(d.on).toBe(false); run(2, 6.2); expect(seen.films).toBe(2)
+})
 test('a match that ends without a round shows its last kill at the end', () => {
   const { d, run, seen } = match(6, 6); run(1, 1); run(3, 4); expect(seen.films).toBe(1); expect(d.done).toBe(true)
 })
-test('the kill of a round before is shown again when it was also the last', () => {
-  // The clock of the last round ran out: nothing was shown after it that decided the match.
+test('the last kill is told at the end when it was shown before the match was won', () => {
   const { run, seen } = match(5, 6); run(1, 1); run(2, 6.2); run(1, 1); run(3, 4); expect(seen.films).toBe(2)
 })
 test('when the last kill has been told already, the best play is read while the word of the end stands', () => {

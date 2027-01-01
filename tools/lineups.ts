@@ -5,7 +5,7 @@ import * as L from '../shared/layout.ts'
 import type { GameMap } from '../shared/map.ts'
 import { MAPS } from '../shared/maps/index.ts'
 import { NEAR, outside, Thrower, type Lineup } from '../shared/practice/lineups.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 const FILE = new URL('../shared/practice/lineups.json', import.meta.url).pathname, EACH = 2, DEG = Math.PI / 180
 /** How far each kind is thrown at least and at most. Tacticals go off after a second. */

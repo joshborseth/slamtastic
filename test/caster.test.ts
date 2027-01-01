@@ -17,8 +17,8 @@ import { plain as look } from '../shared/look.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { readSnapshot, type Happening, type Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain } from '../tools/brain.ts'
-import { groundOf } from '../tools/grounds.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const map = wholeMap('drydock'), who: Who[] = Array.from({ length: 8 }, (_, seat) => ({ seat, team: seat & 1, name: `P${seat}`, look: look(), gun: 0, kit: 0, away: false, pad: false }) as unknown as Who)
 const e = (kind: number, a: number, b: number, more: Partial<Happening> = {}) => ({ kind, a, b, v: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, ...more }) as Happening
@@ -66,7 +66,7 @@ test('the cloud is thickest where somebody stayed', () => {
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 test('there is a tripod for everything that is fought over, on every map', () => {
   const kind = { [L.M_ZONE]: 2, [L.M_FUSE]: 3, [L.M_DUNK]: 4, [L.M_CTRL]: 9 }, bad: string[] = []
-  for (const id of ['drydock', 'foundry', 'halden', 'lowtown', 'medina', 'stormbreak']) {
+  for (const id of ['crosswind', 'drydock', 'foundry', 'halden', 'lowtown', 'medina', 'stormbreak']) {
     const m = wholeMap(id), { cast } = new Rules(Core.now(rules), m)
     for (const [mode, k] of Object.entries(kind)) { const n = m.spots.filter(s => s.kind === k).length, l = placesOf(m, +mode, cast); if (l.length !== n + 3 || new Set(l.map(p => p.name)).size !== l.length) bad.push(`${id} ${mode}: ${n} and ${l.map(p => p.name).join(', ')}`) }
   }

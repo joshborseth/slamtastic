@@ -48,3 +48,44 @@ test('a round won at the bomb is told by whoever made it safe, and a kill long b
   expect([won.kind, won.by]).toEqual(['safe', 2]); expect(t.wins(won)).toBe(true); expect([lost.kind, t.wins(lost)]).toEqual(['kill', false])
   say(L.E_KILL, 6, 2, 1500); say(L.E_SCORE, 1, 99, 1501); expect(t.wins(t.final(1)!.deed)).toBe(true)
 })
+/** A tape to which one tells what happens, a line for each. */
+function told() { const t = new Tape(); return { t, say: (kind: number, a: number, b: number, tick: number, v = 0) => t.note({ kind, a, b, v, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 10 } as Happening, tick, side) } }
+const nothing = (t: Tape) => { for (const team of [0, 1]) { expect(t.last(team)).toBeUndefined(); expect(t.soon(team)).toBeNull(); expect(t.final(team)).toBeNull() } }
+
+test('a round in which nobody fell has no kill to show, and one of the others is still better than one from the round before', () => {
+  const { t, say } = told()
+  say(L.E_ROUND, 0, 0, 10); say(L.E_LIVE, 0, 0, 50); say(L.E_KILL, 1, 5, 100); expect(t.final(0)!.deed.tick).toBe(100)
+  say(L.E_ROUND, 1, 1, 700); nothing(t); say(L.E_LIVE, 1, 0, 900); say(L.E_SCORE, 0, 99, 5000, 4); nothing(t)
+  say(L.E_ROUND, 2, 0, 5400); say(L.E_KILL, 6, 2, 6000); say(L.E_SCORE, 0, 99, 9000, 4); expect(t.final(0)!.deed.by).toBe(6)
+})
+test('a round lost by drowning shows no kill at all: none of the round before, and none from earlier in this one', () => {
+  for (const early of [false, true]) {
+    const { t, say } = told()
+    say(L.E_KILL, 6, 2, 100); say(L.E_SCORE, 1, 99, 100, 1); expect(t.final(1)!.deed.tick).toBe(100)
+    say(L.E_ROUND, 1, 1, 500); if (early) { say(L.E_KILL, 5, 1, 900); say(L.E_KILL, 2, 6, 1000) }
+    say(L.E_KILL, 3, 3, 2000, L.HOW_FALL); say(L.E_SCORE, 1, 99, 2000, 1); nothing(t)
+  }
+})
+test('no kill won a round whose last one drowned a moment after a friend was shot, was shot by a friend, or left', () => {
+  for (const end of ['drowned', 'friend', 'left']) {
+    const { t, say } = told(); say(L.E_KILL, 5, 1, end === 'left' ? 1000 : 1999)
+    if (end !== 'left') say(L.E_KILL, end === 'friend' ? 2 : 3, 3, 2000, L.HOW_FALL)
+    say(L.E_SCORE, 1, 99, 2000, 1); nothing(t)
+  }
+})
+test('a kill that did win is shown, also when one of the winners or an earlier one of the losers fell by themselves', () => {
+  const { t, say } = told(); say(L.E_KILL, 2, 2, 800, L.HOW_FALL); say(L.E_KILL, 5, 3, 1000); say(L.E_KILL, 6, 6, 1000, L.HOW_FALL); say(L.E_SCORE, 1, 99, 1000, 1)
+  expect(t.final(1)!.deed.by).toBe(5); expect(t.wins(t.final(1)!.deed)).toBe(true)
+})
+test('the bomb and the clock still show the last kill of their round, but not as the one that won', () => {
+  for (const why of [3, 4]) { const { t, say } = told(); say(L.E_KILL, 1, 5, 300); say(L.E_KILL, 2, 2, 900, L.HOW_BOMB); say(L.E_SCORE, 0, 99, 900, why); const d = t.final(0)!.deed; expect([d.by, t.wins(d)]).toEqual([1, false]) }
+})
+test('what happened while the line was gone has no film', () => {
+  const t = new Tape(), say = (kind: number, a: number, b: number, v = 0) => t.note({ kind, a, b, v, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 10 } as Happening, 900, side)
+  for (let i = 0; i < 300; i++) t.add(new ArrayBuffer(4), i)
+  t.add(new ArrayBuffer(4), 900); say(L.E_KILL, 5, 1); say(L.E_KILL, 5, 2); say(L.E_SCORE, 1, 99, 1); nothing(t); expect(t.play()).toBeNull()
+})
+test('a goal of those who lost is never what ended the match, and a drowning takes nothing from the best play', () => {
+  const { t, say } = told(); say(L.E_SCORE, 1, 6, 300, 1); expect(t.final(0)).toBeNull(); expect(t.final(1)!.deed.kind).toBe('score')
+  const s = told(); s.say(L.E_KILL, 5, 1, 300); s.say(L.E_KILL, 5, 2, 400); s.say(L.E_KILL, 3, 3, 900); s.say(L.E_SCORE, 1, 99, 900, 1); s.say(L.E_ROUND, 1, 1, 1300); nothing(s.t); expect(s.t.play()!.deeds.length).toBe(2)
+})

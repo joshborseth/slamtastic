@@ -602,8 +602,15 @@ fn core_rules(mut m: Match, mut ps: [Player], spots: [Spot], w: World, mut ev: [
 pub fn rules(mut m: Match, mut ps: [Player], mut pr: [Proj], keys: [u32], spots: [Spot], w: World, mut ev: [Event], mut log: [u32]) {
     if m.phase == 3 { return }
     if m.phase != 1 {
-        // Whoever dies last may have carried the bomb: it still falls while everybody looks at it.
-        if m.phase == 2 && m.mode == M_FUSE && m.thing == 2 { drops(mut m, spots, w) }
+        if m.phase == 2 {
+            // Whoever dies last may have carried the bomb: it still falls while everybody looks at it.
+            if m.mode == M_FUSE && m.thing == 2 { drops(mut m, spots, w) }
+            // What is in the air comes down and goes off as ever, only that it hurts nobody any more.
+            fly(mut m, mut ps, mut pr, w, mut ev, mut log)
+            // And whoever was at the bomb lets go of it.
+            m.worker = 99
+            for i in 0..SEATS { ps[i].work = 0.0 }
+        }
         m.phase_t -= DT
         // A step has no exact length in these numbers, and every page counts down by itself: what is left over after the last step is nothing.
         if m.phase_t > DT * 0.25 { return }

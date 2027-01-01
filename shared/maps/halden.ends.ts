@@ -21,7 +21,7 @@ export function ends(h: Half) {
   // Rock all around the yards, and the slope behind the houses.
   h.big('hd_rock_a', 35, 0, -13.2, -Math.PI / 2).big('hd_rock_b', -35, 0, -13.2, Math.PI / 2).big('hd_rock_b', 23.5, 0, -21, 0, { stretch: [1.16, 1, 1] }).big('hd_rock_a', -28.6, 0, -21, 0, { stretch: [0.9, 1, 1] })
   // Behind the shed the rock has a nook one would not get out of.
-  h.clip(-28, 0, -21, -25.4, 2.9, -20.2)
+  h.clip(-28, 0, -21, -25.4, 12, -20.45)
   // Where two of them meet in a corner, one more: the ground behind them rises straight up and would show as one long smear.
   h.thing('hd_rock_b', 34.75, 0, -20.75, -Math.PI / 4, { stretch: [0.34, 0.97, 1], baked: false })
   h.clip(-36, 12, -22, 36, 24, -21); h.clip(-36, 12, -21, -35, 24, 0); h.clip(35, 12, -21, 36, 24, 0); h.clip(-36, 20, -22, 36, 21, 0)

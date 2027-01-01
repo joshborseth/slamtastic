@@ -6,6 +6,7 @@ import { MAPS, wholeMap } from '../shared/maps/index.ts'
 import { PLAY_MAPS } from '../shared/modes.ts'
 import { THIN, CLIP, HitWords, Hit } from '../shared/layout.ts'
 import { Builder, callAt, type GameMap } from '../shared/map.ts'
+import { astray as crosswind } from '../shared/maps/crosswind.ts'
 import { astray as drydock } from '../shared/maps/drydock.ts'
 import { astray as foundry } from '../shared/maps/foundry.ts'
 import { astray as halden } from '../shared/maps/halden.ts'
@@ -33,7 +34,7 @@ test('on Stormbreak a bullet stops where something is drawn, and only there', as
 
 test('what stops bullets on the yards, in Lowtown, in Medina and on the Range still fits what is drawn', () => {
   // Not 0: solids have moved, run `bun tools/fit.ts <map>` again.
-  expect([drydock, foundry, halden, lowtown, medina, range]).toEqual([0, 0, 0, 0, 0, 0])
+  expect([crosswind, drydock, foundry, halden, lowtown, medina, range]).toEqual([0, 0, 0, 0, 0, 0, 0])
 })
 
 test('shots pass above the sloping sides of a barrier, bodies do not', () => {

@@ -314,7 +314,9 @@ export class App {
   /** From the page after a ranked match: the same thing once more, for the whole party. */
   again() { const q = this.ended?.result?.queue ?? 'squad'; this.leave(); this.catchUp(); this.queueUp(q) }
   /** Whether we are one of a party that somebody else leads: only that one looks for a match. */
-  get led() { return !!this.lobby && !this.lobby.host && this.lobby.people.length > 1 }
+  get led() { return !!this.lobby && !this.lobby.host && this.folk.length > 1 }
+  /** The people in our lobby, without the bots. */
+  get folk() { return this.lobby?.people.filter(p => !p.bot) ?? [] }
   private waits(other = false) {
     if (this.led) { this.toast('The party leader starts the match.'); return true }
     // Another match gives up the seat that is still kept in the last one. Whoever presses again means it.
@@ -388,7 +390,7 @@ export class App {
         if (this.coming) return this.leave()
         if (this.ended && !m.why && this.game?.kind !== 'casual') { this.ended.alone = true; return }
         if (this.game && !this.apart) { if (!m.why && !this.ended) this.toast('The match went on without you.'); return this.leave() }
-        if (!m.why && lobby && lobby.people.length > 1) this.toast(`You were gone too long and lost your place. The code to join again is ${lobby.code}.`)
+        if (!m.why && lobby && lobby.people.filter(p => !p.bot).length > 1) this.toast(`You were gone too long and lost your place. The code to join again is ${lobby.code}.`)
         if (!this.game) { void this.load.hide(); this.stage.party(null) }
         if (['draft', 'veto', 'lobby'].includes(this.screen)) { this.stack = []; this.show('home') } else if (this.screen) this.fresh()
         return
@@ -578,7 +580,7 @@ export class App {
     if (this.screen === 'draft') return
     if (this.screen === 'veto') { const host = !!this.veto?.host; if (this.unsure(host ? 'Press again to stop the veto.' : 'Press again to leave the lobby.')) return; return host ? this.net.say({ t: 'stop' }) : this.part() }
     if (this.screen === 'lobby') {
-      const l = this.lobby; if (l && l.people.length > 1 && this.unsure(l.host ? 'Press again to close the lobby for everybody.' : 'Press again to leave the lobby.')) return
+      const l = this.lobby; if (l && this.folk.length > 1 && this.unsure(l.host ? 'Press again to close the lobby for everybody.' : 'Press again to leave the lobby.')) return
       if (!l?.host) return this.part(); l.room = false; this.net.say({ t: 'room', on: false }); this.stack = []; return this.show('home')
     }
     this.show(this.stack.pop() ?? (this.game ? 'pause' : 'home'), false)

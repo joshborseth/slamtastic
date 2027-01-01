@@ -21,6 +21,8 @@ export class Person {
   key = newKey()
   name = 'Recruit'; look: Look = plain(); load: Load = armed(0); pad = false
   account: Account | null = null
+  /** Nobody at all: the server plays them (bots/), in a private match and nowhere else. They are in its lobby and in its seats like everybody, but not among the people of the hall. */
+  bot = false
   /** `seat` is -1 for those who watch. */
   arena: Arena | null = null; seat = -1; lobby: Lobby | null = null; wait: Waiting | null = null; draft: Draft | null = null
   /** When the connection dropped, or 0. */

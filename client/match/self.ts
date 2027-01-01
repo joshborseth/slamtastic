@@ -45,8 +45,8 @@ export class Self {
   get stats() { return this.g.rules.arsenal.of(this.gun, this.kit, this.own.u[P.perks]) }
   get ammo() { return this.own.u[this.own.u[P.slot] ? P.ammo_b : P.ammo_a] }
 
-  /** Takes the server's word for where we are, then walks the steps again that it has not seen. True when we are back in play. */
-  take(s: Snapshot, first: boolean): boolean {
+  /** Takes the server's word for where we are, then walks the steps again that it has not seen. True when we are back in play, as everybody is in a round that begins `anew`, whether they fell in the last one or not. */
+  take(s: Snapshot, first: boolean, anew = false): boolean {
     const o = this.own, x = o.f[P.x], y = o.f[P.y], z = o.f[P.z], was = o.u[P.alive]
     o.u.set(s.own)
     const late = this.pending.length - this.usual; let gone = 0; while (gone < this.pending.length && this.pending[gone].seq <= s.ack) gone++
@@ -55,14 +55,16 @@ export class Self {
     // Nobody waits for the moves that broke off with the line any more.
     if (!first && !s.owed && s.ack === this.ack && lead > this.lead + LOST) { this.pending = []; this.lead = lead }
     if (s.ack !== this.ack) { const n = this.pending.length; this.usual += (n - this.usual) * (n < this.usual ? 1 : 0.02); this.ack = s.ack; this.lead = lead; this.wide = Math.max(this.wide * 0.998, late < WAVERS ? late + 3 : 0) }
+    // What we did before we knew of the new round does not turn us away from where it has us look.
+    if (anew) for (const c of this.pending) { c.yaw = o.f[P.yaw]; c.pitch = o.f[P.pitch] }
     if (!first) this.g.things.own.before(s); this.g.rules.undone(s.ack)
     for (const c of this.pending) { this.g.rules.step(c, this.g.me, this.g.held(c.seq)); this.g.rules.toil(c, s.match, this.g.me); this.g.things.own.again(c.seq) }
-    if (o.u[P.alive] && was && !first) {
+    if (o.u[P.alive] && was && !first && !anew) {
       this.soft.x += x - o.f[P.x]; this.soft.y += y - o.f[P.y]; this.soft.z += z - o.f[P.z]
       if (this.soft.length() > 2) this.soft.set(0, 0, 0)
       for (const f of [this.f0, this.f1]) { f[P.x] += o.f[P.x] - x; f[P.y] += o.f[P.y] - y; f[P.z] += o.f[P.z] - z }
     } else { this.back(); this.soft.set(0, 0, 0) }
-    return !!o.u[P.alive] && (!was || first)
+    return !!o.u[P.alive] && (!was || first || anew)
   }
   back() { this.before.set(this.own.u); this.older.set(this.own.u) }
 

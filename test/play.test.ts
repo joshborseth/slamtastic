@@ -10,7 +10,7 @@ import { MAINS, stakeOf } from '../shared/modes.ts'
 import { IDLE, packCommands, readCommands, readSnapshot, roundStick, type Command, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { solidsOf, type GameMap } from '../shared/map.ts'
-import { Brain } from '../tools/brain.ts'
+import { Brain } from '../server/bots/brain.ts'
 import { proof } from './proof.ts'
 import { dice, ground, NAMES, rules, wire } from './field.ts'
 

@@ -16,8 +16,8 @@ import { MAINS } from '../shared/modes.ts'
 import { packCommands, readCommands, readSnapshot, TICK, type Command, type Happening, type Seen, type Snapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
 import { Builder, type GameMap } from '../shared/map.ts'
-import { Brain, type Ground } from './brain.ts'
-import { groundOf } from './grounds.ts'
+import { Brain, type Ground } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const P = L.Player, M = L.Match, NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable']
 /** There and back in ms, what is added at random, and the share of packets that get lost and have to be sent again. */

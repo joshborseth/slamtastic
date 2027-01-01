@@ -3,7 +3,7 @@
 import { Core } from '../shared/core.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { inSpot, type GameMap, type V3 } from '../shared/map.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 /** Metres a second at a sprint, and how high eyes are. */
 const RUN = 7, EYE = 1.6, KIND = { spawn: 1, zone: 2, site: 3, goal: 4, core: 5, search: 6, point: 9 }

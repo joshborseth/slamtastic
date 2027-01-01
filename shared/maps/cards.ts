@@ -8,5 +8,6 @@ export const CARDS: Record<string, Card> = Object.fromEntries([
   card('halden', 'Halden', 'Corvin Pass', 'dawn', undefined, ['Log yard', 'Bus stop']), card('halden_storm', 'Halden', 'Corvin Pass, snowstorm at dusk', 'storm', 'halden'),
   card('lowtown', 'Lowtown', 'Marrow Street', 'night', undefined, ['Station', 'Tram stop']), card('lowtown_dawn', 'Lowtown', 'Marrow Street, first train', 'gold', 'lowtown'),
   card('medina', 'Medina', 'Port Sahar', 'gold', undefined, ['West camp', 'East camp']), card('medina_noon', 'Medina', 'Port Sahar, high sun', 'noon', 'medina'),
+  card('crosswind', 'Crosswind', 'Alder Airfield', 'noon', undefined, ['West gate', 'East gate']),
   card('range', 'Range', 'Fort Alder', 'noon'),
 ].map(c => [c.id, c]))

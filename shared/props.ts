@@ -1,5 +1,6 @@
 /** What tools/props.py found out about each prop: how big it is, and which boxes would fill it. Every track of maps has its own table. */
 import common from './props/common.json'
+import crosswind from './props/crosswind.json'
 import front from './props/front.json'
 import halden from './props/halden.json'
 import island from './props/island.json'
@@ -24,6 +25,6 @@ export type PropInfo = {
   /** x0, y0, z0, x1, y1, z1 of a few boxes that fill it. */
   boxes: number[][]
 }
-export const PROPS = { ...common, ...front, ...halden, ...island, ...lowtown, ...medina, ...range, ...yards } as unknown as Record<string, PropInfo>
+export const PROPS = { ...common, ...crosswind, ...front, ...halden, ...island, ...lowtown, ...medina, ...range, ...yards } as unknown as Record<string, PropInfo>
 /** What was made with a back of its own, by prop and surface (tools/lined.ts): the page paints both sides of everything else. */
 export const LINED: ReadonlySet<string> = new Set(lined)

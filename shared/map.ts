@@ -16,6 +16,8 @@ export type Solid = {
   was?: number
   /** Added by `fitted`. */
   made?: boolean
+  /** What `snug` cut this from. */
+  of?: Solid
 }
 /** `tilt` leans it about x and z after the yaw, `stretch` scales each axis, `baked` gives it its own patch of the light map (big things that stay put). */
 export type Prop = { name: string; at: V3; yaw: number; size: number; tilt?: [number, number]; stretch?: V3; tint?: number; baked?: boolean; move?: Move }
@@ -311,6 +313,20 @@ export function fitted(solids: Solid[], fits: Fits) {
   const all = new Map(solids.map(s => [[...s.a, ...s.b].map(v => Math.round(v * 100)).join(), s])); let lost = 0
   for (const t of fits.thin) { const s = all.get(t.join()); if (s) { s.was = s.flags; s.flags |= THIN } else lost++ }
   for (const [rows, flags] of [[fits.posts, 0], [fits.boxes, SHOT]] as const) for (const [mat, ...r] of rows) { const [x0, y0, z0, x1, y1, z1] = r.map(v => v / 100); solids.push({ a: [x0, y0, z0], b: [x1, y1, z1], mat: fits.mats[mat], kind: 0, flags, tint: 0xffffff, soft: 0, hidden: true, made: true }) }
+  return lost
+}
+/** What tools/snug.ts measured, in centimetres: a solid only bodies meet, and the smaller ones that stand in its place because no more than that is drawn. */
+export type Snug = { from: number[]; to: number[][] }[]
+/** Lets bodies meet what one sees. Comes after `fitted`. Returns how many solids it did not find again, like that. */
+export function snug(solids: Solid[], rows: Snug) {
+  const all = new Map(solids.map((s, i) => [[...s.a, ...s.b].map(v => Math.round(v * 100)).join(), i])); let lost = 0
+  for (const { from, to } of rows) {
+    const i = all.get(from.join()), of = i === undefined ? undefined : solids[i]; if (!of) { lost++; continue }
+    // The first takes the old one's place and the others go to the end: the number of a solid decides how worn it looks.
+    // A lid over nothing goes away, as something nobody can meet.
+    if (!to.length) solids[i!] = { ...of, a: [of.a[0], -99, of.a[2]], b: [of.b[0], -98, of.b[2]], of }
+    to.forEach((r, k) => { const v = r.map(n => n / 100), s: Solid = { ...of, a: [v[0], v[1], v[2]], b: [v[3], v[4], v[5]], of }; if (k) solids.push(s); else solids[i!] = s })
+  }
   return lost
 }
 /** Drawn, but the rules never hear about it. */

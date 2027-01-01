@@ -1,5 +1,5 @@
 /** A naval yard at the end of the day. The north lane crosses open water: over the bridge, or along the ship. */
-import { Builder, fitted, type GameMap } from '../map.ts'
+import { Builder, fitted, snug, type GameMap } from '../map.ts'
 import { calls } from './calls.ts'
 import { bay } from './drydock.bay.ts'
 import { dress } from './drydock.dress.ts'
@@ -9,6 +9,7 @@ import { yards } from './drydock.yards.ts'
 import { lids } from './lids.ts'
 import { returns } from './returns.ts'
 import fits from './drydock.fits.json'
+import cuts from './drydock.snug.json'
 
 const b = new Builder()
 quay(b); yards(b); house(b); bay(b); dress(b)
@@ -40,7 +41,7 @@ b.spot(5, 2, [0, 1, 0])
 
 lids(b, 'drydock')
 /** What stops bullets where pipes, posts and trucks are drawn, from tools/fit.ts. It counts the solids that have moved since: then run that tool again. */
-export const astray = fitted(b.solids, fits)
+export const astray = fitted(b.solids, fits) + snug(b.solids, cuts)
 
 export const drydock: GameMap = {
   id: 'drydock', name: 'Drydock', place: 'Harrow Bay', sky: 'dusk',

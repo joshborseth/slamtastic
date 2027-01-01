@@ -1,0 +1,5 @@
+{
+ "cw_plane": {"from": "kit:cw_plane", "tris": 99999, "origin": "keep", "light": 6, "double": true},
+ "cw_roof": {"from": "kit:cw_roof", "tris": 99999, "origin": "keep", "light": 4},
+ "cw_fence": {"from": "kit:cw_fence", "tris": 99999, "origin": "keep", "light": 6}
+}

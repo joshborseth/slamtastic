@@ -64,7 +64,7 @@ function goods(b: Builder) {
   for (const s of [-1, 1]) {
     b.thing('vending', s * 34.5, 0, 9.9, -s * Math.PI / 2, { solid: true }); b.thing('vending', s * 34.5, 0, -10.4, -s * Math.PI / 2, { solid: true })
     for (const z of [9.9, -10.4]) b.clip(Math.min(s * 33.6, s * 35), 1.9, z - 0.5, Math.max(s * 33.6, s * 35), 5, z + 0.5)
-    b.thing('front_plant', s * 34.3, 0, s * -5.4, s, { size: 0.9 }); b.clip(Math.min(s * 33.95, s * 35), 0, s * -5.4 - 0.35, Math.max(s * 33.95, s * 35), 2, s * -5.4 + 0.35)
+    b.thing('front_plant', s * 34.3, 0, s * -5.4, s, { size: 0.9 }); b.clip(Math.min(s * 34.05, s * 35), 0, s * -5.4 - 0.25, Math.max(s * 34.05, s * 35), 2, s * -5.4 + 0.25)
     for (const [x, z] of [[33.2, 20.7], [27.4, 20.7], [33.6, -21.7]] as const) b.thing('weed', s * x, 0, z, x)
     b.thing('cone', s * 13.6, 0, s < 0 ? 12.9 : 12, s); b.thing('cone', s * 23, 0, 8.3, 2); hang(b, 'hosereel', 'x', 9, 1, s * 11.8, 0.7)
   }
@@ -77,6 +77,6 @@ function rooms(b: Builder) {
   hang(b, 'lt_mural_ring', 'x', -7.812, -1, 5.2, 5.1, { size: 0.72 }); hang(b, 'lt_mural_rocket', 'x', -7.812, -1, -5, 5, { size: 0.72 })
   b.thing('lt_mirrorball', 1.2, 7, -13, 0); b.pipe('x', -8.1, 6.3, -9.3, 16.2, 0.26, 0x8f8ab4, 'metal', 1.8)
   for (const x of [-21.5, -18.8]) hang(b, 'lt_shelf', 'x', -17, 1, x, 2.2)
-  hang(b, 'lt_menu', 'x', -17, 1, 20.9, 2.85); b.thing('front_plant', -13.4, 0, -8.35, 1, { size: 0.8 }); b.thing('front_plant', 13.4, 0, -8.35, 2, { size: 0.8 }); b.clip(-13.75, 0, -8.7, -12.9, 2, -7.8); b.clip(12.9, 0, -8.7, 13.75, 2, -7.8)
+  hang(b, 'lt_menu', 'x', -17, 1, 20.9, 2.85); b.thing('front_plant', -13.4, 0, -8.35, 1, { size: 0.8 }); b.thing('front_plant', 13.4, 0, -8.35, 2, { size: 0.8 }); b.clip(-13.65, 0, -8.6, -12.9, 2, -7.8); b.clip(12.9, 0, -8.6, 13.65, 2, -7.8)
   for (const [i, [x, z, face, y]] of ([[-8.1, -9, 1, 5], [8.1, -9, -1, 1.7], [-23.1, -14.4, 1, 1.8], [-12.9, -12.6, -1, 1.8], [12.9, -11, 1, 1.9], [23.1, -14.6, -1, 1.9]] as const).entries()) for (const k of i === 3 ? [0] : [0, 1]) b.decal(`poster:${(i + k * 3) % 6}`, x + face * 0.03, y, z + k * 0.9, face * Math.PI / 2, 0.8, 1.15)
 }

@@ -5,7 +5,7 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import type { GameMap, V3 } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 import { drawn, Rules } from './solid.ts'
 
 const W = L.WIDE, EYES = [1.8 - L.EYE, 1.1 - L.EYE], GAP = 0.12, FAR = 600
