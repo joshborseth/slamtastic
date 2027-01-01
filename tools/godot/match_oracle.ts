@@ -59,7 +59,7 @@ function play(name: string, mode: number, steps: number, seed: number) {
       const at = (j: number, k: 'x' | 'z') => sim.player(j, k) - sim.player(i, k), foes = GUNS.flatMap((_, j) => (sim.player(j, 'team') !== sim.player(i, 'team') && sim.player(j, 'alive') ? [j] : [])).sort((a, b) => Math.hypot(at(a, 'x'), at(a, 'z')) - Math.hypot(at(b, 'x'), at(b, 'z')))
       if (keys[i] & (L.FIRE | L.NADE) && foes.length) yaw[i] = Math.atan2(-at(foes[0], 'x'), -at(foes[0], 'z')) + (rnd() - 0.5) * 0.06
       const down = !sim.player(i, 'alive') && n % 2 === 0
-      const c = readCommands(packCommands([{ seq: n, keys: down ? L.IDLE : keys[i], mx: Math.sin(n * 0.02 + i) * 0.4, my: 1, yaw: yaw[i], pitch: keys[i] & L.FIRE ? -0.02 : Math.sin(n * 0.01 + i) * 0.1, view: Math.max(0, sim.get('tick') - 3 - i) }]))![0]
+      const c = readCommands(packCommands([{ seq: n, keys: down ? 0 : keys[i], mx: Math.sin(n * 0.02 + i) * 0.4, my: 1, yaw: yaw[i], pitch: keys[i] & L.FIRE ? -0.02 : Math.sin(n * 0.01 + i) * 0.1, view: Math.max(0, sim.get('tick') - 3 - i) }]))![0]
       if (n > 560 && n < 640 && i === 3) continue
       const come = LINES[i](n, [c], kept[i], rnd); for (const c of come) inputs.push(n, i, c.seq, c.keys, c.mx, c.my, c.yaw, c.pitch, c.view)
       sim.input(i, come)
