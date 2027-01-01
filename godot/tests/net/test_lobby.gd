@@ -122,3 +122,22 @@ func test_nobody_there_and_another_version() -> void:
 	eq(s.host.net.lobby.people.size(), 1, "is not let in")
 	old.close()
 	await s.close()
+
+func test_taken_ports() -> void:
+	var s := NetStage.new()
+	s.open("Ada")
+	var other := s.player("Ben")
+	ok(other.net.host(s.port, "Ben") != OK, "a port that is taken")
+	eq(other.net.lobby, {}, "and no lobby")
+	s.host.net.leave()
+	eq(s.host.net.host(s.port, "Ada"), OK, "but one can host again at once")
+	s.host.net.leave()
+	var tcp := TCPServer.new()
+	var free := 0
+	while free == 0 or tcp.listen(free) != OK:
+		free = randi_range(21000, 59000)
+	eq(other.net.host(free, "Ben"), OK, "without TCP there is still UDP")
+	ok(await s.until(func() -> bool: return other.lines.any(func(l: Array) -> bool: return l[1].contains("tunnel"))), "and the host is told")
+	tcp.stop()
+	s.host = other
+	await s.close()

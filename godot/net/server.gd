@@ -97,6 +97,8 @@ var _left: Array[Dictionary] = []
 var _until: int = 0
 var _changed: bool = false
 var _pinged: int = 0
+## Something the host should know.
+var _notice: String = ""
 
 func _init() -> void:
 	_clear_seats()
@@ -121,7 +123,8 @@ func listen(port: int) -> Error:
 	if web != null:
 		_add_pipe(web)
 	else:
-		noted.emit("TCP port %d is taken, so nobody can join through a tunnel (ws:// and wss://). Everything else works." % port)
+		_notice = "TCP port %d is taken, so nobody can join through a tunnel (ws:// or wss://). Everything else works." % port
+		noted.emit(_notice)
 	return OK
 
 func _add_pipe(p: NetPipe) -> void:
@@ -343,6 +346,8 @@ func _hello(l: Link, m: Dictionary) -> void:
 	_changed = true
 	l.talk({ "t": "you", "id": p.id })
 	_speak("", "%s joined." % p.name, p)
+	if p.host and _notice != "":
+		_tell(p, _notice)
 	match phase:
 		LOADING:
 			# It has not begun, so they are in it from the start, in the place of a bot or in an empty seat.

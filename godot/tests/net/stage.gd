@@ -21,6 +21,8 @@ class Player:
 	## Numbers of everything heard in the match, to see that nothing is missing or comes twice.
 	var heard: int = 0
 	var kinds: Dictionary[int, int] = {}
+	## Only what happened in this step of the match or later is counted in `kinds`.
+	var since: int = 0
 	## Calls `loaded` by itself, and plays.
 	var loads: bool = true
 	var plays: bool = true
@@ -52,7 +54,8 @@ class Player:
 			return
 		last = s
 		for i in range(s.fresh(heard), s.events.size()):
-			kinds[s.events[i].kind] = kinds.get(s.events[i].kind, 0) + 1
+			if s.ticks[i] >= since:
+				kinds[s.events[i].kind] = kinds.get(s.events[i].kind, 0) + 1
 		heard = s.last(heard)
 
 	func play() -> void:

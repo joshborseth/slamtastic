@@ -91,12 +91,15 @@ func _open(port: int, name: String) -> Error:
 	_hello(name)
 	return OK
 
-## "192.168.1.5", "host:5290", "ws://host:5290" or "wss://...". Comes back at once; then either `lobby_changed` or `left` tells how it went.
+## "192.168.1.5", "host:5290", "ws://host:5290" or "wss://...". ERR_INVALID_PARAMETER is for what is no address, ERR_CANT_CONNECT for one that leads nowhere.
+## With OK either `lobby_changed` or `left` tells how it went.
 func join(address: String, name: String = "") -> Error:
 	_end()
+	if NetPipe.read_address(address).is_empty():
+		return ERR_INVALID_PARAMETER
 	var p := NetPipe.reach(address)
 	if p == null:
-		return ERR_INVALID_PARAMETER
+		return ERR_CANT_CONNECT
 	_pipe = p
 	_address = address.strip_edges()
 	_since = Time.get_ticks_msec()
