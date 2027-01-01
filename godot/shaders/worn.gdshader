@@ -12,6 +12,9 @@ uniform sampler2D slopes : hint_normal, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D arm : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable, hint_default_white;
 
+/** For what goes about, as the ladle on its crane: its rust would run over it if it were laid on by where it is. */
+instance uniform bool moves = false;
+
 varying flat vec2 shift;
 varying vec3 world;
 
@@ -28,7 +31,7 @@ vec2 weeping(vec2 p, vec2 size, float often, float high, float waver) {
 void vertex() {
 	place_at = place_uv(UV2, light_patch);
 	vec4 at = MODEL_MATRIX[3];
-	shift = fract(at.xz * vec2(0.371, 0.613));
+	shift = moves ? vec2(0.37, 0.61) : fract(at.xz * vec2(0.371, 0.613));
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	COLOR.rgb *= mix(vec3(1.0), tint.rgb, step(0.5, COLOR.a));
 }

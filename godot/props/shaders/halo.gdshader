@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, skip_vertex_transform;
+render_mode unshaded, fog_disabled, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, skip_vertex_transform;
 // The glow around a lamp, as air and a lens show it (client/gfx/halos.ts). How much of the lamp the eye sees is asked of the depth of the picture, so a glow fades as its lamp goes behind something, and is never cut.
 #include "air.gdshaderinc"
 instance uniform vec3 shine = vec3(1.0);
