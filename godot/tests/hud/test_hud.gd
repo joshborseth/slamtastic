@@ -19,6 +19,14 @@ func _event(kind: int, a: int, b: int = 0, v: int = 0) -> SlamEvent:
 	e.v = v
 	return e
 
+## An ink that remembers what it wrote, and in which colour.
+class Ears:
+	extends HudInk
+	var said: Dictionary[String, Color] = {}
+	func text(face: int, s: String, x: float, y: float, c: Color, a: float = 1.0, align: float = 0.0, scale: float = 1.0, shade: float = 0.85, pop: float = 1.0) -> float:
+		said[s] = c
+		return super(face, s, x, y, c, a, align, scale, shade, pop)
+
 func test_crosshair_is_the_cone_of_the_next_shot() -> void:
 	# tan(0.05) / tan(30 degrees) * 540
 	near(HudCross.gap_of(0.05, 60.0, 1080.0), 46.806, 0.01, "60 degrees, 1080p")
@@ -192,3 +200,33 @@ func test_every_state_draws() -> void:
 	demo.hud._process(0.05)
 	await tree.process_frame
 	demo.free()
+
+## Whose name is in whose colour, and when the number of rounds is a warning.
+func test_colours_tell_the_truth() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var v := DemoView.make(SlamK.M_TEAM)
+	var p := v.seats[0]
+	p.slot = 0
+	p.main = SlamK.RIPSAW
+	p.reload_t = 0.0
+	p.ammo_a = 29
+	var h: Hud = await _hud(v)
+	var feed := Ears.new(h.ticker)
+	var hands := Ears.new(h.body)
+	h.ticker.d = feed
+	h.body.d = hands
+	v.tell(_event(SlamK.E_KILL, 0, 1, SlamK.RIPSAW))
+	for i in 3:
+		h._process(0.1)
+		await tree.process_frame
+	eq([feed.said.get("Josh"), feed.said.get("Mara")], [HudInk.ours, HudInk.theirs], "ours kills theirs")
+	eq(hands.said.get("29"), HudInk.INK, "plenty")
+	p.ammo_a = 5
+	for i in 3:
+		h._process(0.1)
+		await tree.process_frame
+	eq(hands.said.get("5"), HudInk.BAD, "nearly empty")
+	for seat in h.board.rows(true):
+		eq(v.seats[seat].team, p.team, "our half of the table")
+	eq(h.board.rows(true).size() + h.board.rows(false).size(), 8, "everybody is in it")
+	h.free()
