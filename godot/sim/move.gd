@@ -1,6 +1,9 @@
 class_name SlamMove
 extends SlamK
 ## How a body moves: run, slide, break the slide off, jump and climb. core/move.blood.
+##
+## The loops over what is near ask for heights first, straight from the flat arrays of the world: most of it is the floor one stands on, or a ceiling.
+## `SlamWorld.lid` is the original's `over` and `top_at` in one. What they come to is the same, in the same order.
 
 const GRAVITY: float = 19.0
 const TALL: float = 1.8
@@ -50,9 +53,9 @@ static func walk(p: SlamPlayer, w: SlamWorld, nx: float, nz: float) -> bool:
 	var z := nz
 	for n in 3:
 		var pushed := false
-		for i in w.near(x, z):
+		for i in w.near_turned(x, z):
 			var b := w.solid(i)
-			if b.kind < 5 or p.y + p.height <= b.y0 + BRUSHED or b.y1 - p.y <= reach or not SlamWorld.over(b, x, z):
+			if p.y + p.height <= b.y0 + BRUSHED or b.y1 - p.y <= reach or not SlamWorld.over(b, x, z):
 				continue
 			var side := SlamWorld.side_of(b, x, z)
 			x += side.y * (0.001 - side.x)
@@ -77,14 +80,18 @@ static func walk(p: SlamPlayer, w: SlamWorld, nx: float, nz: float) -> bool:
 		var g := w.lean_at(x, z)
 		if len2(g.x, g.y) > SlamWorld.STEEP:
 			return true
+	var y0s := w._y0
+	var y1s := w._y1
+	var feet := p.y
+	var head := p.y + p.height - BRUSHED
 	for i in w.near(x, z):
-		var b := w.solid(i)
-		if p.y + p.height <= b.y0 + BRUSHED or not SlamWorld.over(b, x, z):
+		if feet >= y1s[i] - 0.002 or head <= y0s[i]:
 			continue
-		var top := SlamWorld.top_at(b, x, z)
-		if p.y >= top - 0.002:
+		var top := w.lid(i, x, z)
+		if feet >= top - 0.002:
 			continue
-		if top - p.y > reach:
+		if top - feet > reach:
+			var b := w.solid(i)
 			# Stop right at the face instead of somewhere in front of it.
 			if b.kind < 5:
 				var ox := p.x
@@ -170,9 +177,9 @@ static func ledge(p: SlamPlayer, w: SlamWorld, dx: float, dz: float) -> float:
 static func slope(p: SlamPlayer, w: SlamWorld) -> Vector2:
 	if p.ground == 0:
 		return Vector2.ZERO
-	for i in w.near(p.x, p.z):
+	for i in w.near_ramps(p.x, p.z):
 		var b := w.solid(i)
-		if b.kind == 0 or b.kind > 4 or p.x < b.x0 or p.x > b.x1 or p.z < b.z0 or p.z > b.z1:
+		if p.x < b.x0 or p.x > b.x1 or p.z < b.z0 or p.z > b.z1:
 			continue
 		if absf(SlamWorld.top_at(b, p.x, p.z) - p.y) > 0.06:
 			continue
@@ -370,12 +377,15 @@ static func move_body(p: SlamPlayer, c: SlamCmd, w: SlamWorld, id: int, log: Sla
 		var snap := 0.32 if was == 1 else 0.0
 		# Blood's `floor`.
 		var bed := -1000.0
+		var y0s := w._y0
+		var y1s := w._y1
+		var most := p.y + 0.02
+		var least_ := ny - snap
 		for i in w.near(p.x, p.z):
-			var b := w.solid(i)
-			if not SlamWorld.over(b, p.x, p.z):
+			if y1s[i] < least_ or y0s[i] > most or y1s[i] <= bed:
 				continue
-			var to := SlamWorld.top_at(b, p.x, p.z)
-			if to <= p.y + 0.02 and to >= ny - snap and to > bed:
+			var to := w.lid(i, p.x, p.z)
+			if to <= most and to >= least_ and to > bed:
 				bed = to
 		var land := w.land_at(p.x, p.z)
 		var tilt := w.lean_at(p.x, p.z)
@@ -405,10 +415,11 @@ static func move_body(p: SlamPlayer, c: SlamCmd, w: SlamWorld, id: int, log: Sla
 		p.jam_t = p.jam_t + DT if steep and absf(p.x - px) + absf(p.y - py) + absf(p.z - pz) < 0.0015 else 0.0
 	else:
 		var head := ny + p.height
+		var y0s := w._y0
+		var least_ := p.y + p.height - BRUSHED - 0.01
 		for i in w.near(p.x, p.z):
-			var b := w.solid(i)
-			if SlamWorld.over(b, p.x, p.z) and b.y0 >= p.y + p.height - BRUSHED - 0.01 and b.y0 < head:
-				head = b.y0
+			if y0s[i] >= least_ and y0s[i] < head and w.lid(i, p.x, p.z) > SlamWorld.PIT:
+				head = y0s[i]
 				p.vy = 0.0
 		p.y = hi(p.y, head - p.height)
 	soak(p, w)
