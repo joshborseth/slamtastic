@@ -203,26 +203,34 @@ func line(x0: float, y0: float, x1: float, y1: float, thick: float, c: Color, a:
 
 ## Part of a ring about a place. Angles go clockwise from the right, `half` is half of it. With `slim` it runs out thinly to both sides. `soft` is how wide its edge fades.
 func arc(x: float, y: float, r0: float, r1: float, mid: float, half: float, c: Color, a: float = 1.0, soft: float = 1.0, slim: bool = false) -> void:
-	if half <= 0.0 or r1 <= 0.0 or a * fade < 0.004:
+	if half <= 0.0 or r1 < real * 0.5 or a * fade < 0.004:
 		return
-	var h := minf(half, PI)
 	# A full disc is a picture: those grow and shrink all the time.
-	if h >= PI and r0 <= 0.0 and soft <= 1.0:
+	if half >= PI and r0 <= 0.0 and soft <= 1.0:
 		_dot(Vector2(x, y) - from, r1, tint(c, a))
 		return
-	# So fine that nobody sees the steps, and so coarse that what moves does not need a new one for every frame: a quarter of a pixel along the rim, a few hundredths of its width.
+	var k := _stretch(r1)
+	RenderingServer.canvas_item_add_mesh(on.get_canvas_item(), ring(r0, r1, half, soft, slim).get_rid(), Transform2D(mid, Vector2(k, k), 0.0, Vector2(x, y) - from), tint(c, a), RID())
+
+## How much a kept ring of about this size has to be stretched to be as large as `r1`.
+static func _stretch(r1: float) -> float:
+	return r1 / (real * exp(roundi(log(maxf(r1, real * 0.25) / real) / GROWS) * GROWS))
+
+## The kept shape `arc` draws this with. Each part of the HUD asks for all of its own behind the loading screen, in `prepare`.
+static func ring(r0: float, r1: float, half: float, soft: float = 1.0, slim: bool = false) -> ArrayMesh:
+	var h := minf(half, PI)
+	# So fine that nobody sees the steps, and so coarse that there are not too many: half a pixel along the rim, a few hundredths of its width.
 	# What grows or shrinks takes one of nearly the same size and stretches it by a hundredth or two. Where an arc runs out to nothing nobody sees how far it goes, to a degree or so.
 	var q := real * 0.25
 	var size := roundi(log(maxf(r1, q) / real) / GROWS)
 	var r := real * exp(size * GROWS)
-	var turn := 0.025 if slim else maxf(1.0 / 180.0, q / r)
+	var turn := 0.025 if slim else maxf(1.0 / 180.0, 2.0 * q / r)
 	var wide := roundi(log(maxf(r1 - r0, q) / real) / 0.06) if r0 > 0.0 else -999
 	var key := [size, wide, roundi(h / turn), roundi(log(maxf(1.0, soft / real)) / 0.12), slim]
 	var m := _kept(key)
 	if m == null:
 		m = _keep(key, _ring(maxf(0.0, r - real * exp(wide * 0.06)) if r0 > 0.0 else 0.0, r, PI if h >= PI else maxf(key[2], 1) * turn, real * exp(key[3] * 0.12), slim))
-	var k := r1 / r
-	RenderingServer.canvas_item_add_mesh(on.get_canvas_item(), m.get_rid(), Transform2D(mid, Vector2(k, k), 0.0, Vector2(x, y) - from), tint(c, a), RID())
+	return m
 
 ## From one size of kept rings to the next, as a logarithm.
 const GROWS: float = 0.04
@@ -256,7 +264,7 @@ static func _kept(key: Variant) -> ArrayMesh:
 	return _keep(key, _older[key], 0) if _older.has(key) else null
 
 static func _keep(key: Variant, m: ArrayMesh, new: int = 1) -> ArrayMesh:
-	if _meshes.size() >= 300:
+	if _meshes.size() >= 3000:
 		_older = _meshes
 		_meshes = {}
 	_meshes[key] = m
@@ -426,11 +434,31 @@ static func _line(face: int, s: String, scale: float) -> TextLine:
 	shelf[s] = l
 	return l
 
+## All the fonts there are so far, for whoever counts their letters.
+static func fonts() -> Array:
+	return _fonts.values()
+
 ## Forgets the words it has laid out: the screen has another size.
 static func forget() -> void:
+	ready_for = 0.0
 	_lines.clear()
 	_older = _meshes
 	_meshes = {}
+
+## How large the words of the HUD are, by face: each size has letters of its own, and they are drawn behind the loading screen (game/warm.gd). tests/game/test_nothing_new.gd finds one that is missing.
+const SCALES: Dictionary = {TINY: [1.0, 0.92, 0.9, 1.06], BODY: [1.0, 0.95, 0.98], BOLD: [1.0, 0.94, 1.06, 1.08, 1.1, 1.2, 1.25], LEAD: [1.0, 0.9, 0.92, 0.94, 0.96, 1.02, 1.06, 1.14], SCORE: [1.0, 0.86], COUNT: [1.0], BIG: [1.0], WORD: [0.7, 0.9, 0.95], HUGE: [0.88, 1.0, 1.25]}
+const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-/:.!?%',&"
+## The fonts draw some letters that follow each other as one, and a space at which no line ends is a sign of its own.
+const JOINED := "ff fi fl ffi ffl fj tt Th\u00a0"
+
+## Draws all of them, so that nobody sees it.
+func letters() -> void:
+	for face: int in SCALES:
+		for scale: float in SCALES[face]:
+			var size := roundi(E * (FACES[face][1] as float) * scale)
+			# Large ones are only ever capitals or numbers.
+			for s: String in [LETTERS, LETTERS.to_lower(), JOINED] if face not in [HUGE, BIG, COUNT, SCORE] else [LETTERS] if face == HUGE else ["0123456789+-/"]:
+				text(face, s, 0.0, size, INK, 0.005 / maxf(fade, 0.01), 0.0, scale)
 
 static func wide(face: int, s: String, scale: float = 1.0) -> float:
 	return _line(face, s, scale).get_line_width() if s != "" else 0.0
@@ -479,10 +507,17 @@ func cap(name: String, x: float, y: float, high: float, a: float = 1.0) -> float
 static func cap_wide(name: String, high: float) -> float:
 	return maxf(high, wide(BOLD, name, high * 0.5 / (1.14 * 0.729 * E)) + high * 0.6) if name != "" else 0.0
 
+## Makes what `cap` draws one so high with.
+static func cap_ready(high: float) -> void:
+	for r: float in [high * 0.5, high * 0.18]:
+		_corner(r)
+		_corner(r - px())
+
 ## A box with round corners about its middle: a picture of its own for each size of corner, in nine parts.
-func _rounded(at: Vector2, half: Vector2, r: float, c: Color) -> void:
+static func _corner(r: float) -> int:
 	var n := clampi(roundi(r / real), 1, 64)
 	if not _corners.has(n):
+		made += 1
 		var side := 2 * n + 4
 		var i := Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
 		for y in side:
@@ -490,6 +525,10 @@ func _rounded(at: Vector2, half: Vector2, r: float, c: Color) -> void:
 				var far := Vector2(maxf(absf(x + 0.5 - side * 0.5) - 1.0, 0.0), maxf(absf(y + 0.5 - side * 0.5) - 1.0, 0.0)).length()
 				i.set_pixel(x, y, Color(1, 1, 1, clampf(n - far + 0.5, 0.0, 1.0)))
 		_corners[n] = ImageTexture.create_from_image(i)
+	return n
+
+func _rounded(at: Vector2, half: Vector2, r: float, c: Color) -> void:
+	var n := _corner(r)
 	var item := on.get_canvas_item()
 	var t: Texture2D = _corners[n]
 	var size := half / real + Vector2.ONE
@@ -499,6 +538,8 @@ func _rounded(at: Vector2, half: Vector2, r: float, c: Color) -> void:
 	RenderingServer.canvas_item_add_set_transform(item, Transform2D.IDENTITY)
 
 static var _corners: Dictionary = {}
+## The step of the HUD for which all shapes are there already, see Hud.prepare.
+static var ready_for: float = 0.0
 
 # ---- Small helpers, client/hud/say.ts ----
 

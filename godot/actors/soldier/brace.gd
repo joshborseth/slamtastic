@@ -68,6 +68,14 @@ var ankle_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
 var _s: Skeleton3D
 var _b: Dictionary = {}
+## The joints that are asked for in every frame, by number.
+var _chest: int
+var _gun: int
+var _hand: int
+var _head: int
+var _neck: int
+var _ribs: int
+var _waist: int
 var _off: PackedVector3Array = []
 var _leg: Array = []
 var _pits: Array = []
@@ -84,6 +92,13 @@ func _init(s: Skeleton3D) -> void:
 		_off.append(_s.get_bone_rest(i).origin)
 		_was_q.append(Quaternion.IDENTITY)
 		_was_p.append(_s.get_bone_rest(i).origin)
+	_chest = _b["chest"]
+	_gun = _b["gun"]
+	_hand = _b["handL"]
+	_head = _b["head"]
+	_neck = _b["neck"]
+	_ribs = _b["ribs"]
+	_waist = _b["waist"]
 	for d: String in ["R", "L"]:
 		_leg.append([_b["leg" + d], _b["shin" + d], _b["foot" + d], _b["toe" + d]])
 		_pits.append([_b["pit" + d], _b["clav" + d], _b["arm" + d], _off[_b["fore" + d]].normalized(), _s.get_bone_global_rest(_b["pit" + d]).origin - _s.get_bone_global_rest(_b["arm" + d]).origin])
@@ -107,10 +122,9 @@ func work(dt: float) -> void:
 		for i in _was_q.size():
 			_was_q[i] = _s.get_bone_pose_rotation(i)
 			_was_p[i] = _s.get_bone_pose_position(i)
-	var h: int = _b["handL"]
-	hand_at = _s.get_bone_global_pose(h) * Vector3(-0.03, -0.09, -0.03)
-	gun_at = _s.get_bone_global_pose(_b["gun"])
-	back_at = _s.get_bone_global_pose(_b["chest"])
+	hand_at = _s.get_bone_global_pose(_hand) * Vector3(-0.03, -0.09, -0.03)
+	gun_at = _s.get_bone_global_pose(_gun)
+	back_at = _s.get_bone_global_pose(_chest)
 
 ## They let go of everything: from the pose they had to the clip of the fall.
 func _fall() -> void:
@@ -119,15 +133,15 @@ func _fall() -> void:
 		for i in _was_q.size():
 			_s.set_bone_pose_rotation(i, _was_q[i].slerp(_s.get_bone_pose_rotation(i), k))
 			_s.set_bone_pose_position(i, _was_p[i].lerp(_s.get_bone_pose_position(i), k))
-	head_at = _s.get_bone_global_pose(_b["head"]) * SKULL
+	head_at = _s.get_bone_global_pose(_head) * SKULL
 
 func _stand(dt: float) -> void:
 	var s := _s
 	var hips := s.get_bone_pose_rotation(0)
 	var at := s.get_bone_pose_position(0)
-	var sway := s.get_bone_pose_rotation(_b.waist)
-	var lean := s.get_bone_pose_rotation(_b.ribs)
-	var aim := s.get_bone_pose_rotation(_b.chest)
+	var sway := s.get_bone_pose_rotation(_waist)
+	var lean := s.get_bone_pose_rotation(_ribs)
+	var aim := s.get_bone_pose_rotation(_chest)
 	var all := Quaternion.from_euler(bend)
 	# Where the clip has the feet.
 	var soles: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
@@ -155,10 +169,10 @@ func _stand(dt: float) -> void:
 	var ribs := hips.slerp(chest, 0.7)
 	var arms := (Quaternion.IDENTITY.slerp(sway, loose) * Quaternion(Vector3.RIGHT, pitch + kick * 0.5) * aim).normalized()
 	var back := chest.inverse() * arms
-	var neck := (arms * s.get_bone_pose_rotation(_b.neck)).normalized()
-	var head := neck * s.get_bone_pose_rotation(_b.head)
+	var neck := (arms * s.get_bone_pose_rotation(_neck)).normalized()
+	var head := neck * s.get_bone_pose_rotation(_head)
 	# The head belongs where the rules have it. Whatever the back does, the hips make up for it.
-	var up := hips * _off[_b.waist] + waist * _off[_b.ribs] + ribs * _off[_b.chest] + chest * _off[_b.neck] + neck * _off[_b.head] + head * SKULL
+	var up := hips * _off[_waist] + waist * _off[_ribs] + ribs * _off[_chest] + chest * _off[_neck] + neck * _off[_head] + head * SKULL
 	var now := at + up
 	# Sitting in a slide they are lower in it, or they would float over the floor.
 	var want := Vector3(0.0, height - CROWN + HIGH * (1.0 - down), lerpf(-0.05, 0.02, down))
@@ -192,15 +206,15 @@ func _stand(dt: float) -> void:
 	at += shift
 	s.set_bone_pose_position(0, at)
 	s.set_bone_pose_rotation(0, hips)
-	s.set_bone_pose_rotation(_b.waist, hips.inverse() * waist)
-	s.set_bone_pose_rotation(_b.ribs, waist.inverse() * ribs)
-	s.set_bone_pose_rotation(_b.chest, ribs.inverse() * chest)
-	s.set_bone_pose_rotation(_b.neck, chest.inverse() * neck)
-	for d: String in ["clavR", "clavL"]:
-		var i: int = _b[d]
+	s.set_bone_pose_rotation(_waist, hips.inverse() * waist)
+	s.set_bone_pose_rotation(_ribs, waist.inverse() * ribs)
+	s.set_bone_pose_rotation(_chest, ribs.inverse() * chest)
+	s.set_bone_pose_rotation(_neck, chest.inverse() * neck)
+	for p: Array in _pits:
+		var i: int = p[1]
 		s.set_bone_pose_rotation(i, back * s.get_bone_pose_rotation(i))
 		# The shoulders go with the eye and not with the bent back, or the sights would leave it.
-		var from := _off[i] - _off[_b.neck]
+		var from := _off[i] - _off[_neck]
 		s.set_bone_pose_position(i, _off[i] + (back * from - from) * 0.8 + back * Vector3(0, 0, kick))
 	for i in 2:
 		_plant(i, at + hips * _off[_leg[i][0]], soles)

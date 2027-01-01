@@ -35,12 +35,13 @@ const KEPT: int = 50
 const OLD: float = 60.0
 ## The server put us right by more than this many metres: worth counting.
 const WORTH: float = 0.01
+## Two records that are no further apart than this, in any number, are the same: the line has 32 bits for what we have 64 for.
+const SAME: float = 0.00002
+## For so many of our last moves we remember where we believed to be after them.
+const BELIEVED: int = 64
 
 const _MINE: Array[int] = [SlamK.E_SHOT, SlamK.E_PELLET, SlamK.E_JUMP, SlamK.E_LAND, SlamK.E_SLIDE, SlamK.E_CANCEL, SlamK.E_RELOAD, SlamK.E_SWAP, SlamK.E_MELEE, SlamK.E_DRY]
 const _AT_ONCE: Array[int] = [SlamK.E_ZONE, SlamK.E_HOLD, SlamK.E_PLANT, SlamK.E_DEFUSE, SlamK.E_BOOM, SlamK.E_ROUND, SlamK.E_LIVE, SlamK.E_GRAB, SlamK.E_DROP, SlamK.E_SCORE, SlamK.E_OVER, SlamK.E_HOME, SlamK.E_CAP, SlamK.E_BLAST]
-## Timers that run down. Between two steps what is left of them cannot be mixed for one that has only just been set.
-const _TIMERS: Array[StringName] = [&"reload_t", &"bolt_t", &"swap_t", &"melee_t", &"nade_t", &"tac_t", &"mantle_t", &"slide_t", &"stun_t", &"safe_t"]
-
 var view: MatchView
 var world: SlamWorld
 var me: int
@@ -66,6 +67,8 @@ var fix_most: float = 0.0
 var far_fixes: int = 0
 ## The phase of the match in the last news.
 var _phase: int = -1
+## How many pieces of news needed none of our moves made again.
+var agreed: int = 0
 ## Writes every one of them down, for whoever looks for the reason.
 var say_far: bool = false
 var far_limit: float = 0.25
@@ -105,6 +108,8 @@ var _late: Array[Array] = []
 ## By seat: how they walk, and the step in which they fell for us when that was shown ahead of the picture, or -1.
 var _walks: Array[ClientWalk] = []
 var _fell: PackedInt64Array = []
+## Our own record after each of our last moves, by its number. Most news only says that it was so, and then nothing has to be done again.
+var _believed: Array[SlamPlayer] = []
 var _cmd := SlamCmd.new()
 var _log := SlamLog.new()
 var _nobody: Array[SlamPose] = []
@@ -122,6 +127,8 @@ func _init(to: MatchView, map: SlamMapData, seat: int, hands: Object, send: Call
 	for i in SlamK.SEATS:
 		_walks.append(ClientWalk.new())
 		_fell.append(-1)
+	for i in BELIEVED:
+		_believed.append(null)
 	hold(hands)
 
 ## Somebody else takes the keys.
@@ -237,7 +244,9 @@ func _take(s: MatchSnapshot, first: bool, anew: bool) -> bool:
 	var stood := Vector3(o.x, o.y, o.z)
 	var was_speed := Vector3(o.vx, o.vy, o.vz)
 	var was := o.alive
-	o.copy_from(s.own)
+	var right := not first and not anew and was == 1 and _right(s)
+	if not right:
+		o.copy_from(s.own)
 	var late := _pending.size() - _usual
 	var gone := 0
 	while gone < _pending.size() and _pending[gone].seq <= s.ack:
@@ -268,10 +277,25 @@ func _take(s: MatchSnapshot, first: bool, anew: bool) -> bool:
 	if s.ack >= _done_seq:
 		_done_thing = -1
 		_done_seq = 0
+	# As a rule the server says what we knew. Then we stand where our last move has put us already.
+	if right:
+		agreed += 1
+		o.hp = s.own.hp
+		o.regen_t = s.own.regen_t
+		o.hurt_by = s.own.hurt_by
+		o.kills = s.own.kills
+		o.deaths = s.own.deaths
+		o.assists = s.own.assists
+		o.score = s.own.score
+		o.damage = s.own.damage
+		o.obj_a = s.own.obj_a
+		o.obj_b = s.own.obj_b
+		return false
 	for c in _pending:
 		_step(c, clock.held(c.seq), _nobody)
 		_toil(c, s.m)
 		throws.again(c.seq)
+		_believe()
 	if o.alive and was and not first and not anew:
 		var by := stood - Vector3(o.x, o.y, o.z)
 		var far := by.length()
@@ -297,6 +321,55 @@ func _take(s: MatchSnapshot, first: bool, anew: bool) -> bool:
 		soft = Vector3.ZERO
 	_phase = s.m.phase
 	return o.alive == 1 and (was == 0 or first or anew)
+
+## What only the server works out and none of our moves depends on. It is taken over as it comes.
+const TOLD: Array[StringName] = [&"hp", &"regen_t", &"hurt_by", &"kills", &"deaths", &"assists", &"score", &"damage", &"obj_a", &"obj_b"]
+
+## Whether two records of a player say the same, but for what the line rounds off and for `TOLD`. All the other `SlamPlayer.FIELDS`: a test counts them.
+static func same(a: SlamPlayer, b: SlamPlayer) -> bool:
+	if a.ground != b.ground or a.slid != b.slid or a.held != b.held or a.slot != b.slot or a.main != b.main or a.second != b.second or a.ammo_a != b.ammo_a:
+		return false
+	if a.ammo_b != b.ammo_b or a.streak != b.streak or a.lethal != b.lethal or a.nades_of != b.nades_of or a.nades != b.nades or a.tac != b.tac or a.tacs_of != b.tacs_of:
+		return false
+	if a.tacs != b.tacs or a.alive != b.alive or a.team != b.team or a.active != b.active or a.seq != b.seq or a.run != b.run or a.want != b.want or a.fell != b.fell:
+		return false
+	if a.cut != b.cut:
+		return false
+	if absf(a.x - b.x) > SAME or absf(a.y - b.y) > SAME or absf(a.z - b.z) > SAME or absf(a.vx - b.vx) > SAME or absf(a.vy - b.vy) > SAME or absf(a.vz - b.vz) > SAME:
+		return false
+	if absf(a.yaw - b.yaw) > SAME or absf(a.pitch - b.pitch) > SAME or absf(a.height - b.height) > SAME or absf(a.slide_t - b.slide_t) > SAME:
+		return false
+	if absf(a.slide_cd - b.slide_cd) > SAME or absf(a.snap_t - b.snap_t) > SAME or absf(a.tired - b.tired) > SAME or absf(a.knees - b.knees) > SAME:
+		return false
+	if absf(a.coyote - b.coyote) > SAME or absf(a.kick_p - b.kick_p) > SAME or absf(a.kick_y - b.kick_y) > SAME or absf(a.loose - b.loose) > SAME or absf(a.ads - b.ads) > SAME:
+		return false
+	if absf(a.sprint - b.sprint) > SAME or absf(a.fire_cd - b.fire_cd) > SAME or absf(a.bolt_t - b.bolt_t) > SAME or absf(a.reload_t - b.reload_t) > SAME:
+		return false
+	if absf(a.swap_t - b.swap_t) > SAME or absf(a.melee_t - b.melee_t) > SAME or absf(a.nade_t - b.nade_t) > SAME or absf(a.cook - b.cook) > SAME:
+		return false
+	if absf(a.tac_t - b.tac_t) > SAME or absf(a.stun_t - b.stun_t) > SAME or absf(a.spawn_t - b.spawn_t) > SAME or absf(a.safe_t - b.safe_t) > SAME:
+		return false
+	if absf(a.work - b.work) > SAME or absf(a.mantle_t - b.mantle_t) > SAME or absf(a.want_t - b.want_t) > SAME or absf(a.wet - b.wet) > SAME or absf(a.deep_t - b.deep_t) > SAME:
+		return false
+	if absf(a.hop_t - b.hop_t) > SAME or absf(a.jam_t - b.jam_t) > SAME or absf(a.jolt_p - b.jolt_p) > SAME or absf(a.jolt_y - b.jolt_y) > SAME:
+		return false
+	if absf(a.sore_p - b.sore_p) > SAME or absf(a.sore_y - b.sore_y) > SAME or absf(a.rest_t - b.rest_t) > SAME or absf(a.jump_t - b.jump_t) > SAME:
+		return false
+	return true
+
+## Whether the server has come to where we believed to be after our move `s.ack`, and nothing else is new that our later moves would have to be made again for.
+func _right(s: MatchSnapshot) -> bool:
+	if s.m.mode == SlamK.M_FUSE or s.m.phase != _phase or s.m.phase != 1 or not clock.runs(s.tick) or not throws.quiet():
+		return false
+	var was := _believed[s.ack % BELIEVED]
+	return was != null and was.seq == s.ack and same(was, s.own)
+
+## Remembers our record as it is after the move we have just made.
+func _believe() -> void:
+	var i := own.seq % BELIEVED
+	if _believed[i] == null:
+		_believed[i] = SlamPlayer.new()
+	_believed[i].copy_from(own)
 
 # ---- Our own steps ----
 
@@ -377,6 +450,7 @@ func _act() -> void:
 				view.tell(e)
 	_toil(c, last.m)
 	throws.step(threw, cook)
+	_believe()
 	# What is given back to the hand is taken off the kick in the picture at the same time, so nothing is seen to jump.
 	if _hands.has_method("settle"):
 		var back: Vector2 = _hands.call("settle", c, kick, own)
@@ -462,10 +536,27 @@ func _show_me(dt: float) -> void:
 	p.kick_p = lerpf(a.kick_p, b.kick_p, k)
 	p.kick_y = lerpf(a.kick_y, b.kick_y, k)
 	# One that has just been set would look all but run out until the picture has caught up, if it were mixed like a place.
-	for t in _TIMERS:
-		var left: float = own.get(t)
-		if left > 0.0:
-			p.set(t, left + SlamK.DT - _acc)
+	var more := SlamK.DT - _acc
+	if own.reload_t > 0.0:
+		p.reload_t = own.reload_t + more
+	if own.bolt_t > 0.0:
+		p.bolt_t = own.bolt_t + more
+	if own.swap_t > 0.0:
+		p.swap_t = own.swap_t + more
+	if own.melee_t > 0.0:
+		p.melee_t = own.melee_t + more
+	if own.nade_t > 0.0:
+		p.nade_t = own.nade_t + more
+	if own.tac_t > 0.0:
+		p.tac_t = own.tac_t + more
+	if own.mantle_t > 0.0:
+		p.mantle_t = own.mantle_t + more
+	if own.slide_t > 0.0:
+		p.slide_t = own.slide_t + more
+	if own.stun_t > 0.0:
+		p.stun_t = own.stun_t + more
+	if own.safe_t > 0.0:
+		p.safe_t = own.safe_t + more
 
 ## Somebody else, where the picture is: between two pieces of news, or a little beyond the last.
 func _show(i: int, r: ClientWalk.Around, dt: float) -> void:
@@ -487,11 +578,27 @@ func _show(i: int, r: ClientWalk.Around, dt: float) -> void:
 		p.height = lerpf(from.height, s.height, k)
 		p.ads = lerpf(from.ads, s.ads, k)
 		p.sprint = lerpf(from.sprint, s.sprint, k)
-		for t in _TIMERS:
-			var was: float = from.get(t)
-			var left: float = s.get(t)
-			if was > left:
-				p.set(t, lerpf(was, left, k))
+		# Written out one by one: asked for by their names these ten took as long as all the rest for everybody.
+		if from.reload_t > s.reload_t:
+			p.reload_t = lerpf(from.reload_t, s.reload_t, k)
+		if from.bolt_t > s.bolt_t:
+			p.bolt_t = lerpf(from.bolt_t, s.bolt_t, k)
+		if from.swap_t > s.swap_t:
+			p.swap_t = lerpf(from.swap_t, s.swap_t, k)
+		if from.melee_t > s.melee_t:
+			p.melee_t = lerpf(from.melee_t, s.melee_t, k)
+		if from.nade_t > s.nade_t:
+			p.nade_t = lerpf(from.nade_t, s.nade_t, k)
+		if from.tac_t > s.tac_t:
+			p.tac_t = lerpf(from.tac_t, s.tac_t, k)
+		if from.mantle_t > s.mantle_t:
+			p.mantle_t = lerpf(from.mantle_t, s.mantle_t, k)
+		if from.slide_t > s.slide_t:
+			p.slide_t = lerpf(from.slide_t, s.slide_t, k)
+		if from.stun_t > s.stun_t:
+			p.stun_t = lerpf(from.stun_t, s.stun_t, k)
+		if from.safe_t > s.safe_t:
+			p.safe_t = lerpf(from.safe_t, s.safe_t, k)
 		if s.work > from.work:
 			p.work = lerpf(from.work, s.work, k)
 	# Somebody whose end was shown ahead of the picture does not stand up again until it has got there.

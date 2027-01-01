@@ -204,3 +204,18 @@ func test_a_stalled_line() -> void:
 	var p := s.host.ps[0]
 	ok(Vector3(p.x, p.y, p.z).distance_to(Vector3(s.view.mine().x, s.view.mine().y, s.view.mine().z)) < 0.002, "both have me in the same place in the end")
 	s.close()
+
+## The server's record is not played on from where it says what we knew. So whatever a move of ours can depend on must be compared, also what somebody adds to the record later.
+func test_every_field_of_a_record_is_compared() -> void:
+	var a := SlamPlayer.new()
+	var b := SlamPlayer.new()
+	ok(ClientMatch.same(a, b), "the same")
+	for f in SlamPlayer.FIELDS:
+		b.copy_from(a)
+		b.set(f, 1)
+		eq(ClientMatch.same(a, b), ClientMatch.TOLD.has(StringName(f)), f)
+	b.copy_from(a)
+	b.x += 0.00001
+	ok(ClientMatch.same(a, b), "what the line rounds off is no difference")
+	b.x += 0.001
+	ok(not ClientMatch.same(a, b), "a millimetre is one")

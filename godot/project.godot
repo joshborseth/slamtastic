@@ -62,6 +62,6 @@ rendering_device/fallback_to_vulkan=true
 rendering_device/fallback_to_opengl3=true
 gl_compatibility/fallback_to_angle=true
 
-anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d=1
 reflections/reflection_atlas/reflection_size=128
 reflections/reflection_atlas/reflection_count=2

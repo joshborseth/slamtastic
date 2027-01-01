@@ -78,7 +78,7 @@ static func _list() -> Array[Dictionary]:
 		_pick("Video", "Screen", "video/size", "Size of the window", "1600x900", [["1280 x 720", "1280x720"], ["1600 x 900", "1600x900"], ["1920 x 1080", "1920x1080"], ["2560 x 1440", "2560x1440"]], "Only in a window. For more frames a second in full screen, lower the resolution of the world below."),
 		_flag("Video", "Screen", "video/vsync", "Wait for the screen (V-Sync)", false, "No torn pictures, but the gun answers later. Off is best for aiming."),
 		_pick("Video", "Screen", "video/max_fps", "Frame rate limit", 0, [["Off", 0], ["60", 60], ["75", 75], ["90", 90], ["120", 120], ["144", 144], ["165", 165], ["240", 240], ["360", 360]], "Off has the least delay. If the frame rate is uneven, choose one your computer always reaches."),
-		_pick("Video", "Graphics", "video/quality", "Quality", 2, [["Low", 0], ["Medium", 1], ["High", 2], ["Ultra", 3]], "Low has the highest frame rate, Ultra the best picture. Nobody sees more or less of the enemy with either."),
+		_pick("Video", "Graphics", "video/quality", "Quality", 1, [["Low", 0], ["Medium", 1], ["High", 2], ["Ultra", 3]], "Low has the highest frame rate, Ultra the best picture. Nobody sees more or less of the enemy with either."),
 		_number("Video", "Graphics", "video/scale", "Resolution of the world", 1.0, 0.5, 1.0, 0.05, "%", "Lower it for more frames a second. Words and the HUD stay sharp."),
 		_number("Video", "Camera", "video/fov", "Field of view", 100.0, 65.0, 120.0, 1.0, "deg", "More shows you more to the sides and makes far things smaller."),
 

@@ -724,7 +724,7 @@ func music(name: String, once: bool = false) -> void:
 
 ## Reads what a match needs, off to the side. Worth calling when a match is coming; the first MatchSound does it if nobody has.
 func warm() -> void:
-	bank.warm(SoundBank.MATCH + PackedStringArray(["forge", "iron", "odds"]))
+	bank.warm(SoundBank.MATCH + PackedStringArray(["forge", "iron", "odds", "score"]))
 
 ## The announcer says a line. More pressing news goes first, news takes the place of older news about the same thing, and what is stale is dropped. `rank` goes from 0, nice to know, to 5.
 func say(name: String, rank: int = 1) -> void:

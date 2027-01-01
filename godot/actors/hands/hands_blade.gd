@@ -42,6 +42,14 @@ func _init(knife: Node3D, data: HandsData) -> void:
 		_uvs.append(Vector2(float(i) / (N - 1), 1.0))
 		if i > 0:
 			_list.append_array([i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = _places
+	a[Mesh.ARRAY_TEX_UV] = _uvs
+	a[Mesh.ARRAY_INDEX] = _list
+	_band.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
+	# Its box would be that of nothing at all.
+	_band.custom_aabb = AABB(Vector3.ONE * -3.0, Vector3.ONE * 6.0)
 	trail = MeshInstance3D.new()
 	trail.name = "trail"
 	trail.mesh = _band
@@ -88,14 +96,9 @@ func cut(move: String, t: float, bright: float) -> void:
 		var x := f - first - float(i) / (N - 1) * (BACK - 1)
 		_places[i * 2] = _curve(_inner, x)
 		_places[i * 2 + 1] = _curve(_outer, x)
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = _places
-	a[Mesh.ARRAY_TEX_UV] = _uvs
-	a[Mesh.ARRAY_INDEX] = _list
-	_band.clear_surfaces()
-	_band.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	trail.set_instance_shader_parameter("much", bright)
+	# The places are written over the old ones: a band made anew is heard of by the card in every picture of a cut.
+	_band.surface_update_vertex_region(0, 0, _places.to_byte_array())
+	trail.set_instance_shader_parameter(&"much", bright)
 
 ## Lays the knife into the hand, wherever that has gone.
 func held(at: Vector3, way: Quaternion) -> void:

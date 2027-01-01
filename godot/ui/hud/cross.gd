@@ -83,14 +83,23 @@ func draw(d: HudInk, x: float, y: float, spread: float, a: float = 1.0) -> void:
 		if dot and shape != 2 and shape != 4:
 			d.slab(x - s - w, y - s - w, t + 2.0 * w, t + 2.0 * w, c, o)
 
+const COOK := 3.9
+const THICK := 0.13
+
+static func prepare() -> void:
+	var E := HudInk.E
+	HudInk.ring((COOK - 1.7 * THICK) * E, (COOK + 1.7 * THICK) * E, 4.0)
+	for i in 900:
+		HudInk.ring((COOK - THICK) * E, (COOK + THICK) * E, PI * i / 899.0)
+
 ## The frag burns in our own hand: what is left of the fuse goes round the sights, with a dot in the middle, and warns when it is time.
 static func cook(d: HudInk, x: float, y: float, left: float) -> void:
 	var E := HudInk.E
 	var half := PI * left
 	var late := left < 0.3
 	var c := HudInk.ALARM if late else HudInk.FIGHT
-	var r := 3.9 * E
-	var t := 0.13 * E
+	var r := COOK * E
+	var t := THICK * E
 	d.arc(x, y, r - 1.7 * t, r + 1.7 * t, 0.0, 4.0, Color.BLACK, 0.42)
 	d.arc(x, y, r - t, r + t, half - PI / 2.0, half, c)
 	d.arc(x, y, 0.0, 0.24 * E, 0.0, 4.0, Color.BLACK, 0.6)

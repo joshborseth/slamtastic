@@ -31,13 +31,13 @@ func run() -> void:
 		await _each(place, all, func(_t: float, _dt: float) -> void: _bench.look(place))
 
 ## The same out of a player's eyes, in the moment in which the fight broke off: what soldiers, hands, effects and the HUD cost.
-func run_fight() -> void:
+func run_fight(of: String = "fight") -> void:
 	var all: Array = []
 	for part: Array in [["soldiers", _game.soldiers], ["hands and gun", _game.hands], ["effects", _game.fx], ["HUD", _game.hud], ["the map", _game.map_scene]]:
 		if part[1] != null:
 			all.append([part[0], part[1].hide, part[1].show])
 	all.append_array(_picture())
-	await _each("fight", all, func(_t: float, _dt: float) -> void: pass)
+	await _each(of, all, func(_t: float, _dt: float) -> void: pass)
 
 ## What can be switched off in every picture: what it is, how it goes away, how it comes back.
 func _picture() -> Array:
@@ -54,6 +54,32 @@ func _picture() -> Array:
 	for e: Array in [["dark corners (SSAO)", "ssao_enabled"], ["glow", "glow_enabled"], ["film", "adjustment_enabled"], ["fog", "fog_enabled"]]:
 		if air.get(e[1]):
 			all.append([e[0], _env(air, e[1], false), _env(air, e[1], true)])
+	# These are not taken away but made cheaper or dearer, to know what another choice for a level would give.
+	var q := _bench.quality
+	if q > 0:
+		all.append(["the soft edge of shadows", func() -> void: RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD), func() -> void: Settings._quality(q)])
+	var hall := map.get_node_or_null("Hall") as ReflectionProbe
+	if hall != null:
+		var mask := hall.reflection_mask
+		all.append(["the mirror of the hall, but for people" if mask == map.ALL else "without the mirror on what stands still", func() -> void: hall.reflection_mask = map.MOVES if mask == map.ALL else map.ALL, func() -> void: hall.reflection_mask = mask])
+	var props := map.get_node_or_null("Props") as MapProps
+	if props != null:
+		var bias := props._shapes.map(func(o: MeshInstance3D) -> float: return o.lod_bias)
+		all.append(["props in half as many triangles", func() -> void:
+			for o in props._shapes:
+				o.lod_bias *= 0.4, func() -> void:
+			for i in props._shapes.size():
+				props._shapes[i].lod_bias = bias[i]])
+	var worn: Array[ShaderMaterial] = []
+	for m: String in ["res://props/m/worn_prop.tres", "res://props/m/worn_both.tres", "res://surfaces/worn.tres"]:
+		if ResourceLoader.exists(m):
+			worn.append(load(m))
+	var wear := worn.map(func(m: ShaderMaterial) -> Shader: return m.shader)
+	all.append(["the wear of painted steel", func() -> void:
+		for m in worn:
+			m.shader = load(m.shader.resource_path.replace("worn", "surface")), func() -> void:
+		for i in worn.size():
+			worn[i].shader = wear[i]])
 	all.append(["sky", _env(air, "background_mode", Environment.BG_COLOR), _env(air, "background_mode", Environment.BG_SKY)])
 	all.append(["slanted surfaces (anisotropy)", func() -> void: vp.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED, func() -> void: vp.anisotropic_filtering_level = was.aniso])
 	all.append(["half of the pixels (71% scale)", func() -> void: vp.scaling_3d_scale = 0.7071, func() -> void: vp.scaling_3d_scale = was.scale])

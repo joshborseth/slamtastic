@@ -5,7 +5,9 @@ extends CanvasLayer
 ## What Godot does by itself (4.4 and later): it makes a pipeline ready for every surface as soon as its node is in the tree, seen or not. What it does not do:
 ##   * the card's driver puts off a part of the work, and the pictures of a thing may not be on the card, until somebody draws with them. So for a few frames nothing is
 ##     left out of the picture, wherever it stands and whether or not its node is visible: the guns in the bag, frags, the bomb, all of the map.
-##   * nothing is made ready for what is flat, the HUD. So every way of drawing it uses is used here once, and its sheets and the table of scores are shown.
+##   * nothing is made ready for what is flat, the HUD. So every way of drawing it uses is used here once, its sheets and the table of scores are shown, and all the shapes
+##     and letters it can need are made (Hud.prepare).
+##   * lamps and marks on walls are switched on for the first time by the first shot. So all of them burn here, before the eye.
 ##   * the sounds are read off to the side from the moment the match is set up (audio/bank.gd), and whoever fires before theirs is there waits for the disk: thirty to seventy
 ##     milliseconds for each, all through the first seconds. So the loading screen waits until they are read.
 ##   * the mirror of a hall is drawn over several pictures, and until it is there steel shows magenta. That is so in every match, for the map is a new one each time.
@@ -32,7 +34,8 @@ static var _done: Dictionary[String, bool] = {}
 static var always: bool = false
 
 var _forced: Array[GeometryInstance3D] = []
-var _flat: Array[CanvasItem] = []
+## Lamps and marks that wait for somebody to shoot, where they were.
+var _idle: Dictionary[Node3D, Vector3] = {}
 
 ## Does it for the scene of this match, and comes back when it is over.
 static func run(game: ClientGame, map: String) -> void:
@@ -76,18 +79,24 @@ func _all(game: ClientGame) -> void:
 		_forced.append(n)
 		_show(n, true)
 	if game.hud != null:
-		for n in game.hud.find_children("*", "ColorRect", true, false):
-			_flat.append(n)
+		game.hud.set("warming", true)
+	# The card hears of lamps and marks only when the eye sees them.
+	if game.eyes != null:
+		var at := game.eyes.global_transform * Vector3(0.0, 0.0, -3.0)
+		for n: Node3D in game.find_children("*", "OmniLight3D", true, false) + game.find_children("*", "Decal", true, false):
+			if not n.visible:
+				_idle[n] = n.global_position
+				n.global_position = at
+				n.visible = true
 	for i in FRAMES:
 		# Whoever hides a thing in its own frame hides it again: so it is said in each of them, after everybody else.
 		for n in _forced:
 			if is_instance_valid(n) and n.is_inside_tree():
 				_show(n, true)
-		for c in _flat:
-			if is_instance_valid(c):
-				RenderingServer.canvas_item_set_visible(c.get_canvas_item(), true)
 		every.queue_redraw()
 		await tree.process_frame
+	if game.hud != null and game.hud.has_method("prepare"):
+		game.hud.call("prepare")
 	var calm := 0
 	var made := _made()
 	var till := Time.get_ticks_msec() + int(MOST * 1000.0)
@@ -102,11 +111,13 @@ func _all(game: ClientGame) -> void:
 	for n in _forced:
 		if is_instance_valid(n):
 			_show(n, false)
-	for c in _flat:
-		if is_instance_valid(c):
-			RenderingServer.canvas_item_set_visible(c.get_canvas_item(), c.visible)
+	for n: Node3D in _idle:
+		if is_instance_valid(n):
+			n.visible = false
+			n.global_position = _idle[n]
 	if is_instance_valid(game) and is_instance_valid(game.hud):
 		game.hud.set("force_board", false)
+		game.hud.set("warming", false)
 	if is_instance_valid(people):
 		people.queue_free()
 
@@ -131,6 +142,10 @@ static func _people() -> Node3D:
 		s._arm(guns[i % guns.size()])
 		s.position = Vector3(i, 0.0, 0.0)
 		all.add_child(s)
+	# Godot draws each letter of a name when somebody has it for the first time.
+	var l := Soldiers.tag()
+	l.text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,-_!?'#&()[]<>+*/:"
+	all.add_child(l)
 	return all
 
 ## Each way of drawing that Godot makes a pipeline of its own for, as the HUD and the menus use them: pictures, lines, shapes with one colour and with one for each corner, boxes
@@ -209,21 +224,13 @@ class Every:
 		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 		draw_mesh(_mesh, null)
 
-	const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-/:.!"
-	## Every letter in every size of the HUD. Godot draws each on its own the first time, with its rim, and a whole line of them took five milliseconds in the middle of a fight.
+	## Every letter in every size of the HUD, and its signs and guns. Godot draws each letter on its own the first time, with its rim, and a whole line of them took five
+	## milliseconds in the middle of a fight. The pictures are read from the disk when they are asked for, and stay.
 	func _letters() -> void:
-		var ink := HudInk.new(self)
-		for face in HudInk.FACES.size():
-			ink.text(face, LETTERS, 0.0, 20.0, Color.WHITE, 0.005)
-			if face != HudInk.HUGE:
-				ink.text(face, LETTERS.to_lower(), 0.0, 20.0, Color.WHITE, 0.005)
-		# Signs and the guns in the feed are read from the disk when they are asked for, and stay.
+		HudInk.new(self).letters()
 		for at: String in [HudInk.ICONS, HudInk.ARMS]:
 			for file in ResourceLoader.list_directory(at):
 				if file.get_extension() in ["png", "svg"]:
 					var t := HudInk.picture(at + file)
 					if t != null:
 						draw_texture_rect(t, Rect2(0, 0, 9, 9), false, FAINT)
-		# These two stand over a round and its end, a little smaller.
-		for scale_: float in [0.9, 0.95]:
-			ink.text(HudInk.WORD, LETTERS, 0.0, 20.0, Color.WHITE, 0.005, 0.0, scale_)

@@ -38,7 +38,7 @@ const LEVELS := [{"near": 0.5, "off": 4.0, "weeds": false, "air": 5}, {"near": 0
 ## What moves on its own: the node, where it stands and how it moves.
 var _moving: Array[Dictionary] = []
 var _time := 0.0
-var _level := 2
+var _level := 1
 ## What changes with the quality: [the fine shape, the simple one or null, where they change, from where on there is none or 0, whether it is a weed]
 var _all: Array[Array] = []
 var _shapes: Array[MeshInstance3D] = []

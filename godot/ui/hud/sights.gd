@@ -121,20 +121,40 @@ func _sights(dt: float) -> void:
 		var r := (0.7 + 1.1 * HudInk.ease_(k)) * E
 		d.arc(at.x, at.y, r, r + 0.12 * E, 0.0, 4.0, HudInk.RED, 1.0 - k)
 
+func prepare() -> void:
+	var E := HudInk.E
+	HudCross.prepare()
+	for i in 33:
+		var k := i / 32.0
+		# A head that went down, and a wound of each strength on its way in.
+		var r := (0.7 + 1.1 * k) * E
+		HudInk.ring(r, r + 0.12 * E, 4.0)
+		for hard in STRENGTHS + 1:
+			_wound(hard / float(STRENGTHS), 1.0 + 0.09 * k, func(r0: float, r1: float, half: float, _c: Color, _a: float, soft: float) -> void: HudInk.ring(r0, r1, half, soft, true))
+	for beat: float in [1.0, 1.12]:
+		HudInk.ring(1.27 * E * beat, 1.4 * E * beat, 4.0)
+
+## So many steps from the lightest wound to the hardest: in between nobody sees a difference, and each has a shape of its own.
+const STRENGTHS := 8
+
+## The two arcs of one: a dark one under the red.
+static func _wound(hard: float, out: float, put: Callable) -> void:
+	var E := HudInk.E
+	var q := minf(15.4 * E, HudInk.H * 0.33) * out
+	var t := (0.34 + 0.42 * hard) * E
+	var half := deg_to_rad(23.0 + 9.0 * hard)
+	put.call(q - t * 1.35, q + t * 1.35, half * 1.1, Color("240200"), 0.42, t * 0.9)
+	put.call(q - t * 0.5, q + t * 0.5, half, HudInk.RED, 1.0, 1.5 * HudInk.real)
+
 ## Red arcs far enough out to leave the fight in the middle free. The harder the hit, the thicker.
 func _wounds() -> void:
-	var E := HudInk.E
-	var r := minf(15.4 * E, HudInk.H * 0.33)
 	for h in hurts:
 		if h.age > 1.6:
 			continue
 		var a := 1.0 if h.age < 0.9 else 1.0 - (h.age - 0.9) / 0.7
 		var mid := -(h.yaw - f.p.yaw) - PI / 2.0
-		var q := r * (1.0 + 0.09 * (1.0 - HudInk.ease_(h.age / 0.14)))
-		var t := (0.34 + 0.42 * h.power) * E
-		var half := deg_to_rad(23.0 + 9.0 * h.power)
-		d.arc(HudInk.W * 0.5, HudInk.H * 0.5, q - t * 1.35, q + t * 1.35, mid, half * 1.1, Color("240200"), 0.42 * a, t * 0.9, true)
-		d.arc(HudInk.W * 0.5, HudInk.H * 0.5, q - t * 0.5, q + t * 0.5, mid, half, HudInk.RED, a, 1.5 * HudInk.real, true)
+		_wound(snappedf(h.power, 1.0 / STRENGTHS), 1.0 + 0.09 * (1.0 - HudInk.ease_(h.age / 0.14)), func(r0: float, r1: float, half: float, c: Color, k: float, soft: float) -> void:
+			d.arc(HudInk.W * 0.5, HudInk.H * 0.5, r0, r1, mid, half, c, k * a, soft, true))
 
 ## Which grenades can hurt us: one of theirs, one of a friend's where that hurts too, or our own once it is no longer on its way. One behind a wall is told only while it still flies.
 func near() -> Array[Near]:

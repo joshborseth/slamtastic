@@ -101,9 +101,12 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 | Glow around bright things | no | yes | yes | yes |
 | Looks into the lit air of the hall | 5 | 6 | 9 | 9 |
 | Textures at a slant | 2x | 4x | 8x | 16x |
+| Steel that shows the hall around it | people and guns | people and guns | everything | everything |
 | Fine shapes of props | half as far | 0.7 as far | as made | 1.5 as far |
 | Shadows of weeds | no | no | yes | yes |
 
-Medium is meant for a card like the GTX 1060 with 3 GB at 1920×1080. Whoever needs more frames than Low gives turns down "Resolution of the world" as well. What decides it stands at `set_quality` in `maps/foundry/foundry.gd`.
+Medium is what a new player has. It is meant for a card like the GTX 1060 with 3 GB at 1920×1080. Whoever needs more frames than Low gives turns down "Resolution of the world" as well. What decides it stands at `set_quality` in `maps/foundry/foundry.gd`.
 
 To measure a level: `godot --path godot -- --bench --bench-quality 1 --bench-size 1920x1080` (or `Slamtastic.exe -- --bench ...`). It plays the same minute every time and prints where it put its report.
+
+`godot/bench/strict.sh` plays its fight and its bomb without a screen or a graphics card and fails if anything is made for the card, or any pipeline compiled, after the loading screen.

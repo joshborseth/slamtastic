@@ -192,6 +192,14 @@ func paint(_dt: float) -> void:
 			draw_primitive([at[0], at[i], at[i + 1]], [Color(1, 1, 1, d.fade)], [uv[0], uv[i], uv[i + 1]], news.plan)
 
 ## What moves and what happened, cut off at the edge of the map.
+func prepare() -> void:
+	var E := HudInk.E
+	# The ring where somebody fell grows, and a smoke is as wide as it is on this map.
+	for i in 65:
+		var g := (0.45 + 2.0 * i / 64.0) * E
+		HudInk.ring(g - 0.1 * E, g + 0.1 * E, 4.0)
+	HudInk.ring(0.0, SlamK.SMOKE_WIDE * (_m if whole else METRE * E), 4.0, 0.35 * E)
+
 func _things(o: HudInk) -> void:
 	var E := HudInk.E
 	var k := 1.25 if whole else 1.0

@@ -2,6 +2,8 @@ class_name ClientClock
 extends RefCounted
 ## Which step of the match the picture shows: a blink behind the server, so there is always news to walk toward. client/match/clock.ts.
 
+## More steps than ever are under way.
+const LOOK_BACK: int = 90
 const _TICK: float = SlamK.DT
 ## So many pieces of news back we look to see how punctual they are. One in ten may come too late for the picture, but it never waits longer than `MOST` seconds for the slow ones:
 ## it is better to guess for a moment (ClientWalk) than to show and hit everybody where they no longer are.
@@ -61,6 +63,10 @@ func held(seq: int) -> int:
 	if _last.m.phase == 3 or _last.due(seq) <= _start:
 		return 1
 	return 2 if _last.m.phase == 2 else 0
+
+## Whether the round has been on for so long, in the step `tick`, that all we still have under way belongs to it.
+func runs(tick: int) -> bool:
+	return tick > _start + LOOK_BACK
 
 ## Time does not run backwards for a line that wavers: it goes a little faster or slower until it is right. It leaps over what nobody wants to see any more, and back when
 ## the server stood still itself, as it does for a new start.
