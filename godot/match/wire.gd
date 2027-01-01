@@ -422,13 +422,16 @@ static func pack_snapshot(seat: int, ack: int, queued: int, owed: int, own: Slam
 	return out
 
 ## What `MatchHost.news` packed, or null if this is no such thing.
-static func read_snapshot(bytes: PackedByteArray) -> MatchSnapshot:
+## `into` is one that nobody needs any more, to be written over: making a new one, with everybody and everything that could fly in it, takes longer than reading it.
+static func read_snapshot(bytes: PackedByteArray, into: MatchSnapshot = null) -> MatchSnapshot:
 	if bytes.size() < _HEAD or bytes[0] != SNAPSHOT or bytes[1] >= SlamK.SEATS or bytes[8] >= SlamK.SEATS:
 		return null
 	var s := StreamPeerBuffer.new()
 	s.data_array = bytes
 	s.seek(1)
-	var out := MatchSnapshot.new()
+	var out := into if into != null else MatchSnapshot.new()
+	if into != null:
+		out.empty()
 	out.seat = s.get_u8()
 	out.ack = s.get_u32()
 	out.queued = s.get_u8()

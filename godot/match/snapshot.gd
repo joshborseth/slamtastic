@@ -31,6 +31,20 @@ func _init() -> void:
 	for k in SlamK.NADES:
 		projs.append(SlamProj.new())
 
+## As if it were new, to be read into again. `own` and `m` are written over from end to end.
+func empty() -> void:
+	for p in seen:
+		p.copy_from(_NOBODY)
+	for q in projs:
+		if q.on:
+			q.copy_from(_NOTHING)
+	events = []
+	numbers = []
+	ticks = []
+
+static var _NOBODY := SlamPlayer.new()
+static var _NOTHING := SlamProj.new()
+
 ## Where in `events` the first one is that somebody who has heard everything up to number `heard` does not know yet.
 ## Play `events[i]` from there on, each at step `ticks[i]`, then go on with `heard = s.last(heard)`.
 func fresh(heard: int) -> int:

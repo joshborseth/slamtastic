@@ -2,12 +2,14 @@ extends SlamTest
 ## The levels of quality: they may make the picture cheaper, but not change who sees whom.
 
 func _map() -> Node3D:
+	var tree := Engine.get_main_loop() as SceneTree
+	await tree.process_frame
 	var map: Node3D = (load("res://maps/foundry/foundry.tscn") as PackedScene).instantiate()
-	add_child(map)
+	tree.root.add_child(map)
 	return map
 
 func test_every_level_shows_the_same_things() -> void:
-	var map := _map()
+	var map: Node3D = await _map()
 	var sun: DirectionalLight3D = map.get_node("Sun")
 	var props: MapProps = map.get_node("Props")
 	var far := sun.directional_shadow_max_distance
