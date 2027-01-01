@@ -17,7 +17,7 @@ export class Top {
     // Three plates side by side, so nothing dark lies over something dark.
     const g = LEAN * h, cut = g / 2; d.plate(x - cw / 2 - cut, y, cw + g, h, NIGHT, 0.72, -g, -g); for (const i of [0, 1]) d.slab(i ? x + cw / 2 + sw : x - half, y, crew, h, NIGHT, 0.72, i ? -LEAN : LEAN)
     // The clock, and more time when Control gives it. A new round has all of it again, and that is no gift.
-    const s = Math.max(0, Math.ceil(f.clock)); if (rounds && !f.bomb && f.round === this.round && f.clock > this.last + 5 && this.last > 0) this.more = 0; this.last = f.clock; this.round = f.round; this.more += dt
+    const s = Math.max(0, Math.ceil(f.clock)); if (f.lives && f.round === this.round && f.clock > this.last + 5 && this.last > 0) this.more = 0; this.last = f.clock; this.round = f.round; this.more += dt
     if (s !== this.clock) { this.clock = s; this.clockText = `${Math.floor(s / 60)}:${s % 60 < 10 ? '0' : ''}${s % 60}` }
     if (f.bomb) d.plate(x - cw / 2 - cut, y, cw + g, h, performance.now() % 1000 < 500 ? 0xc8230c : 0x8a1306, 0.94, -g, -g)
     const key = `${this.mode}${f.round}${f.attack}${f.series?.map ?? 0}`; if (key !== this.labelOf) { this.labelOf = key; this.label = rounds ? `${f.attack ? 'Attack' : 'Defend'}, round ${f.round}` : f.series ? `${this.mode}, map ${f.series.map}` : this.mode }

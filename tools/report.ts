@@ -2,9 +2,9 @@
 import * as L from '../shared/layout.ts'
 import { callAt, type GameMap, type V3 } from '../shared/map.ts'
 import { inRounds, MODES, TEAMS } from '../shared/modes.ts'
-import { axisOf, CUTS, openings } from './ground.ts'
+import { axisOf, CUTS, openings } from '../server/bots/ground.ts'
 import { LOOK, type Facts, type Life } from './match.ts'
-import type { Nav } from './nav.ts'
+import type { Nav } from '../server/bots/nav.ts'
 
 const sum = (l: readonly number[]) => l.reduce((a, b) => a + b, 0), mean = (l: readonly number[]) => sum(l) / (l.length || 1), part = (l: readonly number[], k: number) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * k))] : NaN }
 const pc = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)} %` : '-'), one = (v: number, d = 1) => (Number.isFinite(v) && v >= 0 ? v.toFixed(d) : '-')

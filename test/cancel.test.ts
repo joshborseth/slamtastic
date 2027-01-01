@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { ALWAYS, HELD, Legs, type Press, type Ways } from '../client/input/legs.ts'
 import * as L from '../shared/layout.ts'
 import { type Command, type Snapshot } from '../shared/net.ts'
-import { groundOf } from '../tools/grounds.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 import { table, type Kind, type Page } from '../tools/line.ts'
 
 const rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer()), P = L.Player

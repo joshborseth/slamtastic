@@ -17,8 +17,8 @@ import { plain as look } from '../shared/look.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { readSnapshot, type Happening, type Who } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain } from '../tools/brain.ts'
-import { groundOf } from '../tools/grounds.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const map = wholeMap('drydock'), who: Who[] = Array.from({ length: 8 }, (_, seat) => ({ seat, team: seat & 1, name: `P${seat}`, look: look(), gun: 0, kit: 0, away: false, pad: false }) as unknown as Who)
 const e = (kind: number, a: number, b: number, more: Partial<Happening> = {}) => ({ kind, a, b, v: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, ...more }) as Happening

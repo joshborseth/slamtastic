@@ -5,7 +5,7 @@ import * as L from '../shared/layout.ts'
 import { groundAt, type GameMap, type Solid, type V3 } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { Body } from './check.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 import { drawn, Rules, type Soup } from './solid.ts'
 
 const P = L.Player, W = L.WIDE, HAND = 0.15, BESIDE = 0.05, WAYS = 16

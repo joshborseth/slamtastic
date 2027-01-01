@@ -4,12 +4,12 @@ import { Core } from '../shared/core.ts'
 import * as L from '../shared/layout.ts'
 import { inSpot, type V3 } from '../shared/map.ts'
 import { inRounds, setupFor } from '../shared/modes.ts'
-import type { Seen, Snapshot, Thrown } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain } from './brain.ts'
-import { axisOf, CUTS, type Ground } from './ground.ts'
-import { Sights } from './sights.ts'
-import { Squad } from './squad.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { heard } from '../server/bots/heard.ts'
+import { axisOf, CUTS, type Ground } from '../server/bots/ground.ts'
+import { Sights } from '../server/bots/sights.ts'
+import { Squad } from '../server/bots/squad.ts'
 
 const P = L.Player, W = L.PlayerWords, EYE = 1.66
 export const NAMES = ['Marrow', 'Teller', 'Bishop', 'Okafor', 'Lind', 'Vasquez', 'Pike', 'Sable']
@@ -126,24 +126,10 @@ function play(rules: WebAssembly.Module, ground: Ground, mode: number, seed: num
       }
     }
     if (x.each?.(sim, squads, n, brains) === true) break
-    for (const [i, s] of heard(sim)) sim.input(i, [brains[i].think(s, { mode, map: map.id, seat: i, warm: false })])
+    for (const [i, s] of heard(sim.record(), sim.events)) sim.input(i, [brains[i].think(s, { mode, map: map.id, seat: i, warm: false })])
   }
   if (hold) out.holds.push(hold); drop(false)
   out.score = [sim.get('score_a'), sim.get('score_b')]
   out.people = NAMES.map((_, i) => [is(i, P.kills), is(i, P.deaths), is(i, P.assists), is(i, P.obj_a) + is(i, P.obj_b)])
   return out
-}
-/** What each seat hears after a step, taken straight out of the rules' memory. Packing it for eight lines and unpacking it again would take longer than the match itself. */
-function* heard(sim: Sim): Generator<[number, Snapshot]> {
-  const { m, ps, pr } = sim as unknown as { m: { u: Uint32Array }; ps: { f: Float32Array; u: Uint32Array }; pr: { f: Float32Array; u: Uint32Array; words: number } }, { f, u } = ps, match = m.u.slice(), nades: Thrown[] = [], seen: Seen[] = []
-  for (let i = 0; i < 8; i++) {
-    const o = i * W, main = u[o + P.slot] === 0
-    if (u[o + P.active]) seen.push({
-      seat: i, alive: !!u[o + P.alive], ground: !!u[o + P.ground], slide: f[o + P.slide_t] > 0, stunned: f[o + P.stun_t] > 0, carry: !!u[o + P.carry], work: f[o + P.work] > 0, safe: f[o + P.safe_t] > 0, dummy: !!u[o + P.dummy], team: u[o + P.team], hush: !!(u[o + P.perks] & L.PK_SILENT), flat: f[o + P.sprint] > 1, tac: f[o + P.tac_t] > 0, stim: false, climb: f[o + P.mantle_t] > 0, cook: false, other: false,
-      x: f[o], y: f[o + 1], z: f[o + 2], vx: f[o + P.vx], vy: f[o + P.vy], vz: f[o + P.vz], yaw: f[o + P.yaw] + f[o + P.kick_y], pitch: f[o + P.pitch], h: f[o + P.height], ads: f[o + P.ads], sprint: Math.min(1, f[o + P.sprint]), reload: f[o + P.reload_t] > 0 ? 0.5 : -1, melee: -1, nade: -1, swap: -1, gun: u[o + (main ? P.main : P.second)], hp: Math.ceil(f[o + P.hp]), kit: u[o + (main ? P.kit : P.kit_b)],
-      kills: u[o + P.kills], deaths: u[o + P.deaths], assists: u[o + P.assists], score: u[o + P.score], spawn: f[o + P.spawn_t], objA: u[o + P.obj_a], objB: u[o + P.obj_b],
-    })
-  }
-  for (let o = 0, k = 0; o < pr.words; o += L.ProjWords, k++) if (pr.u[o]) { const kind = pr.u[o + L.Proj.kind], q = pr.f; nades.push({ k, kind, x: q[o + L.Proj.x], y: q[o + L.Proj.y], z: q[o + L.Proj.z], vx: q[o + L.Proj.vx], vy: q[o + L.Proj.vy], vz: q[o + L.Proj.vz], left: kind === L.T_CLOUD ? q[o + L.Proj.t] : 0 }) }
-  for (const o of seen) { const at = o.seat * W; yield [o.seat, { tick: match[L.Match.tick], ack: u[at + P.seq], queued: 0, owed: 0, own: u.slice(at, at + W), match, seen, events: sim.events, nades }] }
 }

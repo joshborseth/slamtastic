@@ -6,7 +6,7 @@ import * as L from '../shared/layout.ts'
 import { MAPS, wholeMap } from '../shared/maps/index.ts'
 import { readSnapshot } from '../shared/net.ts'
 import { Sim } from '../shared/sim.ts'
-import { Brain } from '../tools/brain.ts'
+import { Brain } from '../server/bots/brain.ts'
 import { dice, ground, NAMES, rules, wire } from './field.ts'
 
 const FIELDS = Object.keys(MAPS).filter(id => id !== 'range' && !wholeMap(id).of)

@@ -7,8 +7,8 @@ import { Store } from '../server/store.ts'
 import { Heard, Sent } from '../shared/changes.ts'
 import { READY } from '../shared/classes.ts'
 import { readSnapshot, type Command, type Snapshot, type ToClient } from '../shared/net.ts'
-import { Brain } from './brain.ts'
-import { groundOf } from './grounds.ts'
+import { Brain } from '../server/bots/brain.ts'
+import { groundOf } from '../server/bots/grounds.ts'
 
 const [many = 50, seconds = 20] = process.argv.slice(2).map(Number), rules = await WebAssembly.compile(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
 const hall = new Hall(new Store(':memory:'), rules), films = (hall.films = new Films('')), first: { p: Person; last: Snapshot | null; info: Extract<ToClient, { t: 'match' }> | null; brain: Brain | null }[] = []

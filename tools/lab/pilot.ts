@@ -2,7 +2,7 @@
 import { Core } from '../../shared/core.ts'
 import type { Command } from '../../shared/net.ts'
 import type { App } from '../../client/app.ts'
-import { Brain, Ground } from '../brain.ts'
+import { Brain, Ground } from '../../server/bots/brain.ts'
 
 type Inside = { game: { last: import('../../shared/net.ts').Snapshot | null; map: { id: string }; mode: number; me: number; warm: boolean } | null; input: { keys(alive: boolean): number; mx: number; my: number; playing: boolean; face(y: number, p: number): void } }
 const w = window as unknown as { app: App; pilot(on?: boolean): Promise<void>; learn(map: string): Promise<void> }

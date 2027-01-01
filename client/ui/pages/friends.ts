@@ -31,7 +31,7 @@ const before = (r: Recent) => (r.kind === 'lobby' ? `Shared a lobby ${ago(r.at)}
 export function friends(app: App): Page {
   const { me, mates, lobby: l } = app, at = app.tab.friends ?? 0, head = top(app, 'Friends')
   if (!me) return { shot: 'side', body: [head, h('div', { class: 'career-page alone' }, needsAccount(app, 'With an account you can add friends by their name, see where they are, and join them with one press.')), bar(app)] }
-  const { circle } = mates, others = (l?.people ?? []).filter(p => p.id !== l!.you), full = !!l && !l.room && l.people.length > 3
+  const { circle } = mates, others = app.folk.filter(p => p.id !== l!.you), full = !!l && !l.room && l.people.length > 3
   /** One person: who they are, what there is to say about them, and what one can do. */
   const pal = (f: Face, line: string, acts: (HTMLElement | null | false)[], cls = '') => h('div', { class: `pal ${cls}` }, patch(f.patch, 80),
     h('button', { type: 'button', class: 'who', key: `pal:${f.name}`, label: `${f.name}. ${line}`, onclick: () => app.openPerson(f.name) }, h('b', {}, f.tag && h('em', {}, f.tag), f.name), line && h('span', {}, line)), badge(f.sr, 48), h('div', { class: 'do' }, ...acts))

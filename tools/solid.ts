@@ -7,7 +7,7 @@ import { type GameMap, type Prop, type V3 } from '../shared/map.ts'
 import { buildMap } from '../shared/mesh.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { shape, type Part } from './bake/shapes.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 
 const root = new URL('..', import.meta.url).pathname
 

@@ -6,7 +6,7 @@ import * as L from '../shared/layout.ts'
 import { GHOST, groundAt, solidsOf, type GameMap, type Solid } from '../shared/map.ts'
 import { wholeMap } from '../shared/maps/index.ts'
 import { PROPS } from '../shared/props.ts'
-import { Nav } from './nav.ts'
+import { Nav } from '../server/bots/nav.ts'
 import { drawn, Rules } from './solid.ts'
 
 const root = new URL('..', import.meta.url).pathname, id = process.argv[2] ?? 'stormbreak', looks = +(process.argv[3] ?? 1500000), V = 0.125, SKIP = L.THIN | L.CLIP

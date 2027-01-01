@@ -1,8 +1,8 @@
-/** A map as the test players know it: where one can go (nav.ts), and what somebody who has played there a hundred times has in their head on top of that:
+/** A map as the bots know it: where one can go (nav.ts), and what somebody who has played there a hundred times has in their head on top of that:
  *  what one sees from where, how open every place is, which ways lead across, and good places to hold something from. */
-import type { Core } from '../shared/core.ts'
-import type { GameMap, V3 } from '../shared/map.ts'
-import { wholeMap } from '../shared/maps/index.ts'
+import type { Core } from '../../shared/core.ts'
+import type { GameMap, V3 } from '../../shared/map.ts'
+import { wholeMap } from '../../shared/maps/index.ts'
 import { flow, NEVER } from './flow.ts'
 import { Nav, type Known } from './nav.ts'
 

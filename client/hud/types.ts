@@ -24,7 +24,7 @@ export type Mate = { seat: number; up: boolean; hp: number; me: boolean; carry: 
 export type Prompt = { action: Action; text: string; hold: number }
 /** What a few keys do, or buttons that stay what they are whatever the controller is set to. */
 export type Way = { keys: Action[]; buttons: PadButton[]; text: string }
-export type Row = { seat: number; name: string; team: number; ours: boolean; me: boolean; away: boolean; pad: boolean; kills: number; deaths: number; assists: number; score: number; objA: number; objB: number; alive: boolean; /** Their division, as a piece of the sheet, the way to the server and back in ms, and their class if they are ours. */ badge?: string; ping?: number; load?: Load }
+export type Row = { seat: number; name: string; team: number; ours: boolean; me: boolean; away: boolean; pad: boolean; kills: number; deaths: number; assists: number; score: number; objA: number; objB: number; alive: boolean; /** Their division, as a piece of the sheet, the way to the server and back in ms, and their class if they are ours. */ badge?: string; ping?: number; /** Played by the server. */ bot?: boolean; load?: Load }
 /** Hardpoint: the hill we play for and the one after it, by number from 1 and by name, and the seconds left. */
 export type Hill = { at: number; name: string; next: number; then: string; left: number; many: number }
 /** What the match is about right now. `inside`: we stand in the zone. */

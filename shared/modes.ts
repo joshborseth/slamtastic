@@ -35,7 +35,9 @@ export const poolOf = (mode: number): readonly string[] => PLAY_MAPS.filter(m =>
 export const hoursOf = (map: string) => Object.values(CARDS).filter(m => m.id === map || m.of === map).map(m => m.id)
 /** What a player calls that hour. Lowtown's morning borrows the evening's sky. */
 export const hourName = (id: string) => id.endsWith('_dawn') ? 'Dawn' : ({ dawn: 'Dawn', gold: 'Evening', mist: 'Mist', noon: 'Noon', dusk: 'Dusk', night: 'Night', storm: 'Storm' } as Record<string, string>)[mapOf(id).sky] ?? mapOf(id).place
-export const setupFor = (mode: number, map: string): Setup => ({ map, hour: '', mode, limit: MODES[mode].limit, minutes: MODES[mode].minutes || 60, pro: false, ff: false, best: 1, check: false, veto: false, watch: 0, from: null, names: ['', ''], out: { guns: 0, lethals: 0, tacs: 0 } })
+export const setupFor = (mode: number, map: string): Setup => ({ map, hour: '', mode, limit: MODES[mode].limit, minutes: MODES[mode].minutes || 60, pro: false, ff: false, best: 1, check: false, veto: false, watch: 0, from: null, names: ['', ''], out: { guns: 0, lethals: 0, tacs: 0 }, bots: 1 })
+/** How good the bots of a private match are, by `Setup.bots`. */
+export const BOTS: readonly string[] = ['Recruit', 'Regular', 'Hardened', 'Veteran']
 /** What a host can have for `Setup.watch`. */
 export const WATCH: readonly number[] = [0, 15, 30, 60, -1]
 /** How many maps a series can be the best of, and what is played in it, one after the other. */
@@ -52,7 +54,7 @@ export const tidySetup = (s: Setup, x: Partial<Setup>): Setup => {
   const mode = isMode(x.mode) ? x.mode : s.mode, fresh = mode !== s.mode, whole = (v: unknown, a: number, b: number, or: number) => (Number.isFinite(v) ? Math.min(b, Math.max(a, Math.round(v as number))) : or), yes = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or)
   const map = (PLAY_MAPS as readonly string[]).includes(x.map as string) ? (x.map as string) : s.map, hour = [x.hour, map === s.map && s.hour].find(v => v === '' || (typeof v === 'string' && hoursOf(map).includes(v))) || ''
   const best = SERIES.includes(x.best as number) ? x.best as number : s.best
-  const now: Setup = { map, hour, mode, limit: whole(x.limit, 1, 500, fresh ? MODES[mode].limit : s.limit), minutes: whole(x.minutes, 1, 60, fresh ? MODES[mode].minutes || 60 : s.minutes), pro: yes(x.pro, s.pro), ff: yes(x.ff, yes(x.pro, s.ff)), best, check: yes(x.check, s.check), veto: best > 1 && yes(x.veto, s.veto), watch: WATCH.includes(x.watch as number) ? x.watch as number : s.watch, from: null, names: Array.isArray(x.names) ? [tidyText(x.names[0], TEAM_NAME), tidyText(x.names[1], TEAM_NAME)] : s.names, out: { guns: whole(x.out?.guns, 0, 511, s.out.guns), lethals: whole(x.out?.lethals, 0, 7, s.out.lethals), tacs: whole(x.out?.tacs, 0, 63, s.out.tacs) } }
+  const now: Setup = { map, hour, mode, limit: whole(x.limit, 1, 500, fresh ? MODES[mode].limit : s.limit), minutes: whole(x.minutes, 1, 60, fresh ? MODES[mode].minutes || 60 : s.minutes), pro: yes(x.pro, s.pro), ff: yes(x.ff, yes(x.pro, s.ff)), best, check: yes(x.check, s.check), veto: best > 1 && yes(x.veto, s.veto), watch: WATCH.includes(x.watch as number) ? x.watch as number : s.watch, from: null, names: Array.isArray(x.names) ? [tidyText(x.names[0], TEAM_NAME), tidyText(x.names[1], TEAM_NAME)] : s.names, out: { guns: whole(x.out?.guns, 0, 511, s.out.guns), lethals: whole(x.out?.lethals, 0, 7, s.out.lethals), tacs: whole(x.out?.tacs, 0, 63, s.out.tacs) }, bots: whole(x.bots, 0, BOTS.length - 1, s.bots) }
   // Where another match broke off: nobody can have won already, by the limit of the mode that comes next, and another mode or another length begins at nothing.
   const from = (v: unknown): From | null => {
     const o = (v && typeof v === 'object' ? v : {}) as Record<keyof From, unknown>, two = (y: unknown, most: number): [number, number] => (Array.isArray(y) ? [whole(y[0], 0, most, 0), whole(y[1], 0, most, 0)] : [0, 0])
