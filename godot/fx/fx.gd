@@ -404,10 +404,11 @@ func _ground(dt: float) -> void:
 		zones[i].put(kit.now, dt, kit.eye, _men)
 	# Once the bomb stands, only its own place counts.
 	var set_ := m.thing == 3
+	var it := Vector4(bomb.position.x, bomb.position.y, bomb.position.z, 1.0) if bomb.visible and m.thing != 1 else Vector4.ZERO
 	for i in sites.size():
 		var s := sites[i]
 		s.visible = not set_ or m.site == i
 		if s.visible:
 			var busy := set_ or (m.worker < SlamK.SEATS and Vector2(m.thing_x - s.position.x, m.thing_z - s.position.z).length() < 5.0)
 			s.tint(FxGround.FOUGHT if busy else FxGround.NOBODY, dt)
-			s.put(kit.now, dt, kit.eye, _men)
+			s.put(kit.now, dt, kit.eye, _men, it)

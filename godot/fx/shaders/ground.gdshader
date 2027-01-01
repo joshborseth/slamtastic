@@ -18,6 +18,8 @@ uniform vec3 theirs = vec3(0.75, 0.75, 0.72);
 uniform vec2 up_ = vec2(0.0, 1.0);
 /** Where people stand, and 1 for each that is there. */
 uniform vec4 men[8];
+/** The bomb where it stands, and 1 while it does: the sign on the floor is not painted onto it. */
+uniform vec4 bomb;
 /** The height of the floor at so many places around the border. */
 uniform vec4 floors[16];
 uniform float now = 0.0;
@@ -65,6 +67,8 @@ void fragment() {
 	float way = way_at(q.xz, e), over = q.y - under(way / whole) * smoothstep(-1.2, -0.5, d);
 	// Nobody who stands on it is painted, nor the foot they run ahead with. That far out only what is above the floor counts, or stairs would lose their paint.
 	for (int i = 0; i < 8; i++) { vec3 m = p - men[i].xyz; float r = dot(m.xz, m.xz); if (men[i].w > 0.0 && m.y > 0.05 && m.y < 2.1 && (r < 0.3 || (r < 0.65 && over > 0.05))) discard; }
+	vec3 on = p - bomb.xyz;
+	if (bomb.w > 0.0 && on.y > 0.012 && on.y < 0.5 && dot(on.xz, on.xz) < 0.14) discard;
 	float corner = 1.0 - smoothstep(0.0, 0.05, max(-e.x, -e.y) - 0.95), thick = 0.05, strong = 1.0, veil = 0.17, more = 0.0;
 	vec3 hue = ink;
 	float march = stripes(way * 0.75 - now * 0.8, 0.62, along * 1.5);

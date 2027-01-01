@@ -34,8 +34,10 @@ func _ready() -> void:
 	for i in all.size():
 		if all[i].begins_with("--"):
 			_args[all[i].trim_prefix("--")] = all[i + 1] if i + 1 < all.size() and not all[i + 1].begins_with("--") else ""
-	# Nobody looks: sixty pictures a second are enough to play by.
-	if DisplayServer.get_name() == "headless" or _args.has("shots"):
+	# Nobody looks: sixty pictures a second are enough to play by, and shot.gd only waits for so many of them.
+	if _args.has("shots"):
+		Engine.max_fps = 15
+	elif DisplayServer.get_name() == "headless":
 		Engine.max_fps = 60
 	ClientRobot.skill = int(_arg("skill", "2"))
 	if _args.has("shots"):
@@ -164,10 +166,11 @@ func _worth_it() -> bool:
 	var me := v.mine()
 	match _on[0]:
 		"dead":
-			return me.alive == 0 and v.time - _shot_at > 0.0
+			return me.alive == 0
 		"fire":
-			return me.alive == 1 and v.time - _shot_at < 0.02
-	if me.alive == 0:
+			return me.alive == 1 and v.time - _shot_at < 0.08
+	# Somebody who is stunned sees everything twice.
+	if me.alive == 0 or me.stun_t > 0.0:
 		return false
 	var eye := Vector3(me.x, me.y + me.height - SlamK.EYE, me.z)
 	var ahead := Vector3(-sin(me.yaw) * cos(me.pitch), sin(me.pitch), -cos(me.yaw) * cos(me.pitch))
@@ -176,7 +179,7 @@ func _worth_it() -> bool:
 		if i == v.me or q.active == 0 or q.alive == 0 or v.friend(i) != (_on[0] == "friend"):
 			continue
 		var to := Vector3(q.x, q.y + 1.0, q.z) - eye
-		if to.length() > 3.0 and to.length() < 16.0 and ahead.dot(to.normalized()) > 0.9 and SlamFight.shows(v.map.world, eye.x, eye.y, eye.z, SlamFight.pose(q)):
+		if to.length() > 2.5 and to.length() < 12.0 and ahead.dot(to.normalized()) > 0.93 and SlamFight.shows(v.map.world, eye.x, eye.y, eye.z, SlamFight.pose(q)):
 			return true
 	return false
 
@@ -195,10 +198,9 @@ func _process(_dt: float) -> void:
 	_draw(true)
 	if _args.has("hide") and game.hud != null:
 		game.hud.set("hidden", true)
-	# One picture is laid over the one before, and here whole steps of the match lie between them: so it stands still until they agree.
-	await RenderingServer.frame_post_draw
+	# Until it is drawn, seconds later, whoever we saw would be gone: so the match stands still here.
 	game.process_mode = Node.PROCESS_MODE_DISABLED
-	for i in 6:
+	for i in 2:
 		await RenderingServer.frame_post_draw
 	var path := "%s/%s_%02d%s.png" % [_arg("shots"), _arg("name", "play"), int(when), "_" + _on[0] if not _on.is_empty() else ""]
 	if not _on.is_empty():

@@ -118,6 +118,7 @@ static func land(k: FxKit, at: Vector3, mat: String, hard: float) -> void:
 		return
 	_dust.c = FxSurface.dust(mat)
 	_dust.sun = NAN
+	_dust.ground = at.y
 	_dust.drag = 4.0
 	var many := 4 + roundi(hard * 6.0)
 	var thick := minf(0.5, l * (0.25 + hard * 0.7))
@@ -138,6 +139,7 @@ static func slid(k: FxKit, at: Vector3, go: Vector3, mat: String) -> void:
 	_dust.c = FxSurface.dust(mat)
 	_dust.sun = k.sun(at + Vector3(0, 0.4, 0))
 	_dust.drag = 4.5
+	_dust.ground = at.y
 	_dust.k = 0.12 + 0.26 * float(LOOSE.get(kind, 0.1))
 	for i in 7:
 		_puff(i & 1 == 1)

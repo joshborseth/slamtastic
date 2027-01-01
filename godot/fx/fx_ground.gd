@@ -154,7 +154,7 @@ func flare(k: float = 1.4) -> void:
 	_kick = k
 
 ## Puts the frame on the screen. `eye` is where we look from: the sign in the middle turns to the side we stand on.
-func put(now: float, dt: float, eye: Vector3, men: PackedVector4Array) -> void:
+func put(now: float, dt: float, eye: Vector3, men: PackedVector4Array, bomb := Vector4.ZERO) -> void:
 	var a := atan2(position.x - eye.x, position.z - eye.z)
 	if is_nan(_turn) or absf(wrapf(a - _to, -PI, PI)) > PI * 0.3:
 		_to = roundf(a / (PI / 2.0)) * PI / 2.0
@@ -163,6 +163,8 @@ func put(now: float, dt: float, eye: Vector3, men: PackedVector4Array) -> void:
 	_turn += wrapf(_to - _turn, -PI, PI) * (1.0 - exp(-dt * 9.0))
 	_look.set_shader_parameter("up_", Vector2(sin(_turn), cos(_turn)))
 	_look.set_shader_parameter("men", men)
+	if kind == SITE:
+		_look.set_shader_parameter("bomb", bomb)
 	for m: ShaderMaterial in [_look, _fence]:
 		if m == null:
 			continue
