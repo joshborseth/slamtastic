@@ -94,4 +94,5 @@ blend_distance = 0.8
 max_distance = 60.0
 interior = true
 reflection_mask = 1047551
+cull_mask = 524287
 ambient_mode = 0

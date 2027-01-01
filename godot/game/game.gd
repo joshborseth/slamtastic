@@ -100,6 +100,9 @@ func begin(what: Dictionary) -> void:
 		# The camera that looks back at the fallen asks the soldiers where they lie.
 		if soldiers != null and "body_of" in eyes:
 			eyes.set("body_of", _lies)
+		# A step is heard when a foot comes down.
+		if soldiers != null and sound != null and soldiers.has_signal("stepped") and sound.has_method("foot"):
+			soldiers.connect("stepped", sound.foot)
 		for part: Node in [eyes, hands, soldiers, fx, sound, hud]:
 			if part != null and part.has_method("attach"):
 				part.call("attach", view)
@@ -184,7 +187,7 @@ func _lies(seat: int) -> Variant:
 	var list: Array = soldiers.get("list")
 	if list == null or seat < 0 or seat >= list.size() or list[seat] == null or not list[seat].visible:
 		return null
-	return (list[seat] as Node3D).global_position
+	return (list[seat] as Soldier).lies_at()
 
 ## Net writes them into the lobby every second, without a word about it.
 func _pings() -> void:

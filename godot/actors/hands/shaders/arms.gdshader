@@ -14,6 +14,11 @@ uniform vec3 glove : source_color = vec3(0.133, 0.149, 0.165);
 uniform vec3 strap : source_color = vec3(0.231, 0.255, 0.286);
 /** The colour of our side, on the knuckles. */
 uniform vec3 team = vec3(0.16, 0.9, 2.6);
+/** The badge on the outside of both forearms, and how it lies there: x across it, y toward the hand, z away from the arm. */
+uniform sampler2D badge : source_color, hint_default_transparent, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform mat4 badge_from;
+/** As wide as this, in metres. */
+const float BADGE = 0.056;
 varying vec3 kind;
 varying vec3 rest;
 
@@ -32,7 +37,16 @@ bool is(float k) { return abs(kind.x - k) < 0.5; }
 void fragment() {
 	vec3 print = texture(folds, UV).rgb, color = vec3(0.0), lamp = vec3(0.0);
 	float tone = print.r * 2.2, rough = print.g, shade = print.b, metal = 0.0, threads = 0.0;
-	if (is(0.0)) { color = camouflage(sleeve, texture(pattern, UV * vec2(1.57, 2.16)).rgb) * mix(1.0, tone, 0.9); threads = 1.0; rough = 0.86; }
+	if (is(0.0)) { color = camouflage(sleeve, texture(pattern, UV * vec2(1.57, 2.16)).rgb) * mix(1.0, tone, 0.9); threads = 1.0; rough = 0.86;
+		vec3 b = (badge_from * vec4(abs(rest.x), rest.yz, 1.0)).xyz;
+		vec2 q = vec2(rest.x < 0.0 ? -b.x : b.x, b.y) / BADGE + 0.5;
+		vec4 patch = textureGrad(badge, vec2(q.x, 1.0 - q.y), dFdx(q), dFdy(q));
+		if (b.z > 0.0 && q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
+			float stitch = 0.82 + 0.18 * sin((q.x + q.y) * 260.0);
+			color = mix(color, patch.rgb * stitch * mix(1.0, tone, 0.5), smoothstep(0.4, 0.6, patch.a));
+			rough = mix(rough, 0.7, patch.a);
+		}
+	}
 	else if (is(1.0)) { color = glove * mix(1.0, tone, 0.8); threads = 0.45; rough = mix(rough, 0.78, 0.5); }
 	else if (is(2.0)) { color = glove * 0.5 * tone + 0.006; rough *= 0.9; }
 	else {

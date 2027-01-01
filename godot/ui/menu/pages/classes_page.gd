@@ -3,14 +3,11 @@ extends MenuPage
 
 var _cards: Array[ClassCard] = []
 
-func _init() -> void:
-	over = true
-
 func hints() -> Array:
 	return [["accept", "Choose"], ["cancel", "Back"]]
 
 func build() -> void:
-	dim(0.72)
+	dim(0.8)
 	var c := MenuKit.col(16)
 	c.set_anchors_and_offsets_preset(PRESET_HCENTER_WIDE)
 	c.grow_vertical = GROW_DIRECTION_BOTH

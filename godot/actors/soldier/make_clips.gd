@@ -16,6 +16,7 @@ func _init() -> void:
 				_gather(c)
 		if part == "legs":
 			lib.set_meta("strides", all.strides)
+			lib.set_meta("beats", all.beats)
 		for g: String in all.guns:
 			lib.set_meta("at", all.guns[g].at)
 		var to := "%s/%s.res" % [a[1], part]

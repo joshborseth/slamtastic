@@ -16,6 +16,8 @@ func test_the_first_banner_knows_who_attacks() -> void:
 		Net._server.room.first = side
 		await _until_true(func() -> bool: return App.at == "match")
 		var g := App._game as ClientGame
+		ok(g.view.time > 0.0, "the picture comes after the first news")
+		eq(g.view.m.attack, side, "so it knows who attacks")
 		ok(g.view.m.clock > 60.0, "the clock is right from the first picture on: %s" % g.view.m.clock)
 		await _until_true(func() -> bool: return g.view.time > 0.2)
 		var t: HudTicker = g.hud.ticker

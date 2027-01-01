@@ -9,7 +9,9 @@ here=tools/godot/soldier to=godot/actors/soldier
 FROM=${FROM:-697c3641} WORK=${WORK:-$HOME/.cache/slamtastic-godot/soldiers/work}; export WORK ROOT=$WORK/src-$FROM
 [ -d node_modules ] || bun install --frozen-lockfile
 mkdir -p "$WORK/out" "$to/clips"
-if [ ! -d "$ROOT" ]; then mkdir -p "$ROOT"; git archive "$FROM" client shared package.json tsconfig.json public/soldiers public/guns | tar -x -C "$ROOT"; ln -s "$PWD/node_modules" "$ROOT/node_modules"; fi
+if [ ! -d "$ROOT" ]; then mkdir -p "$ROOT"; git archive "$FROM" client shared package.json tsconfig.json public/soldiers public/guns | tar -x -C "$ROOT"; fi
+# Always the packages of this checkout: with two copies of three the loaders never find a file, and ask for it without end.
+ln -sfn "$PWD/node_modules" "$ROOT/node_modules"
 for p in legs ripsaw hornet verdict sidekick fall; do bun $here/clips.ts $p > "$WORK/$p.log" 2>&1 || touch "$WORK/failed" & done; wait
 if [ "$1" != clips ]; then
   uv run --with pillow python3 $here/pictures.py in "$ROOT/public" "$WORK"

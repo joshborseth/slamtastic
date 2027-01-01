@@ -26,7 +26,6 @@ func _play(s: Soldier, p: SlamPlayer, seconds: float, each: Callable = Callable(
 			p.x += p.vx * STEP
 			p.z += p.vz * STEP
 		s.follow(p, 0, STEP)
-		s.brace._process_modification_with_delta(STEP)
 		if each.is_valid():
 			each.call(i)
 
@@ -134,9 +133,55 @@ func test_feet_hold() -> void:
 							slid[0] += Vector2(t.x - was[k].x, t.z - was[k].z).length()
 					was[k] = t)
 			var share: float = slid[0] / (pace[0] * (1.5 - 21 * STEP))
-			ok(share < 0.1, "at %s m/s and %d degrees feet slide %.0f %% of the way" % [pace[0], turn, share * 100.0])
+			ok(share < 0.02, "at %s m/s and %d degrees feet slide %.0f %% of the way" % [pace[0], turn, share * 100.0])
 			ok(fast[0] < pace[0] * 3.0 + 3.0, "at %s m/s and %d degrees a foot jumps: %.0f m/s" % [pace[0], turn, fast[0]])
 	s.free()
+
+## Runs somebody over the ground of Foundry. Gives how far the feet slid while they stood, in parts of the way, how deep one that stood was in the ground, and how high over it.
+func _over(world: SlamWorld, from: Vector3, v: Vector3, seconds: float) -> Array:
+	var s := Soldier.new(0, 0)
+	_tree().root.add_child(s)
+	s.stand_in(world)
+	var p := _view().seats[0]
+	p.yaw = atan2(-v.x, -v.z)
+	p.x = from.x
+	p.y = from.y
+	p.z = from.z
+	p.vx = v.x
+	p.vz = v.z
+	var toes := [s.skeleton.find_bone("toeR"), s.skeleton.find_bone("toeL")]
+	var was := [Vector3.ZERO, Vector3.ZERO]
+	var stood := [false, false]
+	var out := [0.0, 0.0, 0.0, 0.0]
+	for i in int(seconds / STEP):
+		p.x += p.vx * STEP
+		p.z += p.vz * STEP
+		p.y += 0.5 - SlamWorld.cast(world, p.x, p.y + 0.5, p.z, 0, -1, 0, 3.0, 8).t
+		s.follow(p, 0, STEP)
+		out[3] = maxf(out[3], (s.transform * s.brace.head_at).distance_to(Vector3(p.x, p.y + 1.6, p.z)))
+		for k in 2:
+			var t := s.transform * s.skeleton.get_bone_global_pose(toes[k]).origin
+			var down := s.brace.feet.feet[k].down
+			if down and stood[k] and i > 15:
+				out[0] += Vector2(t.x - was[k].x, t.z - was[k].z).length() / (v.length() * (seconds - 16 * STEP))
+				var high := t.y - (p.y + 0.5 - SlamWorld.cast(world, t.x, p.y + 0.5, t.z, 0, -1, 0, 3.0, 0).t)
+				out[1] = minf(out[1], high)
+				out[2] = maxf(out[2], high)
+			stood[k] = down
+			was[k] = t
+	s.free()
+	return out
+
+func test_feet_find_stairs_and_ramps() -> void:
+	await _tree().process_frame
+	var world := SlamMapData.load_map("foundry").world
+	# To the gallery and back down, and the ramp at the dock.
+	for w: Array in [["up the stairs", Vector3(-11.6, 0.04, 0.9), Vector3(0, 0, -4.8), 1.3], ["up the stairs at a walk", Vector3(-11.6, 0.04, 0.9), Vector3(0, 0, -2.4), 2.6], ["down the stairs", Vector3(-11.6, 3.46, -5.4), Vector3(0, 0, 4.8), 1.3], ["down the stairs at a walk", Vector3(-11.6, 3.46, -5.4), Vector3(0, 0, 2.4), 2.6],
+			["up the ramp", Vector3(-10.3, 0.0, 17.5), Vector3(4.8, 0, 0), 1.0], ["down the ramp", Vector3(-5.7, 1.3, 17.5), Vector3(-4.8, 0, 0), 1.0]]:
+		var r := _over(world, w[1], w[2], w[3])
+		ok(r[0] < 0.02, "%s feet that stand slide %.1f %% of the way" % [w[0], r[0] * 100.0])
+		ok(r[1] > -0.03, "%s a foot is %.2f deep in the ground" % [w[0], -r[1]])
+		ok(r[3] < HEAD, "%s the head is %.3f off" % [w[0], r[3]])
 
 func test_sides_names_and_muzzles() -> void:
 	await _tree().process_frame
@@ -152,11 +197,14 @@ func test_sides_names_and_muzzles() -> void:
 		eq(named, v.friend(i), "a name over seat %d" % i)
 		if v.friend(i):
 			eq(s._names[i].text, v.names[i], "the name of seat %d" % i)
-		s.list[i].brace._process_modification_with_delta(STEP)
 		var p := v.seats[i]
 		var m := s.muzzle(i) - p.eye()
 		var ahead := Vector3(-sin(p.yaw), 0, -cos(p.yaw))
 		ok(m.length() < 1.3 and m.dot(ahead) > 0.3, "the muzzle of seat %d is in front of them" % i)
+		# The bomb hangs on the back of whoever carries it.
+		var b := s.back(i)
+		ok((b.origin - Vector3(p.x, p.y + p.height * 0.72, p.z)).length() < 0.25, "the back of seat %d is at %s" % [i, b.origin - Vector3(p.x, p.y, p.z)])
+		ok((-b.basis.z).dot(ahead) > 0.6, "and behind them")
 	# The same four outfits on both sides.
 	for i in [2, 4, 6]:
 		eq(s.list[i].outfit, s.list[i + 1].outfit, "what seats %d and %d wear" % [i, i + 1])
@@ -182,7 +230,6 @@ func test_going_down_and_getting_up() -> void:
 	var way := (Vector3(v.seats[1].x, 0, v.seats[1].z) - from).normalized()
 	for i in 90:
 		s._process(STEP)
-		l.brace._process_modification_with_delta(STEP)
 	ok(l.visible, "the body lies there")
 	ok(l.brace.head_at.y < 0.45, "the head is on the floor: %.2f" % l.brace.head_at.y)
 	ok((l.transform * l.brace.head_at - Vector3(v.seats[1].x, 0, v.seats[1].z)).dot(way) > 0.5, "it fell the way the shot flew")
@@ -192,8 +239,55 @@ func test_going_down_and_getting_up() -> void:
 	v.seats[1].alive = 1
 	s._process(STEP)
 	s._process(STEP)
-	l.brace._process_modification_with_delta(STEP)
 	ok(l.visible and l.fallen < 0.0 and l.brace.head_at.y > 1.5, "and up again")
+	s.free()
+
+## Whoever is shot beside a wall comes to lie in front of it and not in it.
+func test_bodies_lie_beside_walls() -> void:
+	await _tree().process_frame
+	var world := SlamMapData.load_map("foundry").world
+	# South of the long wall of the furnace hall, which runs along z = -14.6.
+	for turn in 12:
+		var s := Soldier.new(0, 0)
+		_tree().root.add_child(s)
+		var p := _view().seats[0]
+		p.x = 16.4
+		p.y = 0.0
+		p.z = -15.0
+		p.yaw = turn * 2.0
+		s.follow(p, 0, STEP)
+		s.fall(p, Vector3(0, 0, 1).rotated(Vector3.UP, turn * TAU / 12.0), 0, turn % 3 == 0, world)
+		for i in 130:
+			s.follow(p, 0, STEP)
+		for b: String in ["head", "chest", "hips", "handR", "handL", "shinR", "shinL", "footR", "footL"]:
+			var at := s.transform * s.skeleton.get_bone_global_pose(s.skeleton.find_bone(b)).origin
+			ok(at.z < -14.6, "shot from side %d: %s lies %.2f deep in the wall" % [turn, b, at.z + 14.6])
+			ok(at.y < 0.5, "and on the floor: %.2f" % at.y)
+		s.free()
+
+## A foot is told of as often as one comes down, the muzzle is where the gun is in this very frame.
+func test_steps_are_told_and_the_muzzle_is_not_late() -> void:
+	await _tree().process_frame
+	var v := _view()
+	var s := _soldiers(v)
+	var n := [0]
+	s.stepped.connect(func(i: int) -> void: n[0] += 1 if i == 3 else 0)
+	for i in 8:
+		v.seats[i].vx = 0.0
+		v.seats[i].vz = 0.0
+	s._process(STEP)
+	n[0] = 0
+	var p := v.seats[3]
+	p.vz = -4.8
+	p.yaw = 0.0
+	for i in 120:
+		p.z += p.vz * STEP
+		s._process(STEP)
+		if i > 30:
+			var gun := s.list[3].global_transform * s.list[3].skeleton.get_bone_global_pose(s.list[3].skeleton.find_bone("gun"))
+			ok(s.muzzle(3).distance_to(gun.origin) < 0.9 and absf(s.muzzle(3).z - p.z) < 1.3, "the muzzle went along")
+	# Two in a stride of 2.77 m.
+	near(n[0], 2.0 * 4.8 * 2.0 / 2.77, 1.6, "steps in two seconds")
 	s.free()
 
 ## What the card is asked to draw: a body, its shadow, and the gun and its magazine. Names come on top for teammates, two draws each.
@@ -225,8 +319,7 @@ func test_eight_cost_little() -> void:
 		var t := Time.get_ticks_usec()
 		s._process(STEP)
 		for l in s.list:
-			l.brace._process_modification_with_delta(STEP)
-		best = minf(best, Time.get_ticks_usec() - t)
+			best = minf(best, Time.get_ticks_usec() - t)
 	print("      eight soldiers take %.2f ms of the processor, at best" % (best / 1000.0))
 	ok(best < 6000.0, "took %.2f ms" % (best / 1000.0))
 	s.free()
