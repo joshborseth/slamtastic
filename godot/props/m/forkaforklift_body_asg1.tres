@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/picture.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/t/4f588fad1554.webp" id="paint"]
+[ext_resource type="Texture2D" path="res://props/t/b366df39e8c6.webp" id="slopes"]
+[ext_resource type="Texture2D" path="res://props/t/ce97c24446ce.webp" id="matter"]
+
+[resource]
+resource_name = "forkaforklift_body_asg1"
+shader = ExtResource("s")
+shader_parameter/paint = ExtResource("paint")
+shader_parameter/slopes = ExtResource("slopes")
+shader_parameter/matter = ExtResource("matter")
+shader_parameter/metal = 1
+shader_parameter/rough = 1
+shader_parameter/shaded = 1.0

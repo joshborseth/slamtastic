@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/picture_both.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/t/e721fb8b486d.webp" id="paint"]
+
+[resource]
+resource_name = "bed_top"
+shader = ExtResource("s")
+shader_parameter/paint = ExtResource("paint")
+shader_parameter/metal = 0
+shader_parameter/rough = 0.69

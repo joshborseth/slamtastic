@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/picture.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/t/b9a2e97ebb10.webp" id="paint"]
+
+[resource]
+resource_name = "truck_material"
+shader = ExtResource("s")
+shader_parameter/paint = ExtResource("paint")
+shader_parameter/metal = 0
+shader_parameter/rough = 0.69

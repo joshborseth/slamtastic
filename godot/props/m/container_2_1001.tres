@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/picture.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/t/a8698b891712.webp" id="paint"]
+[ext_resource type="Texture2D" path="res://props/t/e1ed80e5c6a3.webp" id="slopes"]
+[ext_resource type="Texture2D" path="res://props/t/3d37c26e4918.webp" id="matter"]
+[ext_resource type="Texture2D" path="res://props/t/a7e58aeb5979.webp" id="shine"]
+
+[resource]
+resource_name = "container_2_1001"
+shader = ExtResource("s")
+shader_parameter/paint = ExtResource("paint")
+shader_parameter/slopes = ExtResource("slopes")
+shader_parameter/matter = ExtResource("matter")
+shader_parameter/shine = ExtResource("shine")
+shader_parameter/metal = 1
+shader_parameter/rough = 1
+shader_parameter/shaded = 1.0
+shader_parameter/light = Vector3(1.0000, 1.0000, 1.0000)

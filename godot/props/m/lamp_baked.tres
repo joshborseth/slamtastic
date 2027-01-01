@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/lamp_both_baked.gdshader" id="s"]
+
+[resource]
+resource_name = "lamp_baked"
+shader = ExtResource("s")
+

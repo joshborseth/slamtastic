@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/bark_tree.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/t/4da4dd11a128.webp" id="paint"]
+[ext_resource type="Texture2D" path="res://props/t/e06f94ce7184.webp" id="slopes"]
+[ext_resource type="Texture2D" path="res://props/t/8f25b19bc134.webp" id="matter"]
+
+[resource]
+resource_name = "island_tree_01_branches_tree"
+shader = ExtResource("s")
+shader_parameter/paint = ExtResource("paint")
+shader_parameter/slopes = ExtResource("slopes")
+shader_parameter/matter = ExtResource("matter")
+shader_parameter/metal = 0
+shader_parameter/rough = 1

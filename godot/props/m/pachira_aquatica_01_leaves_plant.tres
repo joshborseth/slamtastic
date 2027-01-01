@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/leaf_plant.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/t/d69a55560197.webp" id="paint"]
+[ext_resource type="Texture2D" path="res://props/t/28173149d914.webp" id="slopes"]
+[ext_resource type="Texture2D" path="res://props/t/12ac9058d5ae.webp" id="matter"]
+
+[resource]
+resource_name = "pachira_aquatica_01_leaves_plant"
+shader = ExtResource("s")
+shader_parameter/paint = ExtResource("paint")
+shader_parameter/slopes = ExtResource("slopes")
+shader_parameter/matter = ExtResource("matter")
+shader_parameter/metal = 0
+shader_parameter/rough = 1

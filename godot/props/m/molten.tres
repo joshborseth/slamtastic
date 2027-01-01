@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/molten_both.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://props/tex/noise.webp" id="noise"]
+
+[resource]
+resource_name = "molten"
+shader = ExtResource("s")
+shader_parameter/noise = ExtResource("noise")
