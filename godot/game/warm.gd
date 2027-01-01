@@ -182,6 +182,7 @@ class Every:
 			box.skew = Vector2(0.1, 0.0) if round_ == 0 else Vector2.ZERO
 			draw_style_box(box, Rect2(0, 0, 30, 20))
 		_hud(picture)
+		_letters()
 		var font := get_theme_default_font()
 		draw_string_outline(font, Vector2(0, 20), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 2, FAINT)
 		draw_string(font, Vector2(0, 20), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, FAINT)
@@ -207,3 +208,22 @@ class Every:
 		_mesh = ArrayMesh.new()
 		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 		draw_mesh(_mesh, null)
+
+	const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-/:.!"
+	## Every letter in every size of the HUD. Godot draws each on its own the first time, with its rim, and a whole line of them took five milliseconds in the middle of a fight.
+	func _letters() -> void:
+		var ink := HudInk.new(self)
+		for face in HudInk.FACES.size():
+			ink.text(face, LETTERS, 0.0, 20.0, Color.WHITE, 0.005)
+			if face != HudInk.HUGE:
+				ink.text(face, LETTERS.to_lower(), 0.0, 20.0, Color.WHITE, 0.005)
+		# Signs and the guns in the feed are read from the disk when they are asked for, and stay.
+		for at: String in [HudInk.ICONS, HudInk.ARMS]:
+			for file in ResourceLoader.list_directory(at):
+				if file.get_extension() in ["png", "svg"]:
+					var t := HudInk.picture(at + file)
+					if t != null:
+						draw_texture_rect(t, Rect2(0, 0, 9, 9), false, FAINT)
+		# These two stand over a round and its end, a little smaller.
+		for scale_: float in [0.9, 0.95]:
+			ink.text(HudInk.WORD, LETTERS, 0.0, 20.0, Color.WHITE, 0.005, 0.0, scale_)
