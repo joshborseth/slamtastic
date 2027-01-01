@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://maps/foundry/foundry.gd" id="1"]
 [ext_resource type="ArrayMesh" path="res://maps/foundry/brushes.res" id="2"]
@@ -7,6 +7,7 @@
 [ext_resource type="Texture2D" path="res://maps/foundry/sky_light.hdr" id="5"]
 [ext_resource type="CompressedTexture3D" path="res://maps/foundry/film.png" id="6"]
 [ext_resource type="ArrayOccluder3D" path="res://maps/foundry/walls.res" id="7"]
+[ext_resource type="PackedScene" path="res://maps/foundry/props/props.tscn" id="8"]
 
 [sub_resource type="ShaderMaterial" id="sky_look"]
 shader = ExtResource("3")
@@ -62,6 +63,8 @@ script = ExtResource("1")
 layers = 1024
 gi_mode = 0
 mesh = ExtResource("2")
+
+[node name="Props" parent="." instance=ExtResource("8")]
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.628337, -0.519655, 0.578922, 0.000000, 0.744173, 0.667987, -0.777941, -0.419721, 0.467591, 0, 30, 0)
