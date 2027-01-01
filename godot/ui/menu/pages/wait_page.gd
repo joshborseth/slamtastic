@@ -28,6 +28,9 @@ func build() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	var s := int(_t)
+	if app.net.lobby.get("phase", "") == "results":
+		_dots.text = "You are in. The last match is just over: the next one, or the lobby, comes in a moment."
+		return
 	_dots.text = "Asking %s%s" % [args.get("address", "the server"), "" if s < 3 else ", %d seconds" % s]
 
 func back() -> void:

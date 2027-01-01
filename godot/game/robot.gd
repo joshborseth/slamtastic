@@ -1,7 +1,7 @@
 class_name ClientRobot
 extends RefCounted
 ## At the keys in place of the `Pilot`: one of the bots, who sees the match as this client shows it, a blink in the past and over whatever line there is.
-## With `--robot` after the `--` of the command line every match is played by one. Until there are bots, `NetMinds` has somebody who strolls about and shoots.
+## With `--robot` after the `--` of the command line every match is played by one.
 
 ## How good it is, as in `NetModes.SKILLS`.
 static var skill: int = 2
@@ -9,7 +9,7 @@ static var skill: int = 2
 ## My player as the last step left it. The client sets it.
 var body: SlamPlayer
 
-var _mind: Object
+var _mind: BotMind
 ## The match as the bots know it from the server: a host nobody runs, that has what the view has.
 var _host: MatchHost
 var _view: MatchView
@@ -23,7 +23,7 @@ func _init(view: MatchView, map: SlamMapData, seat: int) -> void:
 	_host = MatchHost.new(map)
 	_host.m = view.m
 	_host.pr = view.projs
-	_mind = NetMinds.make(skill, seat, map)
+	_mind = BotMind.make(skill, seat, map)
 	view.happened.connect(_hear)
 
 func close() -> void:
@@ -43,4 +43,4 @@ func sample(view: MatchView) -> SlamCmd:
 		_host.ps[view.me] = body
 	_host.events = _happened
 	_happened = []
-	return _mind.call("think", _host)
+	return _mind.think(_host)
