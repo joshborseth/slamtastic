@@ -87,74 +87,131 @@ static func change_ends(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSp
 
 ## Where to come back: at the own end or behind the own front, near somebody of ours, where no enemy sees it or will in a moment, nor the first steps
 ## away from it, and neither in anybody's back nor where we have just been shot.
+##
+## The original goes through the places one after the other. Here each is first worth what it is without any ray, and every ray can only take something away:
+## so the place that is worth the most so far is asked about the next ray, again and again, until one is worth the most with nothing left to ask. That is the same
+## place, and most of the others never need a ray.
 static func behind(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], w: SlamWorld, i: int) -> int:
 	var me := ps[i]
 	var side := half(m, me.team)
-	var best: float = -100000.0
-	var pick: int = 0
+	# Everybody there is, side by side: who is down and ours, who stands and is ours, and the enemies.
+	var fallen: Array[SlamPlayer] = []
+	var mates: Array[SlamPlayer] = []
+	var foes: Array[SlamPlayer] = []
+	for j in SEATS:
+		var o := ps[j]
+		if j == i or o.active == 0:
+			continue
+		if o.alive == 0:
+			if o.team == me.team:
+				fallen.append(o)
+		elif o.team == me.team:
+			mates.append(o)
+		else:
+			foes.append(o)
+	var many := foes.size()
+	var worth: PackedFloat64Array = []
+	worth.resize(spots.size())
+	worth.fill(SlamSpawns.NEVER)
+	# How far each enemy is from each place.
+	var far: PackedFloat64Array = []
+	far.resize(spots.size() * many)
 	for s in spots.size():
 		var q := spots[s]
 		if q.kind != S_SPAWN and q.kind != S_FORWARD_SPAWN:
 			continue
+		var qx := q.x
+		var qz := q.z
 		var v := dice(m.tick * 31 + s * 7 + m.seed) * 4.0
 		if q.kind == S_FORWARD_SPAWN:
 			v += 4.0
-		# Where one is a second later: seven metres on.
-		var ax := q.x - sin(q.yaw) * 7.0
-		var az := q.z - cos(q.yaw) * 7.0
 		v += 26.0 if q.team == side else (8.0 if q.team > 1 else 0.0)
-		if len2(me.x - q.x, me.z - q.z) < 14.0:
+		if len2(me.x - qx, me.z - qz) < 14.0:
 			v -= 10.0
 		var near: float = 99.0
 		var mate: float = 99.0
-		for j in SEATS:
-			var o := ps[j]
-			if j == i or o.active == 0:
-				continue
-			var d := len2(o.x - q.x, o.z - q.z)
-			if o.alive == 0:
-				if o.team == me.team and d < 10.0:
-					v -= 6.0
-				continue
-			if o.team == me.team:
-				if d < 1.6:
-					v -= 500.0
-				# Somebody under fire is no company.
-				if o.regen_t > 2.0 and d < 14.0:
-					v -= 8.0
-				else:
-					mate = lo(mate, d)
-				continue
+		for o in fallen:
+			if len2(o.x - qx, o.z - qz) < 10.0:
+				v -= 6.0
+		for o in mates:
+			var d := len2(o.x - qx, o.z - qz)
+			if d < 1.6:
+				v -= 500.0
+			# Somebody under fire is no company.
+			if o.regen_t > 2.0 and d < 14.0:
+				v -= 8.0
+			else:
+				mate = lo(mate, d)
+		for k in many:
+			var o := foes[k]
+			var x := qx - o.x
+			var z := qz - o.z
+			var d := sqrt(x * x + z * z)
+			far[s * many + k] = d
 			near = lo(near, d)
 			v -= 200.0 / hi(d, 4.0) + hi(32.0 - d, 0.0) * 2.5
-			# From here on a place only gets worse, and after this loop it gains 9 at most: one that cannot beat the best any more needs none of these rays.
-			if d > 75.0 or v + 9.0 <= best:
+			if d >= 45.0:
 				continue
-			var eye := o.y + o.height - 0.18
-			if SlamWorld.sees(w, o.x, eye, o.z, q.x, q.y + 1.6, q.z) or SlamWorld.sees(w, o.x, eye, o.z, q.x, q.y + 0.9, q.z):
-				v -= 90.0
-			else:
-				# Nor where they are on their way to.
-				if SlamWorld.sees(w, o.x + o.vx * 0.8, eye, o.z + o.vz * 0.8, q.x, q.y + 1.5, q.z):
-					v -= 14.0
-				if SlamWorld.sees(w, o.x + o.vx * 1.8, eye, o.z + o.vz * 1.8, q.x, q.y + 1.5, q.z):
-					v -= 10.0
-			# Nor where the first steps lead into his sights.
-			if d < 45.0 and SlamWorld.sees(w, o.x, eye, o.z, ax, q.y + 1.6, az):
-				v -= 20.0
 			# Nor right in the way of somebody who runs at it.
-			var comes := (o.vx * (q.x - o.x) + o.vz * (q.z - o.z)) / hi(d, 0.1)
-			if d < 45.0 and comes > 2.0:
+			var comes := (o.vx * x + o.vz * z) / hi(d, 0.1)
+			if comes > 2.0:
 				v -= comes * 2.0
 			# Behind somebody's back is a gift nobody has earned.
-			var ahead := ((q.x - o.x) * (0.0 - sin(o.yaw)) + (q.z - o.z) * (0.0 - cos(o.yaw))) / hi(d, 0.1)
-			if d < 26.0 and ahead < -0.2:
+			if d < 26.0 and (x * (0.0 - sin(o.yaw)) + z * (0.0 - cos(o.yaw))) / hi(d, 0.1) < -0.2:
 				v -= 14.0
 		v += 9.0 if mate < 24.0 else (4.0 if mate < 36.0 else 0.0)
 		# Not across the whole map from the fight either.
 		if near < 90.0:
 			v -= absf(near - 37.0) * 0.6
-		if v > best:
-			best = v
-			pick = s
-	return pick
+		worth[s] = v
+	if many == 0:
+		return SlamSpawns.most(worth)
+
+	# What is left to ask about each place, enemy by enemy: whether they see it, whether they will where they are on their way to, and whether the first steps lead into their sights.
+	var asked: PackedInt32Array = []
+	asked.resize(spots.size())
+	# What was in the way of each enemy the last time, for this place and for any.
+	var here: PackedInt32Array = []
+	here.resize(spots.size() * many)
+	here.fill(SlamSight.CLEAR)
+	var last: PackedInt32Array = []
+	last.resize(many)
+	last.fill(SlamSight.CLEAR)
+	while true:
+		var s := SlamSpawns.most(worth)
+		var q := spots[s]
+		var lost: float = 0.0
+		while lost == 0.0:
+			var n := asked[s]
+			if n >= many * 3:
+				return s
+			asked[s] = n + 1
+			var k := n % many
+			var at_ := s * many + k
+			var d := far[at_]
+			if d > 75.0:
+				continue
+			var o := foes[k]
+			var eye := o.y + o.height - 0.18
+			if n < many:
+				var b := SlamSight.blocker(w, o.x, eye, o.z, q.x, q.y + 1.6, q.z, last[k], SlamSight.CLEAR)
+				if b != SlamSight.CLEAR:
+					b = SlamSight.blocker(w, o.x, eye, o.z, q.x, q.y + 0.9, q.z, b, SlamSight.CLEAR)
+				here[at_] = b
+				if b == SlamSight.CLEAR:
+					lost = 90.0
+				else:
+					last[k] = b
+			elif n < many * 2:
+				# Nor where they are on their way to.
+				if here[at_] == SlamSight.CLEAR:
+					continue
+				if SlamSight.blocker(w, o.x + o.vx * 0.8, eye, o.z + o.vz * 0.8, q.x, q.y + 1.5, q.z, here[at_], SlamSight.CLEAR) == SlamSight.CLEAR:
+					lost = 14.0
+				if SlamSight.blocker(w, o.x + o.vx * 1.8, eye, o.z + o.vz * 1.8, q.x, q.y + 1.5, q.z, here[at_], SlamSight.CLEAR) == SlamSight.CLEAR:
+					lost += 10.0
+			# Nor where the first steps lead into their sights: where one is a second later, seven metres on.
+			elif d < 45.0 and SlamSight.blocker(w, o.x, eye, o.z, q.x - sin(q.yaw) * 7.0, q.y + 1.6, q.z - cos(q.yaw) * 7.0, here[at_], last[k]) == SlamSight.CLEAR:
+				lost = 20.0
+		worth[s] -= lost
+	return 0
