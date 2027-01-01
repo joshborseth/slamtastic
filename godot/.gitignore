@@ -1,0 +1,5 @@
+.godot/
+/build/
+*.tmp
+# Sounds are unpacked from public/sound by tools/godot: their licence forbids passing them on as loose files.
+/audio/packs/
