@@ -55,7 +55,27 @@ func clear() -> void:
 	_left = 0.0
 	_age = 9.0
 
+## Nothing comes, goes or moves up. What is new gets the time that has passed since the last picture as a debt, or it would be older than it is when it is first seen.
+func still() -> bool:
+	if not _queue.is_empty() or _point_age < SHOWN + 0.05 or _medal_age < 2.3 or (_low > 0.0 and _low < 1.0):
+		return false
+	if _left > 0.0 and (_age + _since < 0.35 or _left - _since < 0.3 or _large):
+		return false
+	for i in lines.size():
+		var l := lines[i]
+		var age := l.age + _since
+		if age < 0.3 or age > (7.0 if l.mine else 5.2) or absf(l.y - i * 2.02 * HudInk.E) > 0.5:
+			return false
+	# Big words step back while somebody aims.
+	if _left > 0.0 and f.p != null and f.p.ads > 0.0 and f.p.ads < 1.0:
+		return false
+	return _low == (1.0 if _left > 0.0 else 0.0)
+
+func _debt() -> float:
+	return -minf(_since, 0.25)
+
 func fell(l: Line) -> void:
+	l.age = _debt()
 	lines.push_front(l)
 	if lines.size() > FEED:
 		lines.resize(FEED)
@@ -66,8 +86,9 @@ func points(n: int, what: String) -> void:
 		_total = 0
 		_said.clear()
 	_total += n
-	_point_age = 0.0
+	_point_age = _debt()
 	var s := Said.new()
+	s.age = _debt()
 	s.what = what
 	_said.push_front(s)
 	if _said.size() > 3:
@@ -80,8 +101,8 @@ func medal(m: String) -> void:
 func banner(a: String, b: String, seconds: float, tone: int = HudFrame.OPEN, large: bool = false) -> void:
 	title = a
 	under = b
-	_left = seconds
-	_age = 0.0
+	_left = seconds - _debt()
+	_age = _debt()
 	_tone = tone
 	_large = large
 

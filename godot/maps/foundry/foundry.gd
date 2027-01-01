@@ -15,8 +15,7 @@ extends Node3D
 
 const Probes := preload("res://maps/foundry/probes.gd")
 
-## From 0, the fastest, to 3: how many steps the sun's shadows get finer in toward the eye, corners that are dark, glow. What is the same for every scene, as how large
-## the shadow picture is, app/settings.gd sets.
+## What changes here with the quality, from 0 to 3. See `set_quality` for all of it.
 const QUALITY := [
 	{"splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "corners": false, "glow": false},
 	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": false, "glow": true},
@@ -57,12 +56,30 @@ func _settings_changed(key: String = "") -> void:
 	if settings.has_method("value"):
 		set_quality(int(settings.call("value", "video/quality", 2)))
 
-## 0 to 3, see QUALITY.
+## The quality of the picture, 0 to 3. Three places do it: this one, `_quality` in app/settings.gd for what is the same in every scene, and `LEVELS` in props/props.gd.
+##
+##                                0 Low        1 Medium     2 High       3 Ultra
+##   edges                        FXAA         MSAA 2x      MSAA 4x      MSAA 4x
+##   the sun's shadow picture     2048         2048         4096         8192
+##   drawn in so many steps       1            2            2            4          more steps: sharper near the eye, and everything in them is drawn once more
+##   its edge                     hard         soft, low    soft         soft, high
+##   corners get darker (SSAO)    no           no           yes          yes        the dearest of them: every shape is drawn once more for it, with the way it faces
+##   glow around what is bright   no           yes          yes          yes
+##   textures seen at a slant     2x           4x           8x           16x
+##   fine shapes of props up to   half as far  0.7          1            1.5        then the simple shape stands there, in the same place and as large
+##   props get coarser, in pixels 4            2            1            0.5        how far an edge may be from where it belongs
+##   shadows of weeds             no           no           yes          yes
+##
+## What no level changes, because it decides who sees whom: how far away things are drawn and which things stand about; how far the sun's shadows reach, and that walls,
+## props and people throw them; the shapes of soldiers; smoke, dust, blood and flashes, and how much there is of them; fog, film and the light of every place.
+## So the lowest level is a cheaper picture of the same fight and never a better view. Whoever adds something here asks that first.
 func set_quality(level: int) -> void:
-	var q: Dictionary = QUALITY[clampi(level, 0, 3)]
+	level = clampi(level, 0, 3)
+	var q: Dictionary = QUALITY[level]
 	_sun.directional_shadow_mode = q.splits
 	_air.ssao_enabled = q.corners
 	_air.glow_enabled = q.glow
+	($Props as MapProps).set_level(level)
 
 ## Gives a mesh the light of the place it is in.
 func _adopt(n: Node) -> void:
