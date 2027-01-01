@@ -28,6 +28,8 @@ var bots: PackedByteArray = []
 var projs: Array[SlamProj] = []
 ## How long my line takes there and back, in ms.
 var ping: int = 0
+## The same for every seat, as the lobby tells it. 0 for bots and empty seats.
+var pings: PackedInt32Array = []
 ## Seconds since this match was set up here. Goes on during pauses.
 var time: float = 0.0
 
@@ -36,6 +38,7 @@ func _init() -> void:
 		seats.append(SlamPlayer.new())
 		names.append("")
 		bots.append(0)
+		pings.append(0)
 	for i in SlamK.NADES:
 		projs.append(SlamProj.new())
 

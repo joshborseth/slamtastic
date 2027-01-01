@@ -2,7 +2,7 @@ class_name Slam
 extends SlamK
 ## What the host of a match calls: core/slam.blood.
 ##
-## `ps` always has SEATS players, `past` has PAST * SEATS poses (row `tick % PAST`, then the seat), `pr` has NADES things, `keys` has SEATS words.
+## `ps` always has SEATS players, `past` has PAST * SEATS poses, each its own (row `tick % PAST`, then the seat), `pr` has NADES things, `keys` has SEATS words.
 ## Everything is worked on in place. Nothing given to these functions is kept, and a command is never changed.
 
 ## What hurts somebody. Between two rounds nobody does any of it.
@@ -79,7 +79,7 @@ static func drive(m: SlamMatch, ps: Array[SlamPlayer], past: Array[SlamPose], pr
 		p.run = 0
 
 ## The same command, played ahead by a client for its own player `p`, who sits in seat `who`. `them` holds the bodies one could hit, one for each seat,
-## with `h` 0 for nobody. Whom a shot would hit is told in `log`, but nobody is hurt. `still` is 1 for whoever has to stand and 2 between two rounds.
+## with `h` 0 or null for nobody. Whom a shot would hit is told in `log`, but nobody is hurt. `still` is 1 for whoever has to stand and 2 between two rounds.
 static func predict(p: SlamPlayer, w: SlamWorld, c: SlamCmd, who: int, still: int, them: Array[SlamPose], log: SlamLog) -> void:
 	if p.alive == 0:
 		return
@@ -89,7 +89,7 @@ static func predict(p: SlamPlayer, w: SlamWorld, c: SlamCmd, who: int, still: in
 		SlamFight.volley(p, who, them, w, got, log)
 		for j in them.size():
 			var b := got[j]
-			if b.n == 0:
+			if b == null:
 				continue
 			var e := at(E_HIT, who, j, whole(b.much), b.x, b.y, b.z)
 			e.nx = float(SlamFight.part_of(b))
@@ -137,7 +137,7 @@ static func tick(m: SlamMatch, ps: Array[SlamPlayer], past: Array[SlamPose], pr:
 	var row := (m.tick % PAST) * SEATS
 	for i in SEATS:
 		ps[i].fell = 0
-		past[row + i] = SlamFight.pose(ps[i])
+		SlamFight.stand(ps[i], past[row + i])
 
 ## What is left of the help while the gun is thrown off by a slide or a jump of one's own, and how much of it somebody's slide takes away at its fastest.
 const HELP_LOOSE: float = 0.55

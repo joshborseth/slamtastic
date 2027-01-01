@@ -97,7 +97,8 @@ func _arms(dt: float) -> void:
 	_few = HudInk.part(_few, 1.0 if low and not busy else 0.0, dt, 14.0)
 	var mid := base - h - 1.95 * E
 	var mw := d.text(HudInk.LEAD, str(gun.mag), r, mid + 0.6 * E, HudInk.SOFT, 1.0, 1.0, 0.92)
-	d.line(r - mw - 0.52 * E, mid + 1.15 * E, r - mw - 0.24 * E, mid + 0.05 * E, 0.13 * E, HudInk.SOFT, 0.7)
+	d.line(r - mw - 0.52 * E, mid + 1.15 * E, r - mw - 0.24 * E, mid + 0.05 * E, 0.3 * E, HudInk.NIGHT, 0.5)
+	d.line(r - mw - 0.52 * E, mid + 1.15 * E, r - mw - 0.24 * E, mid + 0.05 * E, 0.13 * E, HudInk.SOFT, 1.0)
 	d.text(HudInk.BIG, str(ammo), r - mw - 0.75 * E, mid, HudInk.BAD if low else HudInk.INK, 0.4 if busy else 1.0, 1.0, 1.0, 0.85, 1.0 + 0.16 * (1.0 - HudInk.ease_(_filled / 0.2)))
 	# One stroke for each round.
 	if busy:
