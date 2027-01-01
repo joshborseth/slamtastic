@@ -1,5 +1,5 @@
 /** Stormbreak: an old sea fort on a tropical island that an army has moved into. Three lanes: the shore, the yard, the ramparts. */
-import { fitted, type GameMap } from '../map.ts'
+import { fitted, snug, type GameMap } from '../map.ts'
 import { calls } from './calls.ts'
 import { lids } from './lids.ts'
 import { Kit } from './stormbreak.kit.ts'
@@ -11,6 +11,7 @@ import { goods } from './stormbreak.goods.ts'
 import { land } from './stormbreak.land.ts'
 import { shore } from './stormbreak.shore.ts'
 import fits from './stormbreak.fits.json'
+import cuts from './stormbreak.snug.json'
 import pieces from './stormbreak.pieces.json'
 
 const b = new Kit()
@@ -22,7 +23,7 @@ goods(b); dress(b); calls(b, 'stormbreak')
 b.alive('gulls', -10, 24, -34, { r: 26, many: 9 }).alive('gulls', 2, 27, 18, { r: 14, many: 6 })
 lids(b, 'stormbreak')
 /** What stops bullets where rock, timber and posts are drawn, from tools/fit.ts. It counts the solids that have moved since: then run that tool again. */
-export const astray = fitted(b.solids, fits)
+export const astray = fitted(b.solids, fits) + snug(b.solids, cuts)
 /** What tools/props/stormbreak.py builds. */
 export const art = b.art
 

@@ -1,5 +1,5 @@
 /** An old ironworks on a cold bright morning: a furnace that still runs in a hall that falls apart, an alley behind it with a railway, and a yard with a loading dock. */
-import { Builder, fitted, type GameMap } from '../map.ts'
+import { Builder, fitted, snug, type GameMap } from '../map.ts'
 import { calls } from './calls.ts'
 import { dress } from './foundry.dress.ts'
 import { hall } from './foundry.hall.ts'
@@ -8,6 +8,7 @@ import { works } from './foundry.works.ts'
 import { lids } from './lids.ts'
 import { returns } from './returns.ts'
 import fits from './foundry.fits.json'
+import cuts from './foundry.snug.json'
 
 const b = new Builder()
 hall(b); works(b); valley(b); dress(b)
@@ -35,7 +36,7 @@ b.spot(5, 2, [0, 1, 4.6])
 
 lids(b, 'foundry')
 /** What stops bullets where pipes, posts and trucks are drawn, from tools/fit.ts. It counts the solids that have moved since: then run that tool again. */
-export const astray = fitted(b.solids, fits)
+export const astray = fitted(b.solids, fits) + snug(b.solids, cuts)
 
 export const foundry: GameMap = {
   id: 'foundry', name: 'Foundry', place: 'Calder Valley', sky: 'noon',

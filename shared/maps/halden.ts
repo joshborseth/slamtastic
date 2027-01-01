@@ -1,9 +1,10 @@
 /** Halden, a railway station high in the mountains, on a cold clear morning. A train is stuck in the snow between its two platforms. */
-import { Builder, fitted, type GameMap } from '../map.ts'
+import { Builder, fitted, snug, type GameMap } from '../map.ts'
 import { names } from './halden.calls.ts'
 import { dress, valley } from './halden.dress.ts'
 import { ends } from './halden.ends.ts'
 import fits from './halden.fits.json'
+import cuts from './halden.snug.json'
 import { Half, P } from './halden.half.ts'
 import { house } from './halden.house.ts'
 import { land } from './halden.land.ts'
@@ -36,7 +37,7 @@ b.spot(5, 2, [0, P + 1, 0])
 
 lids(b, 'halden')
 /** What stops bullets where trains, roofs and rocks are drawn, from tools/fit.ts. It counts the solids that have moved since: then run that tool again. */
-export const astray = fitted(b.solids, fits)
+export const astray = fitted(b.solids, fits) + snug(b.solids, cuts)
 
 export const halden: GameMap = {
   id: 'halden', name: 'Halden', place: 'Corvin Pass', sky: 'dawn',

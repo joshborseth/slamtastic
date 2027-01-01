@@ -31,6 +31,7 @@ const PICTURES = {
   'map/lowtown_dawn': { map: 'lowtown_dawn', cam: [-23, 6.6, 7.4, 8, 4.4, -2], fov: 74 },
   'map/medina': { map: 'medina', cam: [24, 13, -29, -4, 5, -2], fov: 74 },
   'map/medina_noon': { map: 'medina_noon', cam: [9, 6.6, 6, -4, 5.2, -14], fov: 74 },
+  'map/crosswind': { map: 'crosswind', cam: [-21, 7.5, -23, 2, 2.6, 0], fov: 72 },
   'map/range': { map: 'range', cam: [41, 9.5, 13, 5, 9.5, -34], fov: 74 },
   'mode/quick': { map: 'stormbreak', cam: [13.6, 7.9, 19.2, 1, 8, 17.6], fov: 60, size: [1080, 1080], focus: 3.3, men: [man(0, 0, 7, 3.2, 0.1, 0.1, run), man(0, 2, 1, 5, -1, -0.15, run), man(0, 1, 6, 7, -0.5, 0.2, aim)] },
   'mode/0': { map: 'drydock', of: [2, 0], mark: ['hill', 0], cam: [-7.2, 1.5, -4.1, 0, 1.1, 0], fov: 56, size: [900, 1080], focus: 3.9, men: [man(0, 1, 7, 3.9, -0.45, 2.5, aim), man(0, 3, 0, 6.2, 0.7, 2.9, aim), man(0, 0, 1, 8, -0.5, 2.2, aim)], fire: [0] },

@@ -10,7 +10,7 @@ import { Nav } from '../server/bots/nav.ts'
 import { drawn, Rules } from './solid.ts'
 
 const root = new URL('..', import.meta.url).pathname, id = process.argv[2] ?? 'stormbreak', looks = +(process.argv[3] ?? 1500000), V = 0.125, SKIP = L.THIN | L.CLIP
-const full = wholeMap(id), bare: GameMap = { ...full, solids: full.solids.filter(s => !s.made).map(s => (s.was === undefined ? s : { ...s, flags: s.was })) }
+const full = wholeMap(id), bare: GameMap = { ...full, solids: [...new Set(full.solids.map(s => s.of ?? s))].filter(s => !s.made).map(s => (s.was === undefined ? s : { ...s, flags: s.was })) }
 const core = await Core.load(await Bun.file(`${root}public/slam.wasm`).arrayBuffer()), nav = new Nav(core, bare), soup = await drawn(bare, 6), floor: number[] = []
 for (let n = 0; n < nav.spots.length / 3; n++) if (nav.reached(n)) floor.push(n * 3)
 /** What sways, hangs or is laid out on a wall stays free. */

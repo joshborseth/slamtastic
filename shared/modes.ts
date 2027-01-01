@@ -26,7 +26,7 @@ export const told = (text: string, mode: number, limit: number) => text.replace(
 export const modeAfter = (m: number) => PLAY_MODES[(PLAY_MODES.indexOf(m) + 1) % PLAY_MODES.length]
 /** The guns that go in the first place of a class, in the order the menu shows them. */
 export const MAINS: readonly number[] = [0, 7, 1, 8, 3, 2, 5, 6]
-export const PLAY_MAPS = ['stormbreak', 'drydock', 'foundry', 'medina', 'halden', 'lowtown'] as const
+export const PLAY_MAPS = ['stormbreak', 'drydock', 'foundry', 'medina', 'halden', 'lowtown', 'crosswind'] as const
 /** Maps that are open to play in a mode, but not good enough at it to be drawn, by mode. */
 const LEFT_OUT: Record<number, readonly string[]> = {}
 /** The maps that can come up in a mode where nobody chooses freely: in ranked, and in the captains' draft of a series. */

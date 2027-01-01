@@ -496,7 +496,7 @@ test('prototype names do not bypass the message limit, and object values never c
 
 test('the hour of a private match: any by default, one the map has, and it does not outlive the map', async () => {
   const s = setupFor(0, 'drydock'); expect(s.hour).toBe('')
-  for (const map of PLAY_MAPS) { const names = hoursOf(map).map(hourName); expect(names.length).toBeGreaterThan(1); expect(new Set(names).size).toBe(names.length) }
+  for (const map of PLAY_MAPS) { const names = hoursOf(map).map(hourName); expect(names.length).toBe(map === 'crosswind' ? 1 : 2); expect(new Set(names).size).toBe(names.length) }
   const storm = tidySetup(s, { hour: 'drydock_storm' }); expect(storm.hour).toBe('drydock_storm')
   expect(tidySetup(storm, { mode: 1 }).hour).toBe('drydock_storm'); expect(tidySetup(storm, { map: 'foundry' }).hour).toBe(''); expect(tidySetup(storm, { hour: '' }).hour).toBe('')
   for (const hour of ['foundry_night', 'range', '__proto__', 7, null]) expect(tidySetup(storm, { hour } as never).hour).toBe('drydock_storm')

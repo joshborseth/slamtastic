@@ -6,7 +6,7 @@ import { holes } from '../tools/holes.ts'
 import { ways } from '../tools/ways.ts'
 
 const core = await Core.load(await Bun.file(new URL('../public/slam.wasm', import.meta.url)).arrayBuffer())
-for (const id of ['drydock', 'foundry', 'halden', 'lowtown', 'medina', 'stormbreak', 'range']) test(id, async () => {
+for (const id of ['crosswind', 'drydock', 'foundry', 'halden', 'lowtown', 'medina', 'stormbreak', 'range']) test(id, async () => {
   const map = wholeMap(id), { count } = await holes(core, map, 40000)
   // A look in ten thousand may slip through a seam as fine as a hair.
   expect(count.floor).toBeLessThan(5); expect(count.void).toBeLessThan(5); expect(count.behind).toBeLessThan(20)
