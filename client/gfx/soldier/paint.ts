@@ -137,7 +137,7 @@ const COLOUR = /* glsl */ `
   // The band on each upper arm: the team's colour between two dark seams, with a line of light. All of these are a little wider on somebody farther off.
   // Strips in the side's pure colour where a soldier wears them: round the helmet, and across the back.
   float strip = 0.0, hem = max( fwidth( vBody.y ), 0.0004 );
-  if ( piece == ${SHELL} && vKind.x == 8 ) strip = clamp( ( 0.0105 + 0.007 * far - abs( vBody.y - BAND ) ) / hem + 0.5, 0.0, 1.0 );
+  if ( piece == ${SHELL} && ( vKind.x == 8 || vKind.x == ${LAYERS - 1} ) ) strip = clamp( ( 0.0105 + 0.007 * far - abs( vBody.y - BAND ) ) / hem + 0.5, 0.0, 1.0 );
   else if ( piece == ${BACK} ) strip = clamp( ( 0.024 + 0.016 * far - abs( vBody.y - 1.37 ) ) / hem + 0.5, 0.0, 1.0 ) * clamp( ( 0.105 - abs( vBody.x ) ) / hem + 0.5, 0.0, 1.0 );
   if ( strip > 0.0 && uSided > 0.5 ) raw = mix( raw, mix( uPad * 1.7, uVest * 2.2, far ) * clamp( shade * 2.0, 0.3, 1.2 ) * ( 1.0 + fine.g * 0.5 ), strip ); mark = max( mark, strip * uSided );
   float down = vMarks.x * 0.3, soft = max( fwidth( down ), 0.0004 ), in0 = clamp( ( 0.0265 + 0.012 * far - abs( down - 0.2 ) ) / soft + 0.5, 0.0, 1.0 ), in1 = clamp( ( 0.0235 + 0.012 * far - abs( down - 0.2 ) ) / soft + 0.5, 0.0, 1.0 ), line = clamp( ( 0.0042 - abs( down - 0.2 ) ) / soft + 0.5, 0.0, 1.0 );

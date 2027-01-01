@@ -20,6 +20,8 @@ CORNERS, OUT = sys.argv[1:3]
 RAYS, REACH, BADGE = 128, .3, 255
 # What a piece of kit is, as `PIECE` in client/gfx/soldier/paint.ts reads it. Only what is dyed like the vest asks for it.
 CARRIER, POUCH, SHOULDER, BACK, SHELL, PACK = range(6)
+# The sheet of operators.py. Its pack is painted like a vest and not like the other packs, which are darker.
+OWN = 11
 parts = {}
 for name, more in json.load(open(f'{CORNERS}/parts.json')).items():
     raw = np.fromfile(f'{CORNERS}/{name}.corners', np.uint8).reshape(-1, 32)
@@ -96,9 +98,9 @@ def pieces(name):
     k = kind(name)
     if k == 'mask':
         return out + POUCH
-    if k == 'pack':
+    if k == 'pack' and p['raw'][0, 28] & 15 != OWN:
         return out + PACK
-    if k not in ('body', 'head'):
+    if k not in ('body', 'head', 'pack'):
         return out
     _, key = np.unique(np.round(co * 400).astype(int), axis=0, return_inverse=True)
     key = key.ravel()
@@ -113,11 +115,15 @@ def pieces(name):
         shell = (size[:, 0] > .17) & (size[:, 2] > .2) & (size[:, 1] > .09)
         what = np.where(shell, SHELL, POUCH) if p['cap_'] else np.zeros(len(size), int)
         return what[lab]
+    if k == 'pack':
+        return np.where(size[:, 0] > .2, CARRIER, POUCH)[lab]
     chest = (mid[:, 1] > 1.05) & (mid[:, 1] < 1.45) & (size[:, 0] > .22) & (size[:, 1] > .24)
-    pad = (mid[:, 1] > 1.42) & (np.abs(mid[:, 0]) > .07) & (size[:, 2] > .1) & (size[:, 1] < .2)
-    # Where the straps run over the shoulders in one piece, they belong to the carrier.
-    what = np.where(chest, np.where(mid[:, 2] > .04, BACK, CARRIER), np.where(pad, np.where(size[:, 1] < .1, SHOULDER, CARRIER), POUCH))
-    return what[lab]
+    # Straps and their padding, or a yoke from one shoulder to the other.
+    pad = (mid[:, 1] > 1.42) & ((np.abs(mid[:, 0]) > .07) & (size[:, 0] < .12) | (size[:, 0] > .3)) & (size[:, 2] > .2) & (size[:, 1] < .25)
+    collar = (mid[:, 1] > 1.52) & (np.abs(mid[:, 0]) < .07) & (size[:, 0] > .1)
+    what = np.where(chest | collar, CARRIER, np.where(pad, SHOULDER, POUCH))[lab]
+    # Some vests go round the body in one piece.
+    return np.where(chest[lab] & (np.where(size[lab, 2] > .25, co[:, 2], mid[lab, 2]) > .04), BACK, what)
 
 
 def rubbed(name):
