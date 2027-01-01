@@ -25,7 +25,7 @@ for f in sorted(glob.glob(f'{MADE}/*.npz')):
     row['bone'], row['w'] = np.where(w > 0, top, 0), w
     row['kind'] = np.stack([p['layer'], p['kind'], np.round(p['band'] * 255), np.round(p.get('ao', np.ones(n)) * 255)], -1)
     more = {k: str(p[k]) if p[k].dtype.kind == 'U' else np.asarray(p[k]).round(5).tolist() for k in p if k not in ('co', 'nor', 'uv', 'cuv', 'W', 'tri', 'layer', 'kind', 'isle', 'band', 'ao')}
-    if name[:3] == 'kit':
+    if name[:3] == 'kit' and 'back' not in more:
         # How far the back stands out where the pack sits.
         k = (np.abs(p['co'][:, 0]) < .1) & (np.abs(p['co'][:, 1] - 1.25) < .17)
         more['back'] = round(float(np.quantile(p['co'][k, 2], .97)), 3)

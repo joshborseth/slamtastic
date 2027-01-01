@@ -4,12 +4,12 @@ import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
 
 const made = process.argv[2], out = new URL('../../public/soldiers/parts.bin', import.meta.url).pathname, WIDE = 32
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready
-type Part = { at: number; corners: number; tris: number; most?: number; [k: string]: unknown }
+type Part = { at: number; corners: number; tris: number; most?: number; /** How much further off it may be from afar than the rest: for what is made of many small things. */ loose?: number; [k: string]: unknown }
 const head = await Bun.file(`${made}/parts.json`).json() as { parts: Record<string, Part> }, raw = await Bun.file(`${made}/parts.raw`).arrayBuffer()
 /** What is left of the triangles from afar, and how many millimetres that may be off. */
 const THIN = [[0.42, 0.006], [0.13, 0.02]]
 /** These are sewn together from so many pieces that nothing would go if every seam had to stay. */
-const seamed = (name: string) => /^(kit\d|head[23])$/.test(name)
+const seamed = (name: string) => /^(kit\d|head(2|3|10))$/.test(name)
 const files: Uint8Array[] = []
 let at = 0, all = [0, 0, 0]
 const put = (b: Uint8Array) => { files.push(b); const from = at; at += b.length; return [from, b.length] }
@@ -25,14 +25,14 @@ for (const [name, p] of Object.entries(head.parts)) {
   const held = knit.length ? new Uint8Array(p.corners) : null; for (const i of knit) if (ends.some(e => Math.abs(across(i) - e) < 40)) held![i] = 1
   const thin = (many: number, off: number, ...how: ('Prune' | 'Permissive')[]) => MeshoptSimplifier.simplifyWithAttributes(tri, place, 3, rest, 6, [0.25, 0.25, 0.25, 1.2, 1.2, 0.5], held, Math.floor(many) * 3, off, ['ErrorAbsolute', ...how])[0] as Uint32Array<ArrayBuffer>
   const near = Math.min(p.tris, p.most ?? p.tris), steps = [near < p.tris ? thin(near, 0.004) : tri]
-  for (const [part, off] of THIN) steps.push(thin(near * part, off, 'Prune', ...(seamed(name) ? ['Permissive' as const] : [])))
+  for (const [part, off] of THIN) steps.push(thin(near * part, off * (p.loose ?? 1), 'Prune', ...(seamed(name) ? ['Permissive' as const] : [])))
   // Corners in the order they are drawn squeeze best.
   const flat = new Uint32Array(steps.reduce((n, s) => n + s.length, 0)); let k = 0
   for (const s of steps) { flat.set(s, k); k += s.length }
   const [to, used] = MeshoptEncoder.reorderMesh(flat, true, true), sorted = new Uint8Array(used * WIDE)
   for (let i = 0; i < p.corners; i++) if (to[i] < used) sorted.set(corners.subarray(i * WIDE, i * WIDE + WIDE), to[i] * WIDE)
   const drawn = steps.map(s => { const o = new Uint32Array(s.map(v => to[v])); return o })
-  const { at: _, tris: __, most: ___, ...more } = p
+  const { at: _, tris: __, most: ___, loose: ____, ...more } = p
   head.parts[name] = { ...more, corners: used, data: put(MeshoptEncoder.encodeVertexBuffer(sorted, used, WIDE)), tris: drawn.map(s => s.length / 3), index: drawn.map(s => put(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(s.buffer), s.length, 4))) } as never
   drawn.forEach((s, i) => { all[i] += s.length / 3 })
   console.log(name, used, drawn.map(s => s.length / 3).join(' '))
