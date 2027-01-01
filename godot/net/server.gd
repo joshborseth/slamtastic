@@ -1,0 +1,665 @@
+class_name NetServer
+extends RefCounted
+## The server: who is connected, the lobby, one match at a time, and a series. It decides everything; what comes over a line is only ever a wish.
+## Whoever owns it calls `step()` sixty times a second and `poll()` as often as they like. See `net.gd` for the other end. server/lobby.ts and server/arena.ts.
+##
+## Packets begin with one byte that says what they are:
+##   TALK      a Dictionary as `var_to_bytes` writes it, with its kind in `t`. Reliable, in order.
+##   MOVES     the number of the match (one byte), then what `MatchWire.pack_commands` wrote. Client to server.
+##   NEWS      the number of the match (one byte), then what `MatchHost.news` wrote. Server to client.
+##   PING      the time on the server, in ms, four bytes. The client sends the same back as PONG.
+
+## Goes up when an old client can no longer talk to a server.
+const VERSION: int = 1
+enum { TALK = 16, MOVES = 17, NEWS = 18, PING = 19, PONG = 20 }
+
+enum { LOBBY, LOADING, MATCH, RESULTS }
+const PHASES: PackedStringArray = ["lobby", "loading", "match", "results"]
+
+## How long everybody waits for whoever still loads the map, and how long the end is shown, in ms.
+var load_ms: int = 25000
+var shown_ms: int = 26000
+## After this long without a word somebody is gone: in a match or the lobby, and while they load the map, which stops everything else on a slow machine.
+var silent_ms: int = 10000
+var loading_ms: int = 60000
+## Whoever connects has this long to say who they are.
+const HELLO_MS: int = 8000
+## The longest message a client may send, how many a second and at once, and how many loose packets.
+const LONGEST: int = 2048
+const TALKS: float = 20.0
+const TALKS_MOST: float = 120.0
+const PACKETS: float = 300.0
+const PACKETS_MOST: float = 900.0
+## Of the chat: letters in a line, and lines in five seconds.
+const LINE: int = 160
+const LINES: int = 6
+
+## The line to one client. `pipe` is null for the one in this process.
+class Link:
+	extends RefCounted
+	var id: int
+	var pipe: NetPipe
+	var peer: int
+	## For the client in this process: what waits for it, and what it has sent.
+	var out: Array[PackedByteArray] = []
+	var sent: Array[PackedByteArray] = []
+	var person: NetPerson
+	var since: int
+	var heard: int
+	var ping: float = -1.0
+	var talks: float = TALKS_MOST
+	var packets: float = PACKETS_MOST
+	var counted: int
+	var lines: PackedInt64Array = []
+	## When it is cut off for good, after a last word, or 0.
+	var closing: int = 0
+
+	func send(bytes: PackedByteArray, how: int = NetPipe.SURE) -> void:
+		if pipe == null:
+			out.append(bytes)
+		else:
+			pipe.send(peer, bytes, how)
+
+	func talk(m: Dictionary) -> void:
+		var bytes := PackedByteArray([TALK])
+		bytes.append_array(var_to_bytes(m))
+		send(bytes)
+
+## Something for whoever runs a server without a window to print.
+signal noted(line: String)
+
+var room := NetRoom.new()
+var phase: int = LOBBY
+## The first who comes in is the host, and after them the next one. False in a game that somebody hosts themselves: there it is over when they leave.
+var open_house: bool = false
+## Begins by itself: "one" when the first person is ready, "all" when everybody is. "" only if the host says so.
+var starts: String = ""
+## Seats are filled up with bots until so many of them are here.
+var most_bots: int = 8
+## The match, or null in the lobby.
+var match_host: MatchHost
+var map: SlamMapData
+## The matches this server has begun.
+var run: int = 0
+## What was told at the end of the last game, and how many were played to the end.
+var last_result: Dictionary = {}
+var finished: int = 0
+
+var _pipes: Array[NetPipe] = []
+var _links: Dictionary[int, Link] = {}
+var _next_link: int = 1
+## By seat: who plays it if the server does, the number of their last move, and whether the match has anybody sitting there.
+var _minds: Array[Object] = []
+var _seqs: PackedInt64Array = []
+var _taken: PackedByteArray = []
+## Those who played in this match and have left, as they stood then.
+var _left: Array[Dictionary] = []
+var _until: int = 0
+var _changed: bool = false
+var _pinged: int = 0
+## Something the host should know.
+var _notice: String = ""
+
+func _init() -> void:
+	_clear_seats()
+
+func _clear_seats() -> void:
+	_minds.resize(SlamK.SEATS)
+	_minds.fill(null)
+	_seqs.resize(SlamK.SEATS)
+	_seqs.fill(0)
+	_taken.resize(SlamK.SEATS)
+	_taken.fill(0)
+
+# ---- Lines ----
+
+## Takes connections on this port, by UDP and by WebSocket at once.
+func listen(port: int) -> Error:
+	var udp := NetPipe.serve(port, false)
+	if udp == null:
+		return ERR_ALREADY_IN_USE
+	_add_pipe(udp)
+	var web := NetPipe.serve(port, true)
+	if web != null:
+		_add_pipe(web)
+	else:
+		_notice = "TCP port %d is taken, so nobody can join through a tunnel (ws:// or wss://). Everything else works." % port
+		noted.emit(_notice)
+	return OK
+
+func _add_pipe(p: NetPipe) -> void:
+	_pipes.append(p)
+	p.came.connect(func(peer: int) -> void: _add_link(p, peer))
+	p.gone.connect(func(peer: int) -> void:
+		var l := _link_of(p, peer)
+		if l != null:
+			_lose(l))
+	p.got.connect(func(peer: int, bytes: PackedByteArray) -> void:
+		var l := _link_of(p, peer)
+		if l != null:
+			_hear(l, bytes))
+
+func _link_of(p: NetPipe, peer: int) -> Link:
+	for l: Link in _links.values():
+		if l.pipe == p and l.peer == peer:
+			return l
+	return null
+
+func _add_link(p: NetPipe, peer: int) -> Link:
+	var l := Link.new()
+	l.id = _next_link
+	_next_link += 1
+	l.pipe = p
+	l.peer = peer
+	l.since = Time.get_ticks_msec()
+	l.heard = l.since
+	l.counted = l.since
+	_links[l.id] = l
+	return l
+
+## The line of a client in this process.
+func local() -> Link:
+	return _add_link(null, 0)
+
+## The line is gone, or somebody has hung up.
+func _lose(l: Link) -> void:
+	_links.erase(l.id)
+	var p := l.person
+	l.person = null
+	if l.pipe != null:
+		l.pipe.drop(l.peer)
+	if p != null:
+		_leave(p)
+
+## A last word, and then the line is cut. The client hangs up by itself when it hears it.
+func _bye(l: Link, why: String) -> void:
+	if l.closing:
+		return
+	l.talk({ "t": "bye", "why": why })
+	l.closing = Time.get_ticks_msec() + 1000
+	var p := l.person
+	l.person = null
+	if p != null:
+		_leave(p)
+
+## Everybody goes home, and nobody new comes in. Keep calling `poll()` until `quiet()`, then `close()`.
+func shut(why: String) -> void:
+	for l: Link in _links.values():
+		if not l.closing:
+			l.person = null
+			l.talk({ "t": "bye", "why": why })
+			l.closing = Time.get_ticks_msec() + 1000
+	for p in _pipes:
+		p.peer.refuse_new_connections = true
+		p.flush()
+	room.people.clear()
+	match_host = null
+	phase = LOBBY
+
+func quiet() -> bool:
+	return _links.is_empty()
+
+func close() -> void:
+	for p in _pipes:
+		p.close()
+	_pipes.clear()
+	_links.clear()
+	match_host = null
+
+func clients() -> int:
+	return _links.size()
+
+func poll() -> void:
+	for p in _pipes:
+		p.poll()
+	for l: Link in _links.values():
+		if l.pipe == null and not l.sent.is_empty():
+			var sent := l.sent
+			l.sent = []
+			for bytes in sent:
+				_hear(l, bytes)
+
+func _hear(l: Link, bytes: PackedByteArray) -> void:
+	if l.closing or bytes.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	l.heard = now
+	if l.pipe != null:
+		var since := (now - l.counted) / 1000.0
+		l.counted = now
+		l.talks = minf(TALKS_MOST, l.talks + since * TALKS)
+		l.packets = minf(PACKETS_MOST, l.packets + since * PACKETS)
+		if bytes[0] == TALK:
+			l.talks -= 1.0
+			if l.talks < 0.0 or bytes.size() > LONGEST:
+				return _bye(l, "The server closed the connection: too many messages.")
+		else:
+			l.packets -= 1.0
+			if l.packets < 0.0:
+				return
+	match bytes[0]:
+		TALK:
+			var m: Variant = bytes_to_var(bytes.slice(1))
+			if m is Dictionary and m.get("t") is String:
+				_talk(l, m)
+		MOVES:
+			if l.person != null and l.person.there and (phase == MATCH or phase == RESULTS) and bytes.size() > 2 and bytes[1] == run & 255:
+				var cmds: Array[SlamCmd] = MatchWire.read_commands(bytes.slice(2))
+				if not cmds.is_empty():
+					match_host.input(l.person.seat, cmds)
+		PONG:
+			if bytes.size() == 5:
+				var took := (now - bytes.decode_u32(1)) & 0xFFFFFFFF
+				if took < 10000:
+					_pong(l, took)
+
+func _pong(l: Link, took: int) -> void:
+	l.ping = float(took) if l.ping < 0.0 else lerpf(l.ping, took, 0.25)
+	if l.person == null:
+		return
+	l.person.ping = roundi(l.ping)
+	if match_host != null and l.person.there:
+		match_host.line(l.person.seat, l.person.ping)
+
+# ---- What they say ----
+
+func _talk(l: Link, m: Dictionary) -> void:
+	if l.person == null:
+		if m.t == "hello":
+			_hello(l, m)
+		return
+	var p := l.person
+	match m.t:
+		"name":
+			room.rename(p, m.get("name"))
+			_changed = true
+		"team":
+			if phase == LOBBY:
+				_move(p, NetModes.number(m.get("team"), -1))
+		"ready":
+			p.ready = NetModes.yes(m.get("on"), false) and (phase == LOBBY or phase == RESULTS)
+			_changed = true
+		"gun":
+			_arm(p, NetModes.number(m.get("gun"), -1))
+		"loaded":
+			if NetModes.number(m.get("run"), -1) == run:
+				_loaded(p)
+		"chat":
+			_chat(l, m.get("text"))
+		"leave":
+			_lose(l)
+		_:
+			if p.host:
+				_host_says(p, m)
+
+## What only the host can ask for. Nobody else gets here.
+func _host_says(p: NetPerson, m: Dictionary) -> void:
+	if m.t == "kick":
+		var out: NetPerson = room.people.get(NetModes.number(m.get("id"), -1))
+		if out != null and out != p and not out.bot:
+			for l: Link in _links.values():
+				if l.person == out:
+					_bye(l, "The host has removed you from the lobby.")
+			return
+		if out != null and out.bot and phase == LOBBY:
+			room.leave(out)
+			_changed = true
+		return
+	if m.t == "stop":
+		if phase != LOBBY:
+			_home()
+		return
+	if phase != LOBBY:
+		return
+	match m.t:
+		"setup":
+			if m.get("changes") is Dictionary:
+				room.setup = NetModes.tidy(room.setup, m.changes)
+				room.plan()
+		"bot":
+			if room.enter_bot(clampi(NetModes.number(m.get("team"), 0), 0, 1), false) == null:
+				_tell(p, "That side is full.")
+		"unbot":
+			var bot := room.at(NetModes.number(m.get("seat"), -1))
+			if bot != null and bot.bot:
+				room.leave(bot)
+		"move":
+			var who: NetPerson = room.people.get(NetModes.number(m.get("id"), -1))
+			if who != null:
+				_move(who, NetModes.number(m.get("team"), -1))
+		"start":
+			_play()
+	_changed = true
+
+func _hello(l: Link, m: Dictionary) -> void:
+	var version: String = ProjectSettings.get_setting("application/config/version", "")
+	if NetModes.number(m.get("v"), -1) != VERSION or str(m.get("made")) != version:
+		return _bye(l, "This server runs version %s of the game and you have %s. Both need the same one." % [version, NetRoom.tidy_name(m.get("made"), "another one")])
+	var p := room.enter(m.get("name"))
+	if p == null:
+		return _bye(l, "The lobby is full.")
+	l.person = p
+	if l.ping >= 0.0:
+		p.ping = roundi(l.ping)
+	_arm(p, NetModes.number(m.get("gun"), SlamK.RIPSAW))
+	_crown()
+	_changed = true
+	l.talk({ "t": "you", "id": p.id })
+	_speak("", "%s joined." % p.name, p)
+	if p.host and _notice != "":
+		_tell(p, _notice)
+	match phase:
+		LOADING:
+			# It has not begun, so they are in it from the start, in the place of a bot or in an empty seat.
+			_seat(p, false)
+			_send_loading(l)
+		MATCH:
+			# The bot goes on until they have the map.
+			_send_loading(l)
+		RESULTS:
+			# That game is no concern of theirs: nobody waits for them to have seen its end.
+			p.ready = true
+
+## Somebody is the host.
+func _crown() -> void:
+	var folk := room.folk()
+	if folk.is_empty() or folk.any(func(p: NetPerson) -> bool: return p.host):
+		return
+	folk.sort_custom(func(a: NetPerson, b: NetPerson) -> bool: return a.id < b.id)
+	folk[0].host = true
+	if folk.size() > 1:
+		_speak("", "%s is the host now." % folk[0].name)
+
+func _move(p: NetPerson, team: int) -> void:
+	if p.team == team or team < 0 or team > 1:
+		return
+	if not room.move(p, team):
+		return _tell(p, "That side is full.")
+	_one_sniper(p)
+	_changed = true
+
+func _arm(p: NetPerson, gun: int) -> void:
+	if not NetModes.MAINS.has(gun):
+		return
+	p.gun = gun
+	_one_sniper(p)
+	if match_host != null and p.there and _taken[p.seat]:
+		match_host.arm(p.seat, MatchLoad.of(p.gun))
+	_changed = true
+
+## One Verdict a side: whoever comes second has the Ripsaw.
+func _one_sniper(p: NetPerson) -> void:
+	if p.gun == SlamK.VERDICT and room.sniper_taken(p):
+		p.gun = SlamK.RIPSAW
+		_tell(p, "Your side already has a Verdict, and there is one for each side. You have the Ripsaw.")
+
+func _chat(l: Link, text: Variant) -> void:
+	var line := _clean(text) if text is String else ""
+	if line == "":
+		return
+	var now := Time.get_ticks_msec()
+	while not l.lines.is_empty() and now - l.lines[0] > 5000:
+		l.lines.remove_at(0)
+	if l.lines.size() >= LINES:
+		return _tell(l.person, "Slow down a little.")
+	l.lines.append(now)
+	_speak(l.person.name, line)
+
+static func _clean(text: String) -> String:
+	var out := ""
+	for ch in text.left(LINE * 2):
+		var c := ch.unicode_at(0)
+		out += ch if c >= 32 and c != 127 and not (c >= 0x202A and c <= 0x202E) else " "
+	return out.strip_edges().left(LINE)
+
+## A line of the chat for everybody, or from the server if `name` is empty.
+func _speak(name: String, text: String, but: NetPerson = null) -> void:
+	for l: Link in _links.values():
+		if l.person != null and l.person != but:
+			l.talk({ "t": "said", "name": name, "text": text })
+	noted.emit("%s: %s" % [name, text] if name != "" else text)
+
+func _tell(p: NetPerson, text: String) -> void:
+	var l := _line_of(p)
+	if l != null:
+		l.talk({ "t": "said", "name": "", "text": text })
+
+func _line_of(p: NetPerson) -> Link:
+	for l: Link in _links.values():
+		if l.person == p:
+			return l
+	return null
+
+## Somebody is out, whatever the reason. A bot takes their seat if bots are on.
+func _leave(p: NetPerson) -> void:
+	var was_host := p.host
+	p.host = false
+	var seat := p.seat
+	if _plays(p) and phase != LOADING:
+		_left.append(_line_in_table(p, true))
+	room.leave(p)
+	_changed = true
+	_speak("", "%s left." % p.name)
+	if was_host and open_house:
+		_crown()
+	# A match does not go on without people, unless the server plays it for itself.
+	if room.folk().is_empty() and phase != LOBBY and starts != "auto":
+		return _home()
+	if match_host == null:
+		return
+	if _minds[seat] != null:
+		# They never got into the match: the bot whose seat they were to have still plays there.
+		_sit_bot(seat)
+		return
+	if _taken[seat]:
+		match_host.stand(seat)
+		_taken[seat] = 0
+	if phase != RESULTS and room.setup.bots:
+		var bot := _sit_bot(seat)
+		if bot != null:
+			_seat(bot, phase == MATCH)
+
+func _plays(p: NetPerson) -> bool:
+	return match_host != null and p.there and _taken[p.seat] != 0
+
+## A bot in the lobby's list for exactly this seat.
+func _sit_bot(seat: int) -> NetPerson:
+	var bot := room.enter_bot(seat / NetRoom.SIDE, true)
+	if bot != null:
+		bot.seat = seat
+	return bot
+
+# ---- From the lobby into a match, and back ----
+
+## Begins a series, or the one game there is.
+func _play() -> void:
+	if phase != LOBBY:
+		return
+	room.plan()
+	_next_game()
+
+## Loads the next game and waits for everybody to have the map.
+func _next_game() -> void:
+	room.take_ends()
+	if room.setup.bots:
+		var here := room.bots().size()
+		for i in SlamK.SEATS:
+			var team := 0 if room.count(0) <= room.count(1) else 1
+			if here < most_bots and room.enter_bot(team, true) != null:
+				here += 1
+	if map == null or map.id != room.setup.map:
+		map = SlamMapData.load_map(room.setup.map)
+	match_host = MatchHost.new(map)
+	run += 1
+	_clear_seats()
+	_left.clear()
+	for p in room.seated():
+		p.ready = false
+		_seat(p, false)
+		p.there = p.bot
+	phase = LOADING
+	_until = Time.get_ticks_msec() + load_ms
+	_tell_lobby()
+	for l: Link in _links.values():
+		if l.person != null:
+			_send_loading(l)
+	noted.emit("Game %d of %d: %s, %d people and %d bots" % [room.game + 1, room.modes.size(), NetModes.NAMES[room.mode()], room.folk().size(), room.bots().size()])
+
+func _send_loading(l: Link) -> void:
+	if _changed:
+		_tell_lobby()
+	l.talk({ "t": "load", "run": run, "map": room.setup.map, "mode": room.mode(), "limit": room.limit(), "minutes": room.minutes(), "ff": room.setup.ff, "game": room.game, "seat": l.person.seat, "team": l.person.team })
+
+## Puts somebody into their seat of the match.
+func _seat(p: NetPerson, late: bool) -> void:
+	if _taken[p.seat]:
+		match_host.stand(p.seat)
+	_taken[p.seat] = 1
+	_seqs[p.seat] = 0
+	_minds[p.seat] = NetMinds.make(room.setup.skill, p.seat, map) if p.bot else null
+	match_host.sit(p.seat, p.team, MatchLoad.of(p.gun), late)
+	match_host.line(p.seat, p.ping)
+
+func _loaded(p: NetPerson) -> void:
+	if p.there or (phase != LOADING and phase != MATCH):
+		return
+	if phase == MATCH:
+		# A seat they have sat in since the beginning is theirs already.
+		if not _taken[p.seat] or _minds[p.seat] != null:
+			_seat(p, true)
+		_line_of(p).talk({ "t": "began", "run": run })
+	p.there = true
+
+func _begin() -> void:
+	var seconds := room.minutes() * 60.0 if room.minutes() > 0 else 3600.0
+	match_host.start(room.mode(), room.limit(), seconds, (randi() & 0x3FFFFFFF) * 2 + room.attack(), room.setup.ff)
+	phase = MATCH
+	_tell_lobby()
+	for l: Link in _links.values():
+		if l.person != null and l.person.there:
+			l.talk({ "t": "began", "run": run })
+
+func _play_step() -> void:
+	var events := _tick_match()
+	for l: Link in _links.values():
+		if l.person != null and l.person.there and not (l.pipe != null and l.pipe.full(l.peer)):
+			var bytes := PackedByteArray([NEWS, run & 255])
+			bytes.append_array(match_host.news(l.person.seat))
+			l.send(bytes, NetPipe.NEWEST)
+	# The picture of the last step goes first, then the word that it is over.
+	if phase == MATCH and events.any(func(e: SlamEvent) -> bool: return e.kind == SlamK.E_OVER):
+		_finish()
+
+func _tick_match() -> Array[SlamEvent]:
+	for seat in SlamK.SEATS:
+		if _minds[seat] == null:
+			continue
+		var c: SlamCmd = _minds[seat].think(match_host)
+		_seqs[seat] += 1
+		c.seq = _seqs[seat]
+		if c.view <= 0.0:
+			c.view = match_host.m.tick
+		var one: Array[SlamCmd] = [c]
+		match_host.input(seat, one)
+	match_host.tick()
+	return match_host.events
+
+func _line_in_table(p: NetPerson, left: bool) -> Dictionary:
+	var s: SlamPlayer = match_host.ps[p.seat]
+	return { "id": p.id, "seat": p.seat, "team": p.team, "name": p.name, "bot": p.bot, "left": left, "kills": s.kills, "deaths": s.deaths, "assists": s.assists, "score": s.score, "damage": s.damage, "obj_a": s.obj_a, "obj_b": s.obj_b }
+
+func _finish() -> void:
+	var m: SlamMatch = match_host.m
+	var table: Array[Dictionary] = []
+	for p in room.seated():
+		if _plays(p):
+			table.append(_line_in_table(p, false))
+	table.append_array(_left)
+	room.won(m.winner)
+	finished += 1
+	last_result = { "winner": m.winner, "score": [m.score_a, m.score_b], "players": table, "series": { "wins": Array(room.wins), "next": room.next() } }
+	phase = RESULTS
+	_until = Time.get_ticks_msec() + shown_ms
+	for p in room.folk():
+		p.ready = false
+	_tell_lobby()
+	for l: Link in _links.values():
+		if l.person != null:
+			l.talk({ "t": "over", "result": last_result })
+	noted.emit("%s %d:%d %s, games %d:%d" % [room.team_names[0], m.score_a, m.score_b, room.team_names[1], room.wins[0], room.wins[1]])
+
+## Back to the lobby, with everybody who is still here.
+func _home() -> void:
+	match_host = null
+	_clear_seats()
+	phase = LOBBY
+	for p: NetPerson in room.people.values():
+		p.there = p.bot
+	room.home()
+	_changed = true
+
+# ---- Time ----
+
+func _tell_lobby() -> void:
+	_changed = false
+	var state := room.state(PHASES[phase])
+	for l: Link in _links.values():
+		if l.person != null:
+			l.talk({ "t": "lobby", "lobby": state })
+
+## One sixtieth of a second.
+func step() -> void:
+	poll()
+	var now := Time.get_ticks_msec()
+	_look_after(now)
+	var folk := room.folk()
+	match phase:
+		LOBBY:
+			if starts == "auto" or (not folk.is_empty() and ((starts == "one" and folk.any(_is_ready)) or (starts == "all" and folk.all(_is_ready)))):
+				_play()
+		LOADING:
+			if now > _until or folk.all(func(p: NetPerson) -> bool: return p.there):
+				_begin()
+		MATCH:
+			_play_step()
+		RESULTS:
+			_play_step()
+			if now > _until or folk.all(func(p: NetPerson) -> bool: return p.ready or not p.there):
+				if room.next() >= 0:
+					_next_game()
+				else:
+					_home()
+	if _changed:
+		_tell_lobby()
+	for p in _pipes:
+		p.flush()
+
+static func _is_ready(p: NetPerson) -> bool:
+	return p.ready
+
+## Pings, and whoever has gone without a word.
+func _look_after(now: int) -> void:
+	for l: Link in _links.values():
+		if l.closing:
+			if now > l.closing:
+				_lose(l)
+		elif l.pipe == null:
+			continue
+		elif l.person == null:
+			if now - l.since > HELLO_MS:
+				_lose(l)
+		elif now - l.heard > (loading_ms if match_host != null and not l.person.there else silent_ms):
+			_lose(l)
+	if now - _pinged < 1000:
+		return
+	_pinged = now
+	var bytes := PackedByteArray([PING, 0, 0, 0, 0])
+	bytes.encode_u32(1, now & 0xFFFFFFFF)
+	var pings: Dictionary[int, int] = {}
+	for p in room.folk():
+		pings[p.id] = p.ping
+	for l: Link in _links.values():
+		if l.person != null and not l.closing:
+			if l.pipe != null:
+				l.send(bytes, NetPipe.ANY)
+			l.talk({ "t": "pings", "ms": pings })
