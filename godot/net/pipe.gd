@@ -170,3 +170,7 @@ func close() -> void:
 	peer = null
 	ids.clear()
 	p.close()
+	# Whoever listens holds this pipe in turn, and two that hold each other are never let go.
+	for sig: Signal in [came, gone, got, p.peer_connected, p.peer_disconnected]:
+		for c in sig.get_connections():
+			sig.disconnect(c.callable)

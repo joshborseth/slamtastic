@@ -21,7 +21,7 @@ class Stroller:
 		_dice.seed = seat * 7919 + 17
 		_yaw = _dice.randf_range(-PI, PI)
 
-	func think(_host: Object) -> SlamCmd:
+	func think(_host: MatchHost) -> SlamCmd:
 		_left -= 1
 		if _left < 0:
 			_left = _dice.randi_range(20, 90)

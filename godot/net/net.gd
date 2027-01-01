@@ -53,11 +53,14 @@ var _early: Array[PackedByteArray] = []
 ## Servers that have said goodbye and wait until everybody has heard it.
 var _fading: Array[NetServer] = []
 var _service: NetService
+var _node_name: StringName = &""
 
 func _ready() -> void:
 	# A pause menu must not stop the server for everybody else.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = -100
+	_node_name = name
+	renamed.connect(_on_renamed)
 
 # ---- In and out ----
 
@@ -163,9 +166,22 @@ func set_class(gun: int) -> void:
 		_gun = gun
 		_tell({ "t": "gun", "gun": gun })
 
-func set_name(name: String) -> void:
+## My name. `Net.set_name("Josh")` does the same, but goes through the engine (see `_on_renamed`), which takes . : @ / % and " out of it.
+func rename(name: String) -> void:
 	_name = name
 	_tell({ "t": "name", "name": name })
+
+## Every node has a `set_name` of its own, and a script cannot put another one in its place: `Net.set_name("Josh")` gives this node the name.
+## So that is taken for what was meant, and the node has its own name back before anybody can miss it.
+func _on_renamed() -> void:
+	if name == _node_name:
+		return
+	var wanted := str(name)
+	renamed.disconnect(_on_renamed)
+	name = _node_name
+	_node_name = name
+	renamed.connect(_on_renamed)
+	rename(wanted)
 
 ## Host only, like everything down to `start`: any of { mode, limit, minutes, ff, best, bots, skill }. `bots` fills empty seats when a match begins and when somebody leaves.
 func set_setup(changes: Dictionary) -> void:

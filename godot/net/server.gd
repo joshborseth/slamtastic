@@ -76,11 +76,8 @@ var open_house: bool = false
 var starts: String = ""
 ## Seats are filled up with bots until so many of them are here.
 var most_bots: int = 8
-## The match, of the class `MatchHost`, or null in the lobby.
-var match_host: Object
-## Makes a match: (map) -> MatchHost. And what somebody takes along: (gun) -> MatchLoad. Tests put something else here.
-var make_match: Callable
-var make_load: Callable
+## The match, or null in the lobby.
+var match_host: MatchHost
 var map: SlamMapData
 ## The matches this server has begun.
 var run: int = 0
@@ -102,8 +99,6 @@ var _changed: bool = false
 var _pinged: int = 0
 
 func _init() -> void:
-	make_match = func(m: SlamMapData) -> Object: return load("res://match/host.gd").new(m)
-	make_load = func(gun: int) -> Object: return load("res://match/load.gd").of(gun)
 	_clear_seats()
 
 func _clear_seats() -> void:
@@ -384,7 +379,7 @@ func _arm(p: NetPerson, gun: int) -> void:
 	p.gun = gun
 	_one_sniper(p)
 	if match_host != null and p.there and _taken[p.seat]:
-		match_host.arm(p.seat, make_load.call(p.gun))
+		match_host.arm(p.seat, MatchLoad.of(p.gun))
 	_changed = true
 
 ## One Verdict a side: whoever comes second has the Ripsaw.
@@ -489,7 +484,7 @@ func _next_game() -> void:
 				here += 1
 	if map == null or map.id != room.setup.map:
 		map = SlamMapData.load_map(room.setup.map)
-	match_host = make_match.call(map)
+	match_host = MatchHost.new(map)
 	run += 1
 	_clear_seats()
 	_left.clear()
@@ -517,7 +512,7 @@ func _seat(p: NetPerson, late: bool) -> void:
 	_taken[p.seat] = 1
 	_seqs[p.seat] = 0
 	_minds[p.seat] = NetMinds.make(room.setup.skill, p.seat, map) if p.bot else null
-	match_host.sit(p.seat, p.team, make_load.call(p.gun), late)
+	match_host.sit(p.seat, p.team, MatchLoad.of(p.gun), late)
 	match_host.line(p.seat, p.ping)
 
 func _loaded(p: NetPerson) -> void:
@@ -550,7 +545,7 @@ func _play_step() -> void:
 	if phase == MATCH and events.any(func(e: SlamEvent) -> bool: return e.kind == SlamK.E_OVER):
 		_finish()
 
-func _tick_match() -> Array:
+func _tick_match() -> Array[SlamEvent]:
 	for seat in SlamK.SEATS:
 		if _minds[seat] == null:
 			continue
