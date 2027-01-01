@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/plain.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://maps/foundry/light.res" id="place_light"]
+[ext_resource type="Texture2D" path="res://maps/foundry/lean.res" id="place_lean"]
+
+[resource]
+resource_name = "glass"
+shader = ExtResource("shader")
+shader_parameter/colour = Vector3(0.10946171077829933, 0.162029375639111, 0.18782077230067787)
+shader_parameter/rough = 0.08
+shader_parameter/metal = 0.88
+shader_parameter/shine = Vector3(0, 0, 0)
+shader_parameter/place_light = ExtResource("place_light")
+shader_parameter/place_lean = ExtResource("place_lean")

@@ -1,13 +1,24 @@
 /** The referee: runs the original compiled rules (public/slam.wasm) and writes down what they answer, so that the rules in Godot can be held against them.
  *    bun tools/godot/oracle.ts world foundry        what rays meet and where bodies fit, into godot/tests/oracle/world_foundry.bin.gz
  *    bun tools/godot/oracle.ts world stormbreak     the same where there is ground and water; also writes that map next to it
+ *    bun tools/godot/oracle.ts match hardpoint      a whole match of test players on Foundry, call by call, into ~/.cache/slamtastic-godot/oracle/match_hardpoint.bin.gz,
+ *                                                   and a few telling seconds of it into godot/tests/oracle/. Also: search, control, team, and monkeys, who press whatever they like.
  *  The tests that read these are in godot/tests/oracle/. */
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { gzipSync } from 'node:zlib'
-import { rulesNow } from '../../server/bots/grounds.ts'
+import { Brain } from '../../server/bots/brain.ts'
+import { groundOf, rulesNow } from '../../server/bots/grounds.ts'
+import { heard } from '../../server/bots/heard.ts'
+import { Sights } from '../../server/bots/sights.ts'
+import { Squad } from '../../server/bots/squad.ts'
+import { tidyLoad } from '../../shared/classes.ts'
 import { Core } from '../../shared/core.ts'
 import * as L from '../../shared/layout.ts'
 import { wholeMap } from '../../shared/maps/index.ts'
+import { setupFor } from '../../shared/modes.ts'
+import { NADES, type Command } from '../../shared/net.ts'
+import { Sim } from '../../shared/sim.ts'
 import { write } from './sim_map.ts'
 
 const OUT = 'godot/tests/oracle'
@@ -50,8 +61,117 @@ function world(id: string, many = 4000) {
   if (id !== 'foundry') write(map, `${OUT}/${id}.sim.json.gz`)
 }
 
+// ---- Whole matches ----
+
+const BIG = `${homedir()}/.cache/slamtastic-godot/oracle`
+/** The whole state as one row of words: the match, the players, what flies, and where everybody was in the last steps. */
+const SIZES = { match: L.MatchWords, player: L.PlayerWords * 8, proj: L.ProjWords * NADES, pose: L.PoseWords * 8 * L.PAST }, STATE = SIZES.match + SIZES.player + SIZES.proj + SIZES.pose
+/** What is written down: a new beginning with nothing known, and the calls of the rules. `PREDICT` is asked now and then on a copy of somebody, as their own page would. */
+const NEW = 0, DRIVE = 1, TICK = 2, START = 3, JOIN = 4, PREDICT = 5
+/** So many steps go into one piece, which can be read without those before it. */
+const PIECE = 90
+class Writer {
+  private b = Buffer.alloc(1 << 20); n = 0
+  private room(k: number) { if (this.n + k > this.b.length) { const b = Buffer.alloc(this.b.length * 2); this.b.copy(b); this.b = b } }
+  u8(v: number) { this.room(1); this.n = this.b.writeUInt8(v, this.n) }
+  u16(v: number) { this.room(2); this.n = this.b.writeUInt16LE(v, this.n) }
+  u32(v: number) { this.room(4); this.n = this.b.writeUInt32LE(v >>> 0, this.n) }
+  done() { return Buffer.from(this.b.subarray(0, this.n)) }
+}
+/** Sits between a match and its rules. For each call it writes what the host has changed since the last one, what it asks, what is different afterwards, and what happened. */
+class Scribe {
+  readonly pieces: { bytes: Buffer; told: Set<string> }[] = []
+  private out = new Writer(); private told = new Set<string>(); private known = new Uint32Array(STATE); private at: number[] = []; private steps = 0
+  calls = 0
+  constructor(private core: Core) {
+    const was = core.call, asked = { ...was }; (core as unknown as { call: typeof was }).call = asked
+    asked.slam_drive = (...a) => { this.at = [a[0], a[2], a[6], a[4]]; const [cmd, who] = [a[10], a[12]]; this.before(DRIVE, who, a[15]); this.words(cmd, L.CmdWords).forEach(v => this.out.u32(v)); this.ahead(a, who); const r = was.slam_drive(...a); this.after(a[13], a[15]); return r }
+    asked.slam_tick = (...a) => { this.at = [a[0], a[2], a[6], a[4]]; this.before(TICK, 0, a[16]); this.words(a[8], 8).forEach(v => this.out.u32(v)); this.earlier(a[14]); const r = was.slam_tick(...a); this.after(a[14], a[16]); if (++this.steps % PIECE === 0) this.cut(); return r }
+    asked.slam_start = (...a) => { this.at = [a[0], a[2], a[4]]; this.before(START, 0, a[12]); const r = was.slam_start(...a); this.after(a[10], a[12]); return r }
+    asked.slam_join = (...a) => { this.at = [a[0], a[2]]; this.before(JOIN, a[8], a[11]); const r = was.slam_join(...a); this.after(a[9], a[11]); return r }
+    this.ask = was; this.own = core.room(L.PlayerWords); this.them = core.room(L.PoseWords * 8); this.ev = core.room(L.EventWords * 128); this.log = core.room(1); this.out.u8(NEW)
+  }
+  private ask: Core['call']; private own; private them; private ev; private log
+  private words(at: number, n: number) { return new Uint32Array(this.core.mem.buffer, at, n) }
+  /** Everything that is not as we know it. Calls that are not given all of it leave the rest alone. */
+  private changes() {
+    const l: [number, number][] = []; let o = 0
+    for (const [i, n] of Object.values(SIZES).entries()) { if (this.at[i]) { const w = this.words(this.at[i], n); for (let k = 0; k < n; k++) if (w[k] !== this.known[o + k]) { l.push([o + k, w[k]]); this.known[o + k] = w[k] } } o += n }
+    this.out.u16(l.length); for (const [i, v] of l) { this.out.u16(i); this.out.u32(v) }
+  }
+  private before(kind: number, who: number, log: number) { this.calls++; this.from = this.words(log, 1)[0]; this.out.u8(kind); this.out.u8(who); this.changes() }
+  private happened(ev: number, from: number, log: number) { const n = this.words(log, 1)[0], e = this.words(ev, n * L.EventWords); this.out.u8(n - from); for (let i = from * L.EventWords; i < e.length; i++) this.out.u32(e[i]); return { n, e } }
+  /** How much the host has heard already when it calls. */
+  private from = 0
+  private after(ev: number, log: number) {
+    this.changes(); const { n, e } = this.happened(ev, this.from, log)
+    for (let i = this.from; i < n; i++) { const o = i * L.EventWords, k = e[o]; this.told.add(`${k}`); if ([L.E_KILL, L.E_SCORE, L.E_CANCEL, L.E_POP, L.E_ROUND].includes(k as 3)) this.told.add(`${k}:${e[o + 3]}`) }
+  }
+  /** What the moves of this step have told: the match reads that as well. */
+  private earlier(ev: number) { const e = this.words(ev, this.from * L.EventWords); this.out.u8(this.from); e.forEach(v => this.out.u32(v)) }
+  private asked = 0
+  /** Goes before a drive, in its own record after the words of the command: 1 and what the page of that player would come to by the same command, or 0. */
+  private ahead(a: number[], who: number) {
+    if (++this.asked % 7) { this.out.u8(0); return }
+    const { core, own, them, ev, log } = this, still = [1, 0, 2, 1][this.words(a[0], L.MatchWords)[L.Match.phase]]; own.u.set(this.words(a[2] + who * L.PlayerWords * 4, L.PlayerWords))
+    const ps = new Float32Array(core.mem.buffer, a[2], L.PlayerWords * 8), alive = this.words(a[2], L.PlayerWords * 8)
+    for (let j = 0; j < 8; j++) { const o = j * L.PlayerWords, on = j !== who && alive[o + L.Player.alive] && alive[o + L.Player.active] && alive[o + L.Player.team] !== alive[who * L.PlayerWords + L.Player.team]; them.f.set(on ? [ps[o], ps[o + 1], ps[o + 2], ps[o + L.Player.height], 0, 0] : [0, 0, 0, 0, 0, 0], j * L.PoseWords) }
+    const before = own.u.slice(); log.u[0] = 0
+    this.ask.slam_predict(own.at, 1, a[8], a[9], a[10], 1, who, still, them.at, 8, ev.at, 128, log.at, 1)
+    this.out.u8(1); this.out.u8(still); for (const v of them.u.slice()) this.out.u32(v)
+    const l = [...own.u].flatMap((v, k) => (v !== before[k] ? [[k, v]] : [])); this.out.u16(l.length); for (const [k, v] of l) { this.out.u16(k); this.out.u32(v) }
+    this.happened(ev.at, 0, log.at)
+  }
+  /** Ends a piece. */
+  cut() { this.pieces.push({ bytes: this.out.done(), told: this.told }); this.out = new Writer(); this.told = new Set(); this.known.fill(0); this.out.u8(NEW) }
+}
+
+const KINDS: Record<string, number> = { hardpoint: L.M_ZONE, search: L.M_FUSE, control: L.M_CTRL, team: L.M_TEAM, monkeys: L.M_TEAM }
+/** What the port has: two Ripsaws, a Hornet and a Verdict on each side, a Sidekick beside them, one frag and one stun. */
+const armed = (gun: number) => ({ ...tidyLoad({ gun, second: L.SIDEARM }), gun, kit: 0, second: L.SIDEARM, kit2: 0, perks: 0, lethal: L.FRAG, lethals: 1, tac: L.STUN, tacs: 1, wild: 0 })
+
+function record(name: string, steps: number, small: number) {
+  const mode = KINDS[name], rules = rulesNow(), ground = groundOf(rules, 'foundry'), rnd = dice(11 + mode), set = setupFor(mode, 'foundry'); Math.random = rnd; ground.forget()
+  // Without the places of Overload, as in Godot, so that the number of a place is the same on both sides.
+  const map = { ...ground.map, spots: ground.map.spots.filter(s => ![4, 5, 7].includes(s.kind)) }, core = Core.now(rules), scribe = new Scribe(core), sim = new Sim(core, map)
+  const sights = new Sights(ground), team = (i: number) => i & 1, squads = [0, 1].map(() => new Squad(ground, sights, 0.7)), brains = Array.from({ length: 8 }, (_, i) => new Brain(`${i}`, ground, 0.5 + 0.06 * i, squads[team(i)]))
+  const load = (i: number) => armed([0, 1, 2, 0][i >> 1]), wild = name === 'monkeys', mad = Array.from({ length: 8 }, () => ({ keys: 0, mx: 0, my: 1, yaw: 0, turn: 0, pitch: 0, until: 0 }))
+  for (let i = 0; i < 8; i++) sim.sit(i, team(i), load(i), false)
+  sim.start(mode, wild ? 500 : set.limit, set.minutes * 60, 4711 + mode, wild)
+  const seq = Array(8).fill(0), line: Command[][] = Array.from({ length: 8 }, () => []); let over = -1, n = 0
+  for (; n < steps && (over < 0 || n < over + 200); n++) {
+    // Somebody leaves and comes back in the middle of it.
+    if (n === 1500) sim.stand(6); if (n === 1620) { sim.sit(6, team(6), load(6), true) }
+    for (const [seat, now] of heard(sim.record(), sim.events)) {
+      if (!sim.seats[seat]) continue
+      let c: Command
+      if (wild) {
+        const m = mad[seat]; if (n >= m.until) { Object.assign(m, { until: n + 2 + Math.floor(rnd() * 30), keys: [L.JUMP, L.CROUCH, L.FIRE, L.ADS, L.RELOAD, L.SWAP, L.MELEE, L.NADE, L.TAC].reduce((k, b) => (rnd() < 0.16 ? k | b : k), rnd() < 0.6 ? L.SPRINT : 0), mx: [0, 0, 1, -1, rnd()][Math.floor(rnd() * 5)], my: [1, 1, 1, 0, -1][Math.floor(rnd() * 5)], turn: (rnd() - 0.5) * 0.15, pitch: (rnd() - 0.5) * (rnd() < 0.2 ? 2.8 : 0.4) }) }
+        m.yaw += m.turn; c = { seq: 0, keys: m.keys, mx: m.mx, my: m.my, yaw: m.yaw, pitch: m.pitch, view: sim.get('tick') - 4 }
+      } else c = brains[seat].think(now, { mode, map: 'foundry', seat, warm: false })
+      line[seat].push({ ...c, seq: Math.max(seq[seat] + 1, c.seq) }); seq[seat] = line[seat].at(-1)!.seq
+      // One of them has a line on which everything comes in lumps, and now and then nothing for a while.
+      if (seat !== 5 || (n % 9 === 0 && n % 600 > 40)) sim.input(seat, line[seat].splice(0))
+    }
+    sim.tick(); if (over < 0 && sim.events.some(e => e.kind === L.E_OVER)) over = n
+  }
+  scribe.cut()
+  const fields = (o: Record<string, number>, floats: readonly number[]) => Object.entries(o).map(([k, i]) => (floats.includes(i) ? k : `${k}:i`))
+  const spots = (sim as unknown as { spots: { f: Float32Array; u: Uint32Array; count: number } }).spots
+  const head = { name, mode, match: fields(L.Match, L.MatchFloats), player: fields(L.Player, L.PlayerFloats), proj: fields(L.Proj, L.ProjFloats), pose: fields(L.Pose, L.PoseFloats), cmd: fields(L.Cmd, L.CmdFloats), event: fields(L.Event, L.EventFloats),
+    spots: Array.from({ length: spots.count }, (_, i) => { const o = i * L.SpotWords; return [...spots.u.slice(o, o + 2), ...spots.f.slice(o + 2, o + 9)] }) }
+  const save = (file: string, l: typeof scribe.pieces) => { const b = gzipSync(Buffer.concat([Buffer.from(JSON.stringify({ ...head, pieces: l.map(p => p.bytes.length) }) + '\n'), ...l.map(p => p.bytes)]), { level: 9 }); writeFileSync(file, b); return `${file}: ${l.length} pieces of ${PIECE} steps, ${Math.round(b.length / 1024)} KB` }
+  mkdirSync(BIG, { recursive: true }); mkdirSync(OUT, { recursive: true })
+  // The short one: the beginning, and then always the piece that shows most of what has not been seen yet.
+  const all = scribe.pieces, seen = new Set<string>(), pick = new Set<number>([0]); for (const t of all[0].told) seen.add(t)
+  while (pick.size < small) { let best = -1, most = -1; all.forEach((p, i) => { if (pick.has(i)) return; const news = [...p.told].filter(t => !seen.has(t)).length * 100 + p.told.size; if (news > most) { most = news; best = i } }); if (best < 0) break; pick.add(best); for (const t of all[best].told) seen.add(t) }
+  console.log(save(`${BIG}/match_${name}.bin.gz`, all)); console.log(save(`${OUT}/match_${name}.bin.gz`, [...pick].sort((a, b) => a - b).map(i => all[i])))
+  console.log(`${name}: ${n} steps, ${scribe.calls} calls, score ${sim.get('score_a')} to ${sim.get('score_b')}, over ${over >= 0}, seen: ${[...new Set(all.flatMap(p => [...p.told]))].join(' ')}; in the short one ${seen.size}`)
+}
+
 if (import.meta.main) {
   const [what, ...rest] = process.argv.slice(2)
   if (what === 'world') for (const id of rest.length ? rest : ['foundry', 'stormbreak']) world(id)
-  else { console.error('bun tools/godot/oracle.ts world [map ...]'); process.exit(1) }
+  else if (what === 'match' && rest[0] in KINDS) record(rest[0], Number(rest[1] ?? (rest[0] === 'monkeys' ? 9000 : 40000)), 4)
+  else { console.error(`bun tools/godot/oracle.ts world [map ...]\nbun tools/godot/oracle.ts match ${Object.keys(KINDS).join('|')} [steps]`); process.exit(1) }
 }

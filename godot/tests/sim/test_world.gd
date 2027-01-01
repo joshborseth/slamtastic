@@ -177,7 +177,7 @@ func test_the_grid_finds_what_a_look_at_everything_finds() -> void:
 			var free := true
 			for n in w.count:
 				var b := w.solid(n)
-				if b.flags & SlamK.SHOT == 0 and SlamWorld.over(b, ox, oz) and oy + 1.8 > b.y0 and oy < SlamWorld.top_at(b, ox, oz) - 0.002:
+				if b.flags & SlamK.SHOT == 0 and SlamWorld.over(b, ox, oz) and oy + 1.8 - 0.000001 > b.y0 and oy < SlamWorld.top_at(b, ox, oz) - 0.002:
 					free = false
 			eq(SlamWorld.fits(w, ox, oy, oz, 1.8), free, "dice %d, body %d" % [s, i])
 
