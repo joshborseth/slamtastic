@@ -99,6 +99,7 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 | Shadow picture of the sun | 2048, in one piece, hard | 2048, in two steps | 4096, in two steps | 8192, in four steps |
 | Darker corners (SSAO) | no | no | yes | yes |
 | Glow around bright things | no | yes | yes | yes |
+| Looks into the lit air of the hall | 5 | 6 | 9 | 9 |
 | Textures at a slant | 2x | 4x | 8x | 16x |
 | Fine shapes of props | half as far | 0.7 as far | as made | 1.5 as far |
 | Shadows of weeds | no | no | yes | yes |

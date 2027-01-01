@@ -20,6 +20,9 @@ func _init(bench: Bench, eye: Camera3D, game: ClientGame) -> void:
 func run() -> void:
 	var all := _picture()
 	var map: Node3D = _game.map_scene
+	var hall := map.get_node_or_null("Props/Glow") as Node3D
+	if hall != null:
+		all.append(["light in the air of the hall", hall.hide, hall.show])
 	for part: String in ["Props", "Brushes", "Hall", "PlaceLight"]:
 		var n := map.get_node_or_null(part) as Node3D
 		if n != null:

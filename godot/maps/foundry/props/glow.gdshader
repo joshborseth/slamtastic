@@ -14,7 +14,8 @@ uniform vec3 many;
 uniform float brightest = 1.0;
 uniform float power = 0.4;
 
-const int STEPS = 9;
+/** How often each way is looked at. Fewer make it coarser and never darker or brighter. props.gd sets it. */
+uniform int steps = 9;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -27,9 +28,9 @@ void fragment() {
 	way /= whole * apart;
 	vec3 sum = vec3(0.0);
 	float before = 0.0;
-	for (int i = 0; i < STEPS; i++) {
+	for (int i = 0; i < steps; i++) {
 		// Close by it is looked at more often.
-		float e = (float(i) + 1.0) / float(STEPS), t = far * e * e;
+		float e = (float(i) + 1.0) / float(steps), t = far * e * sqrt(e);
 		vec3 at = (eye + way * mix(before, t, 0.5)) / many;
 		if (all(greaterThan(at, vec3(0.0))) && all(lessThan(at, vec3(1.0)))) {
 			vec3 c = textureLod(box, at, 0.0).rgb;
