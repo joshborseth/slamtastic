@@ -3,7 +3,7 @@ extends CanvasLayer
 ## What lies over the picture during a match: client/hud.ts, and what client/match/calls.ts and medals.ts tell it. It reads the `MatchView` every frame and listens to what happens,
 ## and asks neither the network nor the rules. Quiet on purpose: it shows what decides the fight and nothing else, and nothing shakes.
 ##
-## Settings it knows: `look/ours`, `look/theirs` and `hud/stats`, and, as long as no menu has them, what they are without one: `hud/size` 0.8 to 1.3, `hud/edge` room around it as a part
+## Settings it knows: `look/ours`, `look/theirs`, `hud/stats` and `hud/net`, and, as long as no menu has them, what they are without one: `hud/size` 0.8 to 1.3, `hud/edge` room around it as a part
 ## of the height, `hud/fade` 0.3 to 1, `hud/map_turns`, `hud/cross` (a code, see cross.gd) and `look/dim_flashes`.
 
 ## Why a round ended, by the numbers of the rules. shared/modes.ts.
@@ -35,6 +35,10 @@ var _edge: float = 0.0
 var _fade: float = 1.0
 var _dim: bool = false
 var _stats_on: bool = false
+var _net_on: bool = false
+# How often we had been put right when that was last looked at, and for how long it still counts as a bad line.
+var _put_right: int = 0
+var _put_right_till: float = -1.0
 var _stats_at: float = 0.0
 # How much of it there is to see: gone once the match is over, and what belongs to the living while we are down.
 var _live: float = 1.0
@@ -104,6 +108,10 @@ func _settings() -> void:
 	_fade = clampf(float(setting("hud/fade", 1.0)), 0.2, 1.0)
 	_dim = bool(setting("look/dim_flashes", false))
 	_stats_on = bool(setting("hud/stats", false))
+	_net_on = bool(setting("hud/net", false))
+	words.stats = ""
+	words.line = ""
+	_stats_at = -9.0
 	radar.turns = bool(setting("hud/map_turns", true))
 	sights.cross = HudCross.of(str(setting("hud/cross", "")))
 	HudInk.ours = _colour(setting("look/ours", UiKit.OURS), UiKit.OURS)
@@ -143,6 +151,8 @@ func _began() -> void:
 	_last_kill = -99.0
 	_row = 0
 	_in_round = 0
+	_put_right = 0
+	_put_right_till = -1.0
 	_live = 1.0
 	_up = 1.0
 	_flash = 0.0
@@ -196,9 +206,27 @@ func _process(dt: float) -> void:
 		m.set_shader_parameter("flash", minf(0.05, _flash * 0.2) if _dim else _flash)
 		m.set_shader_parameter("dazed", _dazed)
 		m.set_shader_parameter("time", view.time)
-	if _stats_on and absf(view.time - _stats_at) > 0.5:
+	if (_stats_on or _net_on) and absf(view.time - _stats_at) > 0.5:
 		_stats_at = view.time
-		words.stats = "%d fps   %d ms" % [roundi(Engine.get_frames_per_second()), view.ping]
+		if _stats_on:
+			words.stats = "%d fps" % roundi(Engine.get_frames_per_second())
+		if _net_on:
+			_line()
+
+## How good the line is: 0 good, 1 one feels it, 2 bad. By the ping in ms, and by whether we were put right a moment ago and how far.
+static func line_is(ping: int, lately: bool, by: float) -> int:
+	if ping >= 140 or (lately and by >= 1.0):
+		return 2
+	return 1 if ping >= 80 or lately else 0
+
+func _line() -> void:
+	if view.put_right > _put_right:
+		_put_right_till = view.time + 5.0
+	_put_right = view.put_right
+	words.line = "%d ms" % view.ping
+	if view.put_right > 0:
+		words.line += "   %d correction%s, last %s" % [view.put_right, "" if view.put_right == 1 else "s", "%d cm" % roundi(view.put_right_by * 100.0) if view.put_right_by < 1.0 else "%.1f m" % view.put_right_by]
+	words.line_colour = [HudInk.SOFT, HudInk.FIGHT, HudInk.BAD][line_is(view.ping, view.time < _put_right_till, view.put_right_by)]
 
 ## For the demo and for a menu that shows the board by itself.
 var force_board: bool = false

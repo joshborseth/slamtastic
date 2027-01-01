@@ -101,7 +101,7 @@ func take_window() -> void:
 func _video(key: String) -> void:
 	if DisplayServer.get_name() == "headless" or not is_inside_tree():
 		return
-	if key in ["", "video/mode"]:
+	if key in ["", "video/mode", "video/size"]:
 		_window()
 	if key in ["", "video/max_fps"]:
 		_cap()
@@ -120,14 +120,19 @@ func _window() -> void:
 		return
 	var want: int = { "window": DisplayServer.WINDOW_MODE_WINDOWED, "borderless": DisplayServer.WINDOW_MODE_FULLSCREEN, "fullscreen": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN }[value("video/mode")]
 	var now := DisplayServer.window_get_mode()
-	if now == want or (want == DisplayServer.WINDOW_MODE_WINDOWED and now == DisplayServer.WINDOW_MODE_MAXIMIZED):
-		return
-	DisplayServer.window_set_mode(want)
+	if now != want:
+		DisplayServer.window_set_mode(want)
 	if want == DisplayServer.WINDOW_MODE_WINDOWED:
 		var room := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
-		var size := Vector2i(1600, 900) if room.size.x > 1700 else Vector2i(1280, 720)
+		var size := size_in(str(value("video/size")), room.size)
 		DisplayServer.window_set_size(size)
 		DisplayServer.window_set_position(room.position + (room.size - size) / 2)
+
+## The size of the window as it was set, or as much of it as this screen has room for, in the same shape.
+static func size_in(set_: String, room: Vector2i) -> Vector2i:
+	var size := Vector2(float(set_.get_slice("x", 0)), float(set_.get_slice("x", 1)))
+	var k := minf(1.0, minf(room.x / size.x, room.y / size.y))
+	return Vector2i(size * k)
 
 func _cap() -> void:
 	var most := int(value("video/max_fps"))
