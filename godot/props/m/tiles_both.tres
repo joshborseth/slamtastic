@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Texture2D" path="res://surfaces/pictures/tiles_diff.webp" id="picture"]
+[ext_resource type="Texture2D" path="res://surfaces/pictures/tiles_nor.webp" id="slopes"]
+[ext_resource type="Texture2D" path="res://surfaces/pictures/tiles_arm.webp" id="arm"]
+[ext_resource type="Texture2D" path="res://surfaces/pictures/noise.webp" id="noise"]
+[ext_resource type="Shader" path="res://props/shaders/surface_both.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://maps/foundry/light.res" id="place_light"]
+[ext_resource type="Texture2D" path="res://maps/foundry/lean.res" id="place_lean"]
+
+[resource]
+resource_name = "tiles_both"
+shader = ExtResource("shader")
+shader_parameter/picture = ExtResource("picture")
+shader_parameter/slopes = ExtResource("slopes")
+shader_parameter/arm = ExtResource("arm")
+shader_parameter/noise = ExtResource("noise")
+shader_parameter/gain = 1
+shader_parameter/metal = 1
+shader_parameter/place_light = ExtResource("place_light")
+shader_parameter/place_lean = ExtResource("place_lean")
