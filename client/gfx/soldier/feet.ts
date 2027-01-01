@@ -78,10 +78,10 @@ export type Going = {
 /** Standing: the right foot behind and turned out, knees apart. Each seat has its own way. Then at ease, and on one knee, the right one. */
 type Pair = Record<Side, { x: number; z: number; yaw: number }>
 const STAND: readonly Pair[] = [
-  { R: { x: 0.165, z: 0.09, yaw: -0.5 }, L: { x: -0.14, z: -0.22, yaw: 0.06 } }, { R: { x: 0.17, z: 0.06, yaw: -0.4 }, L: { x: -0.18, z: -0.18, yaw: 0.16 } }, { R: { x: 0.135, z: 0.105, yaw: -0.68 }, L: { x: -0.11, z: -0.225, yaw: -0.04 } }, { R: { x: 0.15, z: 0.07, yaw: -0.36 }, L: { x: -0.165, z: -0.19, yaw: 0.22 } },
+  { R: { x: 0.2, z: 0.05, yaw: -0.34 }, L: { x: -0.155, z: -0.22, yaw: 0.1 } }, { R: { x: 0.195, z: 0.03, yaw: -0.3 }, L: { x: -0.18, z: -0.18, yaw: 0.18 } }, { R: { x: 0.19, z: 0.07, yaw: -0.46 }, L: { x: -0.135, z: -0.235, yaw: 0.04 } }, { R: { x: 0.18, z: 0.045, yaw: -0.26 }, L: { x: -0.175, z: -0.2, yaw: 0.2 } },
 ], EASY: readonly Pair[] = [
   { R: { x: 0.115, z: -0.1, yaw: -0.3 }, L: { x: -0.115, z: -0.17, yaw: 0.14 } }, { R: { x: 0.165, z: -0.12, yaw: -0.34 }, L: { x: -0.165, z: -0.13, yaw: 0.34 } }, { R: { x: 0.12, z: -0.02, yaw: -0.55 }, L: { x: -0.09, z: -0.2, yaw: 0.02 } }, { R: { x: 0.1, z: -0.16, yaw: -0.12 }, L: { x: -0.16, z: -0.07, yaw: 0.5 } },
-], KNEEL: Pair = { R: { x: 0.12, z: 0.205, yaw: -0.06 }, L: { x: -0.12, z: -0.19, yaw: 0.06 } }
+], KNEEL: Pair = { R: { x: 0.17, z: 0.215, yaw: -0.1 }, L: { x: -0.15, z: -0.17, yaw: 0.1 } }
 
 export class Feet {
   readonly R = foot('R'); readonly L = foot('L')
@@ -163,8 +163,8 @@ export class Feet {
   private place(f: Foot, g: Going, later: number, gone: number, out: V) {
     const b = this.b, y = f.asked ? f.to.y : g.home.y + clamp(this.rate * later, -0.5, 0.5) + FLAT, ahead = (this.way > 0 ? b.ahead : 1 - b.ahead) * b.span
     // The body is ahead of its feet, all the more when it goes backwards.
-    const back = (this.way > 0 ? 0.07 * clamp((this.like - 2.7) * 2) * (1 - clamp((this.like - 6) / 1.5)) : 0.13) - (this.way > 0 ? 0.06 : 0.05) * g.low
-    out.set(g.hips.x, 0, g.hips.z * (1 - 0.85 * g.low) * (this.way > 0 ? 1 : 0.3)).applyAxisAngle(Y, g.yaw).add(g.home).addScaledVector(g.speed, later).addScaledVector(this.dir, (ahead - gone) * this.stride - back).addScaledVector(a3.set(0, 0, -1).applyQuaternion(this.frame), AHEAD)
+    const back = (this.way > 0 ? 0.07 * clamp((this.like - 2.7) * 2) * (1 - clamp((this.like - 6) / 1.5)) : 0.2) - (this.way > 0 ? 0.06 : 0.05) * g.low
+    out.set(g.hips.x, 0, g.hips.z * (1 - 0.85 * g.low) * (this.way > 0 ? 1 : 0.1)).applyAxisAngle(Y, g.yaw).add(g.home).addScaledVector(g.speed, later).addScaledVector(this.dir, (ahead - gone) * this.stride - back).addScaledVector(a3.set(0, 0, -1).applyQuaternion(this.frame), AHEAD)
     // Closer together the more it goes sideways, where they would stick out before and behind. Low and straight on the knees need the room.
     const across = Math.abs(this.dir.dot(this.side))
     return out.addScaledVector(this.side, f.side * mix(0.075 - 0.025 * across, 0.12 - 0.05 * across, g.low)).setY(y)

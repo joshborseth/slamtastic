@@ -36,3 +36,17 @@ test('four seats stand in four ways, and all keep the head where it is hit', () 
   for (let style = 0; style < 4; style++) { const rig = new Rig(), s = still(); rig.style = style; for (let i = 0; i < 120; i++) rig.update(1 / 60, s, null); const h = rig.pos[I.head]; heads.push(Math.hypot(h.x, h.z)); backs.add(rig.rot[I.chest].y.toFixed(2)) }
   expect(Math.max(...heads)).toBeLessThan(0.16); expect(backs.size).toBeGreaterThan(2)
 })
+test('the knees of a standing soldier are over their feet, seen from the front', () => {
+  for (let style = 0; style < 4; style++) for (const ads of [0, 1]) for (const gun of [0, 4]) {
+    const rig = new Rig(), s = still(); rig.style = style; s.ads = ads; s.gun = gun; for (let i = 0; i < 120; i++) rig.update(1 / 60, s, null)
+    // The feet are apart, and no knee has fallen in from the line its foot points along.
+    const { pos } = rig; expect(pos[I.footR].x - pos[I.footL].x).toBeGreaterThan(0.17)
+    for (const [d, side] of [['R', 1], ['L', -1]] as const) { const toes = pos[I[`toe${d}`]].clone().sub(pos[I[`foot${d}`]]).setY(0).normalize(), knee = pos[I[`shin${d}`]].clone().sub(pos[I[`foot${d}`]]); expect(side * (knee.z * toes.x - knee.x * toes.z)).toBeGreaterThan(-0.05) }
+  }
+})
+test('a crouched soldier kneels: the right knee on the ground and not across the middle, the left one up over its foot', () => {
+  for (let style = 0; style < 4; style++) for (const ads of [0, 1]) {
+    const rig = new Rig(), s = still(); rig.style = style; s.ads = ads; s.h = 1.12; for (let i = 0; i < 150; i++) rig.update(1 / 60, s, null)
+    const r = rig.pos[I.shinR], l = rig.pos[I.shinL]; expect(r.y).toBeLessThan(0.1); expect(r.y).toBeGreaterThan(0.05); expect(r.x - rig.pos[I.legR].x).toBeGreaterThan(-0.02); expect(l.y).toBeGreaterThan(0.35); expect(l.x).toBeLessThan(rig.pos[I.footL].x)
+  }
+})
