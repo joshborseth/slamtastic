@@ -1,12 +1,13 @@
 class_name Brace
-extends SkeletonModifier3D
+extends RefCounted
 ## Makes one body of the legs and the upper body that the AnimationTree plays, and puts it where the rules say it can be hit.
 ##
 ## The clips (tools/godot/soldier/clips.ts) hold the two apart. Legs come with two hints for the back: on `waist` how a stride turns the chest,
 ## on `ribs` how far the chest leans forward over these legs. What the hands do comes as if the chest were upright, hanging on `chest`.
 ## Here the back is bent between the two, arms and head keep the direction the gun has, and then the hips move so that the middle of the head
-## lies where the rules look for it (`ray_body` in sim/fight.gd). The feet stay where the clip has them.
+## lies where the rules look for it (`ray_body` in sim/fight.gd). The feet stand where feet.gd has them in the world.
 ##
+## soldier.gd calls `work` right after the tree has played. So whoever asks later in the same frame, for a flash at the muzzle or the bomb on the back, hears where things are now.
 ## Nothing here stays in the skeleton: the next frame begins with what the tree plays again.
 
 ## The middle of the head, seen from the joint it turns on.
@@ -16,8 +17,10 @@ const CROWN: float = 0.2
 const HIGH: float = 0.065
 ## How far the head may stray before the hips make up for it: up and down, and sideways.
 const PLAY := Vector2(0.025, 0.04)
-## How high the joint of the toes is while the sole lies on the floor.
-const TOE: float = 0.006
+## The back of the heel, so far behind the ankle.
+const HEEL: float = 0.055
+## The hips come down no further than this for a foot that stands low. Walking half of it.
+const SINK: float = 0.2
 ## From the hip to the ankle, as far as a leg goes.
 const LEG: float = 0.79
 ## Fades a fall in from how they stood, in seconds.
@@ -40,10 +43,17 @@ var bend := Vector3.ZERO
 var kick: float = 0.0
 ## The hips go down by so much, for landing.
 var dip: float = 0.0
-## Where hips and legs point away from where the gun does. In a slide, or while the feet are still to follow.
+## Where hips and legs point away from where the gun does, in a slide.
 var hips_turn: float = 0.0
-var foot_turn := PackedFloat32Array([0.0, 0.0])
-var foot_lift := PackedFloat32Array([0.0, 0.0])
+## For the feet: what they do (feet.gd), where the soldier stands, looks and goes in the world, when each foot comes down in a stride and for how long, where that is and how long it takes.
+var feet := SoldierFeet.new()
+var mode: int = SoldierFeet.STANDS
+var home := Vector3.ZERO
+var yaw: float = 0.0
+var going := Vector3.ZERO
+var beat := Vector4(0.0, 0.5, 0.5, 0.5)
+var phase: float = 0.0
+var cycle: float = 1.0
 ## Seconds since they fell, or -1.
 var fallen: float = -1.0
 ## Remembers the pose of this frame, for the fall that begins with the next.
@@ -53,6 +63,7 @@ var keep: bool = false
 var head_at := Vector3(0, 1.66, 0)
 var gun_at := Transform3D(Basis(), Vector3(0.1, 1.4, -0.3))
 var hand_at := Vector3(0, 1, 0)
+var back_at := Transform3D(Basis(), Vector3(0, 1.3, 0.1))
 var ankle_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
 var _s: Skeleton3D
@@ -63,8 +74,11 @@ var _pits: Array = []
 var _was_q: Array[Quaternion] = []
 var _was_p: PackedVector3Array = []
 
-func _ready() -> void:
-	_s = get_skeleton()
+var _sink: float = 0.0
+var _ball: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+
+func _init(s: Skeleton3D) -> void:
+	_s = s
 	for i in _s.get_bone_count():
 		_b[_s.get_bone_name(i)] = i
 		_off.append(_s.get_bone_rest(i).origin)
@@ -74,11 +88,19 @@ func _ready() -> void:
 		_leg.append([_b["leg" + d], _b["shin" + d], _b["foot" + d], _b["toe" + d]])
 		_pits.append([_b["pit" + d], _b["clav" + d], _b["arm" + d], _off[_b["fore" + d]].normalized(), _s.get_bone_global_rest(_b["pit" + d]).origin - _s.get_bone_global_rest(_b["arm" + d]).origin])
 
-func _process_modification_with_delta(_dt: float) -> void:
+## The next frame begins anew: nothing of the last one is to fade.
+func reset() -> void:
+	feet.reset()
+	_sink = 0.0
+	# A fall moves joints that nothing else moves.
+	for i in _off.size():
+		_s.set_bone_pose_position(i, _off[i])
+
+func work(dt: float) -> void:
 	if fallen >= 0.0:
 		_fall()
 	else:
-		_stand()
+		_stand(dt)
 	_armpits()
 	if keep:
 		keep = false
@@ -88,6 +110,7 @@ func _process_modification_with_delta(_dt: float) -> void:
 	var h: int = _b["handL"]
 	hand_at = _s.get_bone_global_pose(h) * Vector3(-0.03, -0.09, -0.03)
 	gun_at = _s.get_bone_global_pose(_b["gun"])
+	back_at = _s.get_bone_global_pose(_b["chest"])
 
 ## They let go of everything: from the pose they had to the clip of the fall.
 func _fall() -> void:
@@ -98,7 +121,7 @@ func _fall() -> void:
 			_s.set_bone_pose_position(i, _was_p[i].lerp(_s.get_bone_pose_position(i), k))
 	head_at = _s.get_bone_global_pose(_b["head"]) * SKULL
 
-func _stand() -> void:
+func _stand(dt: float) -> void:
 	var s := _s
 	var hips := s.get_bone_pose_rotation(0)
 	var at := s.get_bone_pose_position(0)
@@ -106,26 +129,24 @@ func _stand() -> void:
 	var lean := s.get_bone_pose_rotation(_b.ribs)
 	var aim := s.get_bone_pose_rotation(_b.chest)
 	var all := Quaternion.from_euler(bend)
-	# Hips and legs go another way than the gun.
-	var ankles: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	# Where the clip has the feet.
 	var soles: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	for i in 2:
 		var l: Array = _leg[i]
 		var thigh := hips * s.get_bone_pose_rotation(l[0])
 		var shin := thigh * s.get_bone_pose_rotation(l[1])
-		ankles[i] = at + hips * _off[l[0]] + thigh * _off[l[1]] + shin * _off[l[2]]
 		soles[i] = shin * s.get_bone_pose_rotation(l[2])
-		var t := hips_turn + foot_turn[i]
-		if t != 0.0:
-			var q := Quaternion(Vector3.UP, t)
-			ankles[i] = q * ankles[i]
+		_ball[i] = at + hips * _off[l[0]] + thigh * _off[l[1]] + shin * _off[l[2]] + soles[i] * _off[l[3]]
+		if hips_turn != 0.0:
+			var q := Quaternion(Vector3.UP, hips_turn)
+			_ball[i] = q * _ball[i]
 			soles[i] = q * soles[i]
-		ankles[i].y += foot_lift[i]
-		# Between two clips a toe may dip into the floor.
-		if ground:
-			ankles[i].y += maxf(0.0, TOE - ankles[i].y - (soles[i] * _off[l[3]]).y)
-	if hips_turn != 0.0 or foot_turn[0] != 0.0 or foot_turn[1] != 0.0:
-		var q := Quaternion(Vector3.UP, hips_turn + (foot_turn[0] + foot_turn[1]) * 0.35)
+	# Feet that are still to follow the gun hold the hips back a little.
+	var turn := hips_turn
+	if mode == SoldierFeet.STANDS:
+		turn += (_behind(0) + _behind(1)) * 0.35
+	if turn != 0.0:
+		var q := Quaternion(Vector3.UP, turn)
 		hips = q * hips
 		at = q * at
 	# The back, from the hips to where the gun wants the chest.
@@ -144,13 +165,30 @@ func _stand() -> void:
 	var miss := now - want
 	var shift := -Vector3(miss.x - clampf(miss.x, -PLAY.y, PLAY.y), miss.y - clampf(miss.y, -PLAY.x, PLAY.x), miss.z - clampf(miss.z, -PLAY.y, PLAY.y))
 	shift.y += dip
-	# Nobody is lifted off their feet for it: the hips rise no further than the leg they stand on is long.
-	if air < 0.5:
-		var i := 0 if ankles[0].y < ankles[1].y else 1
-		var d := ankles[i] - (at + shift + hips * _off[_leg[i][0]])
-		var most := LEG * LEG - d.x * d.x - d.z * d.z
-		if most > 0.01:
-			shift.y -= maxf(0.0, -d.y - sqrt(most))
+	# In the air the legs come along, on the ground the feet stay.
+	for i in 2:
+		_ball[i] += shift * air
+		if ground:
+			_ball[i].y = maxf(_ball[i].y, SoldierFeet.FLAT)
+	feet.frame(mode, dt, home, yaw, going, _ball, beat, phase, cycle)
+	var facing := Quaternion(Vector3.UP, yaw)
+	var need := 0.0
+	for i in 2:
+		var f := feet.feet[i]
+		var toe := _off[_leg[i][3]]
+		var local := Quaternion(Vector3.UP, f.yaw - yaw) * soles[i]
+		_ball[i] = facing.inverse() * (f.at - home)
+		# A foot that comes down with the heel first stands on the heel.
+		_ball[i].y += maxf(0.0, -(local * Vector3(0.0, -SoldierFeet.FLAT, HEEL - toe.z)).y - maxf(f.at.y - f.to, SoldierFeet.FLAT)) if ground else 0.0
+		soles[i] = facing.inverse() * f.tilt * facing * local
+		if f.down:
+			# Nobody is lifted off their feet: where one stands lower than the other, the hips come down to it.
+			var d := _ball[i] - soles[i] * toe - (at + shift + hips * _off[_leg[i][0]])
+			var most := LEG * LEG - d.x * d.x - d.z * d.z
+			need = maxf(need, -d.y - sqrt(maxf(most, 0.0)))
+	need = minf(need, SINK if mode == SoldierFeet.STANDS else SINK * 0.5)
+	_sink = need if dt <= 0.0 else lerpf(_sink, need, 1.0 - exp(-dt * 22.0))
+	shift.y -= _sink
 	at += shift
 	s.set_bone_pose_position(0, at)
 	s.set_bone_pose_rotation(0, hips)
@@ -164,10 +202,24 @@ func _stand() -> void:
 		# The shoulders go with the eye and not with the bent back, or the sights would leave it.
 		var from := _off[i] - _off[_b.neck]
 		s.set_bone_pose_position(i, _off[i] + (back * from - from) * 0.8 + back * Vector3(0, 0, kick))
-	# In the air the legs come along, on the ground the feet stay.
 	for i in 2:
-		_limb(i, at, hips, ankles[i] + shift * air, soles[i])
+		_plant(i, at + hips * _off[_leg[i][0]], soles)
+		_limb(i, at, hips, _ball[i] - soles[i] * _off[_leg[i][3]], soles[i])
 	head_at = now + shift
+
+## How far a foot points away from where the soldier looks.
+func _behind(i: int) -> float:
+	return clampf(wrapf(feet.feet[i].yaw - yaw, -PI, PI), -1.3, 1.3)
+
+## A leg that would have to be longer than it is raises the heel, over the ball that stays on the ground.
+func _plant(i: int, hip: Vector3, soles: Array[Quaternion]) -> void:
+	var toe := _off[_leg[i][3]]
+	for n in 3:
+		var ankle := _ball[i] - soles[i] * toe
+		if (ankle - hip).length_squared() <= LEG * LEG:
+			return
+		var to := _ball[i] - (hip + (ankle - hip).normalized() * LEG)
+		soles[i] = (Quaternion((soles[i] * toe).normalized(), to.normalized()) * soles[i]).normalized()
 
 ## Bends a leg so that its foot is where it belongs. The knee goes where the clip has it.
 func _limb(i: int, at: Vector3, hips: Quaternion, to: Vector3, sole: Quaternion) -> void:

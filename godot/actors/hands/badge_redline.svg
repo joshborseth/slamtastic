@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-5 -5 110 110">
+<path d="M15.47 83.34A48 48 0 0 1 2.47 56.68L16.33 54.73A34 34 0 0 0 25.54 73.62Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M2.07 52.51A48 48 0 0 1 9.74 23.86L21.49 31.48A34 34 0 0 0 16.05 51.78Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M12.18 20.45A48 48 0 0 1 36.77 3.86L40.63 17.32A34 34 0 0 0 23.21 29.07Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M40.84 2.88A48 48 0 0 1 70.29 6.50L64.37 19.19A34 34 0 0 0 43.51 16.62Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M95.38 34.37A48 48 0 0 1 84.53 83.34L74.46 73.62A34 34 0 0 0 82.15 38.93Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M88 6L58 58L50 50Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M88 6L64.5 64L58 58Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M50 50L58 58L36 82L22 72Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M58 58L64.5 64L36 82Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M15.47 83.34A48 48 0 0 1 2.47 56.68L16.33 54.73A34 34 0 0 0 25.54 73.62Z" transform="translate(50 50) translate(-50 -50)" fill="#f7f8f8" stroke="#f7f8f8" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M2.07 52.51A48 48 0 0 1 9.74 23.86L21.49 31.48A34 34 0 0 0 16.05 51.78Z" transform="translate(50 50) translate(-50 -50)" fill="#f7f8f8" stroke="#f7f8f8" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M12.18 20.45A48 48 0 0 1 36.77 3.86L40.63 17.32A34 34 0 0 0 23.21 29.07Z" transform="translate(50 50) translate(-50 -50)" fill="#f7f8f8" stroke="#f7f8f8" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M40.84 2.88A48 48 0 0 1 70.29 6.50L64.37 19.19A34 34 0 0 0 43.51 16.62Z" transform="translate(50 50) translate(-50 -50)" fill="#f7f8f8" stroke="#f7f8f8" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M95.38 34.37A48 48 0 0 1 84.53 83.34L74.46 73.62A34 34 0 0 0 82.15 38.93Z" transform="translate(50 50) translate(-50 -50)" fill="#4f8dff" stroke="#4f8dff" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M88 6L58 58L50 50Z" transform="translate(50 50) translate(-50 -50)" fill="#ffffff" stroke="#ffffff" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M88 6L64.5 64L58 58Z" transform="translate(50 50) translate(-50 -50)" fill="#cccccc" stroke="#cccccc" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M50 50L58 58L36 82L22 72Z" transform="translate(50 50) translate(-50 -50)" fill="#f7f8f8" stroke="#f7f8f8" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M58 58L64.5 64L36 82Z" transform="translate(50 50) translate(-50 -50)" fill="#b2b3b3" stroke="#b2b3b3" stroke-width="0.5" fill-rule="evenodd"/>
+</svg>

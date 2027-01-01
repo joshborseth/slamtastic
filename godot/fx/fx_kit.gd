@@ -94,6 +94,14 @@ func _init(under: Node3D) -> void:
 	sky(null)
 	sunlight(Vector3(0.58, 0.67, 0.47), Vector3(2.0, 1.9, 1.7))
 
+## For the end. Its parts hold it and it holds them: without this none of them would ever go, and every match would leave one behind.
+func end() -> void:
+	_waits.clear()
+	for s: Object in [smoke, glow, near_smoke, near_glow, beams, chips]:
+		s.set("kit", null)
+	for s: Object in [holes, stains, brass]:
+		s.set("_kit", null)
+
 func tell(what: String, value: Variant) -> void:
 	for m in _materials:
 		m.set_shader_parameter(what, value)
