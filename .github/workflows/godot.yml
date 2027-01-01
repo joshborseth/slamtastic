@@ -132,6 +132,8 @@ jobs:
         include:
           - { part: tests }
           - { part: start }
+          - { part: match }
+          - { part: play }
           - { part: direct3d12, share: 1/5 }
           - { part: direct3d12, share: 2/5 }
           - { part: direct3d12, share: 3/5 }
@@ -175,6 +177,18 @@ jobs:
         if: matrix.part == 'start'
         run: tools/godot/check.ps1 start Slamtastic pictures
 
+      # Proves: a server and two players, three programs, find each other over UDP, play a match to its end and agree on the score.
+      # Cannot prove: that it goes through a firewall, a router or the internet.
+      - name: A match over the network
+        if: matrix.part == 'match'
+        run: tools/godot/check.ps1 match Slamtastic -Minutes 8
+
+      # Proves: the game itself, map, hands, soldiers, effects and HUD together, can be played and drawn with Direct3D 12. Look at the pictures.
+      # Cannot prove: how fast. Here it takes seconds for a picture.
+      - name: A match against bots, drawn
+        if: matrix.part == 'play'
+        run: tools/godot/check.ps1 play Slamtastic pictures -Minutes 20
+
       # Proves: with the driver a player gets first, Microsoft's Direct3D 12 accepts every shader and every pipeline, and a picture comes of it.
       # Cannot prove: the same for the driver of a real card.
       - name: Everything with Direct3D 12
@@ -212,7 +226,7 @@ jobs:
           tools/godot/check.ps1 draw Slamtastic pictures default opengl3_angle -Minutes 25 -Share ${{ matrix.share }}
 
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.part != 'tests'
+        if: always() && matrix.part != 'tests' && matrix.part != 'match'
         with:
           name: pictures-windows-${{ matrix.part }}-${{ strategy.job-index }}
           path: pictures
