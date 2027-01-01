@@ -49,6 +49,9 @@ var _items: PackedInt32Array = []
 var _top: PackedFloat64Array = []
 ## What `near` answers for each square, cut out once.
 var _near: Array[PackedInt32Array] = []
+## Of those the turned and round ones, and the ramps: few squares have any, and `SlamMove` asks for them alone.
+var _near_turned: Array[PackedInt32Array] = []
+var _near_ramps: Array[PackedInt32Array] = []
 
 # The solids again, field by field. `mid` and `half` are of their plan; for a cylinder `half_x` is its radius.
 var _x0: PackedFloat64Array = []
@@ -71,11 +74,22 @@ func solid(i: int) -> SlamBrush:
 
 ## Numbers of the solids a body with its middle at (x, z) could touch. Everybody gets the same list: only read it.
 func near(x: float, z: float) -> PackedInt32Array:
+	return _near[square(x, z)]
+
+## The square of the grid (x, z) lies in. The last one is everything outside.
+func square(x: float, z: float) -> int:
 	var i := (x - x0) / size
 	var j := (z - z0) / size
 	if i >= 0.0 and j >= 0.0 and i < nx and j < nz:
-		return _near[int(j) * nx + int(i)]
-	return _near[nx * nz]
+		return int(j) * nx + int(i)
+	return nx * nz
+
+## The turned and round ones among `near(x, z)`, in the same order, and the ramps.
+func near_turned(x: float, z: float) -> PackedInt32Array:
+	return _near_turned[square(x, z)]
+
+func near_ramps(x: float, z: float) -> PackedInt32Array:
+	return _near_ramps[square(x, z)]
 
 # ---- Packing ----
 
@@ -216,6 +230,15 @@ static func pack(solids: Array[SlamBrush], heights: PackedFloat32Array, area: Di
 		w._items.append_array(beside[c])
 		w._end.append(w._items.size())
 		w._near.append(w._items.slice(w._bodies[c], w._end[c]))
+		var turned: PackedInt32Array = []
+		var ramps: PackedInt32Array = []
+		for n in w._near[c]:
+			if w._kind[n] >= 5:
+				turned.append(n)
+			elif w._kind[n] > 0:
+				ramps.append(n)
+		w._near_turned.append(turned)
+		w._near_ramps.append(ramps)
 
 	# How high the ground gets in each square, so a ray above it can pass on.
 	for j in nz:
