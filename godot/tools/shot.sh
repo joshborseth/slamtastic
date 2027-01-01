@@ -5,6 +5,17 @@
 # At most four pictures are taken at once on the whole machine, each on four cores: more than that and it runs out of memory.
 # The others wait their turn, so do not start several and do not give up early.
 cd "$(dirname "$0")/.." || exit 2
+# A picture run that was killed leaves its screen (Xvfb) running for ever: xvfb-run only clears up when it ends by itself.
+# So every run first stops the screens nobody owns any more and nobody draws on.
+for x in $(pgrep -u "$(id -u)" -x Xvfb); do
+  parent=$(ps -o ppid= -p "$x" | tr -d ' ')
+  [ "$parent" = 1 ] || [ "$(ps -o comm= -p "$parent")" = systemd ] || continue
+  line=$(tr '\0' ' ' < "/proc/$x/cmdline" 2>/dev/null)
+  auth=$(echo "$line" | grep -o '/tmp/xvfb-run\.[A-Za-z0-9]*') || continue
+  screen=$(echo "$line" | grep -o '^Xvfb :[0-9]*' | cut -d' ' -f2)
+  grep -qsz "^DISPLAY=$screen\$" /proc/[0-9]*/environ 2>/dev/null && continue
+  kill "$x" 2>/dev/null && rm -rf "$auth"
+done
 locks=${SHOT_LOCKS:-$HOME/.cache/slamtastic-godot/locks}
 mkdir -p "$locks"
 waited=0
