@@ -7,9 +7,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from scipy.ndimage import gaussian_filter as G
+from scipy.ndimage import gaussian_filter as G, gaussian_filter1d as G1, map_coordinates
 from common import *
-from worn import measure, settle
+from shape import HEART, TUCK, WAIST, bent, cut, eased, finer, halved, longer, places, ribbon, soft
+from worn import GAP, ROUND, STUFF, measure, plates, reach, settle
 
 CLOTH, VEST, GEAR = 1, 2, 3
 R = lambda a, b: set(range(a, b + 1))
@@ -26,12 +27,12 @@ SCANS = {
     1: dict(who='Military_Male_06', skin=set(), camo={0, 2, 3, 4, 5, 6, 14, 15, 16}, gear=R(7, 13), also=[],
          out=[[(290, 1014), (400, 1036), (380, 1222), (250, 1196)], [(1535, 1044), (1648, 1020), (1686, 1196), (1552, 1222)], box(768, 1050, 895, 1096), box(1036, 1046, 1176, 1098), box(936, 1132, 1008, 1200)],
          patch=(322, 1128, 118, 118, 11), side=(1605, 1128, 118, 118, -11)),
-    3: dict(who='Police_Male_02', skin={21, 22, 38, 42, 43, 44, 45, 46, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 75, 76}, camo=set(), cloth={3, 4, 5, 8, 9, 50, 39}, gear={1, 2, 6, 7, 24, 25, 27, 29, 12, 37},
+    3: dict(who='Police_Male_02', skin=set(), bare={21, 22, 38, 42, 43, 44, 45, 46, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 75, 76}, camo=set(), cloth={3, 4, 5, 8, 9, 50, 39}, gear={1, 2, 6, 7, 24, 25, 27, 29, 12, 37, 21, 22, 38, 42, 43, 44, 45, 46, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 75, 76},
          also=[(CLOTH, [(838, 180), (1102, 180), (1050, 440), (1010, 492), (905, 492), (880, 440)])],
          out=[box(842, 498, 1086, 602), box(762, 820, 930, 906)], patch=(278, 1082, 128, 128, 0), side=(1650, 1082, 128, 128, 0)),
 }
-SHIRT, LEGS, BOOTS = {2, 6, 11, 14}, {4, 5}, R(7, 10) | {12, 13}
-GLOVES, FINGERLESS, BLACK = {0, 1, 53, 54}, {1, 2} | SCANS[3]['skin'], {6, 7, 24, 25, 27, 29}
+SHIRT, LEGS, BOOTS = {2, 6, 11}, {4, 5}, R(7, 10) | {12, 13}
+GLOVES, FINGERLESS, BLACK = {0, 1, 53, 54}, {1, 2} | SCANS[3]['bare'], {6, 7, 24, 25, 27, 29}
 # The four outfits: pieces of clothes by sheet, whose arms carry the badges, and what is worn over it all. A pouch is its name, where its middle goes - how far to the right and how high -, which way it looks (0 ahead, 90 to the right), and its size.
 ARMS = [('mags', -.1, 1.17, 0, 1), ('mags', 0, 1.17, 0, 1), ('mags', .1, 1.17, 0, 1)]
 OPEN = [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1)]
@@ -42,6 +43,11 @@ KITS = [
     dict(wear={3: {3, 8, 9, 12} | FINGERLESS | BLACK, 1: SHIRT | {0, 3, 15, 16}}, arms=1, over=['light', 'belt', 'knee'], pouches=ARMS + [('dump', -.2, .9, -100, .75), ('med', .12, .97, 150, .8), ('holster', .215, .92, 90, .9)]),
 ]
 K = 2048 / 1932
+TURN = 56
+# What of each scan is cut like a shirt, and what like trousers.
+TOPS = {0: {5, 6}, 1: {0, 2, 3, 6, 11, 14, 15, 16}, 3: set()}
+BOTTOMS = {0: {3, 4}, 1: {4, 5}, 3: {3, 8, 9, 12}}
+ARM = [B[f'{n}{s}'] for s in 'RL' for n in ('arm', 'fore', 'hand')]
 
 
 def around(a, hole):
@@ -64,13 +70,54 @@ def person_dir(who):
     return glob.glob(f'{ASSETS}/rocketbox/src/Avatars/*/{who}/Textures')[0]
 
 
-def sheet(col, nor, spec, region, camo, used, hole):
+def unprinted(c, on):
+    """The light that was painted on camouflaged cloth - folds, seams, the shade under a flap - without the camouflage. The print has three colours. Whatever is brighter or darker than the one a spot belongs to is light and shade; where it belongs and how bright it is there are found in turns."""
+    from scipy.ndimage import median_filter as M
+    L = np.log(np.maximum(c @ np.float32([.3, .55, .15]), .0015))
+    warm = G(np.log(np.maximum(c[..., 0], .0015) / np.maximum(c[..., 2], .0015)), .8)
+    w = on.astype(np.float32)
+    within = lambda a, s: G(a * w, s) / np.maximum(G(w, s), 1e-3)
+    tone, hue = np.float32([-.7, 0, .7]), np.float32([-.05, -.02, .17])
+    S = within(L, 24)
+    for s in (14, 8, 5, 4, 3):
+        # What the three colours are is found on every second spot, and only the last turns look at all of them.
+        d = L - S
+        e = slice(None, None, 1 if s < 5 else 2)
+        D, H, o = d[e, e], warm[e, e], on[e, e]
+        near = lambda D, H: np.stack([G(((D - tone[i]) / .33) ** 2 + ((H - hue[i]) / .14) ** 2, 1.2 if s < 5 else .6) for i in range(3)], -1).argmin(-1)
+        for _ in range(2):
+            k = near(D, H)
+            for i in range(3):
+                q = o & (k == i)
+                if q.sum() > 1000:
+                    tone[i], hue[i] = np.median(D[q]), np.median(H[q])
+            tone -= (tone * np.bincount(k[o], minlength=3) / max(o.sum(), 1)).sum()
+            if s < 5:
+                break
+        k = near(d, warm)
+        left = L - tone[k]
+        S = within(M(left, 3) if s < 5 else left, s)
+    # Along the edges of the print two colours run together: there it takes what lies beside them.
+    edge = np.zeros(k.shape, bool)
+    for a, b in ((edge[1:], k[1:] != k[:-1]), (edge[:-1], k[1:] != k[:-1]), (edge[:, 1:], k[:, 1:] != k[:, :-1]), (edge[:, :-1], k[:, 1:] != k[:, :-1])):
+        a |= b
+    v = w * ~edge
+    left = M(np.where(edge, G(left * v, 1.3) / np.maximum(G(v, 1.3), .02), left), 3)
+    # Lone bright specks are print that was missed. Nothing in a fold is that.
+    left = np.minimum(left, within(left, 3) + .1)
+    left -= within(left, 110)
+    # What little is left all over is print as well: folds and seams are stronger than that.
+    return np.exp(left * left ** 2 / (left ** 2 + .012))
+
+
+def sheet(col, nor, spec, region, camo, used, hole, three=False):
     """Makes the pictures the shader wants. Cloth becomes light and shade only, where half grey changes nothing."""
     n = nor * 2 - 1
     n[..., :2] *= (1 - np.clip(G(hole.astype(np.float32), 2) * 1.6, 0, 1))[..., None]
     lum = lin(col) @ np.array([.3, .55, .15], np.float32)
     lum = around(lum, hole)
     deep = creases(n)
+    light = around(unprinted(lin(col), camo & ~hole).astype(np.float32), hole) if three else None
     # Each region's own mean brightness, near and far, so that a pocket stays a pocket and a stain a stain.
     shade = np.ones_like(lum)
     for r in (CLOTH, VEST, GEAR):
@@ -81,7 +128,7 @@ def sheet(col, nor, spec, region, camo, used, hole):
         wide = G(lum * w, 90) / np.maximum(G(w, 90), 1e-3)
         plain = np.clip(lum / np.maximum(wide, .004), .12, 2.6) ** .82 * np.clip(deep, .5, 1.3) ** .5
         soft = G(lum * w, 22) / np.maximum(G(w, 22), 1e-3)
-        print_ = deep ** 1.15 * np.clip(soft / np.maximum(wide, .004), .7, 1.25)
+        print_ = deep ** 1.15 * np.clip(soft / np.maximum(wide, .004), .7, 1.25) if light is None else np.clip(light, .1, 1.9) ** .95 * np.clip(deep, .5, 1.35) ** .45
         s = np.where(camo, print_, plain)
         shade = np.where(k, s / max(float(np.median(s[k & used])), .05), shade)
     own = np.stack([around(col[..., c], hole) for c in range(3)], -1) if hole.any() else col
@@ -153,31 +200,141 @@ def tape(p, y, ahead, cell, w=.112, h=.032):
 
 
 _shirt = None
+LONG = dict(arm=.036, trunk=.05, leg=.043, knee=.034)
+
+
+def rounded(p):
+    """Cloth with enough triangles to be round and to bend, closest together at shoulders, elbows and knees."""
+    def lengths(p):
+        y, arm = p['co'][:, 1], p['W'][:, ARM].sum(1)
+        knee = np.exp(-((y - REST[B['shinR']][1]) / .09) ** 2)
+        elbow = np.exp(-(np.linalg.norm(p['co'] * [1, 1, 0] - REST[B['foreR']] * [1, 1, 0] * np.c_[np.sign(p['co'][:, 0]), np.ones((len(y), 2))], axis=1) / .09) ** 2)
+        low = LONG['leg'] * (1 - knee) + LONG['knee'] * knee
+        return np.where(y < .9, np.where(arm > .1, LONG['arm'], low), np.where((arm > .02) | (np.abs(p['co'][:, 0]) > .15) & (y > 1.3), LONG['arm'] * (1 - .15 * elbow), LONG['trunk']))
+    p = finer(p, lengths(p))
+    return eased(p, np.ones(len(p['co'])))
+
+
+def cloth(s_, wear):
+    """Some of a scan's clothes, cut to our shape."""
+    d, tv, tl, isle, of = clothes(s_)
+    out = []
+    for what, is_ in (('shirt', lambda j: j in TOPS[s_]), ('trousers', lambda j: j in BOTTOMS[s_]), ('rest', lambda j: j not in TOPS[s_] | BOTTOMS[s_])):
+        on = np.isin(isle, [j for j in wear if is_(j)])
+        if s_ == 1:
+            # One sleeve and its hand are cut from one piece. The hands wear gloves here.
+            on &= ~((isle == 0) & (d['uv'][tl][..., 1].mean(1) < 1 - .857))
+        if not on.any():
+            continue
+        p = part(d, tv[on], tl[on], isle[on], lambda uv: uv, s_, np.where(of[isle[on]] == 9, SKIN, 0))
+        if what != 'rest':
+            p = cut(p, what == 'trousers')
+            if what == 'shirt':
+                p = keep(p, p['co'][p['tri']][..., 1].max(1) > TUCK + .001)
+                p['co'][:, 1] = np.maximum(p['co'][:, 1], TUCK)
+            else:
+                # Where a shirt hung over them they have gaps. Up under the belt with every edge.
+                p = longer(p, WAIST - .01, .84)
+            p = rounded(p)
+        out.append(p)
+    return join(*out)
 
 
 def shirt():
-    """The bare shirt: where the body is, and how it bends."""
+    """The bare shirt: where the body is, and how it bends. What hangs on it is fitted to it and to the trousers below it."""
     global _shirt
     if _shirt is None:
-        d = person(SCANS[1]['who'])
-        tv, tl, isle = tangle(d, 'body')
-        k = np.isin(isle, [2, 14])
-        _shirt = part(d, tv[k], tl[k], isle[k], lambda uv: uv, 1)
-        measure(_shirt['co'], _shirt['tri'])
+        _shirt = cloth(1, SHIRT)
+        hips = [cloth(i, BOTTOMS[i]) for i in (0, 1, 3)]
+        all_ = join(_shirt, *hips)
+        measure(all_['co'], all_['tri'])
+        # For armour.py, which leaves out what nobody can see behind plates.
+        np.savez(f'{RAW}/shirt.npz', co=all_['co'], tri=all_['tri'])
     return _shirt
 
 
-def torso(co, soft=.05):
-    """What hangs on the body bends with the shirt under it, but not with the arms."""
+def torso(co, soft=.05, all_=False):
+    """What hangs on the body bends with the shirt under it, but not with the arms, and below the shoulders not with those either, unless it is `all_`."""
     p = shirt()
     W = p['W'].astype(float).copy()
     for s_ in 'RL':
         W[:, [B[f'{n}{s_}'] for n in ('arm', 'fore', 'hand', 'pit')]] = 0
-        W[:, B[f'clav{s_}']] *= np.clip((p['co'][:, 1] - 1.38) / .06, 0, 1)
+        if not all_:
+            W[:, B[f'clav{s_}']] *= np.clip((p['co'][:, 1] - 1.38) / .06, 0, 1)
     d = ((co[:, None] - p['co'][None]) ** 2).sum(-1)
     k = np.exp(-(d - d.min(1, keepdims=True)) / (2 * soft ** 2))
     out = k @ W
     return (out / out.sum(1, keepdims=True)).astype(np.float32)
+
+
+def stiff(co):
+    """Plates go with the back and the chest as a whole: what is beside the middle on both sides says where they are, and nothing bends them sideways."""
+    W = np.mean([torso(np.c_[np.full(len(co), x), co[:, 1:]], .03, True) for x in (-.12, -.08, -.03, .03, .08, .12)], axis=0)
+    for a, b in (('clavR', 'clavL'),):
+        W[:, B[a]] = W[:, B[b]] = (W[:, B[a]] + W[:, B[b]]) / 2
+    return W
+
+
+def sewn(sleeves, body):
+    """Sleeves from one shirt on another: their upper edge is pulled to the edge of the armhole, and bends like it."""
+    def edge(p):
+        at = places(p)
+        v = p['tri'][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+        e, n = at[v], at.max() + 1
+        v = v[~np.isin(e[:, 0] * n + e[:, 1], e[:, 1] * n + e[:, 0])]
+        c = p['co'][v]
+        return v[(np.abs(c[..., 0]).min(1) > .1) & (np.abs(c[..., 0]).max(1) < .30) & (c[..., 1].min(1) > 1.2)]
+    rim, hole = edge(sleeves), edge(body)
+    t = np.linspace(0, 1, 9)[:, None, None]
+    along = lambda a: (a[hole[:, 0]] * (1 - t) + a[hole[:, 1]] * t).reshape(-1, a.shape[1])
+    spots, hold = along(body['co']), along(body['W'])
+    mine = np.unique(rim)
+    a = sleeves['co'][mine]
+    d = np.linalg.norm(a[:, None] - spots[None], axis=-1)
+    to = d.argmin(1)
+    print('   sleeves sewn on, moved by', np.quantile(d.min(1), [.5, .9, 1]).round(3))
+    go = spots[to] - a
+    far = np.linalg.norm(sleeves['co'][:, None] - a[None], axis=-1)
+    w = np.exp(-(far - far.min(1, keepdims=True)) / .008)
+    w /= w.sum(1, keepdims=True)
+    k = np.clip(1 - far.min(1) / .07, 0, 1)[:, None]
+    k = k * k * (3 - 2 * k)
+    sleeves['co'] = sleeves['co'] + (w @ go) * k
+    sleeves['W'] = (sleeves['W'] * (1 - k) + (w @ hold[to]) * k).astype(np.float32)
+    # The two edges do not share their corners, so a lip goes on inwards under the shirt: nothing shows between them.
+    a, b = rim.T
+    c, m = len(sleeves['co']), len(a)
+    out = {k: np.concatenate([v, v[a], v[b]]) for k, v in sleeves.items() if k != 'tri'}
+    out['co'][c:] -= out['nor'][c:] * .004 + np.sign(out['co'][c:]) * [.012, 0, 0]
+    i = np.arange(m) + c
+    out['tri'] = np.concatenate([sleeves['tri'], np.stack([b, a, i], -1), np.stack([b, i, i + m], -1)])
+    return out
+
+
+def booted(parts):
+    """Boots end inside the trousers, whichever scan the two come from: above the hem nothing of them comes through."""
+    legs = {s_: np.isin(p['isle'], list(BOTTOMS[s_])) for s_, p in parts.items()}
+    hems = dense(join(*[keep(p, legs[s_][p['tri'][:, 0]]) for s_, p in parts.items()]), 150000)
+    hems = hems[hems[:, 1] < .5]
+
+    def round_(co, side):
+        """How far from the middle of the shin, and on which side of it."""
+        foot, shin = REST[B['foot' + side]], REST[B['shin' + side]]
+        mid = np.stack([np.interp(co[:, 1], [foot[1], shin[1]], [foot[i], shin[i]]) for i in (0, 2)], -1)
+        d = co[:, [0, 2]] - mid
+        return mid, d, np.hypot(*d.T), np.arctan2(*d.T)
+    for s_, p in parts.items():
+        for side, sign in (('R', 1), ('L', -1)):
+            at = np.flatnonzero((p['co'][:, 1] < .4) & (p['co'][:, 0] * sign > 0) & ~legs[s_])
+            c = hems[hems[:, 0] * sign > 0]
+            _, _, r, a = round_(c, side)
+            mid, d, mine, turn = round_(p['co'][at], side)
+            for i, v in enumerate(at):
+                y = p['co'][v, 1]
+                near = np.abs((a - turn[i] + np.pi) % (2 * np.pi) - np.pi) < .15
+                here = near & (np.abs(c[:, 1] - y) < .01)
+                if here.any() and y > c[near, 1].min():
+                    p['co'][v, [0, 2]] = mid[i] + d[i] * np.clip((r[here].max() - .01) / mine[i], .6, 1)
 
 
 _worn = None
@@ -190,6 +347,12 @@ def worn(name):
         _worn = dict(np.load(f'{RAW}/armour_worn.npz'))
     d = _worn
     k = d['piece'] == [str(n) for n in d['names']].index(name)
+    if name in ('carrier', 'light'):
+        k[k] = plates(name, d['co'][k].reshape(-1, 3))
+        # What is left of the straps at its upper corners.
+        k &= ~((d['stuff'] == STUFF.index('web')) & (d['co'][..., 2].min(1) + ROUND[name][0] > 1.36) & (np.abs(d['co'][..., 0]).min(1) > .07))
+    if name == 'knee':
+        k &= d['stuff'] != STUFF.index('web')
     shirt()
     co, nor = settle(name, d['co'][k].reshape(-1, 3), d['nor'][k].reshape(-1, 3))
     uv = d['uv'][k].reshape(-1, 2) * [1, -1] + [0, 1]
@@ -221,15 +384,31 @@ def hung(name, x, y, yaw, size, on):
         # This one was made for the left side, looking there.
         co, nor = (np.stack([v[:, 2], v[:, 1], -v[:, 0]], -1) * [1, 1, -1] for v in (co, nor))
         p['tri'] = p['tri'][:, ::-1]
+    if name == 'holster':
+        # Worn upright, the grip to the back.
+        t = np.radians(TURN)
+        t = np.array([[np.cos(t), np.sin(t), 0], [-np.sin(t), np.cos(t), 0], [0, 0, 1]])
+        co, nor = co @ t, nor @ t
     # Flatter than life: they would be in the way of the rifle.
     co[:, 2] *= .8
+    if name == 'mags':
+        # The flap is open at the sides: one looks at the magazines under it.
+        full = block((-.036, -.1, -.050), (.036, .083, -.008), PLASTIC)
+        co, nor = np.r_[co, full['co'] * size], np.r_[nor, full['nor']]
+        p = join(p, full)
     lo, hi = co.min(0), co.max(0)
+    if name != 'holster':
+        # The kit's pouches have no backs, and some no sides.
+        w = hi - lo
+        full = block(lo + w * [.08, .07, .5 if name in ('groin', 'dump') else .3], hi - w * [.08, .1, 0], PAD)
+        co, nor = np.r_[co, full['co']], np.r_[nor, full['nor']]
+        p = join(p, full)
     at = (x - ahead[0] * .18) / right[0] if abs(right[0]) > .5 else 0
     q = on - [0, y, 0]
     side, out = q @ right, q @ ahead
     k = (side > at + lo[0] * .7) & (side < at + hi[0] * .7) & (out > 0)
-    # Nothing hangs below the shirt.
-    low, high = max(lo[1] * .8, .885 - y), min(hi[1], .12) * .8
+    # What it hangs on, near its lower end and near its upper one.
+    low, high = lo[1] * .8, min(hi[1], .12) * .8
     far = [np.quantile(out[k & (np.abs(q[:, 1] - h) < .03)], .92) for h in (low, high)]
     # Leans as what is behind it does.
     lean = np.clip(np.arctan2(far[0] - far[1], high - low), -.1, .35)
@@ -239,26 +418,200 @@ def hung(name, x, y, yaw, size, on):
     co = co @ turn + right * at + ahead * ((far[0] * high - far[1] * low) / (high - low) - .003) + [0, y, 0]
     p['co'], p['nor'] = co, nor @ turn
     mid = (co.min(0) + co.max(0)) / 2
-    p['W'] = np.repeat(torso(mid[None]), len(co), 0)
+    p['W'] = np.repeat(stiff(mid[None]) if y > 1.05 and abs(yaw) < 45 else torso(mid[None]), len(co), 0)
     if name == 'holster':
         # Goes a third of the way with the leg.
         p['W'] = p['W'] * .7 + rigid(co, 'legR') * .3
     return p
 
 
-def knees():
-    """A pad on each knee, bent with it."""
+# Plain webbing, a field of loops in rows, padded cloth and black plastic, for what is made here. Each is a rectangle on a piece of the kit: the piece and its stuff, the middles of its two ends there in the kit's metres, how wide it is against its length, and how many metres it is long.
+WEB = ('knee', 'web', (-.0079, .1105, -.0271), (-.0719, -.0157, -.0467), .18, .12)
+LOOPS = ('carrier', 'cloth', (-.1213, .2224, .885), (.1228, .2191, .8835), .96, .172)
+PAD = ('dump', 'cloth', (-.0136, -.0106, .097), (.0003, -.0185, -.0919), .82, .11)
+PLASTIC = ('holster', 'dark', (.0719, -.0541, -.0047), (-.0154, -.0551, .0244), .4, .04)
+_spots = {}
+
+
+def spot(field):
+    """Where such a rectangle is on the gear's sheet, wherever armour.py put the piece this time: a corner, the way along, and the way across."""
+    if field not in _spots:
+        name, stuff, *ends, wide, _ = field
+        d = dict(np.load(f'{RAW}/armour_worn.npz'))
+        k = (d['piece'] == [str(n) for n in d['names']].index(name)) & (d['stuff'] == STUFF.index(stuff))
+        T, uv = d['co'][k], d['uv'][k] * [1, -1] + [0, 1]
+        rng = np.random.default_rng(5)
+        w = rng.dirichlet((.7, .7, .7), (len(T), 400))
+        on, at = (w @ T).reshape(-1, 3), (w @ uv).reshape(-1, 2)
+        far = [np.linalg.norm(on - e, axis=1) for e in np.array(ends)]
+        assert max(f.min() for f in far) < .01, f'{name} has no {stuff} there any more'
+        a, b = (at[f.argmin()] for f in far)
+        e = b - a
+        f = np.array([-e[1], e[0]]) * wide
+        # All of it has to be the one stuff.
+        g = np.stack(np.meshgrid(np.linspace(.04, .96, 24), np.linspace(.04, .96, 24)), -1).reshape(-1, 2)
+        q = ((a - f / 2 + g[:, :1] * e + g[:, 1:] * f) * 2048).astype(int)
+        is_ = np.round(np.load(f'{RAW}/armour_worn_emit.npy')[q[:, 1], q[:, 0], 0].astype(float) * 10) - 1
+        good = np.isin(is_, [STUFF.index(x) for x in ((stuff, 'web') if stuff == 'cloth' else (stuff,))]).mean()
+        print(f'   {stuff} of {name}: {good:.0%} at', a.round(3), b.round(3))
+        assert good > .85, 'not a clean piece of it'
+        _spots[field] = a - f / 2, e, f
+    return _spots[field]
+
+
+def block(lo, hi, field):
+    """A box with its six sides, all of one stuff."""
+    lo, hi = np.array(lo, float), np.array(hi, float)
+    o, e, f = spot(field)
+    co, nor, uv, tri = [], [], [], []
+    for axis in range(3):
+        for s in (0, 1):
+            a, b = (axis + 1) % 3, (axis + 2) % 3
+            n = np.zeros(3)
+            n[axis] = s * 2 - 1
+            at = len(co)
+            for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                q = np.zeros(3)
+                q[axis], q[a], q[b] = s, u, v
+                co.append(lo + (hi - lo) * q)
+                nor.append(n)
+                uv.append(o + e * u + f * v)
+            tri += [(at, at + 1, at + 2), (at, at + 2, at + 3)] if s else [(at, at + 2, at + 1), (at, at + 3, at + 2)]
+    k = len(co)
+    return dict(co=np.array(co), nor=np.array(nor), uv=np.array(uv), cuv=np.array(uv), W=np.zeros((k, len(BONES)), np.float32), tri=np.array(tri), layer=np.full(k, 2), kind=np.zeros(k, int), isle=np.full(k, 812))
+
+
+def buckle(y=.958):
+    """The belt's own webbing, closed in front."""
+    a = np.linspace(-.95, .95, 13)
+    R = lambda a: np.max([reach(np.full(len(a), h), a) for h in (.935, .96, .985)], axis=0) + GAP
+    up = np.stack([np.sin(a), 0 * a, -np.cos(a)], -1)
+    web = ribbon(up * (R(a) + .001)[:, None] + [0, y, HEART], up, .044, .005, laid(WEB), 2)
+    z = HEART - R(np.zeros(1))[0]
+    return join(web, block((-.030, y - .024, z - .017), (.030, y + .024, z - .002), PLASTIC), block((-.021, y - .015, z - .0195), (.021, y + .015, z - .017), PLASTIC))
+
+
+def laid(field):
+    """Puts a spot, in metres along and 0 to 1 across, onto such a field: there and back again if it is longer."""
+    (o, e, f), long = spot(field), field[-1]
+
+    def place(run, v):
+        u = np.abs((np.asarray(run) / long + 1) % 2 - 1)
+        return o + u[..., None] * e + np.broadcast_to(v, u.shape)[..., None] * f
+    return place
+
+
+def ring(co, mid, phi, ys, wide=.16):
+    """How far something reaches round an upright line, for each angle and height."""
+    d = co - mid
+    a, r = np.arctan2(d[:, 0], -d[:, 2]), np.hypot(d[:, 0], d[:, 2])
+    out = np.zeros((len(ys), len(phi)))
+    for i, y in enumerate(ys):
+        k = (np.abs(co[:, 1] - y) < .012) & (r < wide)
+        for j, p in enumerate(phi):
+            q = k & (np.abs((a - p + np.pi) % (2 * np.pi) - np.pi) < .2)
+            out[i, j] = np.quantile(r[q], .97) if q.any() else np.nan
+    for row in out:
+        ok = ~np.isnan(row)
+        row[~ok] = np.interp(phi[~ok], phi[ok], row[ok], period=2 * np.pi)
+    return out
+
+
+def knees(legs):
+    """A pad on each knee with two straps all the way round, bent with it."""
     out = []
     for s_, k in (('R', 1), ('L', -1)):
-        p = worn('knee')
         at = REST[B[f'shin{s_}']]
-        co = p['co'] * [k * 1.12, 1, 1.12]
-        p['co'] = co + [at[0], at[1] + .005, at[2] - .012]
+        mine = legs[(legs[:, 0] * k > 0) & (np.abs(legs[:, 1] - at[1]) < .16)]
+        mid = np.array([at[0], 0, np.median(mine[:, 2])])
+        phi, ys = np.linspace(-np.pi, np.pi, 33), np.arange(at[1] - .13, at[1] + .14, .012)
+        R = G(ring(mine, mid, phi, ys), (1.2, 1.0), mode=('nearest', 'wrap'))
+        leg = lambda y, a: map_coordinates(R, [np.clip((y - ys[0]) / .012, 0, len(ys) - 1), ((a + np.pi) % (2 * np.pi)) / (2 * np.pi) * 32], order=1, mode='nearest')
+        p = worn('knee')
+        co = p['co'] * [k, 1, 1]
+        nor = p['nor'] * [k, 1, 1]
         if k < 0:
-            p['nor'], p['tri'] = p['nor'] * [-1, 1, 1], p['tri'][:, ::-1]
+            p['tri'] = p['tri'][:, ::-1]
+        # The pad was made for a knee it only touches in the middle. Here it goes round as far as it is wide.
+        inside = np.quantile(co[:, 2], .97)
+
+        def go(q):
+            a = q[:, 0] * .80 / .078
+            y = at[1] + .012 + q[:, 1] * .80
+            flat = np.sqrt(np.maximum(.105 ** 2 - q[:, 0] ** 2, 0)) - .105
+            off = np.maximum(inside - q[:, 2] + flat, 0) * .52
+            r = leg(y, a) + .002 + off
+            return mid + np.stack([np.sin(a) * r, y, -np.cos(a) * r], -1)
+        p['co'], p['nor'] = bent(co, nor, go)
+        bands = []
+        for y, tilt in ((at[1] + .062, -.006), (at[1] - .052, .008)):
+            a = np.linspace(.50, 2 * np.pi - .50, 19)
+            h = y + tilt * np.cos(a)
+            r = leg(h, a) + .0015
+            up = np.stack([np.sin(a), 0 * a, -np.cos(a)], -1)
+            bands.append(ribbon(mid + up * r[:, None] + np.c_[0 * a, h, 0 * a], up, .026, .0035, laid(WEB), 2))
+        p = join(p, *bands)
         t = np.clip((p['co'][:, 1] - at[1] + .05) / .1, 0, 1)[:, None]
-        p['W'] = (rigid(co, f'leg{s_}') * t + rigid(co, f'shin{s_}') * (1 - t)).astype(np.float32)
+        p['W'] = (rigid(p['co'], f'leg{s_}') * t + rigid(p['co'], f'shin{s_}') * (1 - t)).astype(np.float32)
         out.append(p)
+    return join(*out)
+
+
+def braces(body, wide=.046):
+    """The straps of a carrier, over the shoulders from plate to plate, close on the cloth and padded on top."""
+    out = []
+    near = body[(np.abs(body[:, 1] - 1.42) < .2) & (np.abs(body[:, 0]) < .2)]
+    for k in (1, -1):
+        n = 21
+        t = np.linspace(0, 1, n)
+        # Seen from the side it goes round this point.
+        mid = np.array([1.40, 0.])
+        a = np.linspace(-1.86, 1.70, n)
+        x = k * (.098 + .022 * np.sin(np.pi * t) ** .8)
+        r = []
+        for x_, a_ in zip(x, a):
+            d = near[:, 1:] - mid
+            q = (np.abs(near[:, 0] - x_) < wide * .55) & (np.abs(np.arctan2(d[:, 1], d[:, 0]) - a_) < .11)
+            r.append(np.quantile(np.hypot(*d[q].T), .9) if q.sum() > 3 else np.nan)
+        r = np.array(r)
+        ok = ~np.isnan(r)
+        r = G1(np.interp(t, t[ok], r[ok]), 1.1, mode='nearest')
+        line = np.stack([x, mid[0] + np.cos(a) * (r + GAP), mid[1] + np.sin(a) * (r + GAP)], -1)
+        up = np.stack([0 * a, np.cos(a), np.sin(a)], -1)
+        out.append(ribbon(line, up, wide, .005, laid(WEB), 2))
+        s = slice(5, 15)
+        m = np.sin(np.linspace(0, np.pi, 10)) ** .5
+        out.append(ribbon(line[s] + up[s] * .004, up[s], wide * (1.02 + .28 * m), .004 + .008 * m, laid(PAD), 2))
+    return join(*out)
+
+
+def sides(low, high, ends, thick=.011):
+    """What joins the plates under the arms: a stiff band with loops, as tall as `low` to `high`."""
+    out = []
+    for k in (1, -1):
+        m, n = 6, 11
+        a = np.linspace(ends[0], np.pi - ends[1], n)
+        run = a * .15
+        rows = [(0, .15, .3), (.06, .9, .85), (.35, 1, 1), (.65, 1, 1), (.94, .9, .85), (1, .15, .3)]
+        co, nor, uv = [], [], []
+        place = laid(LOOPS)
+        for v, up, lie in rows:
+            y = low + (high - low) * v + .012 * (1 - v) * np.sin((a - a[0]) / (a[-1] - a[0]) * np.pi)
+            r = np.max([reach(y + d, a * k) for d in (-.02, 0, .02)], axis=0) + GAP + thick * up
+            out_ = np.stack([np.sin(a * k), 0 * a, -np.cos(a)], -1)
+            co.append(out_ * r[:, None] + np.stack([0 * a, y, HEART + 0 * a], -1))
+            nor.append(out_ * lie + [0, (v - .5) * 2 * (1 - lie), 0])
+            uv.append(place(run, (1 - v) * (high - low) / .17))
+        co, nor, uv = np.concatenate(co), np.concatenate(nor), np.concatenate(uv)
+        nor /= np.linalg.norm(nor, axis=1, keepdims=True)
+        q = np.arange(m * n).reshape(m, n)
+        A, B_, C, D = q[:-1, :-1], q[1:, :-1], q[1:, 1:], q[:-1, 1:]
+        tri = np.concatenate([np.stack([A, B_, C], -1).reshape(-1, 3), np.stack([A, C, D], -1).reshape(-1, 3)])
+        T = co[tri]
+        if ((np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]) * nor[tri].sum(1)).sum(1) < 0).mean() > .5:
+            tri = tri[:, ::-1]
+        c = len(co)
+        out.append(dict(co=co, nor=nor, uv=uv, cuv=np.stack([np.tile(run, m), co[:, 1]], -1), W=np.zeros((c, len(BONES)), np.float32), tri=tri, layer=np.full(c, 2), kind=np.zeros(c, int), isle=np.full(c, 811)))
     return join(*out)
 
 
@@ -289,33 +642,6 @@ def armour(name, files):
     for q, f in enumerate(files):
         y, x = q // 2 * 1024, q % 2 * 1024
         write(f, *(a[y:y + 1024, x:x + 1024] for a in pictures))
-
-
-def halved(p, long):
-    """Cuts edges in two where `long` says so. Both sides of a seam are asked the same, so nothing opens."""
-    tri = p['tri']
-    e = np.sort(tri[:, [[0, 1], [1, 2], [2, 0]]], axis=2)
-    cut = long(e[..., 0], e[..., 1])
-    pairs, at = np.unique(e[cut], axis=0, return_inverse=True)
-    mid = np.full(cut.shape, -1)
-    mid[cut] = len(p['co']) + at.ravel()
-    a, b = pairs.T
-    out = {k: np.concatenate([v, (v[a] + v[b]) / 2 if v.dtype.kind == 'f' else v[a]]) for k, v in p.items() if k != 'tri'}
-    out['nor'] /= np.linalg.norm(out['nor'], axis=1, keepdims=True) + 1e-9
-    new = []
-    for t, m in zip(tri.tolist(), mid.tolist()):
-        n = sum(x >= 0 for x in m)
-        if n == 0:
-            new.append(t)
-        elif n == 3:
-            new += [[t[0], m[0], m[2]], [m[0], t[1], m[1]], [m[2], m[1], t[2]], m]
-        else:
-            # Turned so that the first edge is cut, and the last one is not.
-            i = next(i for i in range(3) if m[i] >= 0 and m[i - 1] < 0)
-            (x, y, z), (q, r, _) = t[i:] + t[:i], m[i:] + m[:i]
-            new += [[x, q, z], [q, y, z]] if n == 1 else [[q, y, r], [x, q, r], [x, r, z]]
-    out['tri'] = np.array(new)
-    return out
 
 
 def armpits(p):
@@ -391,7 +717,18 @@ def pictures(i):
     for r, p in k['also']:
         region[drawn(ids.shape, [np.array(p) * K]) > 0] = r
     hole = drawn(ids.shape, [np.array(p) * K for p in k['out']]) > 0
-    out = sheet(*textures(k['who'], 'body'), region, camo, used, hole)
+    col, nor, spec = textures(k['who'], 'body')
+    if 'bare' in k:
+        # The finger tips that looked out of these gloves get leather too: as dark as the rest, without nails and knuckles.
+        tips, glove = (drawn(ids.shape, T[np.isin(isle, list(j))], 1) > 0 for j in (k['bare'], {1, 2}))
+        near = G(tips.astype(np.float32), 4) > .02
+        tips = near & (spread(tips.astype(np.uint8) + 2 * (used & ~tips).astype(np.uint8)) == 1)
+        l = lin(col) @ np.float32([.3, .55, .15])
+        own = np.clip(l / np.maximum(G(l, 12), 1e-3), .6, 1.5) ** .5
+        col = np.where(tips[..., None], srgb(np.median(l[glove]) * own * 1.05)[..., None], col)
+        nor = np.where(tips[..., None], (nor - [.5, .5, 1]) * .4 + [.5, .5, 1], nor)
+        spec = np.where(tips[..., None], np.median(spec[glove], 0), spec)
+    out = sheet(col.astype(np.float32), nor.astype(np.float32), spec, region, camo, used, hole, i in (0, 1))
     for q in range(4):
         y, x = q // 2 * 1024, q % 2 * 1024
         write(f'k{i}{q}', *(a[y:y + 1024, x:x + 1024] for a in out))
@@ -399,40 +736,40 @@ def pictures(i):
 
 
 def outfit(i):
-    k, parts = KITS[i], []
-    for s_, wear in k['wear'].items():
-        d, tv, tl, isle, of = clothes(s_)
-        on = np.isin(isle, list(wear))
-        if s_ == 1:
-            # One sleeve and its hand are cut from one piece. The hands wear gloves here.
-            on &= ~((isle == 0) & (d['uv'][tl][..., 1].mean(1) < 1 - .857))
-        tv, tl, isle = tv[on], tl[on], isle[on]
-        parts.append(part(d, tv, tl, isle, lambda uv: uv, s_, np.where(of[isle] == 9, SKIN, 0)) | {'of': s_})
-    arms = next(p for p in parts if p['of'] == k['arms'])
-    for p in parts:
-        if p['of'] == 3:
-            # These trousers are wider at the top than the shirt that hangs over them.
-            t = np.clip((p['co'][:, 1] - .82) / .06, 0, 1)[:, None] * (np.abs(p['co'][:, :1]) < .3)
-            p['co'] = p['co'] * (1 - t * [.07, 0, .07])
-        del p['of']
+    k = KITS[i]
+    parts = {s_: cloth(s_, wear) for s_, wear in k['wear'].items()}
+    if i == 0:
+        parts[0] = sewn(parts[0], parts[1])
+    booted(parts)
     c = SCANS[k['arms']]
-    badges = [badge(arms, c['patch'], (0, 0, .5, 1)), badge(arms, c['side'], (.5, 0, .375, .75))]
-    body = armpits(join(*parts))
+    badges = [badge(parts[k['arms']], c['patch'], (0, 0, .5, 1)), badge(parts[k['arms']], c['side'], (.5, 0, .375, .75))]
+    body = armpits(join(*parts.values()))
     body['band'] = band(body)
-    gear = []
-    for name in k['over']:
-        p = knees() if name == 'knee' else worn(name)
-        if name != 'knee':
-            p['W'] = torso(p['co'])
-        gear.append(p)
-    on = np.concatenate([dense(p) for p in [shirt()] + gear])
+    skin_ = dense(body, 250000)
+    legs = skin_[skin_[:, 1] < .9]
+    light = k['over'][0] == 'light'
+    gear = [worn(k['over'][0]), worn('belt'), braces(skin_), buckle(), sides(*((1.115, 1.235, (.62, .62)) if light else (1.10, 1.27, (.62, .62))))]
+    for p in gear:
+        p['W'] = torso(p['co'])
+    gear[0]['W'] = stiff(gear[0]['co'])
+    up = soft(1.37, 1.47, gear[2]['co'][:, 1:2])
+    gear[2]['W'] = (stiff(gear[2]['co']) * (1 - up) + torso(gear[2]['co'], .02, True) * up).astype(np.float32)
+    if 'knee' in k['over']:
+        gear.append(knees(legs))
+    on = np.concatenate([skin_[(np.abs(skin_[:, 0]) < .24) & (skin_[:, 1] > .8)]] + [dense(p) for p in gear[:5]])
     gear += [hung(*p, on) for p in k['pouches']]
+    # Flaps and folds of the shirt under the plates are pressed flat, or they come through when the arms move.
+    x, y, z = body['co'].T
+    top = 1.35 if light else 1.38
+    press = .016 * (1 - soft(.105, .14, np.abs(x))) * soft(1.05, 1.10, y) * (1 - soft(top - .04, top, y)) * (1 - soft(.05, .4, body['W'][:, ARM].sum(1)))
+    r = np.hypot(x, z - HEART) + 1e-9
+    body['co'] = np.stack([x * (1 - press / r), y, HEART + (z - HEART) * (1 - press / r)], -1)
     gear = join(*gear)
-    names = [tape(gear, 1.405 if k['over'][0] == 'light' else 1.397, True, (.5, .75, .5, .25)), tape(gear, 1.415 if k['over'][0] == 'light' else 1.37, False, (.5, .75, .5, .25))]
+    names = [tape(gear, 1.385 if light else 1.375, True, (.5, .75, .5, .25)), tape(gear, 1.40 if light else 1.36, False, (.5, .75, .5, .25))]
     for e in [gear, *badges, *names]:
         e['band'] = np.zeros(len(e['co']))
     skin = np.load(f'{MADE}/skin{3 if 3 in k["wear"] else 0 if 12 in k["wear"].get(0, ()) else 1}.npy')
-    save(f'kit{i}', join(body, gear, *badges, *names), skin=skin, most=np.array(9000))
+    save(f'kit{i}', join(body, gear, *badges, *names), skin=skin, most=np.array(9500 if i == 0 else 10500))
 
 
 if __name__ == '__main__':
@@ -440,6 +777,9 @@ if __name__ == '__main__':
     for i in SCANS:
         if not only or f'k{i}' in only:
             pictures(i)
+    if 'shirt' in only:
+        # Only what armour.py has to know of the clothes, before there is anything to hang on them.
+        shirt()
     if not only or 'armour' in only:
         armour('worn', ['w0', 'w1', 'w2', 'w3'])
     for i in range(4):

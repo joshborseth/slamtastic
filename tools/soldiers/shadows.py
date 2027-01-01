@@ -24,8 +24,8 @@ for i in MORE or '0123':
     n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
     mid = T.mean(1)
-    # Hands, arms and lower legs move too much to say what they hide.
-    near = (np.abs(mid[:, 0]) < .24) & (mid[:, 1] > .84) & (p['layer'][tri[:, 0]] != 255)
+    # Hands, arms, shoulders and lower legs move too much to say what they hide.
+    near = (np.abs(mid[:, 0]) < .24) & (mid[:, 1] > .84) & (mid[:, 1] < 1.38) & (p['layer'][tri[:, 0]] != 255)
     stay = np.ones(len(tri), bool)
     for t in np.flatnonzero(near):
         free = 0

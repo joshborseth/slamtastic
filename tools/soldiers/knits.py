@@ -131,7 +131,7 @@ def finish(name, co, nor, tri, phi, t, long, wale, put, layer):
     # The shader draws stitches 3.2 mm wide.
     cuv = np.stack([np.abs(phi) * R0, t], -1) * .0032 / wale
     p = dict(co=co, nor=nor, uv=put(uv), cuv=cuv, W=headed(co), tri=tri, layer=np.full(n, layer), kind=np.full(n, KNIT), isle=np.zeros(n, int))
-    done(name, p)
+    done(name, p, neck=name == 'mask1')
 
 
 def sheet_grid(long):
@@ -181,7 +181,7 @@ def thread(along, pitch):
 
 
 def balaclava(t, dst):
-    LONG = .368
+    LONG = .384
     base, rows = skin(LOW, .72), int(LOW / STEP) + 2
     s, phi = np.arange(rows)[:, None] * STEP, (np.arange(TURN) / TURN * 2 - 1)[None] * np.pi
     jaw = .262 - .02 * smooth(.7, 1.8, np.abs(phi))
@@ -189,7 +189,7 @@ def balaclava(t, dst):
     folds = noise(4, rows, .0055, 26) * .0013 * smooth(-.012, .022, s - jaw) + noise(9, rows, .011, 9) * .0005 * smooth(.17, .2, s)
     base = base + folds * (1 + .4 * np.cos(phi))
     # It is tucked into the collar, whichever that is.
-    base = G(np.minimum(base, np.maximum(collars(rows) - .0065, .045)), (2.5, 2), mode=('nearest', 'wrap'))
+    base = G(np.minimum(base, np.maximum(collars(rows) - .0045, .045)), (2.5, 2), mode=('nearest', 'wrap'))
 
     # The slot for the eyes: lower over the outer corners, higher over the bridge of the nose. Told in metres across and down.
     def rim(a):
