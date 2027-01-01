@@ -65,6 +65,7 @@ var _hand: BoneAttachment3D
 var _gun: Node3D
 var _mag: MeshInstance3D
 var _ball: MeshInstance3D
+var _knife: Node3D
 var _at: Dictionary = {}
 var _nodes: Dictionary = {}
 var _strides: Dictionary
@@ -118,6 +119,15 @@ static func _load() -> void:
 	for n: String in Array(OUTFITS) + GUNS.values():
 		_made[n] = load("res://actors/soldier/%s.glb" % n)
 		paint(n if n in OUTFITS else "guns")
+	_made["knife"] = load("res://actors/hands/knife.glb")
+	var steel := ShaderMaterial.new()
+	steel.shader = load("res://actors/hands/shaders/gun.gdshader")
+	for k: String in ["base", "nor", "arm"]:
+		steel.set_shader_parameter(k, load("res://actors/hands/knife_%s.webp" % k))
+	steel.set_shader_parameter("fine", load("res://actors/hands/fine.webp"))
+	# A thing of the world, and not one before our own eye.
+	steel.set_shader_parameter("lens", 0.0)
+	_paints["knife"] = steel
 	for n: String in ["legs", "ripsaw", "hornet", "verdict", "sidekick", "fall", "rest"]:
 		_libs[n] = load("res://actors/soldier/clips/%s.res" % n)
 	var hold: Animation = (_libs["ripsaw"] as AnimationLibrary).get_animation("hold")
@@ -487,6 +497,9 @@ func follow(p: SlamPlayer, attack: int, dt: float) -> void:
 		fallen = 0.0
 	tree.advance(dt)
 	brace.work(dt)
+	for o: Node3D in [_ball, _knife]:
+		if o != null:
+			o.position = brace.hand_at
 
 ## How far one whole stride takes them, for these legs at this pace.
 func _stride() -> float:
@@ -599,7 +612,22 @@ func _hands(p: SlamPlayer, attack: int, dt: float, fresh: bool) -> void:
 		add_child(_ball)
 	if _ball != null:
 		_ball.visible = ball
-		_ball.position = brace.hand_at
+	_cuts(what == "blow" and at < 0.8 and step < 2, at, p.pitch)
+
+## The knife in the left hand while they strike. It goes across from the left. client/gfx/soldier.ts and rig.ts.
+func _cuts(on: bool, at: float, pitch: float) -> void:
+	if on and _knife == null:
+		_knife = (_made["knife"] as PackedScene).instantiate()
+		for m: MeshInstance3D in _knife.find_children("*", "MeshInstance3D"):
+			m.material_override = _paints["knife"]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_knife)
+	if _knife == null:
+		return
+	_knife.visible = on
+	if on:
+		var way := Quaternion(Vector3.RIGHT, pitch) * Vector3(lerpf(-0.35, 0.75, smoothstep(0.02, 0.32, at)), 0.55, -0.75).normalized()
+		_knife.quaternion = Quaternion(Vector3.FORWARD, way)
 
 ## They go down. `way` is how the shot flew (in the world, flat), `world` the walls of the rules, if there are any.
 func fall(p: SlamPlayer, way: Vector3, how: int, head: bool, world: SlamWorld) -> void:
@@ -629,6 +657,9 @@ func fall(p: SlamPlayer, way: Vector3, how: int, head: bool, world: SlamWorld) -
 		clip = "right" if turn > 0.0 else "left"
 		turn -= signf(turn) * PI / 2.0
 	_fall_clip = clip
+	for o: Node3D in [_ball, _knife]:
+		if o != null:
+			o.visible = false
 	(_nodes["fall_"] as AnimationNodeAnimation).animation = "fall/" + clip
 	_fall_yaw = p.yaw
 	_fall_turn = (of if blast else turn) if clip != "run" else turn * 0.5
@@ -693,7 +724,7 @@ func _find_room(world: SlamWorld) -> void:
 			_fall_drift = push
 		if left < 0.03 and (push - drift).length() < 0.35:
 			break
-	# They lie on the line from the floor under the head to the floor under the feet, or flat where that is an edge.
+	# They lie on the line from the floor under the head to the floor under the feet, or as the floor under their middle does where one of them hangs over an edge.
 	var lies := Quaternion(Vector3.UP, _fall_yaw + _fall_turn)
 	var head := lies * ends[0]
 	var feet := lies * ends[1]
@@ -706,13 +737,22 @@ func _find_room(world: SlamWorld) -> void:
 	var rise := (high - low) / along.length()
 	along = along.normalized()
 	up = under[1]
-	if absf(rise) < 0.9:
-		var tilt := Vector3(-up.x, 0.0, -up.z) / up.y
-		tilt += along * (rise - tilt.dot(along))
-		_fall_tilt = Quaternion(Vector3.UP, Vector3(-tilt.x, 1.0, -tilt.z).normalized())
+	var tilt := Vector3(-up.x, 0.0, -up.z) / up.y
+	var step_ := rise - tilt.dot(along)
+	if absf(step_) < 0.3:
+		tilt += along * step_
 		_fall_floor = maxf((high + low) * 0.5, under[0]) - tilt.dot(mid)
 	else:
-		_fall_floor = under[0]
+		_fall_floor = under[0] - tilt.dot(mid)
+	_fall_tilt = Quaternion(Vector3.UP, Vector3(-tilt.x, 1.0, -tilt.z).normalized())
+	# Treads stand out of the smooth slope that the rules walk on, and they lie on their edges.
+	var out := 0.0
+	for k in 17:
+		var at := from + lies * (ends[0].lerp(ends[1], k / 16.0))
+		var far: float = world._cast(at.x, _fall_from.y + 0.6, at.z, 0.0, -1.0, 0.0, 12.0, SlamK.CLIP).t
+		if far > 0.0:
+			out = maxf(out, _fall_from.y + 0.6 - far - _floor(world, at)[0])
+	_fall_floor += minf(out, 0.25)
 
 ## How high the floor under a place is and how it is tilted, at where somebody fell or below.
 func _floor(world: SlamWorld, at: Vector3) -> Array:

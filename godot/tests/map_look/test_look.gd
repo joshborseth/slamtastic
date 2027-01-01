@@ -61,6 +61,10 @@ func test_the_probes_are_found() -> void:
 ## Dark iron, and a soldier before it, can be told apart; sunlit yards stay as they were. See EVEN in tools/godot/look.ts.
 func test_the_film_lifts_the_dark_and_leaves_the_bright() -> void:
 	# The picture itself: without a screen Godot keeps nothing of a 3D texture.
+	# An exported game holds only the imported texture, so this one is for the source.
+	if not FileAccess.file_exists("res://maps/foundry/film.png"):
+		print("  not checked here: an exported game has no film.png")
+		return
 	var film := Image.new()
 	eq(film.load_png_from_buffer(FileAccess.get_file_as_bytes("res://maps/foundry/film.png")), OK, "film.png")
 	eq(film.get_size(), Vector2i(4096, 64), "64 slices of 64 x 64")
