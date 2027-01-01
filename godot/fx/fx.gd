@@ -156,7 +156,7 @@ func advance(dt: float) -> void:
 		_tell(_news[i])
 	_told = 0
 	nades.put(kit, dt, view.projs)
-	bomb.put(kit, view)
+	bomb.put(kit, view, soldiers)
 	_ground(dt)
 	for i in view.seats.size():
 		var p := view.seats[i]
@@ -167,6 +167,10 @@ func advance(dt: float) -> void:
 		_barrel.update(kit, dt, held.basis.inverse() * Vector3.UP, me.ads, _gun_seen())
 		_hold(held)
 	kit.show()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and kit != null:
+		kit.end()
 
 func _own() -> SlamPlayer:
 	var i := view.eyes

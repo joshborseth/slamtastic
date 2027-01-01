@@ -62,12 +62,15 @@ const middle = (l: Q[]) => { const s = l[0].clone(), o = [0, 0, 0, 0]; for (cons
 function pose(name: string, set: (m: Man) => void, style = 0) { const m = man('ripsaw', style); set(m); m.settle(); knees(m.r); const c: Clip = { name: `legs/${name}`, long: 1, loop: true, frames: 2, tracks: {} }, q = chest(m); legs(c, m, q); legs(c, m, q); clips.push(c) }
 /** One stride at a steady pace, from one fall of the right foot to the next. */
 const strides: Record<string, number> = {}
+/** When the right foot comes down in it and for how long it stays there, and the same for the left, in parts of the stride: godot/actors/soldier/feet.gd keeps them on the ground for that long. */
+const beats: Record<string, number[]> = {}
 function stride(name: string, set: (m: Man) => void, FRAMES = 24) {
   const m = man(); set(m); m.settle(480)
   const speed = Math.hypot(m.d.forward, m.d.side), fine = 1 / 960, { feet } = m.r
   const fall = () => { let was = feet.R.down, t = 0; for (let i = 0; i < 9600; i++) { m.go(fine); t += fine; if (!was && feet.R.down) return t; was = feet.R.down } throw new Error(`${name}: the right foot never comes down`) }
-  fall(); const long = fall(), sub = Math.max(1, Math.round(long / FRAMES * 480)), dt = long / FRAMES / sub, snaps: any[] = []
-  for (let f = 0; f < FRAMES; f++) { knees(m.r, name.startsWith('low')); snaps.push({ pos: m.r.pos.map((p: V) => p.clone()), rot: m.r.rot.map((q: Q) => q.clone()), foot: [feet.R.down, feet.L.down] }); for (let i = 0; i < sub; i++) m.go(dt) }
+  fall(); const long = fall(), sub = Math.max(1, Math.round(long / FRAMES * 480)), dt = long / FRAMES / sub, snaps: any[] = [], turns = { R: [feet.R.down], L: [feet.L.down] }
+  for (let f = 0; f < FRAMES; f++) { knees(m.r, name.startsWith('low')); snaps.push({ pos: m.r.pos.map((p: V) => p.clone()), rot: m.r.rot.map((q: Q) => q.clone()), foot: [feet.R.down, feet.L.down] }); for (let i = 0; i < sub; i++) { m.go(dt); for (const d of ['R', 'L'] as const) turns[d].push(feet[d].down) } }
+  beats[name] = (['R', 'L'] as const).flatMap(d => { const l = turns[d].slice(0, -1), n = l.length, on = l.findIndex((v, i) => v && !l[(i + n - 1) % n]), long = l.filter(Boolean).length; return [+(Math.max(on, 0) / n).toFixed(4), +(long / n).toFixed(4)] })
   const c: Clip = { name: `legs/${name}`, long: 1, loop: true, frames: FRAMES + 1, tracks: {} }, mean = middle(snaps.map(s => s.rot[I.chest])), was = { pos: m.r.pos, rot: m.r.rot }
   for (let f = 0; f <= FRAMES; f++) { Object.assign(m.r, { pos: snaps[f % FRAMES].pos, rot: snaps[f % FRAMES].rot }); legs(c, m, mean) } Object.assign(m.r, was)
   strides[name] = +(speed * long).toFixed(4); clips.push(c)
@@ -165,7 +168,7 @@ if (PART === 'fall') for (const f of DOWN) {
 
 const at3 = (v: V) => v.toArray().map(x => +x.toFixed(4))
 const guns = Object.fromEntries(SOME.map(([n, id]) => [n, { id, at: Object.fromEntries(Object.entries(held[n].at).map(([k, v]) => [k, at3(v as V)])) }]))
-await Bun.write(`${WORK}/out/clips_${PART}.json`, JSON.stringify({ strides, upright, pitch: PITCH, guns, clips }))
+await Bun.write(`${WORK}/out/clips_${PART}.json`, JSON.stringify({ strides, beats, upright, pitch: PITCH, guns, clips }))
 console.log(`${clips.length} clips, ${clips.reduce((n, c) => n + c.frames, 0)} frames`); if (PART === 'legs') console.log(strides)
 
 // The guns themselves, as they are far from the eye, on one picture (pictures.py): what moves is a mesh of its own, all else is the body.

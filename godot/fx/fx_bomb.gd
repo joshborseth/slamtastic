@@ -5,6 +5,9 @@ extends Node3D
 
 const RED := Vector3(1, 0.1, 0.03)
 
+## Where the pack ends, seen from the joint of the chest (Soldiers.back).
+const PACK := Vector3(0.0, -0.13, 0.2)
+
 static var _wave := FxBit.make({"life": 0.7, "a": 0.4, "how": FxBit.FLAT, "pic": FxKit.RING, "c": Vector3(5.0, 0.5, 0.12), "k": 0.7})
 
 ## It beeps now. The place flares up with it.
@@ -58,7 +61,7 @@ func _init() -> void:
 	add_child(_column)
 
 ## Every frame. `friendly` is not asked: both sides know where it is once it stands.
-func put(k: FxKit, view: MatchView) -> void:
+func put(k: FxKit, view: MatchView, soldiers: Node3D = null) -> void:
 	var m := view.m
 	if m.mode != SlamK.M_FUSE or m.thing < 1 or m.thing > 3:
 		visible = false
@@ -67,7 +70,7 @@ func put(k: FxKit, view: MatchView) -> void:
 	var fresh := m.thing != _was
 	_was = m.thing
 	if m.thing == 1:
-		_carried(view, m.thing_by)
+		_carried(view, m.thing_by, soldiers)
 		_light(k, -1.0, 0.0)
 		return
 	visible = true
@@ -99,7 +102,7 @@ func _light(k: FxKit, left: float, beat: float) -> void:
 		_beam.set_shader_parameter("beat", beat)
 
 ## On top of the pack on the back of whoever has it, its clock outward: everybody sees whom to stop. Whoever carries it does not see their own back.
-func _carried(view: MatchView, by: int) -> void:
+func _carried(view: MatchView, by: int, soldiers: Node3D) -> void:
 	visible = false
 	if by < 0 or by >= view.seats.size() or by == view.eyes:
 		return
@@ -107,10 +110,9 @@ func _carried(view: MatchView, by: int) -> void:
 	if p.active == 0 or p.alive == 0:
 		return
 	visible = true
-	var h := p.height / 1.8
-	# Low in a crouch or a slide the back leans forward.
-	var lean := clampf(1.0 - h, 0.0, 0.5) * 1.6
-	var turn := Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, -lean)
-	# Its top looks away from the back, its long side goes up it.
+	# Its top looks away from the back, its long side goes up it. It hangs on the chest, and so goes wherever that is bent and turned.
 	var flat := Basis(Vector3.UP, Vector3.BACK, Vector3.RIGHT).scaled(Vector3.ONE * 0.72)
-	transform = Transform3D(turn * flat, Vector3(p.x, p.y, p.z) + Basis(Vector3.UP, p.yaw) * Vector3(0, 1.16 * h, 0.27 + lean * 0.1))
+	var back := Transform3D(Basis(Vector3.UP, p.yaw), Vector3(p.x, p.y + p.height * 0.72, p.z))
+	if is_instance_valid(soldiers):
+		back = soldiers.call("back", by)
+	transform = back * Transform3D(flat, PACK)

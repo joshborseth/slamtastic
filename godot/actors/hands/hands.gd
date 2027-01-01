@@ -19,12 +19,16 @@ const MANTLE := 0.4
 ## Blue for team 0, red for team 1: the hair of light on the knuckles, and the light a blade leaves.
 const SIDES: Array[Vector3] = [Vector3(0.16, 0.9, 2.6), Vector3(3.0, 0.35, 0.2)]
 const TRAILS: Array = [[Vector3(0.03, 0.62, 1.5), Vector3(1.5, 4.2, 5.6)], [Vector3(1.7, 0.32, 0.03), Vector3(6.0, 2.6, 0.9)]]
+## The crest of the side on the sleeves (tools/godot/badges.ts).
+const BADGES: Array[Texture2D] = [preload("res://actors/hands/badge_vanguard.svg"), preload("res://actors/hands/badge_redline.svg")]
 ## The marks on the iron sights.
 const MARK := Color("24ff52")
 const SHADERS := "res://actors/hands/shaders/"
 
 var view: MatchView
 var rig: HandsRig
+## What one sees of oneself in a slide.
+var legs := HandsLegs.new()
 var state := HandsState.new()
 ## The eye is behind the Verdict's scope: the hands are out of the picture, and the HUD draws the lens.
 var scoped := false
@@ -38,6 +42,7 @@ var _loose: Dictionary = {}
 var _seat := -2
 var _team := -1
 var _up := false
+var _dressed := -1
 var _yaw := 0.0
 var _pitch := 0.0
 var _beat := 0.0
@@ -49,6 +54,7 @@ var _half := 0.0
 func _init() -> void:
 	rig = HandsRig.new()
 	add_child(rig)
+	add_child(legs)
 	_dress()
 	lens(0.0)
 	visible = false
@@ -60,11 +66,13 @@ func attach(to: MatchView) -> void:
 	view = to
 	view.happened.connect(_happened)
 	view.began.connect(_anew)
+	HandsLegs.prepare()
 	_anew()
 
 func _anew() -> void:
 	_seat = -2
 	_up = false
+	_dressed = -1
 
 ## The cloth of the sleeves, the gloves and the straps.
 func wear(sleeve: Color, glove: Color, strap: Color) -> void:
@@ -127,11 +135,14 @@ func _process(dt: float) -> void:
 	if p.team != _team:
 		_team = clampi(p.team, 0, 1)
 		_cloth.set_shader_parameter("team", SIDES[_team])
+		_cloth.set_shader_parameter("badge", BADGES[_team])
 		_trail.set_shader_parameter("inner", TRAILS[_team][0])
 		_trail.set_shader_parameter("edge", TRAILS[_team][1])
+	_trousers(i, p)
 	_read(dt, p)
 	lens(p.ads)
 	rig.update(dt, state)
+	legs.pose(rig.sway.gait.slid, view.time, state.bob * clampf(state.speed / 9.0, 0.0, 1.0), _wider(Vector3(1, 0, -1)).x)
 	scoped = p.gun_id() == SlamK.VERDICT and p.ads > 0.9
 	visible = not scoped
 	_drop(p)
@@ -140,6 +151,17 @@ func _process(dt: float) -> void:
 		_screen.set_shader_parameter("cut", 1.0 if state.cut else 0.0)
 		var on := 1.0 if fmod(view.time * (2.0 + state.work * 7.0), 1.0) < 0.5 else 0.08
 		_lamp.set_shader_parameter("glow", (Vector3(0.2, 5.0, 1.6) if state.cut else Vector3(6.0, 0.4, 0.1)) * on)
+
+## The same that the others see on whoever it is (Soldiers._make).
+func _trousers(i: int, p: SlamPlayer) -> void:
+	if _dressed == i * 2 + p.team:
+		return
+	_dressed = i * 2 + p.team
+	var n := 0
+	for j in i:
+		if view.seats[j].active != 0 and view.seats[j].team == p.team:
+			n += 1
+	legs.wear(Soldier.OUTFITS[n % Soldier.OUTFITS.size()], Settings.value("look/ours", UiKit.OURS))
 
 ## Where we look, without the kick of the gun. The camera knows it better than the seat does: it turns with every picture and not with every step of the rules.
 func _look(p: SlamPlayer) -> Vector2:
@@ -295,6 +317,7 @@ func _dress() -> void:
 			(g.parts[part] as MeshInstance3D).material_override = m
 	var at := "res://actors/hands/"
 	_cloth = _own("arms", {"folds": load(at + "arms_map.webp"), "nor": load(at + "arms_nor.webp"), "weave": load(at + "weave_nor.png"), "pattern": load(at + "cloth_camo.webp")})
+	_cloth.set_shader_parameter("badge_from", rig.arms.badge().affine_inverse())
 	_put(rig.arms.skeleton, _cloth)
 	_put(rig.blade.root, _own("gun", _sheets("knife")))
 	_trail = _own("trail", {})

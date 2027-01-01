@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-5 -5 110 110">
+<path d="M2 14H30L50 62V97L36 78Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M2 14H30L50 62V97L36 78Z" transform="translate(50 50) scale(-1 1) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M8 27H14L35 71L32.4 69ZM17 27H23L42 74L39 71.4Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M8 27H14L35 71L32.4 69ZM17 27H23L42 74L39 71.4Z" transform="translate(50 50) scale(-1 1) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M50 3L38 21L50 50Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M50 3L38 21L50 50Z" transform="translate(50 50) scale(-1 1) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="10" stroke-linejoin="round" fill-rule="evenodd"/>
+<path d="M2 14H30L50 62V97L36 78Z" transform="translate(50 50) translate(-50 -50)" fill="#f7f8f8" stroke="#f7f8f8" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M2 14H30L50 62V97L36 78Z" transform="translate(50 50) scale(-1 1) translate(-50 -50)" fill="#b2b3b3" stroke="#b2b3b3" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M8 27H14L35 71L32.4 69ZM17 27H23L42 74L39 71.4Z" transform="translate(50 50) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M8 27H14L35 71L32.4 69ZM17 27H23L42 74L39 71.4Z" transform="translate(50 50) scale(-1 1) translate(-50 -50)" fill="#0a0a0b" stroke="#0a0a0b" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M50 3L38 21L50 50Z" transform="translate(50 50) translate(-50 -50)" fill="#4f8dff" stroke="#4f8dff" stroke-width="0.5" fill-rule="evenodd"/>
+<path d="M50 3L38 21L50 50Z" transform="translate(50 50) scale(-1 1) translate(-50 -50)" fill="#3966b8" stroke="#3966b8" stroke-width="0.5" fill-rule="evenodd"/>
+</svg>
