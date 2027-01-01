@@ -98,7 +98,7 @@ func _light(k: FxKit, left: float, beat: float) -> void:
 		_beam.set_shader_parameter("now", k.now)
 		_beam.set_shader_parameter("beat", beat)
 
-## Flat on the back of whoever has it, its clock outward: everybody sees whom to stop. Whoever carries it does not see their own back.
+## On top of the pack on the back of whoever has it, its clock outward: everybody sees whom to stop. Whoever carries it does not see their own back.
 func _carried(view: MatchView, by: int) -> void:
 	visible = false
 	if by < 0 or by >= view.seats.size() or by == view.eyes:
@@ -113,4 +113,4 @@ func _carried(view: MatchView, by: int) -> void:
 	var turn := Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, -lean)
 	# Its top looks away from the back, its long side goes up it.
 	var flat := Basis(Vector3.UP, Vector3.BACK, Vector3.RIGHT).scaled(Vector3.ONE * 0.72)
-	transform = Transform3D(turn * flat, Vector3(p.x, p.y, p.z) + Basis(Vector3.UP, p.yaw) * Vector3(0, 1.16 * h, 0.17 + lean * 0.1))
+	transform = Transform3D(turn * flat, Vector3(p.x, p.y, p.z) + Basis(Vector3.UP, p.yaw) * Vector3(0, 1.16 * h, 0.27 + lean * 0.1))

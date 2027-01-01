@@ -129,6 +129,7 @@ static func explosion(k: FxKit, at: Vector3, big: float, mat: String, comets: in
 			var a := _round(i, 16.0, 0.2)
 			_run.life = randf_range(0.7, 1.3)
 			_run.b = randf_range(1.9, 3.0) * big
+			_run.ground = ground
 			_run.pic = FxKit.PUFF[i & 1] + 10 if i % 3 else FxKit.KICK + 6
 			_run.rot = NAN if i % 3 else 0.0
 			k.smoke.add(Vector3(at.x, ground + 0.28 * big, at.z) + a * 0.4, a * randf_range(7.0, 11.0) * big + Vector3(0, 0.1, 0), _run)
@@ -225,19 +226,21 @@ static func boom(k: FxKit, at: Vector3, mat: String) -> void:
 static func _boom_ring(k: FxKit, foot: Vector3, c: Vector3, sun: float) -> void:
 	_run.c = c
 	_run.sun = sun
+	_run.ground = foot.y
 	_run.a = 1.5
-	_run.k = 0.62
+	# Closer in, closer together and thinner than the original's: with fewer of them they came apart into balls.
+	_run.k = 0.4
 	_run.drag = 2.3
 	_run.soft = 1.0
 	_run.many = 32
-	for i in 30:
-		var a := _round(i, 30.0, 0.07)
-		_run.life = randf_range(3.0, 4.6)
+	for i in 36:
+		var a := _round(i, 36.0, 0.07)
+		_run.life = randf_range(1.8, 3.0)
 		_run.b = randf_range(3.8, 5.4)
 		_run.pic = FxKit.PUFF[i & 1] if i % 3 else FxKit.KICK
 		_run.rot = NAN if i % 3 else 0.0
 		_run.wait = randf_range(0.0, 0.08)
-		k.smoke.add(foot + a * 2.0 + Vector3(0, 0.7, 0), a * randf_range(29.0, 37.0) + Vector3(0, 0.25, 0), _run)
+		k.smoke.add(foot + a * 2.0 + Vector3(0, 0.7, 0), a * randf_range(17.0, 25.0) + Vector3(0, 0.25, 0), _run)
 
 ## The ball of fire that climbs, rolls over and becomes the head of the pillar.
 static func _boom_ball(k: FxKit, at: Vector3, foot: Vector3, sun: float) -> void:
