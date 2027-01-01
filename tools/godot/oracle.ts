@@ -3,6 +3,7 @@
  *    bun tools/godot/oracle.ts world stormbreak     the same where there is ground and water; also writes that map next to it
  *    bun tools/godot/oracle.ts match hardpoint      a whole match of test players on Foundry, call by call, into ~/.cache/slamtastic-godot/oracle/match_hardpoint.bin.gz,
  *                                                   and a few telling seconds of it into godot/tests/oracle/. Also: search, control, team, and monkeys, who press whatever they like.
+ *    bun tools/godot/oracle.ts client               what a page asks on its own: help for a stick, and its own throws on their way, into godot/tests/oracle/client.bin.gz
  *  The tests that read these are in godot/tests/oracle/. */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -169,9 +170,45 @@ function record(name: string, steps: number, small: number) {
   console.log(`${name}: ${n} steps, ${scribe.calls} calls, score ${sim.get('score_a')} to ${sim.get('score_b')}, over ${over >= 0}, seen: ${[...new Set(all.flatMap(p => [...p.told]))].join(' ')}; in the short one ${seen.size}`)
 }
 
+// ---- What only a client asks ----
+
+/** Rows of 32-bit numbers after a line that says how many there are of each kind. */
+function client() {
+  const map = wholeMap('foundry'), core = Core.now(rulesNow()), w = core.world(map), rnd = dice(23), between = (a: number, b: number) => a + (b - a) * rnd(), hit = core.room(L.HitWords)
+  const me = core.room(L.PlayerWords), them = core.room(24), out = core.room(3), pr = core.room(L.ProjWords * 4), ev = core.room(L.EventWords * 32), log = core.room(1), P = L.Player, Q = L.Proj
+  const stand = (): [number, number, number] => { for (;;) { const x = between(-32, 32), z = between(-19, 19); core.call.slam_cast(w.at, w.count, x, 4, z, 0, -1, 0, 10, L.CLIP, hit.at, 1); const y = 4 - hit.f[L.Hit.t] + 0.01; if (hit.u[L.Hit.hit] && core.call.slam_fits(w.at, w.count, x, y, z, 1.8)) return [Math.fround(x), Math.fround(y), Math.fround(z)] } }
+  const helps: number[][] = [], throws: number[][] = [], rolls: number[][] = []
+  while (helps.length < 1500) {
+    const [x, y, z] = stand(), eye = Math.fround(y + 1.66), list: number[] = []
+    for (let j = 0; j < 3; j++) { const a = between(0, 6.283), d = between(1, 50), q = j ? [x + Math.cos(a) * d, y, z + Math.sin(a) * d] : stand(); list.push(q[0], q[1], q[2], between(1.12, 1.8), between(-0.1, 0.1), between(-0.05, 0.05), between(-0.1, 0.1), rnd() < 0.1 ? -1 : rnd() < 0.3 ? between(0, 9) : 0) }
+    const dx = list[0] - x, dz = list[2] - z, yaw = Math.atan2(-dx, -dz) + between(-0.06, 0.06), pitch = Math.atan2(list[1] + 1.2 - eye, Math.hypot(dx, dz)) + between(-0.04, 0.04)
+    me.u.fill(0); me.f[P.loose] = rnd() < 0.3 ? rnd() : 0; me.f[P.ads] = rnd() < 0.5 ? 1 : rnd(); me.f[P.stun_t] = rnd() < 0.05 ? 1 : 0; them.f.set(list)
+    const ask = [x, eye, z, yaw, pitch, rnd() < 0.5 ? 1 : between(1, 4.2), rnd(), between(0.002, 0.03)].map(Math.fround)
+    core.call.slam_assist(w.at, w.count, me.at, 1, ...ask, them.at, 24, out.at, 3)
+    // Most looks at somebody at random end at a wall: of those a few are enough.
+    if (out.f[0] === 1 && rnd() < 0.9) continue
+    helps.push([me.f[P.loose], me.f[P.ads], me.f[P.stun_t], ...ask, ...them.f, ...out.f.slice(0, 3)])
+  }
+  for (let n = 0; n < 80; n++) {
+    const [x, y, z] = stand(), did = n % 2 ? 3 : 6, cook = Math.fround(between(0.3, L.FUSE))
+    me.u.fill(0); me.f.set([x, y, z, between(-5, 5), 0, between(-5, 5), between(0, 6.283), between(-0.6, 1)], 0); me.f[P.height] = 1.8; me.f[P.hp] = 100; me.u[P.alive] = 1; me.u[P.lethal] = L.FRAG; me.u[P.tac] = rnd() < 0.3 ? L.SMOKE : L.STUN
+    const mine = me.f.slice(0, 8), kind = me.u[P.tac]; pr.u.fill(0); log.u[0] = 0
+    core.call.slam_throw(me.at, 1, did, cook, pr.at, 4, ev.at, 32, log.at, 1)
+    const thing = () => [pr.u[Q.on], ...pr.f.slice(Q.t, Q.vz + 1), pr.u[Q.kind]]
+    throws.push([...mine, kind, did, cook, rolls.length, ...thing()])
+    for (let k = 0; k < 160 && pr.u[Q.on] && pr.f[Q.t] > 0; k++) { log.u[0] = 0; core.call.slam_roll(pr.at, 4, w.at, w.count, ev.at, 32, log.at, 1); const told = log.u[0] ? ev.u[L.Event.v] : -1, now = thing()
+      // And what it would do to whoever threw it, if it went off here.
+      const was = me.u.slice(), long = core.call.slam_burst(me.at, 1, w.at, w.count, pr.u[Q.kind], pr.f[Q.x], pr.f[Q.y], pr.f[Q.z]); rolls.push([...now, told, long, me.f[P.vx], me.f[P.vy], me.f[P.vz], me.f[P.stun_t]]); me.u.set(was) }
+  }
+  const kinds = { helps, throws, rolls }, head = Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, [l.length, l[0].length]])), file = `${OUT}/client.bin.gz`
+  const b = gzipSync(Buffer.concat([Buffer.from(JSON.stringify(head) + '\n'), ...Object.values(kinds).map(l => Buffer.from(Float32Array.from(l.flat()).buffer as ArrayBuffer))]), { level: 9 })
+  writeFileSync(file, b); console.log(`${file}: ${Math.round(b.length / 1024)} KB`, head)
+}
+
 if (import.meta.main) {
   const [what, ...rest] = process.argv.slice(2)
   if (what === 'world') for (const id of rest.length ? rest : ['foundry', 'stormbreak']) world(id)
   else if (what === 'match' && rest[0] in KINDS) record(rest[0], Number(rest[1] ?? (rest[0] === 'monkeys' ? 9000 : 40000)), 4)
-  else { console.error(`bun tools/godot/oracle.ts world [map ...]\nbun tools/godot/oracle.ts match ${Object.keys(KINDS).join('|')} [steps]`); process.exit(1) }
+  else if (what === 'client') client()
+  else { console.error(`bun tools/godot/oracle.ts world [map ...]\nbun tools/godot/oracle.ts match ${Object.keys(KINDS).join('|')} [steps]\nbun tools/godot/oracle.ts client`); process.exit(1) }
 }
