@@ -15,12 +15,13 @@ extends Node3D
 const PROPS := "res://maps/foundry/props/props.tscn"
 const Probes := preload("res://maps/foundry/probes.gd")
 
-## From 0, the fastest, to 3: size of the sun's shadows in pixels, how many steps they get finer in toward the eye, how soft their edge is, corners that are dark, glow.
+## From 0, the fastest, to 3: how many steps the sun's shadows get finer in toward the eye, corners that are dark, glow. What is the same for every scene, as how large
+## the shadow picture is, app/settings.gd sets.
 const QUALITY := [
-	{"shadow": 2048, "splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "soft": RenderingServer.SHADOW_QUALITY_HARD, "corners": false, "glow": false},
-	{"shadow": 2048, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "soft": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, "corners": false, "glow": true},
-	{"shadow": 4096, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "corners": true, "glow": true},
-	{"shadow": 4096, "splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "soft": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, "corners": true, "glow": true},
+	{"splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "corners": false, "glow": false},
+	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": false, "glow": true},
+	{"splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "corners": true, "glow": true},
+	{"splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "corners": true, "glow": true},
 ]
 
 @onready var _sun: DirectionalLight3D = $Sun
@@ -64,12 +65,9 @@ func _settings_changed(key: String = "") -> void:
 ## 0 to 3, see QUALITY.
 func set_quality(level: int) -> void:
 	var q: Dictionary = QUALITY[clampi(level, 0, 3)]
-	RenderingServer.directional_shadow_atlas_set_size(q.shadow, true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(q.soft)
 	_sun.directional_shadow_mode = q.splits
 	_air.ssao_enabled = q.corners
 	_air.glow_enabled = q.glow
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if level > 2 else RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 30.0, 60.0)
 
 ## Gives a mesh the light of the place it is in.
 func _adopt(n: Node) -> void:

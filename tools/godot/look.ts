@@ -3,6 +3,7 @@
  *    godot/surfaces/pictures/*     the pictures of the surfaces (only with `pictures`, or when one is missing)
  *    godot/surfaces/*.tres         one material for each surface, for brushes and props alike
  *    godot/maps/<map>/*.res, sky.* the brushes, the light map, the light for what moves, the film and the sky, through look_build.gd
+ *  The numbers of the sun, the sky and the air stand in godot/maps/foundry/foundry.tscn, written by hand after shared/maps/foundry.ts; how far the sky is turned is printed at the end.
  *  Needs `godot` and, for the normal maps (AVIF, which Godot cannot read), `uv` with Pillow. */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
