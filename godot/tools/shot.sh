@@ -18,4 +18,4 @@ while :; do
   [ "$waited" -ge "${SHOT_WAIT:-1800}" ] && { echo "shot: no free place after $waited s"; exit 3; }
 done
 xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LP_NUM_THREADS=4 \
-  timeout "${SHOT_TIMEOUT:-600}" "${GODOT:-godot}" --path . --rendering-driver vulkan --audio-driver Dummy res://tools/shot.tscn -- "$@"
+  timeout "${SHOT_TIMEOUT:-600}" "${GODOT:-godot}" --path . --rendering-driver vulkan --audio-driver Dummy res://tools/shot.tscn -- "$@" 9>&-
