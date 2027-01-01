@@ -6,8 +6,9 @@
 #   check.ps1 start <folder> <pictures>                   starts the game the way a player does, waits, and takes a picture of the whole screen
 #   check.ps1 match <folder>                              a server and two players, each a game of its own, play one match over the network
 #   check.ps1 play  <folder> <pictures>                   one match against bots, drawn, with pictures of it
+#   check.ps1 bench <folder> <pictures>                   the game's own benchmark (godot/bench), a few seconds of it, small. Its report lands in <pictures>
 #         -Share 2/4 draws every fourth thing only, from the second on, for several machines that share the work.
-param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start', 'match', 'play')][string]$What, [Parameter(Mandatory)][string]$Folder,
+param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start', 'match', 'play', 'bench')][string]$What, [Parameter(Mandatory)][string]$Folder,
   [string]$Pictures = '', [string]$Driver = 'default', [string]$Want = '', [int]$Minutes = 20,
   [string]$Share = '1/1')
 $ErrorActionPreference = 'Stop'
@@ -80,6 +81,17 @@ try {
       $shots = @(Get-ChildItem $Pictures -Filter *.png)
       Write-Host "pictures of the match: $($shots.Name -join ', ')"
       if ($shots.Count -lt 3) { throw 'there are not three pictures' }
+    }
+    'bench' {
+      # As a person would measure: the game as it is, with words behind it.
+      Remove-Item $other -ErrorAction SilentlyContinue
+      $code = Invoke-Game @('--audio-driver', 'Dummy', '--', '--bench', '--bench-quality', '1', '--bench-size', '640x360', '--bench-seconds', '4', '--bench-into', "`"$Pictures`"")
+      if ($code -ne 0) { throw "the game left with $code" }
+      if ((Get-Content $log -Raw -Encoding utf8) -match 'SHADER ERROR|SCRIPT ERROR') { throw 'errors in the benchmark' }
+      foreach ($f in 'bench.txt', 'bench.json') { if (-not (Test-Path (Join-Path $Pictures $f))) { throw "there is no $f" } }
+      $parts = @((Get-Content (Join-Path $Pictures 'bench.json') -Raw -Encoding utf8 | ConvertFrom-Json).sections)
+      Write-Host "parts measured: $($parts.Count)"
+      if ($parts.Count -lt 9) { throw 'not every part was measured' }
     }
     'start' {
       Remove-Item $other -ErrorAction SilentlyContinue
