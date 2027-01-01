@@ -18,6 +18,7 @@ var _base := Vector3.ZERO
 var _foundry := false
 var _men: Node3D
 var _hands: Node3D
+var _soldiers: Node3D
 var _t: float = 0.0
 
 func _ready() -> void:
@@ -48,6 +49,9 @@ func _show(effect: String, moment: float) -> void:
 	_t = 0.0
 	_build()
 	_begin()
+	for i in 20:
+		if is_instance_valid(_soldiers):
+			_soldiers.call("_process", FRAME)
 	_run(moment)
 
 func _many(list: PackedStringArray, to: String) -> void:
@@ -63,8 +67,8 @@ func _many(list: PackedStringArray, to: String) -> void:
 func _build() -> void:
 	view = DemoView.make({"planted": 1, "ground_bomb": 1, "carried": 1, "sites": 1, "boom": 1, "control": 5}.get(what, 0))
 	view.map = SlamMapData.load_map("foundry") if _foundry else FxRoom.map()
-	# In Foundry everything happens on the floor of the hall.
-	_base = Vector3(0.0, 0.04 if _foundry else 0.0, 0.0)
+	# In Foundry everything happens in the free lane west of the furnace.
+	_base = Vector3(-3.5, 0.04, 2.0) if _foundry else Vector3.ZERO
 	if _foundry:
 		view.m.zone = 4
 	view.m.zone_t = 40.0
@@ -116,8 +120,22 @@ func _stand(i: int, at: Vector3, yaw: float, pitch: float = 0.0) -> SlamPlayer:
 
 func _foe(i: int, at: Vector3, yaw: float) -> SlamPlayer:
 	var p := _stand(i, at, yaw)
-	FxRoom.man(_men, p, Color(0.35, 0.3, 0.28))
+	const SOLDIERS := "res://actors/soldiers.tscn"
+	if not ResourceLoader.exists(SOLDIERS):
+		FxRoom.man(_men, p, Color(0.35, 0.3, 0.28))
+	elif not is_instance_valid(_soldiers):
+		_soldiers = (load(SOLDIERS) as PackedScene).instantiate()
+		_men.add_child(_soldiers)
+		_soldiers.set_process(false)
+		_soldiers.call("attach", view)
+		fx.soldiers = _soldiers
 	return p
+
+func _others(dt: float) -> void:
+	if is_instance_valid(_hands):
+		_hands.call("_process", dt)
+	if is_instance_valid(_soldiers):
+		_soldiers.call("_process", dt)
 
 func _look_at(from: Vector3, to: Vector3) -> void:
 	view.eyes = -1
@@ -128,6 +146,8 @@ func _first_person() -> void:
 	cam.transform = Transform3D(Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, p.pitch), p.eye())
 
 func say(kind: int, a: int, b: int, v: int, at: Vector3, n := Vector3.ZERO) -> void:
+	if kind != SlamK.E_SHOT:
+		at += _base
 	var e := SlamEvent.new()
 	e.kind = kind
 	e.a = a
@@ -154,8 +174,7 @@ func _run(seconds: float) -> void:
 	for i in n:
 		_during(_t)
 		_t += FRAME
-		if is_instance_valid(_hands):
-			_hands.call("_process", FRAME)
+		_others(FRAME)
 		fx.advance(FRAME)
 	# What has just been told is shown at once.
 	fx.advance(0.0001)
@@ -175,8 +194,7 @@ func _process(dt: float) -> void:
 	_spent -= dt
 	_during(_t)
 	_t += dt
-	if is_instance_valid(_hands):
-		_hands.call("_process", dt)
+	_others(dt)
 	fx.advance(dt)
 
 var _throw := Vector3.ZERO
@@ -200,7 +218,9 @@ func _begin() -> void:
 		"brass": _arm(SlamK.RIPSAW)
 		"foes":
 			_foe(1, Vector3(-3, 0, -4), PI - 0.3)
-			_foe(3, Vector3(2, 0, -5), PI + 0.2)
+			_foe(3, Vector3(2, 0, -5), PI + 0.2).main = SlamK.VERDICT
+			for i in 20:
+				_others(FRAME)
 			shoot(1, SlamK.RIPSAW, Vector3(0.9, 1.9, 4))
 			shoot(3, SlamK.VERDICT, Vector3(-1.2, 1.4, 4))
 		"through":
@@ -210,7 +230,7 @@ func _begin() -> void:
 			say(SlamK.E_PELLET, 0, SlamK.RIPSAW, 5, Vector3(4, 1.1, -8), Vector3.BACK)
 		"wall0", "wall1", "wall2", "wall3", "wall4", "wall5":
 			var x := -7.5 + 3.0 * int(what[4])
-			_stand(0, Vector3(x - 1.5, 0, -2), 0.0)
+			_stand(0, Vector3(x - 1.5, 0, -4), 0.0)
 			_look_at(Vector3(x + 0.7, 1.7, -5.6), Vector3(x, 1.4, -8))
 			for k in 3:
 				shoot(0, SlamK.RIPSAW, Vector3(x - 0.5 + 0.5 * k, 1.2 + 0.25 * (k % 2), -8))
@@ -223,6 +243,7 @@ func _begin() -> void:
 			if what != "blood":
 				say(SlamK.E_KILL, 0, 1, 0, Vector3(p.x, 0, p.z))
 				_men.visible = false
+				p.alive = 0
 		"frag": say(SlamK.E_BLAST, 1, 0, 0, Vector3(-1, 0.1, -3))
 		"stun": say(SlamK.E_POP, 1, SlamK.T_STUN, 0, Vector3(-1, 0.1, -3))
 		"boom":
@@ -266,6 +287,19 @@ func _begin() -> void:
 		"slide":
 			view.seats[1].vz = 7.0
 			say(SlamK.E_SLIDE, 1, 0, 0, Vector3(-1, 0, 0))
+	if _foundry:
+		_at_real_places()
+
+## What is told of a place goes to that of the demo's lane, and the hill and the site are those of the map.
+func _at_real_places() -> void:
+	_base = Vector3.ZERO
+	if what in ["hill", "fought"]:
+		_look_at(Vector3(-8.5, 2.0, 7.2), Vector3(-0.5, 0, 4.2))
+	elif what in ["planted", "ground_bomb", "sites"]:
+		_look_at(Vector3(8.6, 1.7, 6.6), Vector3(5, 0.2, 4.2))
+		view.m.thing_x = 5.6
+		view.m.thing_y = 0.16
+		view.m.thing_z = 4.4
 
 ## What goes on while it runs.
 func _during(t: float) -> void:
@@ -279,8 +313,8 @@ func _during(t: float) -> void:
 				q.vx = 6.0
 				q.vz = -3.0
 				q.vy = 5.0 - 11.0 * t
-				q.x = -4.0 + 6.0 * t
-				q.z = (1.0 - i * 1.6) - 3.0 * t
+				q.x = _base.x - 4.0 + 6.0 * t
+				q.z = _base.z + (1.0 - i * 1.6) - 3.0 * t
 				q.y = 1.4 + 5.0 * t - 5.5 * t * t
 		"smoke": view.projs[0].t = SlamK.SMOKE_TIME - t
 		"planted": view.m.thing_t = 23.4 - t
