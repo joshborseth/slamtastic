@@ -7,10 +7,11 @@ extends Node
 ##
 ##   --part practice    menu, practice in one mode (--mode hp|snd|ctrl|tdm), pause, settings, focus lost and back, the end, home, quit
 ##   --part series      a best of five from the lobby to its end, and home
-##   --part host        hosts on --port and waits for one guest, plays, and is left
-##   --part join        joins 127.0.0.1:--port, changes team, gets ready, plays, and leaves
+##   --part host        hosts on port 5290, as the button does, and waits for one guest, plays, and is left
+##   --part join        joins 127.0.0.1 (--port for another than 5290), changes team, gets ready, plays, and leaves
 ##   --part video       every row that changes the window or the picture, and what the system says of it afterwards
 ##   --part screens     every page with a made-up lobby (--only a,b,c)
+##   --pics a,b,c       only of the steps with one of these in their name is a picture taken: each costs a minute
 ## Settings are kept in a file of its own, so nobody's are touched. Leaves with 1 when something was not as it should be.
 
 const MODES := { "hp": 0, "snd": 1, "ctrl": 5, "tdm": 4 }
@@ -110,7 +111,7 @@ func _step(name: String, frames: int = 3) -> void:
 	_n += 1
 	var f := get_viewport().gui_get_focus_owner()
 	print("%3d s  %02d %-22s at %-8s page %-9s mouse %-8s focus %s" % [(Time.get_ticks_msec() - _began) / 1000, _n, name, App.at, _page(), _mouse(), f.name if f != null else &"-"])
-	if _shots == "":
+	if _shots == "" or not (_args.get("pics", "") == "" or Array(_args.pics.split(",")).any(func(w: String) -> bool: return w in name)):
 		return
 	var g := App._game
 	# Until it is drawn, seconds later, the match stands still.
@@ -136,6 +137,15 @@ func _key(k: Key) -> void:
 func _keys(all: Array) -> void:
 	for k: Key in all:
 		await _key(k)
+
+func _type(text: String) -> void:
+	for c in text:
+		var e := InputEventKey.new()
+		e.unicode = c.unicode_at(0)
+		e.keycode = e.unicode as Key
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _frames(1)
 
 func _button(b: JoyButton) -> void:
 	for down: bool in [true, false]:
@@ -188,6 +198,7 @@ func _into_match(name: String) -> bool:
 	_mouse_is("visible", "while it loads")
 	if not await _until(func() -> bool: return App.at == "match", "the match", 240.0):
 		return false
+	_is(App._game.view.time > 0.0, true, "the picture is what the server said")
 	return true
 
 func _live() -> bool:
@@ -225,6 +236,17 @@ func _practice() -> void:
 	var t := g.view.time
 	await _until(func() -> bool: return g.view.time > t + 6.0 and g.view.mine().alive == 1, "six seconds")
 	await _step(mode + "_playing", 4)
+	await _key(KEY_ENTER)
+	_is(_page(), "Chat", "enter opens the chat")
+	await _type("rotate to the next one")
+	await _key(KEY_ENTER)
+	_is(_page(), "", "enter sends it")
+	await _until(func() -> bool: return App._lines.get_child_count() > 0, "the line", 5.0)
+	await _key(KEY_ENTER)
+	await _type("two on B")
+	await _step(mode + "_writing", 2)
+	await _key(KEY_ESCAPE)
+	_is(_page(), "", "escape only ends the writing")
 	# A controller opens the menu, and the pointer stays away.
 	await _button(JOY_BUTTON_START)
 	_is(_page(), "Pause", "start pauses")
@@ -358,13 +380,7 @@ func _join() -> void:
 	await _keys([KEY_DOWN, KEY_ENTER])
 	_is(_page(), "Join", "where to?")
 	var at := "127.0.0.1:%s" % _args.get("port", str(App.PORT))
-	for c in at:
-		var e := InputEventKey.new()
-		e.unicode = c.unicode_at(0)
-		e.keycode = e.unicode as Key
-		e.pressed = true
-		Input.parse_input_event(e)
-		await _frames(1)
+	await _type(at)
 	await _step("join_address")
 	await _key(KEY_ENTER)
 	if not await _until(func() -> bool: return App.at == "lobby", "the lobby", 30.0):
@@ -389,6 +405,13 @@ func _join() -> void:
 	var t := g.view.time
 	Settings.put("hud/net", true)
 	await _until(func() -> bool: return g.view.time > t + 8.0, "a little play")
+	await _key(KEY_ENTER)
+	_is(_page(), "Chat", "enter opens the chat")
+	await _type("rotate to the next one")
+	await _step("join_writes", 2)
+	await _key(KEY_ENTER)
+	_is(_page(), "", "enter sends it, and play goes on")
+	await _until(func() -> bool: return App._lines.get_child_count() > 0, "the line", 5.0)
 	await _step("join_playing", 3)
 	await _key(KEY_ESCAPE)
 	await _keys([KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER])
