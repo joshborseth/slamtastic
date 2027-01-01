@@ -14,14 +14,19 @@ var _c: ClientMatch
 var _open: Array[Open] = []
 var _them: Array[SlamPose] = SlamFight.nobodies()
 var _later: Array[SlamPose] = SlamFight.nobodies()
+## The bodies both are filled with, over and over, so that a shot makes no new ones.
+var _bodies: Array[SlamPose] = []
+var _from := SlamPose.new()
+var _to := SlamPose.new()
 
 func _init(c: ClientMatch) -> void:
 	_c = c
+	for i in SlamK.SEATS * 2:
+		_bodies.append(SlamPose.new())
 
-## Everyone who can be hit as they stood at `tick`, one body for each seat, the way the rules remember it. Who is not there has no height.
-func _stood(out: Array[SlamPose], tick: float) -> void:
-	for q in out:
-		q.h = 0.0
+## Everyone who can be hit as they stood at `tick`, by seat, the way the rules remember it, in the bodies from number `first` on. Null for who cannot.
+func _stood(out: Array[SlamPose], first: int, tick: float) -> void:
+	out.fill(null)
 	var now := _c.last
 	var spared := -1 if now.m.ff else _c.own.team
 	var r := ClientWalk.around(_c.snaps, tick)
@@ -32,30 +37,31 @@ func _stood(out: Array[SlamPose], tick: float) -> void:
 			continue
 		var p := r.a.seen[i] if r.a.seen[i].active else s
 		var at := ClientWalk.place(p, s, r.k, r.late, _c.world)
-		var o := out[i]
+		var o := _bodies[first + i]
+		out[i] = o
 		o.x = at.x
 		o.y = at.y
 		o.z = at.z
 		o.h = lerpf(s.height if ClientWalk.leapt(p, s) else p.height, s.height, r.k)
-		var from := SlamFight.pose(p)
-		var to := SlamFight.pose(s)
-		o.lx = lerpf(from.lx, to.lx, r.k)
-		o.lz = lerpf(from.lz, to.lz, r.k)
+		SlamFight.stand(p, _from)
+		SlamFight.stand(s, _to)
+		o.lx = lerpf(_from.lx, _to.lx, r.k)
+		o.lz = lerpf(_from.lz, _to.lz, r.k)
 
 ## The bodies our move `seq` can hit. Empty when nobody can be hurt now.
 func aim(seq: int) -> Array[SlamPose]:
 	var s := _c.last
 	if s == null or s.m.phase != 1 or _c.own.alive == 0 or _c.snaps.is_empty():
 		return []
-	_stood(_them, _c.clock.tick)
+	_stood(_them, 0, _c.clock.tick)
 	# On a long line somebody can still stand in our picture who has long been behind cover. The server does not count that, so it does not show either.
 	var then := s.due(seq) - 1 - SlamK.GRACE
 	if then > _c.clock.tick:
-		_stood(_later, then)
+		_stood(_later, SlamK.SEATS, then)
 		var p := _c.own
 		for i in SlamK.SEATS:
-			if _them[i].h > 0.0 and not SlamFight.shows(_c.world, p.x, p.y + p.height - SlamK.EYE, p.z, _later[i]):
-				_them[i].h = 0.0
+			if _them[i] != null and (_later[i] == null or not SlamFight.shows(_c.world, p.x, p.y + p.height - SlamK.EYE, p.z, _later[i])):
+				_them[i] = null
 	return _them
 
 func _dealt(seat: int) -> float:
