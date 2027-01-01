@@ -31,7 +31,7 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 
 - `build.sh` also needs Godot's export templates, python3, and bun and ffmpeg for the sounds, which are unpacked from `public/sound` and never committed.
 - A file that is no Godot resource (json, gz ...) is only in the build if `include_filter` in `export_presets.cfg` names its kind. `build.sh` stops when one is missing.
-- The build is made with Godot's release templates. There a script that reaches into `null` takes the game down without a word, where the same from source prints an error and goes on.
+- The build is made with Godot's release templates. There a script that reaches into `null` takes the game down without a word, where the same from source prints an error and goes on. `TEMPLATE=debug tools/godot/build.sh` makes one that does the same.
 - An exported game refuses a scene on its command line. `tools/godot/check.sh` and `check.ps1` therefore lay an `override.cfg` with another main scene next to it.
 - `.github/workflows/godot.yml` builds all of it, then starts, tests and draws the game on real Windows, and says at each step what that proves.
 - Windows begins with Direct3D 12, then tries Vulkan, OpenGL 3.3 and Direct3D 11 (ANGLE) by itself. The last two use Godot's plainer Compatibility renderer: a shader has to work there too.
