@@ -50,6 +50,8 @@ kept=$(mktemp "$PWD/$out/project.XXXXXX")
 cp -p godot/project.godot "$kept"
 sed -i "s|^config/version=.*|config/version=\"$version\"|" godot/project.godot
 grep -qF "config/version=\"$version\"" godot/project.godot || { echo "no config/version in project.godot"; exit 1; }
+# What Godot keeps of earlier exports it uses again even when the settings of the export have changed.
+rm -rf godot/.godot/exported
 export_as Windows "$out/windows/Slamtastic/Slamtastic.exe"
 export_as Server "$out/server/slamtastic-server"
 mv "$kept" godot/project.godot

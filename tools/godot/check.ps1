@@ -4,8 +4,10 @@
 #                                                         opengl3, or "default" for what a player gets) and fails if another one than <want>
 #                                                         did the drawing in the end
 #   check.ps1 start <folder> <pictures>                   starts the game the way a player does, waits, and takes a picture of the whole screen
+#   check.ps1 match <folder>                              a server and two players, each a game of its own, play one match over the network
+#   check.ps1 play  <folder> <pictures>                   one match against bots, drawn, with pictures of it
 #         -Share 2/4 draws every fourth thing only, from the second on, for several machines that share the work.
-param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start')][string]$What, [Parameter(Mandatory)][string]$Folder,
+param([Parameter(Mandatory)][ValidateSet('tests', 'draw', 'start', 'match', 'play')][string]$What, [Parameter(Mandatory)][string]$Folder,
   [string]$Pictures = '', [string]$Driver = 'default', [string]$Want = '', [int]$Minutes = 20,
   [string]$Share = '1/1')
 $ErrorActionPreference = 'Stop'
@@ -17,15 +19,20 @@ if ($Pictures) { New-Item -ItemType Directory -Force $Pictures | Out-Null; $Pict
 # The exported game refuses a scene on its command line. It does read override.cfg next to itself, and that can name another first scene.
 function Use-Scene([string]$scene) { [IO.File]::WriteAllText($other, "[application]`n`nrun/main_scene=`"$scene`"`n") }
 
-function Invoke-Game([string[]]$words) {
-  Remove-Item $log -ErrorAction SilentlyContinue
-  # Slamtastic.exe has no console, so the small one beside it starts it, shows what it prints while it runs, and leaves with its result.
-  $p = Start-Process (Join-Path $Folder 'Slamtastic.console.exe') -ArgumentList (@('--log-file', "`"$log`"") + $words) -PassThru -NoNewWindow
+# Slamtastic.exe has no console, so the small one beside it starts it, shows what it prints while it runs, and leaves with its result.
+function Start-Game([string[]]$words, [string]$to = $log) {
+  Remove-Item $to -ErrorAction SilentlyContinue
+  $p = Start-Process (Join-Path $Folder 'Slamtastic.console.exe') -ArgumentList (@('--log-file', "`"$to`"") + $words) -PassThru -NoNewWindow
   $null = $p.Handle # without this PowerShell forgets the exit code
-  $late = -not $p.WaitForExit($Minutes * 60000)
-  if ($late) { taskkill /T /F /PID $p.Id | Out-Null; taskkill /F /IM Slamtastic.exe 2>$null | Out-Null; throw "still running after $Minutes minutes" }
+  return $p
+}
+
+function Wait-Game($p) {
+  if (-not $p.WaitForExit($Minutes * 60000)) { throw "still running after $Minutes minutes" }
   return $p.ExitCode
 }
+
+function Invoke-Game([string[]]$words) { return Wait-Game (Start-Game $words) }
 
 try {
   switch ($What) {
@@ -46,6 +53,33 @@ try {
       if ("$said" -notmatch '(?m)^draw: finished with 0') { throw "the drawing did not come to a good end (the game left with $code)" }
       $first = Get-Content (Join-Path $Pictures 'report.txt') -TotalCount 1
       if ($Want -and -not $first.Trim().EndsWith(", $Want")) { throw "this was to be drawn by $Want, and was: $first" }
+    }
+    'match' {
+      $port = 5290
+      $said = Join-Path $Folder 'server.log'
+      # The server has to have begun before override.cfg is there: it is the game as it is.
+      Remove-Item $other -ErrorAction SilentlyContinue
+      $server = Start-Game @('--headless', '--', '--server', '--port', $port, '--mode', 'tdm', '--best', '1', '--bots', '8', '--minutes', '1', '--ready', 'all') $said
+      for ($i = 0; $i -lt 60 -and -not ((Test-Path $said) -and (Select-String -Quiet 'server on port' $said)); $i++) { Start-Sleep 1 }
+      if ($i -eq 60) { throw 'the server did not begin' }
+      Use-Scene 'res://game/play_demo.tscn'
+      $players = foreach ($n in 1, 2) {
+        Start-Game @('--headless', '--', '--robot', '--tell', '--join', "127.0.0.1:$port", '--name', "Robot$n", '--people', '2', '--games', '1') (Join-Path $Folder "client$n.log")
+      }
+      foreach ($p in $players) { $code = Wait-Game $p; if ($code -ne 0) { throw "a player left with $code" } }
+      $ends = foreach ($n in 1, 2) { (Select-String '^CLIENT \{.*"score":(\[[^\]]*\])' (Join-Path $Folder "client$n.log")).Matches.Groups[1].Value }
+      Write-Host "the score, as each of the two has it: $($ends -join ' and ')"
+      if (@($ends).Count -ne 2 -or $ends[0] -ne $ends[1]) { throw 'the two do not agree on the score' }
+      if (Select-String -Quiet 'SCRIPT ERROR' (Join-Path $Folder '*.log')) { throw 'script errors' }
+    }
+    'play' {
+      Use-Scene 'res://game/play_demo.tscn'
+      $code = Invoke-Game @('--audio-driver', 'Dummy', '--', '--robot', '--mode', 'hp', '--minutes', '1', '--shots', "`"$Pictures`"", '--at', '3,10,25')
+      if ($code -ne 0) { throw "the game left with $code" }
+      if ((Get-Content $log -Raw -Encoding utf8) -match 'SHADER ERROR|SCRIPT ERROR') { throw 'errors while playing' }
+      $shots = @(Get-ChildItem $Pictures -Filter *.png)
+      Write-Host "pictures of the match: $($shots.Name -join ', ')"
+      if ($shots.Count -lt 3) { throw 'there are not three pictures' }
     }
     'start' {
       Remove-Item $other -ErrorAction SilentlyContinue
@@ -77,5 +111,6 @@ try {
   }
   Write-Host "check.ps1: $What is fine"
 } finally {
+  Get-Process Slamtastic* -ErrorAction SilentlyContinue | Stop-Process -Force
   Remove-Item $other -ErrorAction SilentlyContinue
 }
