@@ -66,7 +66,8 @@ static func _match(net: MenuFakeNet, name: String) -> void:
 		net.set_setup({ "mode": 5 })
 		net._plan()
 	if on == "loading":
-		# Stays half way.
+		# Stays half way. The lobby says so too: news of a lobby that still waits (its address found late, say) would send the app back there.
+		net.lobby.phase = "loading"
 		App.game_path = "res://nothing/there.tscn"
 		App.info = net.info()
 		App.at = "loading"
