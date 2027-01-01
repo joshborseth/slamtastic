@@ -75,8 +75,13 @@ class Mark:
 	extends Node
 	var bench: Bench
 	var part: String
+	var last: bool = false
 	func _process(_dt: float) -> void:
 		bench._marks[part] = Time.get_ticks_usec()
+		if last:
+			_drawn.call_deferred()
+	func _drawn() -> void:
+		bench._marks["drawing the HUD's words and lines"] = Time.get_ticks_usec()
 
 func _ready() -> void:
 	_began = Time.get_ticks_usec()
@@ -185,6 +190,14 @@ func _put_marks() -> void:
 	for p: Array in parts:
 		if p[1] != null:
 			_mark(p[0], (p[1] as Node).get_index() + 1)
+
+	# Last of all: what was asked to draw itself anew does so right after the scripts, before anything else that waits for that moment.
+	var end := Mark.new()
+	end.bench = self
+	end.part = "the rest"
+	end.last = true
+	end.process_priority = 1000
+	_game.add_child(end)
 
 func _mark(part: String, at: int) -> void:
 	var m := Mark.new()
@@ -298,7 +311,8 @@ func _note(now: int, pipes: PackedInt32Array, at: float) -> void:
 	var last: int = _marks[order[-1]] if not order.is_empty() else 0
 	_marks.clear()
 	if _pre > last and last > 0:
-		s.add("redrawing the HUD and the like", (_pre - last) / 1000.0)
+		# The physics step is in here too, and where the card has only one queue (software, some built into processors) a wait for it: then this is large.
+		s.add("between scripts and drawing", (_pre - last) / 1000.0)
 	var orders := RenderingServer.viewport_get_measured_render_time_cpu(_vp) + RenderingServer.get_frame_setup_time_cpu()
 	s.draw_cpu += orders
 	if _post > _pre:
