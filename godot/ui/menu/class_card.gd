@@ -12,9 +12,10 @@ static func make(gun_: int, press: Callable) -> ClassCard:
 	var c := ClassCard.new()
 	c.gun = gun_
 	c.name = MenuText.gun(gun_)
-	c.custom_minimum_size = Vector2(240, 148)
+	c.custom_minimum_size = Vector2(240, 226)
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.clip_contents = true
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var path := MenuKit.PICS + "gun-%d.png" % gun_
 	c._pic = load(path) if ResourceLoader.exists(path) else null
 	for s: String in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
@@ -47,13 +48,18 @@ func _draw() -> void:
 	var bold := MenuKit.font(UiKit.FONT_TEXT)
 	draw_string(head, Vector2(20, 46), MenuText.CLASSES[gun].gun.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, ink)
 	draw_string(bold, Vector2(20, 72), MenuText.CLASSES[gun].kind, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, dim)
+	# What it is for stands at the foot, and the gun has all the room between.
+	var under: String = "%s has it" % taken if off else MenuText.CLASSES[gun].role
+	var wide := size.x - 72.0
+	var tall := text.get_multiline_string_size(under, HORIZONTAL_ALIGNMENT_LEFT, wide, 18, 2).y
+	var foot := size.y - 14.0 - tall
+	draw_multiline_string(text, Vector2(20, foot + text.get_ascent(18)), under, HORIZONTAL_ALIGNMENT_LEFT, wide, 18, 2, ink if on else dim)
 	if _pic != null:
 		var t := _pic.get_size()
-		var k := minf((size.x - 190.0) / t.x, 70.0 / t.y)
-		var s := t * k
-		draw_texture_rect(_pic, Rect2(Vector2(size.x - s.x - 18.0, 50.0 - s.y / 2.0), s), false, Color(1, 1, 1, 0.35 if off else 1.0))
-	var under: String = "%s has it" % taken if off else MenuText.CLASSES[gun].role
-	draw_multiline_string(text, Vector2(20, 104), under, HORIZONTAL_ALIGNMENT_LEFT, size.x - 36.0, 18, 2, ink if on else dim)
+		var room := Rect2(20, 84, size.x - 40.0, foot - 94.0)
+		var s := t * minf(room.size.x / t.x, room.size.y / t.y)
+		# The guns are dark and so is the card: a little more light than they were taken in, except on white.
+		draw_texture_rect(_pic, Rect2(room.get_center() - s / 2.0, s), false, Color(1, 1, 1, 0.35) if off else (Color.WHITE if on else Color(1.45, 1.47, 1.5)))
 	if chosen:
 		# What is chosen has the mint sign, with the focus and without it.
 		var c := Vector2(size.x - 22.0, size.y - 22.0)
