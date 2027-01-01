@@ -48,6 +48,9 @@ static func _list() -> Array[Dictionary]:
 		_number("Controller", "Sticks", "pad/rumble", "Vibration", 1.0, 0.0, 1.0, 0.1, "%off", "Shots, landings and hits, felt in your hands."),
 
 		_hidden("input/binds", {}),
+		# The class one had last, and the addresses one joined, the newest first.
+		_hidden("gun", 0),
+		_hidden("net/recent", []),
 
 		_pick("Video", "Screen", "video/mode", "Window", "borderless", [["Window", "window"], ["Borderless", "borderless"], ["Full screen", "fullscreen"]], "Borderless fills the screen and lets you change to another window at once. Full screen has the screen to itself."),
 		_flag("Video", "Screen", "video/vsync", "Wait for the screen (V-Sync)", false, "No torn pictures, but the gun answers later. Off is best for aiming."),
