@@ -4,7 +4,7 @@ extends RefCounted
 ## thing on a busy machine and on a quiet one.
 
 ## Who is at the keys: does what `plan` says for each step, and looks where it says.
-class Hands:
+class Fingers:
 	extends RefCounted
 	var yaw: float = 0.0
 	var pitch: float = 0.0
@@ -30,7 +30,7 @@ var map: SlamMapData
 var host: MatchHost
 var view := MatchView.new()
 var client: ClientMatch
-var hands := Hands.new()
+var hands := Fingers.new()
 var me: int = 0
 var now: float = 0.0
 ## Frames a second of the client, and the line: ms one way, how much that wavers, and how many of a hundred packets are lost.
