@@ -1,6 +1,6 @@
 extends BotTest
-## In about one round out of four somebody gets to plant, as with the bots of the browser game: and about one plant in three is defused, and it takes a few matches
-## until everything has happened (18 matches of bots of all strengths: 164 rounds, 41 plants, 13 defusals). That a bomb goes off is rare among them: test_bot_bomb.gd sees to that.
+## In about one round out of four somebody gets to plant, much as with the bots of the browser game, and about one plant in four is defused: 167 rounds of bots of all
+## strengths had 41 plants and 11 defusals. So it takes a few matches until everything has happened. That a bomb goes off is rare among them: test_bot_bomb.gd sees to that.
 
 func test_search_and_destroy() -> void:
 	if not long():
