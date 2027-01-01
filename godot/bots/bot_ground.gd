@@ -72,6 +72,11 @@ var lines: Array[PackedInt32Array] = []
 ## How far along the map from one home (0) to the other (1) each stand is.
 var along: PackedFloat32Array = []
 
+## The stands from west to east, where each of those is, and its x.
+var _from_west: PackedInt32Array = []
+var _sorted: PackedVector3Array = []
+var _west: PackedFloat32Array = []
+var _once: Dictionary[String, PackedInt32Array] = {}
 var _axis_from: Vector2
 var _axis: Vector2
 var _inside: Dictionary[int, PackedInt32Array] = {}
@@ -86,6 +91,7 @@ static func of(m: SlamMapData) -> BotGround:
 			push_error("No bot knows %s: run  bun tools/godot/ways.ts %s" % [m.id, m.id])
 			return null
 		_known[m.id] = BotGround.new(m, ways)
+		BotSquad.warm(_known[m.id])
 	return _known[m.id]
 
 func _init(m: SlamMapData, ways: BotWays) -> void:
@@ -128,7 +134,7 @@ func _init(m: SlamMapData, ways: BotWays) -> void:
 		for b in n:
 			var v := (was[b] + diff[i] + (diff[total + i] << 8)) & 0xFFFF
 			was[b] = v
-			_tolls[i] = NEVER if v == 0xFFFF else v / 64.0
+			_tolls[i] = NEVER if v == 0xFFFF else v / 16.0
 			i += 1
 	var axis: PackedFloat32Array = part.call("axis").to_float32_array()
 	_axis_from = Vector2(axis[0], axis[1])
@@ -137,6 +143,12 @@ func _init(m: SlamMapData, ways: BotWays) -> void:
 		var o := _stands[k] * 3
 		at.append(Vector3(_spots[o], _spots[o + 1], _spots[o + 2]))
 		along.append(along_at(_spots[o], _spots[o + 2]))
+	var order := range(n)
+	order.sort_custom(func(a: int, b: int) -> bool: return at[a].x < at[b].x)
+	for k: int in order:
+		_from_west.append(k)
+		_sorted.append(at[k])
+		_west.append(at[k].x)
 	for s in m.spots.size():
 		if m.spots[s].kind in [SlamK.S_HILL, SlamK.S_SITE, SlamK.S_CONTROL]:
 			_inside[s] = _within(m.spots[s])
@@ -231,12 +243,18 @@ func around(p: Vector3, r: float, from: float = 0.0) -> PackedInt32Array:
 	var out: PackedInt32Array = []
 	var most := r * r
 	var least := from * from
-	for k in n:
-		var d := at[k] - p
+	for i in range(_west.bsearch(p.x - r), _west.bsearch(p.x + r)):
+		var d := _sorted[i] - p
 		var l := d.x * d.x + d.z * d.z
 		if l < most and l >= least and absf(d.y) < 6.0:
-			out.append(k)
+			out.append(_from_west[i])
 	return out
+
+## A list that is the same in every match: `make` puts it together the first time somebody asks for it by this name.
+func once(name: String, make: Callable) -> PackedInt32Array:
+	if not _once.has(name):
+		_once[name] = make.call()
+	return _once[name]
 
 ## Stands inside of a hill, a site or a zone. `s` is its place among the spots of the map.
 func inside(s: int) -> PackedInt32Array:
@@ -365,8 +383,10 @@ func next(a: Vector3, b: Vector3, goal: int) -> Leg:
 		# Down from a ledge right where it goes down, not slantwise into the post of a door.
 		if up < -STEP and best >= 0 and away > 0.45:
 			break
-		if i == 0 or up < -STEP or straight(a, q):
-			best = to
+		# Every second place will do: they are half a metre apart.
+		if i == 0 or up < -STEP or i & 1 == 1 or straight(a, q):
+			if i & 1 == 0 or up < -STEP:
+				best = to
 		else:
 			break
 		if up < -STEP:
@@ -387,7 +407,7 @@ func see(a: Vector3, b: Vector3) -> bool:
 	return SlamWorld.sees(w, a.x, a.y, a.z, b.x, b.y, b.z)
 
 ## How far one can look that way, up to 40 metres.
-func free(eye: Vector3, yaw: float) -> float:
+func look_far(eye: Vector3, yaw: float) -> float:
 	return minf(40.0, SlamWorld.cast(w, eye.x, eye.y, eye.z, -sin(yaw), 0.0, -cos(yaw), 40.0, SKIP).t)
 
 ## How to throw something from the hand at `from` so that it comes down on the floor at `to`: up, over, and nothing in between. The numbers are those of SlamFight.lob.

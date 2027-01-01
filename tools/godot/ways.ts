@@ -16,7 +16,7 @@ import { simMap } from './sim_map.ts'
 
 /** How many places are kept of those the others come by on their way to a place, and of those to look after it from. */
 const COME = 32, SIT = 12
-const NONE = 255, FAR = 65535, STEP = 64
+const NONE = 255, FAR = 65535, STEP = 16
 const some = (l: readonly number[], n: number) => (l.length <= n ? l : Array.from({ length: n }, (_, i) => l[Math.floor((i * l.length) / n)]))
 /** What is private in the original, and read all the same. */
 type Inside = { net: { start: Int32Array; from: Int32Array; cost: Float32Array }; maybe: Uint32Array; mode: number; approach(to: number, end: number): number[]; corners(at: number, end: number): number[]; across(cut: number): number[] }
