@@ -228,7 +228,7 @@ func test_our_own_legs_are_there_in_a_slide_and_hold_together() -> void:
 	_run(0.3)
 	ok(not _hands.legs.visible, "no legs while we stand")
 	_p.slide_t = 0.6
-	_p.vel_x = 8.0
+	_p.vx = 8.0
 	_run(0.3)
 	ok(_hands.legs.visible, "legs in a slide")
 	for outfit in Soldier.OUTFITS:

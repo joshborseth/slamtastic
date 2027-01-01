@@ -102,7 +102,8 @@ func test_drawn_feet() -> void:
 	var p := view.seats[foe]
 	_put(foe, 20.0, -14.0)
 	p.vz = 5.0
-	var t := [0.0, 0]
+	# The first one at once: until then steps are counted by the clock, from anywhere between two of them.
+	var t := [0.4, 0]
 	_go(3.0, func() -> void:
 		p.z += 5.0 * DT
 		t[0] += DT
@@ -112,7 +113,7 @@ func test_drawn_feet() -> void:
 			sound.foot(foe)
 			sound.foot(foe))
 	var steps := log_.filter(func(x: Array) -> bool: return str(x[0]).begins_with("step_") and x[2].side == SoundMix.FOE)
-	near(steps.size(), t[1], 1.5, "as many as were told of")
+	eq(steps.size(), t[1], "as many as were told of")
 	_end()
 
 ## A slide, a climb and a reload of somebody else are heard from what the match says of them, which the server sends for every seat (match/wire.gd).
