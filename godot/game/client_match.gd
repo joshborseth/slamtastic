@@ -441,6 +441,9 @@ func _show_me(dt: float) -> void:
 	p.x = lerpf(a.x, b.x, k) + soft.x
 	p.y = lerpf(a.y, b.y, k) + soft.y
 	p.z = lerpf(a.z, b.z, k) + soft.z
+	if not "yaw" in _hands:
+		p.yaw = lerp_angle(a.yaw, b.yaw, k)
+		p.pitch = lerpf(a.pitch, b.pitch, k)
 	p.height = lerpf(a.height, b.height, k)
 	p.ads = lerpf(a.ads, b.ads, k)
 	p.sprint = lerpf(a.sprint, b.sprint, k)

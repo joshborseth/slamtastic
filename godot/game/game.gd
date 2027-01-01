@@ -1,0 +1,219 @@
+class_name ClientGame
+extends Node3D
+## The scene of a match: holds the map, the camera and everything that shows, sounds and plays it, and hands each of them the one `MatchView` that `ClientMatch` fills.
+## The menus' `App` puts it up and calls `begin` with what `Net.match_loading` said. It may be called again on the same scene for the next match of a series: then nothing is
+## loaded twice. What was loaded also outlasts the scene, for the menus make a new one for every match.
+##
+## `pilot` is whoever reads the keys, or null when a robot plays (`--robot`). It plays while the match is on and no menu is open.
+
+const EYES := "res://game/eyes.tscn"
+const HANDS := "res://actors/hands/hands.tscn"
+## The rest, in the order in which they see a frame. Each has `attach(view)`.
+const PARTS: PackedStringArray = ["res://actors/soldiers.tscn", "res://fx/fx.tscn", "res://audio/match_sound.tscn", "res://ui/hud/hud.tscn"]
+
+## Everything loaded so far, by its path.
+static var _loaded: Dictionary[String, PackedScene] = {}
+
+var view := MatchView.new()
+var client: ClientMatch
+var pilot: Pilot
+var robot: ClientRobot
+## Null where the scene of it does not exist.
+var eyes: Camera3D
+var hands: Node3D
+var soldiers: Node
+var fx: Node
+var sound: Node
+var hud: Node
+var map_scene: Node
+## { map, mode, limit, minutes, ff, game, seat, team } of the match that is on.
+var info: Dictionary = {}
+## Between `Net.match_began` and the end.
+var running: bool = false
+
+var _map_id: String = ""
+var _turn: int = 0
+
+func _ready() -> void:
+	Net.snapshot.connect(_hear)
+	Net.match_began.connect(_began)
+	Net.match_over.connect(_over)
+	Net.left.connect(_left)
+	Net.lobby_changed.connect(_who)
+	App.menu_changed.connect(_menu)
+
+func _exit_tree() -> void:
+	_stop()
+
+## Sets a match up, and tells the server that we are ready for it.
+func begin(what: Dictionary) -> void:
+	_turn += 1
+	var turn := _turn
+	_stop()
+	info = what
+	var map := SlamMapData.load_map(info.map)
+	if map == null:
+		return
+	view.map = map
+	view.me = info.seat
+	view.eyes = info.seat
+	view.time = 0.0
+	view.put_right = 0
+	view.m.copy_from(SlamMatch.new())
+	view.m.mode = info.mode
+	view.m.limit = info.limit
+	view.m.thing_by = 99
+	view.m.worker = 99
+	view.m.zone_team = 3
+	for q in view.projs:
+		q.on = 0
+	_line_up()
+	if _map_id != info.map:
+		if map_scene != null:
+			map_scene.free()
+		map_scene = await _make("res://maps/%s/%s.tscn" % [info.map, info.map], self)
+		_map_id = info.map
+		# One floor under everything: whoever needs the map's own light finds it there first.
+		if map_scene != null:
+			move_child(map_scene, 0)
+	if eyes == null:
+		eyes = await _make(EYES, self)
+		if eyes == null:
+			eyes = Camera3D.new()
+			add_child(eyes)
+		hands = await _make(HANDS, eyes)
+		var made: Array[Node] = []
+		for path in PARTS:
+			made.append(await _make(path, self))
+		soldiers = made[0]
+		fx = made[1]
+		sound = made[2]
+		hud = made[3]
+		# The camera that looks back at the fallen asks the soldiers where they lie.
+		if soldiers != null and soldiers.has_method("body_of") and "body_of" in eyes:
+			eyes.set("body_of", Callable(soldiers, "body_of"))
+		for part: Node in [eyes, hands, soldiers, fx, sound, hud]:
+			if part != null:
+				# Who wants to know where a muzzle is, or whose eyes these are, finds the others here.
+				if part.has_method("meet"):
+					part.call("meet", self)
+				if part.has_method("attach"):
+					part.call("attach", view)
+	else:
+		view.began.emit()
+	if turn != _turn or not is_inside_tree():
+		return
+	if ClientRobot.wanted():
+		robot = ClientRobot.new(view, map, view.me)
+	elif pilot == null:
+		pilot = Pilot.new()
+		add_child(pilot)
+	client = ClientMatch.new(view, map, view.me, robot if robot != null else pilot, Net.send_commands)
+	# What is drawn for the first time takes longest: better now, behind the loading screen, than in the first fight.
+	for i in 3:
+		await get_tree().process_frame
+	if turn == _turn:
+		Net.loaded()
+
+## A scene out of its file, under `parent`, or null if there is none yet. Loads on another thread, so the loading screen goes on.
+func _make(path: String, parent: Node) -> Node:
+	if not _loaded.has(path):
+		if not ResourceLoader.exists(path):
+			return null
+		ResourceLoader.load_threaded_request(path)
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		var got := ResourceLoader.load_threaded_get(path) as PackedScene
+		if got == null:
+			push_error("%s cannot be loaded" % path)
+			return null
+		_loaded[path] = got
+	var made := _loaded[path].instantiate()
+	parent.add_child(made)
+	return made
+
+## Behind the loading screen everybody stands where they may begin, so that whatever is needed to draw them is there before the first picture somebody sees.
+func _line_up() -> void:
+	_who()
+	var people: Dictionary[int, Dictionary] = {}
+	for p: Dictionary in Net.lobby.get("people", []):
+		people[p.seat] = p
+	var spots: Array = view.map.spots.filter(func(s: SlamSpot) -> bool: return s.kind == (SlamK.S_ROUND_SPAWN if NetModes.in_rounds(info.mode) else SlamK.S_SPAWN))
+	for i in SlamK.SEATS:
+		var q := view.seats[i]
+		q.copy_from(SlamPlayer.new())
+		q.team = i / NetRoom.SIDE
+		if i == info.seat:
+			q.team = info.team
+		if not people.has(i) and i != info.seat:
+			continue
+		q.active = 1
+		q.alive = 1
+		q.hp = 100.0
+		q.height = 1.8
+		q.ground = 1
+		q.main = people[i].gun if people.has(i) else SlamK.RIPSAW
+		q.second = SlamK.SIDEKICK
+		q.ammo_a = SlamGuns.gun(q.main).mag
+		q.ammo_b = SlamGuns.gun(q.second).mag
+		var ours := spots.filter(func(s: SlamSpot) -> bool: return s.team == q.team)
+		if not ours.is_empty():
+			var s: SlamSpot = ours[i % NetRoom.SIDE % ours.size()]
+			q.x = s.x
+			q.y = s.y
+			q.z = s.z
+			q.yaw = s.yaw
+
+## Who sits where, and what both sides are called.
+func _who() -> void:
+	if info.is_empty() or Net.lobby.is_empty():
+		return
+	view.team_names = PackedStringArray(Net.lobby.get("team_names", view.team_names))
+	view.names.fill("")
+	view.bots.fill(0)
+	for p: Dictionary in Net.lobby.get("people", []):
+		view.names[p.seat] = p.name
+		view.bots[p.seat] = 1 if p.bot else 0
+
+func _began() -> void:
+	running = true
+	_menu(App.menu_open)
+
+func _menu(open: bool) -> void:
+	if pilot != null:
+		pilot.playing = running and not open
+
+## The server goes on telling for a while how everybody stands there, and so do we.
+func _over(_result: Dictionary) -> void:
+	running = false
+	_menu(true)
+
+func _left(_why: String) -> void:
+	_stop()
+
+func _stop() -> void:
+	running = false
+	_menu(true)
+	if client != null:
+		client.close()
+		client = null
+	if robot != null:
+		robot.close()
+		robot = null
+
+static func now() -> float:
+	return Time.get_ticks_usec() / 1000000.0
+
+func _hear(bytes: PackedByteArray) -> void:
+	if client != null:
+		client.hear(bytes, now())
+
+func _process(dt: float) -> void:
+	if client == null or client.last == null:
+		return
+	view.ping = Net.ping
+	if eyes.has_method("choose"):
+		view.eyes = eyes.call("choose")
+	else:
+		view.eyes = view.me if view.mine().alive else -1
+	client.frame(now(), dt)
