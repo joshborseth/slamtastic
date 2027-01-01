@@ -33,12 +33,16 @@ var running: bool = false
 
 var _map_id: String = ""
 var _turn: int = 0
+## Since when the match stands still, or below 0, and how long it has in all, in seconds.
+var _stood: float = -1.0
+var _missed: float = 0.0
 
 func _ready() -> void:
 	Net.snapshot.connect(_hear)
 	Net.match_began.connect(_began)
 	Net.match_over.connect(_over)
 	Net.left.connect(_left)
+	Net.stood_still.connect(_stand)
 	Net.lobby_changed.connect(_who)
 	App.menu_changed.connect(_menu)
 
@@ -215,6 +219,7 @@ func _left(_why: String) -> void:
 	_stop()
 
 func _stop() -> void:
+	_stand(false)
 	running = false
 	_menu(true)
 	if client != null:
@@ -224,8 +229,20 @@ func _stop() -> void:
 		robot.close()
 		robot = null
 
-static func now() -> float:
-	return Time.get_ticks_usec() / 1000000.0
+## The match stands still and so does everything in it, or it goes on as if no time had gone by.
+func _stand(on: bool) -> void:
+	if on == (_stood >= 0.0):
+		return
+	if on:
+		_stood = now()
+	else:
+		_missed = Time.get_ticks_usec() / 1000000.0 - _stood
+		_stood = -1.0
+	process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+
+## The clock of the match, in seconds. It stands while the match does.
+func now() -> float:
+	return _stood if _stood >= 0.0 else Time.get_ticks_usec() / 1000000.0 - _missed
 
 func _hear(bytes: PackedByteArray) -> void:
 	if client != null:

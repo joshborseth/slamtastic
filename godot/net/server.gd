@@ -55,6 +55,8 @@ class Link:
 	var packets: float = PACKETS_MOST
 	var counted: int
 	var lines: PackedInt64Array = []
+	## They look at the pause menu.
+	var pauses: bool = false
 	## When it is cut off for good, after a last word, or 0.
 	var closing: int = 0
 
@@ -102,6 +104,8 @@ var _until: int = 0
 var _changed: bool = false
 var _pinged: int = 0
 var _looked: int = 0
+## The match stands still, see `_stands`.
+var _still: bool = false
 ## Something the host should know.
 var _notice: String = ""
 
@@ -128,7 +132,7 @@ func listen(port: int) -> Error:
 	if web != null:
 		_add_pipe(web)
 	else:
-		_notice = "TCP port %d is taken, so nobody can join through a tunnel (ws:// or wss://). Everything else works." % port
+		_notice = "Your lobby is open, and friends join with your address as always. Only addresses that begin with ws:// or wss:// do not work, because another program on this computer uses TCP port %d." % port
 		noted.emit(_notice)
 	return OK
 
@@ -297,6 +301,8 @@ func _talk(l: Link, m: Dictionary) -> void:
 		"loaded":
 			if NetModes.number(m.get("run"), -1) == run:
 				_loaded(p)
+		"pause":
+			l.pauses = NetModes.yes(m.get("on"), false)
 		"chat":
 			_chat(l, m.get("text"))
 		"leave":
@@ -359,7 +365,7 @@ func _hello(l: Link, m: Dictionary) -> void:
 	_changed = true
 	l.talk({ "t": "you", "id": p.id })
 	_speak("", "%s joined." % p.name, p)
-	if p.host and _notice != "":
+	if l.pipe == null and _notice != "":
 		_tell(p, _notice)
 	match phase:
 		LOADING:
@@ -587,6 +593,13 @@ func _begin() -> void:
 		if l.person != null and l.person.there:
 			l.talk({ "t": "began", "run": run })
 
+## Nobody but the one at this computer is in the room, and they look at the pause menu: then the match waits for them. It goes on by itself when somebody else comes in.
+## Whoever plays alone on a server somewhere else cannot stop it.
+func _stands() -> bool:
+	if phase != MATCH or room.folk().size() != 1:
+		return false
+	return _links.values().any(func(l: Link) -> bool: return l.pipe == null and l.pauses and l.person != null)
+
 func _play_step() -> void:
 	var events := _tick_match()
 	for l: Link in _links.values():
@@ -661,6 +674,11 @@ func step() -> void:
 	var now := Time.get_ticks_msec()
 	_look_after(now)
 	var folk := room.folk()
+	if _stands() != _still:
+		_still = not _still
+		for l: Link in _links.values():
+			if l.person != null:
+				l.talk({ "t": "still", "on": _still })
 	match phase:
 		LOBBY:
 			if starts == "auto" or (not folk.is_empty() and ((starts == "one" and folk.any(_is_ready)) or (starts == "all" and folk.all(_is_ready)))):
@@ -669,7 +687,8 @@ func step() -> void:
 			if now > _until or folk.all(func(p: NetPerson) -> bool: return p.there):
 				_begin()
 		MATCH:
-			_play_step()
+			if not _still:
+				_play_step()
 		RESULTS:
 			_play_step()
 			if now > _until or folk.all(func(p: NetPerson) -> bool: return p.ready or not p.there):
