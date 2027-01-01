@@ -724,7 +724,7 @@ func _find_room(world: SlamWorld) -> void:
 			_fall_drift = push
 		if left < 0.03 and (push - drift).length() < 0.35:
 			break
-	# They lie on the line from the floor under the head to the floor under the feet, or flat where that is an edge.
+	# They lie on the line from the floor under the head to the floor under the feet, or as the floor under their middle does where one of them hangs over an edge.
 	var lies := Quaternion(Vector3.UP, _fall_yaw + _fall_turn)
 	var head := lies * ends[0]
 	var feet := lies * ends[1]
@@ -737,13 +737,22 @@ func _find_room(world: SlamWorld) -> void:
 	var rise := (high - low) / along.length()
 	along = along.normalized()
 	up = under[1]
-	if absf(rise) < 0.9:
-		var tilt := Vector3(-up.x, 0.0, -up.z) / up.y
-		tilt += along * (rise - tilt.dot(along))
-		_fall_tilt = Quaternion(Vector3.UP, Vector3(-tilt.x, 1.0, -tilt.z).normalized())
+	var tilt := Vector3(-up.x, 0.0, -up.z) / up.y
+	var step_ := rise - tilt.dot(along)
+	if absf(step_) < 0.3:
+		tilt += along * step_
 		_fall_floor = maxf((high + low) * 0.5, under[0]) - tilt.dot(mid)
 	else:
-		_fall_floor = under[0]
+		_fall_floor = under[0] - tilt.dot(mid)
+	_fall_tilt = Quaternion(Vector3.UP, Vector3(-tilt.x, 1.0, -tilt.z).normalized())
+	# Treads stand out of the smooth slope that the rules walk on, and they lie on their edges.
+	var out := 0.0
+	for k in 17:
+		var at := from + lies * (ends[0].lerp(ends[1], k / 16.0))
+		var far: float = world._cast(at.x, _fall_from.y + 0.6, at.z, 0.0, -1.0, 0.0, 12.0, SlamK.CLIP).t
+		if far > 0.0:
+			out = maxf(out, _fall_from.y + 0.6 - far - _floor(world, at)[0])
+	_fall_floor += minf(out, 0.25)
 
 ## How high the floor under a place is and how it is tilted, at where somebody fell or below.
 func _floor(world: SlamWorld, at: Vector3) -> Array:

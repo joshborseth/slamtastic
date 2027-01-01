@@ -348,3 +348,28 @@ func test_the_knife_is_in_the_hand() -> void:
 	s.fall(p, Vector3(0, 0, 1), SlamK.HOW_BLOW, false, null)
 	ok(not s._ball.visible, "and not in the air after that")
 	s.free()
+
+## On stairs they lie on the edges of the treads, and not under them.
+func test_bodies_lie_on_stairs() -> void:
+	var world := SlamMapData.load_map("foundry").world
+	for turn in 4:
+		var s := Soldier.new(0, 0)
+		_tree().root.add_child(s)
+		var p := _view().seats[0]
+		p.x = -11.6
+		p.y = 1.75
+		p.z = -1.6
+		p.yaw = PI * turn
+		p.vx = 0.0
+		p.vz = 0.0
+		s.follow(p, 0, 0.016)
+		s.fall(p, Vector3(0, 0, 1).rotated(Vector3.UP, turn * PI / 2.0), 0, false, world)
+		for i in 130:
+			s.follow(p, 0, 1.0 / 60.0)
+		var worst := 9.0
+		for b: String in ["head", "chest", "hips", "shinR", "shinL"]:
+			var at := s.transform * s.skeleton.get_bone_global_pose(s.skeleton.find_bone(b)).origin
+			var h := world._cast(at.x, at.y + 1.0, at.z, 0.0, -1.0, 0.0, 9.0, SlamK.CLIP)
+			worst = minf(worst, h.t - 1.0)
+		ok(worst > 0.0 and worst < 0.35, "fallen towards %d: the lowest joint is %.2f above the treads" % [turn, worst])
+		s.free()

@@ -156,7 +156,7 @@ func advance(dt: float) -> void:
 		_tell(_news[i])
 	_told = 0
 	nades.put(kit, dt, view.projs)
-	bomb.put(kit, view, soldiers)
+	bomb.put(kit, view, soldiers if is_instance_valid(soldiers) else null)
 	_ground(dt)
 	for i in view.seats.size():
 		var p := view.seats[i]
