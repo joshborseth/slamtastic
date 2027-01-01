@@ -204,8 +204,8 @@ func _one(path: String) -> void:
 			for i in 2:
 				await get_tree().process_frame
 			await RenderingServer.frame_post_draw
-			# A demo plays by the clock on the wall, whether or not it happens to stand still just now.
-			if path.ends_with("demo.tscn") or apart(img, get_viewport().get_texture().get_image()) > 0.01:
+			# A demo plays by the clock on the wall, and a shader may too, whether or not they happen to stand still just now.
+			if path.ends_with("demo.tscn") or _has_clock() or apart(img, get_viewport().get_texture().get_image()) > 0.01:
 				say("moves %s" % name)
 			if flat(img):
 				wrong.append("the picture is one colour")
@@ -344,6 +344,39 @@ func _clear(kind: String) -> void:
 		floor_.mesh = PlaneMesh.new()
 		(floor_.mesh as PlaneMesh).size = Vector2(12, 12)
 		stage.add_child(floor_)
+
+## Whether anything on the stage is drawn by a shader that looks at the clock.
+func _has_clock() -> bool:
+	for n: Node in stage.find_children("*", "", true, false):
+		var all: Array = []
+		if n is CanvasItem or n is FogVolume:
+			all.append(n.material)
+		elif n is WorldEnvironment and n.environment != null and n.environment.sky != null:
+			all.append(n.environment.sky.sky_material)
+		elif n is GPUParticles3D:
+			return true
+		if n is GeometryInstance3D:
+			all.append_array([n.material_override, n.material_overlay])
+			var mesh: Mesh = n.mesh if n is MeshInstance3D else n.multimesh.mesh if n is MultiMeshInstance3D and n.multimesh != null else null
+			for i in mesh.get_surface_count() if mesh != null else 0:
+				all.append(mesh.surface_get_material(i))
+				if n is MeshInstance3D:
+					all.append(n.get_surface_override_material(i))
+		for m: Material in all:
+			while m != null:
+				if m is ShaderMaterial and m.shader != null and _ticks(m.shader.code):
+					return true
+				m = m.next_pass
+	return false
+
+static func _ticks(code: String) -> bool:
+	if code.contains("TIME"):
+		return true
+	for found in RegEx.create_from_string("#include \"([^\"]+)\"").search_all(code):
+		var part := load(found.get_string(1)) as ShaderInclude
+		if part != null and _ticks(part.code):
+			return true
+	return false
 
 static func _material(s: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
