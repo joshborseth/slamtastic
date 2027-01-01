@@ -36,6 +36,8 @@ const AIR: float = 343.0
 ## What is quieter than this at our ears is lost in a match.
 const HEARD: float = -44.0
 const NEVER: float = -1.0e9
+## A sound is put in its place again after this long, for our head turns. Every frame would be most of what all this costs and nobody would hear it.
+const TURNS: float = 0.032
 ## How long a line is worth saying, by how pressing it is.
 const LASTS: PackedFloat32Array = [0.6, 1.4, 2.2, 3.0, 4.5, 6.0]
 ## The reverbs: size, damping (Godot's goes the other way round: less is darker), the wait before it in ms, and how much of it in dB. Fitted to the four recorded rooms of the
@@ -76,7 +78,8 @@ class Voice:
 	var sinks_from: float = 1e9
 	var sinks_to: float = 1e9
 	var sinks: float = 0.0
-	var played: bool = false
+	## When it was last put in its place.
+	var put: float = NEVER
 	func alive(now: float) -> bool:
 		return ends > now and fades < 0.0
 
@@ -667,16 +670,19 @@ func _process(dt: float) -> void:
 		if v.ends <= now:
 			_end(v)
 			continue
-		if v.with.is_valid():
-			v.at = v.with.call()
-			var gone := SoundMix.lost(v.level, away(v.at))
-			v.much += gone - v.lost
-			v.lost = gone
-		if v.strip >= 0:
+		var moved := false
+		if v.strip >= 0 and now - v.put >= TURNS:
+			v.put = now
+			moved = true
+			if v.with.is_valid():
+				v.at = v.with.call()
+				var gone := SoundMix.lost(v.level, away(v.at))
+				v.much += gone - v.lost
+				v.lost = gone
 			_point(v)
 		if not v.going and v.starts <= now:
 			_go(v)
-		elif v.going:
+		elif v.going and (moved or v.swells or v.fades >= 0.0 or now > v.sinks_from):
 			_loudness(v)
 	_buses_frame(dt)
 	_speak()

@@ -2,7 +2,6 @@ extends SlamTest
 ## What really comes out of the mixer: where a sound seems to be, and whether the steps of an enemy get through a fight.
 ## The clock is the sound that was mixed, so a slow machine only makes these slower.
 
-const RIGHT := Vector3(1.0, 0.0, 0.0)
 var _taps: Dictionary = {}
 var _got: Dictionary = {}
 
@@ -66,7 +65,7 @@ func _run(secs: float, then: Callable = Callable()) -> void:
 		if AudioServer.get_bus_effect(0, n) == clock:
 			AudioServer.remove_bus_effect(0, n)
 
-## The loudest (or with `least` the quietest) twentieth of a second of each ear, in dB.
+## The loudest twentieth of a second of each ear, in dB.
 static func _loud(d: PackedVector2Array) -> Vector2:
 	var n := int(AudioServer.get_mix_rate() * 0.05)
 	var top := Vector2.ZERO
@@ -79,7 +78,7 @@ static func _loud(d: PackedVector2Array) -> Vector2:
 
 func _step_at(at: Vector3, side: int = SoundMix.FOE) -> Vector2:
 	_tap("out", &"Effects", false)
-	Sfx.play("step_stone", { "at": at, "side": side })
+	Sfx.play("step_stone", { "as": "walk", "at": at, "side": side })
 	await _run(0.45)
 	var got := _loud(_got.out)
 	_untap()
@@ -121,8 +120,8 @@ func test_steps_get_quieter() -> void:
 	_done()
 
 ## The steps of an enemy 15 metres to the right, while our own rifle fires a whole second: how loud they are once everything that presses the mix down has done so.
-## At our own rifle's loudest they are this far below full scale and no further, in the nearer ear.
-const THROUGH: float = -36.0
+## In the nearer ear no more than this far below full scale.
+const THROUGH: float = -33.0
 func test_step_through_a_rifle() -> void:
 	if not _ready_():
 		return
@@ -146,7 +145,7 @@ func test_step_through_a_rifle() -> void:
 			sound.shot_own(SlamK.RIPSAW)
 		if t >= when[0]:
 			when[0] = 99.0
-			Sfx.play("step_stone", { "at": Vector3(15.0, 0.0, 0.0), "side": SoundMix.FOE }))
+			Sfx.play("step_stone", { "as": "walk", "at": Vector3(15.0, 0.0, 0.0), "side": SoundMix.FOE }))
 	Sfx.started.disconnect(heard)
 	sound.free()
 	ok(ear[0] != &"", "the step was given up for the rifle")

@@ -519,6 +519,8 @@ func _body(i: int, dt: float) -> void:
 	if working and (not b.working or randf() < dt * 4.0):
 		Sfx.play("key", { "at": _place(i, 0.5), "side": side })
 	b.working = working
+	if p.reload_t <= 0.0 and b.reload < 0.0:
+		return
 	var r := SoundHands._part(p.reload_t, p.gun().reload)
 	if b.reload < 0.0 or r < b.reload:
 		b.dry = b.dry or p.ammo() == 0

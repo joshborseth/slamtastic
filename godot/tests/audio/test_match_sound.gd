@@ -146,7 +146,7 @@ func test_most_at_once() -> void:
 				view.tell(SlamK.at(SlamK.E_SHOT, s, gun, 0, 20.0 + s, 1.5, -10.0))
 		if i % 15 == 0:
 			log_.clear()
-			Sfx.play("step_stone", { "at": Vector3(24.0, 0.0, 4.0 + i % 2), "side": SoundMix.FOE })
+			Sfx.play("step_stone", { "as": "walk", "at": Vector3(24.0, 0.0, 4.0 + i % 2), "side": SoundMix.FOE })
 			stepped[0] += _all("step_stone").size()
 		_go(DT)
 		most[0] = maxi(most[0], Sfx.count())

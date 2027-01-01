@@ -26,6 +26,7 @@ var _sky: float = 0.0
 var _next: PackedFloat32Array = []
 var _time: float = 0.0
 var _looked: float = -9.0
+var _gone: float = 0.0
 var _near: Array[Hum] = []
 
 static func _at(a: Array) -> Vector3:
@@ -68,6 +69,12 @@ func leave() -> void:
 func _process(dt: float) -> void:
 	if _beds.is_empty() or Sfx.quiet:
 		return
+	# Scenery has time: thirty times a second is plenty.
+	_gone += dt
+	if _gone < 0.032:
+		return
+	dt = _gone
+	_gone = 0.0
 	_time += dt
 	_all_round(dt)
 	if _time - _looked > 0.12:
@@ -76,7 +83,8 @@ func _process(dt: float) -> void:
 		by.sort_custom(func(a: Hum, b: Hum) -> bool: return a.at.distance_squared_to(Sfx.ear) < b.at.distance_squared_to(Sfx.ear))
 		_near.assign(by.slice(0, MOST))
 	for h in _hums:
-		_hum(h, dt)
+		if h.player != null or h in _near:
+			_hum(h, dt)
 	for i in _strays.size():
 		if _time >= _next[i]:
 			var s: Dictionary = _strays[i]

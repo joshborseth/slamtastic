@@ -2,7 +2,7 @@ extends SlamTest
 ## What tools/godot/sounds.sh unpacked is what audio/index.json says, and every name the code can ask for is in it.
 
 func test_files_are_the_index() -> void:
-	if not ResourceLoader.exists("res://audio/packs/game/hit.0.wav"):
+	if not ResourceLoader.exists(SoundBank.path_of("hit")):
 		print("skip  no sounds here: run tools/godot/sounds.sh")
 		return
 	var want := {}
@@ -48,6 +48,8 @@ func test_names_exist() -> void:
 	all.append_array(Sfx.UI.keys())
 	all.append_array(["ears", "ringing", "theme", "win", "lose", "round_won", "round_lost", "medal1", "medal2", "medal3", "mag_hard", "mag_soft", "cancel"])
 	all.append_array(SoundScore.WAR)
+	for line: String in ["walk", "soft", "gun", "gun_near", "gun_far", "mate_near", "mate_far", "tail_far"]:
+		ok(SoundMix.lines().has(line), "the mix has no line '%s'" % line)
 	for what: String in ["hurt", "die", "effort"]:
 		all.append(what + "_m")
 	for gun: int in SoundMix.GUN_SOUND:
@@ -68,13 +70,24 @@ func test_names_exist() -> void:
 		all.append(x.name)
 	for bed: Array in place.out + place["in"]:
 		all.append(bed[0])
+	# What is played `as` something else.
+	var follows := { "hurt_m": "cry_hurt", "die_m": "cry_die", "effort_m": "cry_effort", "step_": "walk" }
+	for gun: int in SoundMix.GUN_SOUND:
+		follows[SoundMix.GUN_SOUND[gun]] = "gun"
+	# It only ever goes along with a step.
+	ok(SoundBank.index().has("rattle"), "no sound 'rattle'")
 	for name: String in all:
 		ok(SoundBank.index().has(name), "no sound '%s'" % name)
-		ok(SoundMix.lines().has(name) or SoundMix.lines().has(name.get_slice("_", 0)), "'%s' has no line in the mix" % name)
+		var line := name
+		for other: String in follows:
+			if other in name:
+				line = follows[other]
+		ok(SoundMix.lines().has(line) or SoundMix.lines().has(line.get_slice("_", 0)), "'%s' has no line in the mix" % line)
 
 func test_announcer_has_every_line() -> void:
 	var all := _written("say")
 	ok(all.size() > 30, "only %d lines found in the scripts" % all.size())
+	all = all.filter(func(n: String) -> bool: return n != "ours" and n != "theirs")
 	all.append_array(SoundCaller.NAMES.values())
 	all.append_array(["match_ours", "match_theirs", "final"])
 	for what: String in SoundCaller.OWN:
