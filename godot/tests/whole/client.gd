@@ -21,7 +21,10 @@ func _snap(bytes: PackedByteArray) -> void:
 	if s == null:
 		write("BAD", bytes.size())
 		return
-	if s.m.phase == 3 and _table.is_empty():
+	# Not emptied in _say: steps of the finished game still come in after the result, and would be taken for the next one's.
+	if s.m.phase != 3:
+		_table = []
+	elif _table.is_empty():
 		_table = s.seen.map(func(p: SlamPlayer) -> Array: return [p.kills, p.deaths, p.assists, p.score])
 	write("T", [Net._run, s.tick, s.m.phase, s.m.score_a, s.m.score_b, s.m.round, s.m.lives_a, s.m.lives_b, s.m.thing, s.m.zone])
 
@@ -37,7 +40,6 @@ func _say(result: Dictionary) -> void:
 	if game == null or game.client == null:
 		return
 	write("END", { "run": Net._run, "view": [game.view.m.score_a, game.view.m.score_b, game.view.m.winner], "said": result, "table": _table, "fixes": game.client.fixes, "far": game.client.far_fixes, "most": game.client.fix_most, "steps": game.client.steps, "ping": Net.ping })
-	_table = []
 
 func _process(dt: float) -> void:
 	super(dt)
