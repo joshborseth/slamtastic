@@ -1,8 +1,9 @@
-// res://shaders/molten.gdshader, seen from both sides. Written by tools/godot/props.py: change that one and run this.
+// res://shaders/molten.gdshader for props. Written by tools/godot/props.py: change that one and run this.
 shader_type spatial;
 render_mode diffuse_lambert, specular_occlusion_disabled, cull_disabled;
 // Liquid iron: it runs along v, brightest where its skin tears.
 #include "res://shaders/place_light.gdshaderinc"
+#include "own_light.gdshaderinc"
 
 varying vec2 place_at;
 
@@ -24,6 +25,10 @@ void fragment() {
 	EMISSION = hot * COLOR.rgb * (0.92 + 0.08 * sin(TIME * 5.0 + world.x * 0.7 + world.z));
 	if (light_patch.z > 0.0) {
 		PlaceLit l = place_lit(place_at, NORMAL, NORMAL, VIEW_MATRIX);
+		IRRADIANCE = l.irradiance;
+		RADIANCE = l.radiance;
+	} else if (own_sky >= 0.0) {
+		PlaceLit l = own_lit(NORMAL, VIEW, INV_VIEW_MATRIX);
 		IRRADIANCE = l.irradiance;
 		RADIANCE = l.radiance;
 	}

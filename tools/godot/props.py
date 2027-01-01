@@ -45,13 +45,13 @@ def placed(node, above):
 
 class Materials:
     """Each is written once, however many props wear it. Their keys are their file names. A surface of the map is the one in res://surfaces (tools/godot/look.ts),
-    but most of ours are sheets one can get behind, so they get a twin that is drawn from both sides: `worn_both`."""
+    with a light of its own for each prop. Most of ours are sheets one can get behind, and are drawn from both sides: `worn_both`. What has a back is `worn_prop`."""
     def __init__(self, lined): self.lined, self.known, self.by = lined, {}, {}
 
     def key(self, prop, m, info):
         name, look = m['name'], m.get('extras') or {}; own = surface(name)
         if own:
-            k = own if f'{prop} {name}' in self.lined else own + '_both'
+            k = own + ('_prop' if f'{prop} {name}' in self.lined else '_both')
             self.known.setdefault(k, {'surface': own}); return k
         what = {'look': look, 'wind': info.get('wind') or ''}; same = json.dumps(what, sort_keys=True)
         what['leaf'] = bool(what['wind']) and bool(re.search('leaf|leaves', name, re.I))
@@ -66,12 +66,17 @@ class Materials:
 def surface(name): m = re.match(r'^(?:@|tex:)(\w+)$', name); return m and m[1]
 
 
-def twin(s):
-    """The material of a surface and its shader once more, to be seen from both sides."""
-    text = open(f'godot/surfaces/{s}.tres').read(); of = re.search(r'res://shaders/(\w+)\.gdshader', text)[1]
-    code = open(f'godot/shaders/{of}.gdshader').read(); more = re.sub(r'render_mode ([^;]*);', r'render_mode \1, cull_disabled;', code, count=1); assert more != code
-    write(f'{OUT}/shaders/{of}_both.gdshader', f'// res://shaders/{of}.gdshader, seen from both sides. Written by tools/godot/props.py: change that one and run this.\n' + more)
-    write(f'{MATS}/{s}_both.tres', text.replace(f'res://shaders/{of}.gdshader', f'res://props/shaders/{of}_both.gdshader').replace(f'resource_name = "{s}"', f'resource_name = "{s}_both"'))
+def twin(k, s):
+    """The material of a surface and its shader once more, for props: lit by the light baked for each of them, and, if it is a `_both`, to be seen from both sides."""
+    both = k.endswith('_both'); end = '_both' if both else '_prop'
+    text = open(f'godot/surfaces/{s}.tres').read(); of = re.search(r'res://shaders/(\w+)\.gdshader', text)[1]; code = open(f'godot/shaders/{of}.gdshader').read()
+    def change(a, b):
+        nonlocal code; more = re.sub(a, b, code, count=1, flags=re.S); assert more != code, f'{of}.gdshader is no longer what this expects: {a}'; code = more
+    if both: change(r'render_mode ([^;]*);', r'render_mode \1, cull_disabled;')
+    change(r'(#include "res://shaders/place_light.gdshaderinc")', r'\1\n#include "own_light.gdshaderinc"')
+    change(r'(\n\tif \(light_patch\.z > 0\.0\) \{\s*PlaceLit l = place_lit\(place_at, NORMAL, (.+?), VIEW_MATRIX\);.*?\n\t\})', r'\1 else if (own_sky >= 0.0) {\n\t\tPlaceLit l = own_lit(\2, VIEW, INV_VIEW_MATRIX);\n\t\tIRRADIANCE = l.irradiance;\n\t\tRADIANCE = l.radiance;\n\t}')
+    write(f'{OUT}/shaders/{of}{end}.gdshader', f'// res://shaders/{of}.gdshader for props. Written by tools/godot/props.py: change that one and run this.\n' + code)
+    write(f'{MATS}/{k}.tres', text.replace(f'res://shaders/{of}.gdshader', f'res://props/shaders/{of}{end}.gdshader').replace(f'resource_name = "{s}"', f'resource_name = "{k}"'))
 
 
 def own(k, w):
@@ -197,8 +202,7 @@ def main(where):
         orders(f'{OUT}/{n}.glb', ['nodes/root_type="Node3D"', 'meshes/light_baking=0', 'meshes/ensure_tangents=true', 'meshes/generate_lods=true', 'meshes/create_shadow_meshes=true', 'animation/import=false', 'import_script/path="res://props/import.gd"', 'materials/extract=0'], 'scene', 'PackedScene')
     for k, w in mats.known.items():
         if 'surface' in w:
-            if k.endswith('_both'): twin(w['surface'])
-            continue
+            twin(k, w['surface']); continue
         own(k, w)
         for n, id in w['look'].items():
             if n in ('map', 'nor', 'arm', 'ao', 'glow'): picture(f'public/props/t/{id}.webp', f'{PICS}/{id}.webp', n == 'nor')

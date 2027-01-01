@@ -1,5 +1,6 @@
 // A prop that came with pictures of its own. SWAY: both sides are drawn, and the wind may bend it. LEAF, on top of that: cut out along the picture's alpha, and light shines through.
 #include "res://shaders/place_light.gdshaderinc"
+#include "own_light.gdshaderinc"
 varying vec2 place_at;
 uniform sampler2D picture : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D slopes : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -55,8 +56,13 @@ void fragment() {
 	// They shade each other from most of the sky they would mirror. Without this they turn pale blue.
 	SPECULAR = 0.15;
 #endif
-	if (light_patch.z > 0.0) {
-		PlaceLit l = place_lit(place_at, NORMAL, bend(NORMAL, TANGENT, BINORMAL, slope, 1.0), VIEW_MATRIX);
+	if (light_patch.z > 0.0 || own_sky >= 0.0) {
+		vec3 bent = bend(NORMAL, TANGENT, BINORMAL, slope, 1.0);
+		PlaceLit l = light_patch.z > 0.0 ? place_lit(place_at, NORMAL, bent, VIEW_MATRIX) : own_lit(bent, VIEW, INV_VIEW_MATRIX);
+#ifdef LEAF
+		// What reaches a leaf in the shade has come through other leaves: less blue than the open sky. And the light of the sky comes through as well, so nothing green looks grey from below.
+		l.irradiance.rgb = mix(l.irradiance.rgb, dot(l.irradiance.rgb, vec3(0.3, 0.55, 0.15)) * vec3(1.0, 1.06, 0.72), 0.6) * vec3(1.4, 1.44, 1.2);
+#endif
 		IRRADIANCE = l.irradiance;
 		RADIANCE = l.radiance;
 	}
