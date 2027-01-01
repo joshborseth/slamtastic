@@ -265,6 +265,9 @@ func _measure() -> void:
 func _follow() -> void:
 	var f := frame
 	var m := f.m
+	# Behind the loading screen nobody has told us yet who attacks.
+	if view.time <= 0.0:
+		return
 	# A round is about to begin, or the match: what it is, and which side is ours now.
 	if m.phase == 0 and _met != m.round:
 		_met = m.round

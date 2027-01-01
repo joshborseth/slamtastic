@@ -36,7 +36,6 @@ func _ready() -> void:
 	Settings._kept = { "name": _args.get("name", "Halloran") }
 	if _shots != "":
 		DirAccess.make_dir_recursive_absolute(_shots)
-		Engine.max_fps = 15
 		_draw(false)
 	elif DisplayServer.get_name() == "headless":
 		Engine.max_fps = 60
@@ -64,6 +63,11 @@ func _go() -> void:
 		get_tree().quit(1 if _bad > 0 else 0)
 
 # ---- Tools ----
+
+func _process(_dt: float) -> void:
+	# The flow sets a limit of its own wherever it goes. Nobody looks between the pictures, and tools/shot.gd waits only for so many frames.
+	if _shots != "" and not _done:
+		Engine.max_fps = 12
 
 func _draw(on: bool) -> void:
 	RenderingServer.render_loop_enabled = on
