@@ -32,9 +32,10 @@ var is_host: bool = false
 var ping: int = 0
 
 ## How long somebody waits for an answer when they join, and after how long without a word the server is gone: in a match or a lobby, and while anybody loads, in ms.
+## The server of somebody who hosts says nothing either while their own computer puts the map up.
 var join_ms: int = 12000
 var silent_ms: int = 10000
-var loading_ms: int = 60000
+var loading_ms: int = 30000
 
 var _server: NetServer
 ## The line to the server: in this process, or a pipe.

@@ -165,6 +165,9 @@ func trying() -> bool:
 func send(id: int, bytes: PackedByteArray, how: int = SURE) -> void:
 	if peer == null or not ids.has(id) or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
+	# The other end may have hung up already, which is told with the next poll.
+	if web and (peer as WebSocketMultiplayerPeer).get_peer(id).get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
 	peer.set_target_peer(id)
 	peer.transfer_mode = _MODES[how]
 	peer.transfer_channel = 0 if how == SURE else LOOSE

@@ -87,3 +87,22 @@ func test_closed_as_soon_as_it_is_there() -> void:
 func test_closed_by_what_it_says() -> void:
 	_ends(false, "got", 100)
 	_ends(true, "got", 50)
+
+## The other end hangs up, and this one has not looked yet and goes on talking.
+func test_talking_to_somebody_who_has_hung_up() -> void:
+	for web: bool in [false, true]:
+		var made := _serve(web)
+		var server: NetPipe = made[0]
+		var h := Holder.new(NetPipe.reach(("ws://127.0.0.1:%d" if web else "127.0.0.1:%d") % made[1]), "gone")
+		var till := Time.get_ticks_msec() + 5000
+		while (h.came == 0 or server.ids.is_empty()) and Time.get_ticks_msec() < till:
+			server.poll()
+			h.poll()
+		server.close()
+		for i in 200:
+			if h.pipe == null:
+				break
+			h.pipe.send(1, "still there?".to_utf8_buffer(), NetPipe.ANY)
+			h.poll()
+			OS.delay_msec(1)
+		eq([h.came, h.gone, h.pipe], [1, 1, null], "web" if web else "ENet")

@@ -126,7 +126,8 @@ func _same(got: RefCounted, want: RefCounted, what: String, within: float = 0.00
 			if got.get(f) != want.get(f):
 				failed.append("%s, %s: %s is %s, want %s" % [_where, what, f, got.get(f), want.get(f)])
 		else:
-			_near(got.get(f), want.get(f), "%s: %s" % [what, f], within)
+			# Between near and far a bullet loses several points for each metre, so health is that much less exact than places are.
+			_near(got.get(f), want.get(f), "%s: %s" % [what, f], 0.001 if f == "hp" else within)
 
 func _events(log: SlamLog, s: StreamPeerBuffer, what: String) -> void:
 	var n := s.get_u32()
