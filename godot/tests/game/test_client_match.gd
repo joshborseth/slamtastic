@@ -204,3 +204,34 @@ func test_a_stalled_line() -> void:
 	var p := s.host.ps[0]
 	ok(Vector3(p.x, p.y, p.z).distance_to(Vector3(s.view.mine().x, s.view.mine().y, s.view.mine().z)) < 0.002, "both have me in the same place in the end")
 	s.close()
+
+## The server moves us a hand's breadth: counted at once, and seen as a slide and not as a leap.
+func test_put_right_softly() -> void:
+	var s := _stage()
+	s.delay = 20.0
+	s.live()
+	s.run(0.5)
+	var from := Vector3(s.view.mine().x, s.view.mine().y, s.view.mine().z)
+	var steps: Array[float] = []
+	var was := [from]
+	s.on_frame = func() -> void:
+		var at := Vector3(s.view.mine().x, s.view.mine().y, s.view.mine().z)
+		steps.append(at.distance_to(was[0]))
+		was[0] = at
+	s.host.ps[0].x += 0.4
+	s.run(0.8)
+	near(was[0].distance_to(from), 0.4, 0.02, "we are where the server has us")
+	ok(s.client.fixes > 0, "and it is counted")
+	ok(steps.max() < 0.1, "never more than a little in one frame: %.3f m" % steps.max())
+	s.close()
+
+func test_crouching_is_seen() -> void:
+	var s := _stage()
+	s.live()
+	s.run(0.5)
+	near(s.view.mine().height, 1.8, 0.01, "upright")
+	s.hands.plan = func(_n: int, _p: SlamPlayer, c: SlamCmd) -> void: c.keys = SlamK.CROUCH
+	s.run(1.5)
+	near(s.view.mine().height, s.client.own.height, 0.001, "as tall as the body")
+	ok(s.view.mine().height < 1.3, "and low")
+	s.close()
