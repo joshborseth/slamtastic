@@ -42,6 +42,12 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/vsync/vsync_mode=0
 
+[editor]
+
+; Godot 4.7.2 loses the packed bytes of a resource with a script of ours when it turns it into a binary one for a build: the bots had no
+; ways (maps/foundry/foundry.ways.tres) in every build, and all of them from source. So scenes and resources go along as they are.
+export/convert_text_resources_to_binary=false
+
 [physics]
 
 common/physics_ticks_per_second=60

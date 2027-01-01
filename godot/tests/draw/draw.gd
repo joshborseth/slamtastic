@@ -22,6 +22,7 @@ const PATIENCE := 15000
 ## Take a line away as soon as it is mended, or it will hide the next one.
 const OWED: Dictionary = {
 	"Too many instances using shader instance variables": "OpenGL has room for 256 things with values of their own (light_patch, tint, own_red ...), and Foundry has more props: the rest gets wrong colours",
+	"global_shader_uniforms.instance_buffer_pos.has(p_instance)": "follows from there being no room, see above",
 }
 
 ## Hears every error the engine and the scripts print, from any thread.
