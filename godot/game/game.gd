@@ -172,10 +172,15 @@ func _who() -> void:
 	view.team_names = PackedStringArray(Net.lobby.get("team_names", view.team_names))
 	view.names.fill("")
 	view.bots.fill(0)
-	view.pings.fill(0)
 	for p: Dictionary in Net.lobby.get("people", []):
 		view.names[p.seat] = p.name
 		view.bots[p.seat] = 1 if p.bot else 0
+
+## Net writes them into the lobby every second, without a word about it.
+func _pings() -> void:
+	view.ping = Net.ping
+	view.pings.fill(0)
+	for p: Dictionary in Net.lobby.get("people", []):
 		view.pings[p.seat] = maxi(0, p.ping)
 
 func _began() -> void:
@@ -214,7 +219,7 @@ func _hear(bytes: PackedByteArray) -> void:
 func _process(dt: float) -> void:
 	if client == null or client.last == null:
 		return
-	view.ping = Net.ping
+	_pings()
 	if eyes.has_method("choose"):
 		view.eyes = eyes.call("choose")
 	else:
