@@ -277,6 +277,11 @@ func _signs(o: HudInk) -> void:
 	var E := HudInk.E
 	var up := f.eyes >= 0 and f.p != null and f.p.alive == 1
 	var me := _xy(f.p.x, f.p.z) if up else Vector2.INF
+	if turns and not whole and f.p != null:
+		var way := Vector2(sin(_turn), -cos(_turn))
+		var b := box.grow(-0.7 * E)
+		var r := 1.0 / maxf(absf(way.x) / (b.size.x / 2.0), -way.y / (_mid.y - b.position.y) if way.y < 0.0 else way.y / (b.end.y - _mid.y))
+		o.text(HudInk.TINY, "N", _mid.x + way.x * r, _mid.y + way.y * r, HudInk.SOFT, 1.0, 0.5, 0.9, 1.0)
 	# Places that count stay on the edge when they are farther away, by their number or letter. The one we stand on makes room for us.
 	for q in f.places:
 		if q.on > 0 or whole:
@@ -293,11 +298,6 @@ func _signs(o: HudInk) -> void:
 		o.sign_("dart", me.x, me.y, (1.3 if whole else 1.05) * E, HudInk.WHITE, 1.0, 1.0, _turn - f.p.yaw)
 	if whole:
 		return
-	if turns and f.p != null:
-		var way := Vector2(sin(_turn), -cos(_turn))
-		var b := box.grow(-0.7 * E)
-		var r := 1.0 / maxf(absf(way.x) / (b.size.x / 2.0), -way.y / (_mid.y - b.position.y) if way.y < 0.0 else way.y / (b.end.y - _mid.y))
-		o.text(HudInk.TINY, "N", _mid.x + way.x * r, _mid.y + way.y * r, HudInk.SOFT, 1.0, 0.5, 0.9, 1.0)
 	if f.place != "":
 		var w := HudInk.wide(HudInk.BOLD, f.place) + 1.5 * E
 		var y := box.end.y + maxf(HudInk.real, roundf(0.11 * E))

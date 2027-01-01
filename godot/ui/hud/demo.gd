@@ -4,6 +4,7 @@ extends Node3D
 ##   godot --path godot res://ui/hud/demo.tscn                         walks through all of them, four seconds each
 ##   godot --path godot res://ui/hud/demo.tscn -- planted              only this one
 ##   godot/tools/shot.sh res://ui/hud/demo.tscn /path/out.png 20 1280 720 planted
+##   godot/tools/shot.sh res://ui/hud/demo.tscn /path/out.png 1 1280 720 hill world     over the real Foundry, to see whether it can be read there
 ##   godot/tools/shot.sh res://ui/hud/demo.tscn /path/out.png 1 1280 720 hill,kill     each into /path/<state>.png, and `all` for every one
 
 ## What there is to see, and after how many seconds of it the picture is taken.
@@ -27,6 +28,7 @@ var _busy: bool = false
 var _done: bool = false
 var _out: String = ""
 var _camera: Camera3D
+var _stride: float = 1.0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -48,11 +50,12 @@ func _ready() -> void:
 			var key := InputEventKey.new()
 			key.physical_keycode = k[1]
 			InputMap.action_add_event(k[0], key)
-	var world := WorldEnvironment.new()
-	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
-	world.environment.background_color = Color("7d8287")
-	add_child(world)
+	if "world" in args:
+		# A frame of the real map takes long without a graphics card, so there are fewer of them.
+		_stride = 8.0
+		add_child(load("res://maps/foundry/foundry.tscn").instantiate())
+	else:
+		_grey()
 	_camera = Camera3D.new()
 	_camera.fov = 67.0
 	add_child(_camera)
@@ -60,6 +63,13 @@ func _ready() -> void:
 	add_child(hud)
 	hud.set_process(false)
 	_next()
+
+func _grey() -> void:
+	var world := WorldEnvironment.new()
+	world.environment = Environment.new()
+	world.environment.background_mode = Environment.BG_COLOR
+	world.environment.background_color = Color("7d8287")
+	add_child(world)
 
 ## For tools/shot.gd.
 func shot_ready() -> bool:
@@ -82,7 +92,7 @@ func _process(dt: float) -> void:
 	if _done or _busy or view == null:
 		return
 	if _shooting:
-		dt = STEP
+		dt = STEP * _stride
 	_t += dt
 	view.time += dt
 	_live(dt)
