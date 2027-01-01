@@ -26,7 +26,7 @@ concurrency:
 env:
   GODOT_VERSION: 4.7.2
   MESA_VERSION: 26.3.3
-  VULKAN_VERSION: 1.4.370.0
+  MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
 
 jobs:
   # The build is made even when a test fails (that is the next job's word), so that Windows always gets its say.
@@ -51,9 +51,8 @@ jobs:
           SKIP_TESTS: "1"
       - uses: actions/upload-artifact@v7
         with:
-          name: Slamtastic-Windows
           path: godot/build/windows/Slamtastic.zip
-          compression-level: 0
+          archive: false # the zip itself, not another one around it; its name is the artifact's
           retention-days: 14
       - run: tar -C godot/build/server -cf slamtastic-server.tar .
       - uses: actions/upload-artifact@v7
@@ -100,7 +99,8 @@ jobs:
       - if: matrix.part == 'drawing'
         uses: actions/download-artifact@v8
         with:
-          name: Slamtastic-Windows
+          name: Slamtastic.zip
+          skip-decompress: true
       - if: matrix.part == 'drawing'
         run: |
           unzip -q Slamtastic.zip
@@ -128,7 +128,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: Slamtastic-Windows
+          name: Slamtastic.zip
+          skip-decompress: true
       - run: Expand-Archive Slamtastic.zip -DestinationPath . ; Get-ChildItem Slamtastic
       - name: What this machine can draw with
         run: |
@@ -156,19 +157,19 @@ jobs:
         if: matrix.part == 'direct3d12'
         run: tools/godot/check.ps1 draw Slamtastic pictures default d3d12 -Minutes 40
 
-      # Windows itself has no Vulkan, it comes with the drivers of a card. Here Mesa's and the loader of the makers of Vulkan stand in for them.
+      # Windows itself has no Vulkan, it comes with the drivers of a card. Here Mesa's stands in for them. It is written into the registry, as
+      # a driver would: the loader does not listen to VK_DRIVER_FILES when an administrator runs it, and everything here runs as one.
       # Proves: our way of drawing with Vulkan works on Windows. Cannot prove: anything about a card's own Vulkan.
       - name: Everything with Vulkan
         if: matrix.part == 'vulkan'
         run: |
           curl.exe -sfL --retry 3 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA_VERSION/mesa3d-$env:MESA_VERSION-release-msvc.7z"
-          curl.exe -sfL --retry 3 -o loader.zip "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/VulkanRT-X64-$env:VULKAN_VERSION-Components.zip"
-          $want = @{ 'mesa.7z' = '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c'; 'loader.zip' = 'c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f' }
-          foreach ($f in $want.Keys) { if ((Get-FileHash $f).Hash -ne $want[$f]) { throw "$f is not the file it was" } }
+          if ((Get-FileHash mesa.7z).Hash -ne $env:MESA_SHA256) { throw 'mesa.7z is not the file it was' }
           7z x mesa.7z -omesa -y | Out-Null
-          Expand-Archive loader.zip -DestinationPath loader
-          Copy-Item (Get-ChildItem loader -Recurse -Filter vulkan-1.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName Slamtastic
-          $env:VK_DRIVER_FILES = (Get-ChildItem mesa\x64 -Filter 'lvp_icd*.json' | Select-Object -First 1).FullName
+          $icd = (Get-ChildItem mesa\x64 -Filter 'lvp_icd*.json' | Select-Object -First 1).FullName
+          $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
           tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 40
 
       # Proves: the file "If it does not start - OpenGL.bat" leads to a picture even where Windows has no OpenGL worth the name, by way of
