@@ -217,7 +217,7 @@ export class Stage {
     const others = l?.people.filter(p => p.id !== l.you).slice(0, SQUAD.length) ?? [], here = new Set(others.map(p => p.id))
     for (const [id, m] of this.guests) if (!here.has(id)) { m.man.dispose(); this.guests.delete(id) }
     for (const p of others) { const m = this.guests.get(p.id); if (m) this.dressMan(m, p.look, p.gun, p.kit); else this.guests.set(p.id, this.hire(p.look, p.gun, p.kit)) }
-    ;[...this.guests.values()].forEach((m, i) => m.man.root.position.set(SQUAD[i][0], 0, SQUAD[i][1]))
+    ;[...this.guests.values()].forEach((m, i) => { m.man.root.position.set(SQUAD[i][0], 0, SQUAD[i][1]); m.man.rig.style = i + 1 })
     this.show()
   }
   /** While classes are built, all guns and the parts stay at hand, so the next one lies there at once. Those of the classes come first. */

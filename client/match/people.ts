@@ -66,7 +66,8 @@ export class People {
   add(seat: number, x: number, y: number, z: number, team: number) {
     const who = this.g.who.find(w => w.seat === seat) ?? null, look: Look = who?.look ?? { ...settings.look, cloth: '#b5532a', vest: '#2a2d30', gear: '#1c1e20', camo: 0, head: 8, mask: 2, kit: 2, tag: '' }
     const o: Other = { seat, man: new Soldier(look), who, seen: null, shot: 9, down: 99, fell: 0, steps: 0, last: new V(x, y, z), loud: -9, hitAt: -9, walk: new Walk(), gone: false, at: new V(x, y, z), yaw: 0, edge: 0, climb: false }
-    o.man.rig.feet.floor = this.floorAt
+    // Four ways to stand, all of them on each side, whether the sides sit in turns or four by four.
+    o.man.rig.feet.floor = this.floorAt; o.man.rig.style = (seat + (seat >> 2)) % 4
     this.all.set(seat, o); this.g.group.add(o.man.root); this.tint(o, team); this.sort()
     return o
   }
