@@ -49,7 +49,7 @@ Changed by us: repainted.
 
 Licence: MIT, its text is under Fonts and code.
 Changed by us: put on one skeleton, freed of names and flags, repainted.
-Faces, uniforms, a breathing mask, shades, and how people walk, run, cheer and dance.
+Faces, bare arms, uniforms, a breathing mask, shades, and how people walk, run, cheer and dance. The ink on the arms is ours.
 
 - [Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) by Microsoft
 
@@ -67,7 +67,7 @@ Changed by us: made to fit our soldiers and repainted.
 
 Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Changed by us: taken apart, freed of guns, flags and badges, thinned out, put on our skeleton, laid out again and repainted.
-The Siege armor and Raider outfits, the Raid helmet and the Patrol pack.
+The Siege armor and Raider outfits, the Raid helmet and the Patrol pack. The cloth, boots and gloves are also in the Light rig, Heavy armor, Shroud and Field jacket; their plates, nets, strips and hoods are ours.
 
 - [S.W.A.T. Operator](https://sketchfab.com/3d-models/swat-operator-9e82fabf26194896b5ad4a364d864eab) and [FSB Operator](https://sketchfab.com/3d-models/fsb-operator-43a561e941704eefb1ab0614be4f0049) by SpatialNeglect (jeandiz), who put them together from the work of the people below
 - [Russian Soldier](https://sketchfab.com/3d-models/russian-soldier-66df4b2856194d40a546afe2d1d77cfe) by Bzovius: uniform, vest and pack

@@ -2,7 +2,7 @@
 
 Each is a picture of the skin laid flat, from above the elbow to the wrist: across is once round the arm, down is along it, `DOT` dots to a millimetre. 1 is ink."""
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter as G
 
 # Round the arm, and along it, in millimetres; the elbow is at ELBOW.

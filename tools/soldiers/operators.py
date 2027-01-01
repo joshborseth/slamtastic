@@ -764,18 +764,16 @@ def helmet():
 
 
 def outfits(only):
-    for i, make in ((4, heavy), (5, raider)):
-        if only and str(i) not in only:
-            continue
-        *bodies, gear, back = make()
+    # Number 5, the one with the free carrier, gets its collar and cuffs in bodies.py and is saved there.
+    if not only or '4' in only:
+        *bodies, gear, back = heavy()
         badges = [sewn_on(bodies[0], 'R', .105, .088, (0, 0, .5, 1)), sewn_on(bodies[0], 'L', .105, .088, (.5, 0, .375, .75))]
-        names_ = [tape(gear, *at, (.5, .75, .5, .25)) for at in (((1.372, True), (1.43, False)) if i == 4 else ((1.375, True), (1.36, False)))]
+        names_ = [tape(gear, *at, (.5, .75, .5, .25)) for at in ((1.372, True), (1.43, False))]
         body = join(*bodies)
         body['band'] = band(body)
         for e in (gear, *badges, *names_):
             e['band'] = np.zeros(len(e['co']))
-        save(f'kit{i}', join(body, gear, *badges, *names_), skin=np.load(f'{MADE}/skin1.npy'), most=np.array(14500), loose=np.array(1.6), back=back)
-    if not only or '4' in only:
+        save('kit4', join(body, gear, *badges, *names_), skin=np.load(f'{MADE}/skin1.npy'), most=np.array(14500), loose=np.array(1.6), back=back)
         small_pack()
 
 

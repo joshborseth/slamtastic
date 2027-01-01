@@ -17,20 +17,26 @@ for part in "0 1 2 3 4" "5 6 7 8 9" "10 11 12 13"; do py heads $part & jobs+=($!
 for part in k0 k1 k3 armour; do py kits $part & jobs+=($!); done
 all
 # Outfits, and the light between their pieces.
-for i in 0 1 2 3; do (py kits $i; blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/soldiers/shadows.py -- "$S" $i) & jobs+=($!); done
+for i in 1 3; do (py kits $i; blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/soldiers/shadows.py -- "$S" $i) & jobs+=($!); done
 all
-# The two outfits from the free operator, on our skeleton, and the light between their pieces.
+# The outfit from the free operator, on our skeleton, and the light between its pieces.
 blender -b --factory-startup --python-exit-code 1 -P tools/soldiers/operators_raw.py -- "$A/operators" "$S"
 py operators
-blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/soldiers/shadows.py -- "$S" 4 5
+blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/soldiers/shadows.py -- "$S" 4
+# Four more bodies and the free carrier, in the clothes of that operator: first their pictures, then each of them.
+for part in arms plates rags; do py bodies $part & jobs+=($!); done
+all
+for i in 0 2 5 6 7; do (py bodies $i; blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/soldiers/shadows.py -- "$S" $i) & jobs+=($!); done
+all
 # What is fitted to all of the heads.
 for part in helmets assault visor soft hood headset; do py gear $part & jobs+=($!); done
 py packs & jobs+=($!)
 all
 for part in m0 m1; do py masks $part & jobs+=($!); done
 all
-# Quad goggles, gas mask, steel face, demon and skull.
+# Quad goggles, gas mask, steel face, demon and skull, and the hood with strips on it.
 for part in n0 n1; do py fierce $part & jobs+=($!); done
+py bodies hood & jobs+=($!)
 all
 py pack
 bun tools/soldiers/pack.ts "$S/../made"

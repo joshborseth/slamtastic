@@ -1,7 +1,7 @@
 """Operators, step 3. Four more outlines: bare arms with ink on them, plates from neck to knee, a ragged wrap, and a field jacket with its hood down. Cloth, boots and gloves are the operator's (operators.py), the arms are a scan's, and everything else is made here.
 
-uv run --with numpy,scipy,pillow python3 -I tools/soldiers/bodies.py <assets folder> <scratch folder> [arms] [0] ...
-Needs what kits.py, heads.py, armour.py and operators.py made.
+uv run --with numpy,scipy,pillow python3 -I tools/soldiers/bodies.py <assets folder> <scratch folder> [arms plates rags hood 0 2 5 6 7]
+Needs what kits.py, heads.py, armour.py and operators.py made; the hood also what gear.py made.
 """
 import os
 import sys
@@ -232,7 +232,6 @@ def around_arm(body, s, rows, n=24, low=False, most=9., slack=.0):
 
 def weave(body, s='R', far=.115):
     """Cloth of the sheet to make more things of: metres across and along, there and back again over a hand's breadth of the sleeve."""
-    a, b = REST[B[f'arm{s}']], REST[B[f'fore{s}']]
     t, turn, r, _ = limb(body['co'], s)
     k = 1 if s == 'R' else -1
     near = (np.abs(t - far) < .05) & (np.abs(turn) < .13) & (body['co'][:, 0] * k > .15)
@@ -336,7 +335,6 @@ def strapped(mid, leg, h, tilt=.01, wide=.03, lay=None):
 
 def round_leg(legs, s, lo, hi):
     """How far the trousers reach round one leg between two heights."""
-    a, b = REST[B[f'leg{s}']], REST[B[f'shin{s}']]
     k = 1 if s == 'R' else -1
     mine = legs[(legs[:, 0] * k > .012) & (legs[:, 1] > lo - .02) & (legs[:, 1] < hi + .02)]
     mid = np.array([mine[:, 0].mean(), 0, np.median(mine[:, 2])])
@@ -702,7 +700,8 @@ def raider_():
 
 
 # The third picture: on the left strips of sacking and torn cloth, side by side, over a piece of net; on the right the heavy cloth of a hood, its length downwards.
-STRIPS, STRIP_LONG = 8, .125
+# Strips 3 and 6 are dyed like the vest. They count as pads on the shoulders, so in a match they have the pure colour of the side: the net hides what else would show it.
+STRIPS, STRIP_LONG, PURE = 8, .125, (3, 6)
 
 
 def strip_at(i, across, run):
@@ -740,7 +739,7 @@ def rags_sheet():
         gap = np.clip((noise((18, 2.2), (512, w)) * .5 + fray * .9 - .95) * 2.2, 0, 1)
         tone = [1.0, .74, 1.24, .88, 1.1, .66, .95, 1.35][i]
         high[:512, x0:x0 + w], dark[:512, x0:x0 + w] = h * .0007 - gap * .0012, tone * (1 + .18 * h) * (1 - .6 * gap) * (1 + .10 * noise((60, 20), (512, w)))
-        M[:512, x0:x0 + w, 2 if i in (1, 5) else 0] = 1
+        M[:512, x0:x0 + w, 2 if i in (1, 5) else 1 if i in PURE else 0] = 1
     # The net under them: cord, knotted into a grid, with cloth showing between.
     yy, xx = np.mgrid[0:512, 0:512].astype(np.float32)
     a, b = (xx + yy) / 2 ** .5, (xx - yy) / 2 ** .5
@@ -850,7 +849,7 @@ def strips(on, many, sort, seed=5, long=(.07, .15), edge=None):
     from scipy.spatial import cKDTree
     tree, allN = cKDTree(on['co']), on['nor']
     tree2 = cKDTree(skin_)
-    co, nor, uv, cuv, W, tri = [], [], [], [], [], []
+    co, nor, uv, cuv, W, tri, what = [], [], [], [], [], [], []
     k = 0
     for q, t, b in zip(got, ids, bar):
         c = on['tri'][t]
@@ -890,8 +889,9 @@ def strips(on, many, sort, seed=5, long=(.07, .15), edge=None):
             f = f[:, ::-1]
         tri.append(f + k)
         W += [w] * m
+        what += [SHOULDER if sheet_ in PURE else BACK_ if q[2] > .03 else sort] * m
         k += m
-    return dict(co=np.array(co), nor=np.array(nor), uv=np.array(uv), cuv=np.array(cuv), W=np.array(W, np.float32), tri=np.concatenate(tri), layer=np.full(k, LAYER | sort << 4), kind=np.zeros(k, int), isle=np.full(k, 841))
+    return dict(co=np.array(co), nor=np.array(nor), uv=np.array(uv), cuv=np.array(cuv), W=np.array(W, np.float32), tri=np.concatenate(tri), layer=LAYER | np.array(what) << 4, kind=np.zeros(k, int), isle=np.full(k, 841))
 
 
 def cowl():
@@ -964,7 +964,8 @@ def shrouded():
     # Only the shirt: no trousers, nothing inside the collar.
     far = np.where((body['isle'] // 20 == names.index(SHIRT[0])) & (np.hypot(x, z) > .05), far, .2)
     top = netted(draped(body, np.concatenate([dense(p, 40000) for p in gear]), far), CARRIER)
-    top['layer'][:] = LAYER
+    # Behind it has the strip in the side's colour that every carrier has there.
+    top['layer'] = np.where(top['co'][:, 2] > .03, LAYER | BACK_ << 4, LAYER)
     loose_ = strips(top, 330, 0, 5, edge=lambda c: np.clip(1 - np.abs(c[:, 1] - 1.13) / .06, 0, 1) * (c[:, 2] > 0))
     neck = cowl()
     more = strips(neck, 48, 0, 8, (.05, .10))

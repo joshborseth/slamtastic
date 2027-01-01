@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from scipy.ndimage import gaussian_filter as G, gaussian_filter1d as G1, map_coordinates
 from common import *
-from shape import HEART, TUCK, WAIST, bent, cut, eased, finer, halved, longer, places, ribbon, soft
+from shape import HEART, TUCK, WAIST, bent, cut, eased, finer, halved, longer, ribbon, soft
 from worn import GAP, ROUND, STUFF, measure, plates, reach, settle
 
 CLOTH, VEST, GEAR = 1, 2, 3
@@ -36,12 +36,11 @@ GLOVES, FINGERLESS, BLACK = {0, 1, 53, 54}, {1, 2} | SCANS[3]['bare'], {6, 7, 24
 # The four outfits: pieces of clothes by sheet, whose arms carry the badges, and what is worn over it all. A pouch is its name, where its middle goes - how far to the right and how high -, which way it looks (0 ahead, 90 to the right), and its size.
 ARMS = [('mags', -.1, 1.17, 0, 1), ('mags', 0, 1.17, 0, 1), ('mags', .1, 1.17, 0, 1)]
 OPEN = [('mag', -.098, 1.185, 0, 1), ('mag', 0, 1.185, 0, 1), ('mag', .098, 1.185, 0, 1)]
-KITS = [
-    dict(wear={0: {3, 4, 5, 6, 12, 13, 8, 9, 25, 26, 37, 39} | GLOVES, 1: SHIRT}, arms=0, over=['light', 'belt'], pouches=OPEN + [('util', -.2, .97, -75, .8), ('holster', .215, .92, 90, .9)]),
-    dict(wear={1: SHIRT | LEGS | BOOTS | {0, 3, 15, 16}, 0: GLOVES}, arms=1, over=['carrier', 'belt'], pouches=ARMS + [('med', -.2, .97, -80, .85), ('radio', -.19, 1.2, -62, .85), ('holster', .215, .92, 90, .9)]),
-    dict(wear={1: SHIRT | LEGS | {0, 3, 15, 16}, 3: FINGERLESS | BLACK}, arms=1, over=['carrier', 'belt', 'knee'], pouches=[('mags', -.052, 1.17, 0, 1), ('mags', .052, 1.17, 0, 1), ('util', -.14, 1.17, -18, .8), ('radio', .15, 1.19, 20, .8), ('groin', 0, 1.0, 0, .9), ('side', -.2, 1.17, -90, .95), ('side', .2, 1.17, 90, .95), ('dump', -.17, .93, -140, .7)]),
-    dict(wear={3: {3, 8, 9, 12} | FINGERLESS | BLACK, 1: SHIRT | {0, 3, 15, 16}}, arms=1, over=['light', 'belt', 'knee'], pouches=ARMS + [('dump', -.2, .9, -100, .75), ('med', .12, .97, 150, .8), ('holster', .215, .92, 90, .9)]),
-]
+# The outfits still made of whole scans. Numbers 0, 2 and 4 to 7 are made in bodies.py and operators.py.
+KITS = {
+    1: dict(wear={1: SHIRT | LEGS | BOOTS | {0, 3, 15, 16}, 0: GLOVES}, arms=1, over=['carrier', 'belt'], pouches=ARMS + [('med', -.2, .97, -80, .85), ('radio', -.19, 1.2, -62, .85), ('holster', .215, .92, 90, .9)]),
+    3: dict(wear={3: {3, 8, 9, 12} | FINGERLESS | BLACK, 1: SHIRT | {0, 3, 15, 16}}, arms=1, over=['light', 'belt', 'knee'], pouches=ARMS + [('dump', -.2, .9, -100, .75), ('med', .12, .97, 150, .8), ('holster', .215, .92, 90, .9)]),
+}
 K = 2048 / 1932
 TURN = 56
 # What of each scan is cut like a shirt, and what like trousers.
@@ -273,42 +272,6 @@ def stiff(co):
     for a, b in (('clavR', 'clavL'),):
         W[:, B[a]] = W[:, B[b]] = (W[:, B[a]] + W[:, B[b]]) / 2
     return W
-
-
-def sewn(sleeves, body):
-    """Sleeves from one shirt on another: their upper edge is pulled to the edge of the armhole, and bends like it."""
-    def edge(p):
-        at = places(p)
-        v = p['tri'][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
-        e, n = at[v], at.max() + 1
-        v = v[~np.isin(e[:, 0] * n + e[:, 1], e[:, 1] * n + e[:, 0])]
-        c = p['co'][v]
-        return v[(np.abs(c[..., 0]).min(1) > .1) & (np.abs(c[..., 0]).max(1) < .30) & (c[..., 1].min(1) > 1.2)]
-    rim, hole = edge(sleeves), edge(body)
-    t = np.linspace(0, 1, 9)[:, None, None]
-    along = lambda a: (a[hole[:, 0]] * (1 - t) + a[hole[:, 1]] * t).reshape(-1, a.shape[1])
-    spots, hold = along(body['co']), along(body['W'])
-    mine = np.unique(rim)
-    a = sleeves['co'][mine]
-    d = np.linalg.norm(a[:, None] - spots[None], axis=-1)
-    to = d.argmin(1)
-    print('   sleeves sewn on, moved by', np.quantile(d.min(1), [.5, .9, 1]).round(3))
-    go = spots[to] - a
-    far = np.linalg.norm(sleeves['co'][:, None] - a[None], axis=-1)
-    w = np.exp(-(far - far.min(1, keepdims=True)) / .008)
-    w /= w.sum(1, keepdims=True)
-    k = np.clip(1 - far.min(1) / .07, 0, 1)[:, None]
-    k = k * k * (3 - 2 * k)
-    sleeves['co'] = sleeves['co'] + (w @ go) * k
-    sleeves['W'] = (sleeves['W'] * (1 - k) + (w @ hold[to]) * k).astype(np.float32)
-    # The two edges do not share their corners, so a lip goes on inwards under the shirt: nothing shows between them.
-    a, b = rim.T
-    c, m = len(sleeves['co']), len(a)
-    out = {k: np.concatenate([v, v[a], v[b]]) for k, v in sleeves.items() if k != 'tri'}
-    out['co'][c:] -= out['nor'][c:] * .004 + np.sign(out['co'][c:]) * [.012, 0, 0]
-    i = np.arange(m) + c
-    out['tri'] = np.concatenate([sleeves['tri'], np.stack([b, a, i], -1), np.stack([b, i, i + m], -1)])
-    return out
 
 
 def booted(parts):
@@ -759,8 +722,6 @@ def pressed(body, light=False):
 def outfit(i):
     k = KITS[i]
     parts = {s_: cloth(s_, wear) for s_, wear in k['wear'].items()}
-    if i == 0:
-        parts[0] = sewn(parts[0], parts[1])
     booted(parts)
     c = SCANS[k['arms']]
     badges = [badge(parts[k['arms']], c['patch'], (0, 0, .5, 1)), badge(parts[k['arms']], c['side'], (.5, 0, .375, .75))]
@@ -780,7 +741,7 @@ def outfit(i):
     for e in [gear, *badges, *names]:
         e['band'] = np.zeros(len(e['co']))
     skin = np.load(f'{MADE}/skin{3 if 3 in k["wear"] else 0 if 12 in k["wear"].get(0, ()) else 1}.npy')
-    save(f'kit{i}', join(body, gear, *badges, *names), skin=skin, most=np.array(9500 if i == 0 else 10500))
+    save(f'kit{i}', join(body, gear, *badges, *names), skin=skin, most=np.array(10500))
 
 
 if __name__ == '__main__':
@@ -793,6 +754,6 @@ if __name__ == '__main__':
         shirt()
     if not only or 'armour' in only:
         armour('worn', ['w0', 'w1', 'w2', 'w3'])
-    for i in range(4):
+    for i in KITS:
         if not only or str(i) in only:
             outfit(i)
