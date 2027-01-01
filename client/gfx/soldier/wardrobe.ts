@@ -2,6 +2,7 @@
 import type { Look } from '../../../shared/look.ts'
 import { breath } from '../breath.ts'
 import { spread } from '../spread.ts'
+import { NAMES, REST } from './bones.ts'
 import { HAIR } from './paint.ts'
 import { CORNER, fresh, joined, parts, piece, type Change } from './parts.ts'
 import { sheets } from './sheets.ts'
@@ -23,7 +24,7 @@ const MASKED: Thing[] = [
 ]
 
 /** Heads are measured from here, as in tools/soldiers/gear.py: the way out in 48 by 24 directions. */
-const HEART = [0, 1.7161, -0.0163], WIDE = 48, HIGH = 24
+const EYES = REST[NAMES.indexOf('eyeR')], HEART = [0, EYES[1] + 0.02, EYES[2] + 0.085], WIDE = 48, HIGH = 24
 /** What is under a helmet has to be smaller than it. Hair that stands up stays at home. */
 function under(names: string[], back: boolean): Change | undefined {
   const caps = names.filter(n => piece(n).cap).map(n => { const c = Uint8Array.from(atob(piece(n).cap!), x => x.charCodeAt(0)); return back && n === CAP ? c.map((_, i) => c[i - (i % WIDE) + ((i + WIDE / 2) % WIDE)]) : c })
