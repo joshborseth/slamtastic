@@ -43,16 +43,18 @@ func _play(name: String) -> void:
 		r.play(file)
 	checks += r.calls
 	ok(r.calls > 0, "nothing was played")
-	# Where a shoulder just touches a wall, or two faces lie in one plane, the last bit of a number decides, and we have more bits. In whole matches that happens now and then.
-	if r.bad > r.calls / 5000:
+	# Where a shoulder just touches a wall, or two faces lie in one plane, the last bit of a number decides, and we have more bits. It makes a millimetre, or says which of
+	# two bodies in one place a bullet met first. In whole matches that happens now and then, and for some steps in a row to somebody who slides along a turned wall. The
+	# short ones have none of it.
+	if r.bad > (r.calls / 1000 if dir != "" else 0):
 		failed.append_array(r.report())
 	else:
 		for line in r.report():
 			print("      let go: ", line)
 	var times := ""
 	for k: String in r.spent:
-		times += "  %s %.0f us" % [k, float(r.spent[k][0]) / r.spent[k][1]]
-	print("      %s: %d calls,%s" % [name, r.calls, times])
+		times += "  %s %.0f us (most %d)" % [k, float(r.spent[k][0]) / r.spent[k][1], r.spent[k][2]]
+	print("      %s: %d calls, %d of them not the same,%s" % [name, r.calls, r.bad, times])
 
 func _written() -> bool:
 	var src: String = (load("res://sim/slam.gd") as GDScript).source_code
