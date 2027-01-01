@@ -45,7 +45,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_stop()
 
-## Sets a match up, and tells the server that we are ready for it.
+## Sets a match up. Whoever calls this waits for it, and then tells the server with `Net.loaded()` that we are ready.
 func begin(what: Dictionary) -> void:
 	_turn += 1
 	var turn := _turn
@@ -112,11 +112,6 @@ func begin(what: Dictionary) -> void:
 		pilot = Pilot.new()
 		add_child(pilot)
 	client = ClientMatch.new(view, map, view.me, robot if robot != null else pilot, Net.send_commands)
-	# What is drawn for the first time takes longest: better now, behind the loading screen, than in the first fight.
-	for i in 3:
-		await get_tree().process_frame
-	if turn == _turn:
-		Net.loaded()
 
 ## A scene out of its file, under `parent`, or null if there is none yet. Loads on another thread, so the loading screen goes on.
 func _make(path: String, parent: Node) -> Node:

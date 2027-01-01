@@ -89,6 +89,10 @@ func _load(info: Dictionary) -> void:
 	await game.begin(info)
 	if _args.has("far") and game.client != null:
 		game.client.far_limit = float(_arg("far"))
+	# What is drawn for the first time takes longest: better now than in the first fight.
+	for i in 2:
+		await get_tree().process_frame
+	Net.loaded()
 
 func _heard(e: SlamEvent) -> void:
 	if e.kind == SlamK.E_KILL:

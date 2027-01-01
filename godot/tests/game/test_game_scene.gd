@@ -14,7 +14,9 @@ func _until(what: Callable, seconds: float = 60.0) -> bool:
 ## Puts up the scene the way play_demo.gd and the menus do, and waits for the match.
 func _play(g: ClientGame) -> bool:
 	_began = 0
-	var load_it := func(info: Dictionary) -> void: g.begin(info)
+	var load_it := func(info: Dictionary) -> void:
+		await g.begin(info)
+		Net.loaded()
 	var count := func() -> void: _began += 1
 	Net.match_loading.connect(load_it, CONNECT_ONE_SHOT)
 	Net.match_began.connect(count, CONNECT_ONE_SHOT)
