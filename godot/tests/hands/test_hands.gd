@@ -221,3 +221,39 @@ func test_a_shot_kicks_and_comes_home() -> void:
 		_stop()
 	ok(most > 0.01, "back by %.4f" % most)
 	near(at[1], at[0], 0.001, "home again half a second later")
+
+## Only what hangs on the legs alone may be in them, or the hips, which stay where they are, tear the trousers apart.
+func test_our_own_legs_are_there_in_a_slide_and_hold_together() -> void:
+	_start(SlamK.RIPSAW)
+	_run(0.3)
+	ok(not _hands.legs.visible, "no legs while we stand")
+	_p.slide_t = 0.6
+	_p.vel_x = 8.0
+	_run(0.3)
+	ok(_hands.legs.visible, "legs in a slide")
+	for outfit in Soldier.OUTFITS:
+		_hands.legs.wear(outfit, Color.WHITE)
+		_hands.legs.pose(1.0, 0.0, 0.0, 1.0)
+		var bones: Skeleton3D = _hands.legs._bones
+		var of: MeshInstance3D = _hands.legs._mesh
+		var a := of.mesh.surface_get_arrays(0)
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var per := (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() / (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var at := {}
+		for v in index:
+			if at.has(v):
+				continue
+			var p := Vector3.ZERO
+			for j in per:
+				var w: float = a[Mesh.ARRAY_WEIGHTS][v * per + j]
+				if w > 0.0:
+					var b: int = a[Mesh.ARRAY_BONES][v * per + j]
+					var bone := of.skin.get_bind_bone(b) if of.skin.get_bind_name(b) == &"" else bones.find_bone(of.skin.get_bind_name(b))
+					p += w * (bones.get_bone_global_pose(bone) * of.skin.get_bind_pose(b) * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)[v])
+			at[v] = p
+		var long := 0.0
+		for i in range(0, index.size(), 3):
+			for k in 3:
+				long = maxf(long, (at[index[i + k]] as Vector3).distance_to(at[index[i + (k + 1) % 3]]))
+		ok(long < 0.35, "%s: the longest edge %.2f m" % [outfit, long])
+	_stop()

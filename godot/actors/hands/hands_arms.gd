@@ -49,6 +49,15 @@ func _init(bones: Skeleton3D, data: HandsData) -> void:
 		l.frame = d.frame
 		limbs.append(l)
 
+## How the badge lies on a forearm in the rest: on its outside, `behind` the wrist and `round` the arm, its top toward the hand so that it reads from the eye.
+func badge(behind: float = 0.135, round_: float = 0.35) -> Transform3D:
+	var l := limbs[LEFT]
+	var hand := skeleton.get_bone_global_rest(l.hand)
+	var fore := (hand.origin - skeleton.get_bone_global_rest(l.fore).origin).normalized()
+	var back := hand.basis.get_rotation_quaternion() * l.frame.inverse() * Vector3.UP
+	var out := (back - fore * back.dot(fore)).normalized().rotated(fore, round_)
+	return Transform3D(Basis(fore.cross(out), fore, out), hand.origin - fore * behind)
+
 ## How a hand is turned when its fingers point along `f` and its back along `u`.
 func aim(side: int, f: Vector3, u: Vector3) -> Quaternion:
 	var z := -f.normalized()
