@@ -102,6 +102,7 @@ def compare():
         last = c['END'][-1] if c['END'] else {}
         print(who, len(c['T']), 'steps heard,', len(c['K']), 'kills, told', max(late, default=0), 'steps late at most, set right', last.get('fixes'), 'times,', last.get('far'), 'far, most', round(last.get('most', 0), 3), 'ping', last.get('ping'), 'rss', [m['rss'] // 1024 for m in c['MIN']][-3:])
     for m in s['MIN']:
+        m['long'] = [len(m['long'])] + sorted(m['long'], key=lambda x: -x[1])[:3]
         print('minute', json.dumps({k: m[k] for k in ('rss', 'objects', 'nodes', 'orphans', 'run', 'phase', 'took', 'real', 'long')}))
 
 
