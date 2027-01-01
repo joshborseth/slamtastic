@@ -5,6 +5,8 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	var s := NetStage.new()
 	await s.gather(["Ada", "Ben"])
 	s.server().silent_ms = 1500
+	var log: Array[String] = []
+	s.server().noted.connect(func(line: String) -> void: log.append("%d ms: %s" % [Time.get_ticks_msec(), line]))
 	s.host.net.set_setup({ "mode": SlamK.M_ZONE, "best": 1 })
 	s.host.net.start()
 	ok(await s.until(func() -> bool: return s.players.all(func(p: NetStage.Player) -> bool: return p.news > 10)), "it is on")
@@ -17,7 +19,7 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	var seat: int = cy.infos[0].seat
 	ok(s.server().match_host.ps[seat].active == 1 and s.server()._minds[seat] != null, "the bot plays on meanwhile")
 	cy.net.loaded()
-	ok(await s.until(func() -> bool: return cy.news > 100), "then they are in")
+	ok(await s.until(func() -> bool: return cy.news > 100), "then they are in: %d news, %s, %s, now %d ms" % [cy.news, cy.lefts, log, Time.get_ticks_msec()])
 	eq([cy.began, cy.bad, cy.last.seat], [1, 0, seat], "in that seat")
 	ok(s.server()._minds[seat] == null, "and the bot is gone")
 	ok(cy.last.ack > 20, "their moves count")
@@ -46,6 +48,35 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	eq([Array(back.lefts), back.net.lobby], [["The host has left, so the game is over."], {}], "and why")
 	await s.close()
 
+## What the host has to do for a match, as far as the rules cannot do it themselves.
+func test_what_the_server_gives_the_match() -> void:
+	var s := NetStage.new()
+	await s.gather(["Ada", "Ben"])
+	s.host.net.start()
+	ok(await s.until(func() -> bool: return s.players.all(func(p: NetStage.Player) -> bool: return p.news > 10)), "it is on")
+	var h := s.server().match_host
+	# Whoever comes in looks where there is something to see. The map itself is for everybody, and stays as it is.
+	var turned := 0
+	for i in h.spots.size():
+		if h.spots[i].yaw != h.map.spots[i].yaw:
+			turned += 1
+			ok(h._wide(h.spots[i], h.spots[i].yaw) > h._wide(h.spots[i], h.map.spots[i].yaw) + 0.5, "place %d looks along a clearer way" % i)
+	ok(turned > 0, "%d of %d places are turned" % [turned, h.spots.size()])
+	# How far back their shots may look hangs on their line, and that is told whenever it is measured.
+	var seat: int = s.players[1].infos[0].seat
+	ok(await s.until(func() -> bool: return s.players[1].net.ping >= 0 and h.seats[seat].far != 99), "the line of Ben is known")
+	for l: NetServer.Link in s.server()._links.values():
+		if l.person != null and l.person.seat == seat:
+			s.server()._pong(l, 200)
+			s.server()._pong(l, 200)
+			eq(h.seats[seat].far, ceili(l.person.ping * 1.5 * 0.06) + MatchHost.LOOSE, "and told again: ping %d" % l.person.ping)
+	# Three rifles and guns for running in, and the Verdict only where four bots are a side by themselves.
+	for team in 2:
+		var guns: Array = s.host.net.lobby.people.filter(func(p: Dictionary) -> bool: return p.bot and p.team == team).map(func(p: Dictionary) -> int: return p.gun)
+		guns.sort()
+		eq(guns, [SlamK.RIPSAW, SlamK.RIPSAW, SlamK.HORNET], "the guns of the bots")
+	await s.close()
+
 func test_the_server_falls_silent() -> void:
 	var s := NetStage.new()
 	await s.gather(["Ada", "Ben"])
@@ -54,6 +85,20 @@ func test_the_server_falls_silent() -> void:
 	ok(await s.until(func() -> bool: return s.players[1].lefts.size() == 1), "Ben does not wait for ever")
 	eq(Array(s.players[1].lefts), ["The connection to the server was lost."], "and hears it")
 	s.host.net.process_mode = Node.PROCESS_MODE_ALWAYS
+	await s.close()
+
+func test_the_server_is_held_up_itself() -> void:
+	# As when the computer of the host has no time for the game for a while: what it did not listen to is not the silence of others.
+	var s := NetStage.new()
+	await s.gather(["Ada", "Ben"])
+	s.server().silent_ms = 400
+	for l: NetServer.Link in s.server()._links.values():
+		l.heard = Time.get_ticks_msec()
+	OS.delay_msec(900)
+	s.server()._look_after(Time.get_ticks_msec())
+	eq(s.server().room.people.size(), 2, "nobody is sent away for that")
+	s.players[1].net.process_mode = Node.PROCESS_MODE_DISABLED
+	ok(await s.until(func() -> bool: return s.server().room.people.size() == 1, 5.0), "but still whoever says nothing")
 	await s.close()
 
 func test_practice_and_breaking_off() -> void:
@@ -80,7 +125,7 @@ func test_a_server_for_everybody() -> void:
 	srv.open_house = true
 	srv.starts = "one"
 	for i in 20:
-		s.port = randi_range(21000, 59000)
+		s.port = NetStage.a_port()
 		if srv.listen(s.port) == OK:
 			break
 	var a := s.join("Ada")
