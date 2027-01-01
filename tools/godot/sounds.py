@@ -4,6 +4,7 @@ Reads public/sound/*.pack (see tools/sound/pack.py for how they are made) and wr
 <name>.ogg (Vorbis) for what is long, for Godot knows no Opus. Needs only python3 and ffmpeg. Does nothing when nothing has changed, and only what has
 changed otherwise. The files are never committed: the licence of most effects forbids passing them on loose. What is committed is the list of them,
 godot/audio/index.json, which the game reads for how loud each one is: {name: {"pack", "takes": [[loud, secs, loop], ...]}} or {name: {"pack", "long": [loud, secs]}}.
+What the announcer says has its "words" beside it, take by take, from client/sound/lines.json.
 `loud` is in LUFS and is that of the file as it lies there.
 
 Two traps: every Opus file begins with 312 samples that are no part of it and does not say so, and loops and long pieces carry 0.12 s too much in front (loops behind as well)."""
@@ -15,11 +16,11 @@ RATE, AHEAD, LEAD = 48000, 312, 0.12
 # As floats some takes go above 1 (the worst by 4 dB), which 16 bits would cut off. So everything is turned down by this much, and the index says so.
 DOWN = 4.2
 # Raised when what this script writes changes.
-VERSION = 3
+VERSION = 4
 # What the port does without, by pack: five guns, the core of an Overload, pumps and belts, the winners' stage, sounds of ranked play.
 WITHOUT = {
     'guns': r'^(anvil|breaker|mauler|kestrel|stiletto)', 'moves': r'^(wade|splash)$',
-    'game': r'^(pump|shell$|hull$|coveropen|covershut|belt|box|inspect|knifespin|holster|cheer_|laugh_|clap|plates|drill|found|streak|stage|replay|slow|goal|toss|objective|pool|hint|final$)',
+    'game': r'^(pump|shell$|hull$|coveropen|covershut|belt|box|inspect|knifespin|holster|cheer_|laugh_|clap|plates|drill|found|space_|hurt_f|die_f|effort_f|streak|stage|replay|slow|goal|toss|objective|pool|hint|final$)',
     'gear': r'^(stick|arm|stim|smokepop|gas)$', 'van': r'_(overload|core_|last_run|goal_|final_kill)', 'odds': r'^(creak|drip|bell)$',
 }
 # The voice of the menus has what is said of a whole series.
@@ -111,6 +112,11 @@ def main():
     for stamp, now in stamps:
         with open(stamp, 'w') as f:
             f.write(now)
+    with open(os.path.join(ROOT, 'client', 'sound', 'lines.json')) as f:
+        lines = json.load(f)
+    for name, x in index.items():
+        if x['pack'] in ('van', 'voice'):
+            x['words'] = {**lines['match'], **lines['menu']}[name.split('_', 1)[1]]
     text = '{\n' + ',\n'.join(f'{json.dumps(n)}: {json.dumps(x, separators=(",", ":"))}' for n, x in sorted(index.items())) + '\n}\n'
     if not os.path.exists(INDEX) or open(INDEX).read() != text:
         with open(INDEX, 'w') as f:
