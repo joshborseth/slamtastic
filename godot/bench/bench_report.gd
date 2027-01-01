@@ -30,6 +30,10 @@ class Section:
 	var at: PackedFloat32Array = []
 	var pipes: PackedInt32Array = []
 	var late_pipes: PackedInt32Array = []
+	## Pictures drawn in it. One for each frame, or the report says so: then every time in it is wrong.
+	var pictures: int = 0
+	## Frames in which something new was made for the card: a shape, a picture. Only known without a window, when Godot then draws by itself.
+	var made: int = 0
 	var gpu: float = 0.0
 	var gpu_all: PackedFloat32Array = []
 	var draw_cpu: float = 0.0
@@ -112,7 +116,7 @@ class Section:
 	func data() -> Dictionary:
 		var d := { "name": name, "frames": frames.size(), "seconds": snappedf(seconds(), 0.001), "fps": snappedf(fps(), 0.1), "low_1": snappedf(low(), 0.1), "worst_ms": snappedf(worst(), 0.01), "worst_first_ms": snappedf(worst(Bench.FIRST), 0.01),
 			"over_16_7": over(16.7), "over_33": over(33.3), "gpu_ms": snappedf(mean(gpu), 0.01), "scripts_ms": snappedf(scripts(), 0.01), "draw_cpu_ms": snappedf(mean(draw_cpu), 0.01), "waiting_ms": snappedf(mean(wait), 0.01),
-			"pipelines": total(pipes), "late_pipelines": total(late_pipes), "video_mb": snappedf(video / 1048576.0, 0.1), "parts_ms": {}, "passes_ms": {} }
+			"pipelines": total(pipes), "late_pipelines": total(late_pipes), "pictures": pictures, "made": made, "video_mb": snappedf(video / 1048576.0, 0.1), "parts_ms": {}, "passes_ms": {} }
 		for k in COUNTS.size():
 			d[COUNTS[k][0]] = roundi(mean(sum[k]))
 			d[COUNTS[k][0] + "_most"] = most[k]
@@ -238,6 +242,11 @@ func text() -> String:
 		l.append("  Hosting %s with seven bots would add, sixty times a second: bots %.2f, rules %.2f, news for one %.2f" % [NetModes.NAMES[f.mode], f.bots_ms, f.rules_ms, f.news_ms])
 	for f in fixes:
 		l.append("  " + f)
+	for s in sections:
+		if s.name in ["fight", "bomb"] and blind:
+			l.append("  %s: something new was made for the card in %d of %d frames" % [s.name, s.made, s.frames.size()])
+		if absi(s.pictures - s.frames.size()) > 2:
+			l.append("  WRONG: %s has %d frames and %d pictures. Believe none of its times." % [s.name, s.frames.size(), s.pictures])
 	if not every.passes.is_empty():
 		l.append("")
 		l.append("WHERE THE CARD'S TIME GOES, ms a frame")

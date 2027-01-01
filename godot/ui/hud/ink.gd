@@ -210,13 +210,22 @@ func arc(x: float, y: float, r0: float, r1: float, mid: float, half: float, c: C
 	if h >= PI and r0 <= 0.0 and soft <= 1.0:
 		_dot(Vector2(x, y) - from, r1, tint(c, a))
 		return
-	# So fine that nobody sees the steps, and so coarse that what moves does not need a new one for every frame: a quarter of a pixel, and a third of a degree.
+	# So fine that nobody sees the steps, and so coarse that what moves does not need a new one for every frame: a quarter of a pixel along the rim, a few hundredths of its width.
+	# What grows or shrinks takes one of nearly the same size and stretches it by a hundredth or two. Where an arc runs out to nothing nobody sees how far it goes, to a degree or so.
 	var q := real * 0.25
-	var key := [roundi(r0 / q), roundi(r1 / q), roundi(h * 180.0), roundi(maxf(real, soft) / q), slim]
+	var size := roundi(log(maxf(r1, q) / real) / GROWS)
+	var r := real * exp(size * GROWS)
+	var turn := 0.025 if slim else maxf(1.0 / 180.0, q / r)
+	var wide := roundi(log(maxf(r1 - r0, q) / real) / 0.06) if r0 > 0.0 else -999
+	var key := [size, wide, roundi(h / turn), roundi(log(maxf(1.0, soft / real)) / 0.12), slim]
 	var m := _kept(key)
 	if m == null:
-		m = _keep(key, _ring(key[0] * q, key[1] * q, PI if h >= PI else maxf(key[2], 1) / 180.0, key[3] * q, slim))
-	RenderingServer.canvas_item_add_mesh(on.get_canvas_item(), m.get_rid(), Transform2D(mid, Vector2(x, y) - from), tint(c, a), RID())
+		m = _keep(key, _ring(maxf(0.0, r - real * exp(wide * 0.06)) if r0 > 0.0 else 0.0, r, PI if h >= PI else maxf(key[2], 1) * turn, real * exp(key[3] * 0.12), slim))
+	var k := r1 / r
+	RenderingServer.canvas_item_add_mesh(on.get_canvas_item(), m.get_rid(), Transform2D(mid, Vector2(k, k), 0.0, Vector2(x, y) - from), tint(c, a), RID())
+
+## From one size of kept rings to the next, as a logarithm.
+const GROWS: float = 0.04
 
 ## A disc. Its picture has smaller ones of itself, so its edge is about one pixel wide at any size.
 func _dot(at: Vector2, r: float, c: Color) -> void:
