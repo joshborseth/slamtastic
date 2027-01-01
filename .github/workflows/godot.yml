@@ -108,6 +108,25 @@ jobs:
       - uses: ./.github/actions/godot
       - run: godot/tools/test.sh
 
+  # Proves that a fight makes nothing new for the graphics card and compiles no pipeline once the loading screen is gone: whatever does
+  # stops the picture of whoever sees it first. Drawn by the processor (Mesa's lavapipe), so it says nothing about how fast the game is.
+  strict:
+    name: Linux, nothing made in a fight
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/godot
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libxcursor1 libxinerama1 libxi6 libxrandr2
+      - run: timeout 900 godot --headless --path godot --import
+      - run: mkdir -p "$RUNNER_TEMP/strict" && INTO="$RUNNER_TEMP/strict" godot/bench/strict.sh 30
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: strict
+          path: ${{ runner.temp }}/strict
+          if-no-files-found: ignore
+
   # Proves that the server as it is shipped, stripped of pictures, still passes the tests; and that everything can be drawn with the
   # renderer most players get (Forward+) from the files of the Windows build: whatever was left out of the build shows here.
   # The pictures are the ones to hold those of Windows against.
