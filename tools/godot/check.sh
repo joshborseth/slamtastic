@@ -40,9 +40,22 @@ draw)
   else
     run=("$GODOT" --main-pack "$(realpath "$from")" res://tests/draw/draw.tscn)
   fi
+  # Pictures on the processor take turns on a shared machine, see godot/tools/shot.sh.
+  locks=${SHOT_LOCKS:-$HOME/.cache/slamtastic-godot/locks}
+  mkdir -p "$locks"
+  waited=0
+  while :; do
+    for n in 1 2 3 4; do
+      exec 9>"$locks/shot.$n"
+      if flock -n 9; then break 2; fi
+      exec 9>&-
+    done
+    sleep 2; waited=$((waited + 2))
+    [ "$waited" -ge "${SHOT_WAIT:-1800}" ] && { echo "no free place after $waited s"; exit 3; }
+  done
   for lvp in /usr/share/vulkan/icd.d/lvp_icd.json /usr/share/vulkan/icd.d/lvp_icd.x86_64.json; do [ -e "$lvp" ] && break; done
   xvfb-run -a -s "-screen 0 1920x1080x24" env VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" \
-    __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json __GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1 \
+    __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json __GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4 \
     timeout "${DRAW_TIMEOUT:-1500}" "${run[@]}" --rendering-driver "${DRIVER:-vulkan}" --audio-driver Dummy -- "$to" "$@" 2>&1 | tee "$log"
   code=${PIPESTATUS[0]}
   grep -q "^draw: finished with 0" "$log" || { echo "the drawing did not come to a good end"; exit 2; }

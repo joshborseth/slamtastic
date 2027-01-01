@@ -98,7 +98,8 @@ jobs:
       - if: matrix.part == 'server'
         run: |
           mkdir linux-server && tar -C linux-server -xf slamtastic-server.tar
-          tools/godot/check.sh tests linux-server/slamtastic-server
+          # Only what a server does. Tests of how things look have no business in a build without pictures.
+          tools/godot/check.sh tests linux-server/slamtastic-server tests/sim tests/match tests/net tests/bots tests/oracle tests/test_guns
       - if: matrix.part == 'drawing'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libxcursor1 libxinerama1 libxi6 libxrandr2
       - if: matrix.part == 'drawing'

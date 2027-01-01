@@ -2,8 +2,8 @@ extends Node
 ## Draws everything in the project that can be drawn, one thing after the other, reads each picture back and saves it.
 ##   draw.tscn -- <folder for the pictures> [--share=1/4] [part of a path ...]
 ## Drawing on a processor is slow, so several can share the work: --share=2/4 draws every fourth thing, from the second on.
-## Every .gdshader on something of its kind, every material on a ball and a board, every mesh, and every scene (.tscn, .glb) as it is; a
-## scene with `attach(view)` gets a DemoView. Leaves with 1 if anything printed an error while it was drawn, would not load, or came out
+## Every .gdshader on something of its kind, every material on a ball and a board, every mesh, every scene (.tscn, .glb) as it is, and
+## every menu (app/screens.gd); a scene with `attach(view)` gets a DemoView. Leaves with 1 if anything printed an error while it was drawn, would not load, or came out
 ## as one flat colour, which is what a player with a broken shader sees.
 ##
 ## What draws nothing by itself (a flash that waits for a shot) is only noted, in report.txt next to the pictures: nobody can tell from
@@ -78,6 +78,9 @@ func _ready() -> void:
 	var files: Array[String] = []
 	_find("res://", files)
 	files.sort()
+	# The menus are made by scripts, so they are no files. app/screens.gd can open each of them.
+	for name in MenuScreens.ALL:
+		files.append("screen:" + name)
 	files = files.filter(func(f: String) -> bool: return only.is_empty() or only.any(func(o: String) -> bool: return f.contains(o)))
 	for i in files.size():
 		if i % int(share[1]) == int(share[0]) - 1:
@@ -146,10 +149,15 @@ func _one(path: String) -> void:
 	var began := Time.get_ticks_msec()
 	ear.take()
 	var wrong: PackedStringArray = []
-	var res := load(path)
+	var screen := path.begins_with("screen:")
+	var res: Resource = null if screen else load(path)
 	var kind := "3d"
 	var seen := true
-	if res == null:
+	if screen:
+		kind = "2d"
+		_clear("")
+		await MenuScreens.open(stage, path.trim_prefix("screen:"))
+	elif res == null:
 		wrong.append("does not load")
 		seen = false
 	elif res is Shader:
@@ -180,8 +188,14 @@ func _one(path: String) -> void:
 		if img == null:
 			wrong.append("no picture")
 		else:
-			var name := path.trim_prefix("res://").replace("/", "_")
-			img.save_png(out.path_join(name + ".png"))
+			var name := path.trim_prefix("res://").replace("/", "_").replace(":", "_") + ".png"
+			img.save_png(out.path_join(name))
+			# A second look a little later: what moves cannot be held against another machine's picture as strictly as what stands still.
+			for i in 4:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			if apart(img, get_viewport().get_texture().get_image()) > 0.01:
+				say("moves %s" % name)
 			if flat(img):
 				wrong.append("the picture is one colour")
 			titles.append(path.trim_prefix("res://"))
@@ -232,6 +246,19 @@ static func flat(img: Image) -> bool:
 			lo = Color(minf(lo.r, c.r), minf(lo.g, c.g), minf(lo.b, c.b))
 			hi = Color(maxf(hi.r, c.r), maxf(hi.g, c.g), maxf(hi.b, c.b))
 	return maxf(hi.r - lo.r, maxf(hi.g - lo.g, hi.b - lo.b)) < 0.02
+
+## How far two pictures of one size are from each other: the worst of 16 by 9 fields, 0 to 1. check_same.py measures the same way.
+static func apart(a: Image, b: Image) -> float:
+	var most := 0.0
+	var one := a.duplicate() as Image
+	one.resize(16, 9, Image.INTERPOLATE_TRILINEAR)
+	b.resize(16, 9, Image.INTERPOLATE_TRILINEAR)
+	for y in 9:
+		for x in 16:
+			var c := one.get_pixel(x, y)
+			var d := b.get_pixel(x, y)
+			most = maxf(most, maxf(absf(c.r - d.r), maxf(absf(c.g - d.g), absf(c.b - d.b))))
+	return most
 
 static func same(small: Image, whole: Image) -> bool:
 	var other := whole.duplicate() as Image
