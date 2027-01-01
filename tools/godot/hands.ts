@@ -5,7 +5,7 @@
 import { ROOT } from './hands_env.ts'
 import { glb, type Node } from './hands_glb.ts'
 import * as THREE from 'three'
-import { mkdirSync, copyFileSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, copyFileSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs'
 import { $ } from 'bun'
 
 const { plain } = await import('../../shared/look.ts'), { Hands, LENS } = await import('../../client/gfx/hands.ts'), { moveSets, AT } = await import('../../client/gfx/hands/moves.ts')
@@ -94,6 +94,16 @@ const poses = Object.fromEntries(Object.entries<any>(hands.poses).map(([name, p]
 const items = { frag: ITEMS.frag, stun: ITEMS.stun }
 writeFileSync(`${OUT}/hands_data.tres`, `[gd_resource type="Resource" script_class="HandsData" load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://actors/hands/hands_data.gd" id="1"]\n\n[resource]\nscript = ExtResource("1")\n${Object.entries({ guns, moves, limbs, poses, items, knife: { from: hands.blade.from, tip: hands.blade.tip }, bolt: TURN, leaves: LEAVES, lens: [...LENS] }).map(([k, v]) => `${k} = ${gd(v)}`).join('\n')}\n`)
 console.log(sizes.join('\n'))
+
+// ---- How Godot takes them in: pictures squeezed for the card with smaller ones of themselves, shapes as they are. What it has written there itself stays. ----
+const SHAPE = { 'meshes/generate_lods': false, 'meshes/create_shadow_meshes': false, 'meshes/light_baking': 0, 'animation/import': false }
+for (const name of readdirSync(OUT)) {
+  const shape = name.endsWith('.glb'); if (!shape && !/\.(webp|png)$/.test(name)) continue
+  const slope = name.includes('_nor.'), want: Record<string, unknown> = shape ? SHAPE : { 'compress/mode': 2, 'compress/high_quality': !slope, 'compress/normal_map': slope ? 1 : 2, 'mipmaps/generate': true, 'process/fix_alpha_border': false, 'detect_3d/compress_to': 0 }, path = `${OUT}/${name}.import`
+  let text = existsSync(path) ? readFileSync(path, 'utf8') : `[remap]\n\nimporter="${shape ? 'scene' : 'texture'}"\n\n[params]\n\n`
+  for (const [k, v] of Object.entries(want)) { const line = `${k}=${v}`, at = new RegExp(`^${k}=.*$`, 'm'); text = at.test(text) ? text.replace(at, line) : `${text.trimEnd()}\n${line}\n` }
+  writeFileSync(path, text)
+}
 
 if (process.argv.includes('--referee')) await (await import('./hands_referee.ts')).referee(hands, look, `${ROOT}/godot/tests/hands`)
 process.exit(0)
