@@ -290,7 +290,7 @@ def at_the_end(s):
     ada.until(lambda h: h["at"] == "results", 90, "the end")
     ben.say("join " + s.address())
     h = ben.until(lambda h: "Ben" in h["people"], 10, "Ben is in")
-    s.note("at the results Ben is at “%s”, page “%s”" % (h["at"], h["page"]))
+    s.ok(h["at"] == "joining" and h["page"] == "Wait", "who is told to wait: %s" % h)
     ben.until(lambda h: h["at"] == "lobby", 40, "the next lobby")
     ada.say("leave")
     ben.until(lambda h: h["people"] == ["Ben"] and h["host"], 10, "Ben is the host")
