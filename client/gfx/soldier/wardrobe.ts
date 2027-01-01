@@ -73,9 +73,9 @@ const throat = (tube: boolean): Change => (at, i) => {
   if (k > 0 && r > 0.02) { const f = 1 + k * (to / r - 1); at[o] = x * f; at[o + 2] = z * f - 0.01 }
 }
 /** Whatever lies under the rim of a hood is drawn in toward the middle of the head, by so much. */
-const within = (much: number): Change => (at, i) => {
+const within = (much: number, from = 1.75): Change => (at, i) => {
   const o = i * 3, y = at[o + 1]; if (y < 1.6) return
-  const k = 1 - much * Math.min(1, Math.max(0, (y - 1.75) / 0.035, (at[o + 2] + 0.06) / 0.035))
+  const k = 1 - much * Math.min(1, Math.max(0, (y - from) / 0.035, (at[o + 2] + 0.06) / 0.035))
   at[o] = HEART[0] + (at[o] - HEART[0]) * k; at[o + 1] = HEART[1] + (y - HEART[1]) * k; at[o + 2] = HEART[2] + (at[o + 2] - HEART[2]) * k
 }
 /** Cheeks and jaw under a mask, a little narrower than the wool over them. */
@@ -83,9 +83,9 @@ const drawn: Change = (at, i) => { const o = i * 3, k = 1 - 0.05 * Math.min(1, M
 /** Nobody sees what a hood hides, and it would come through. */
 const tucked: Change = (at, i) => at[i * 3 + 1] > 1.825 || (at[i * 3 + 2] > -0.01 && at[i * 3 + 1] > 1.62)
 /** The quad goggles swing up on their arm when something else is before the eyes. */
-const PIVOT = [1.752, -0.152], UP = [Math.cos(1.45), Math.sin(1.45)]
+const PIVOT = [1.752, -0.152], UP = [Math.cos(1.85), Math.sin(1.85)], SMALL = 0.8
 const lifted: Change = (at, i, raw) => {
-  const o = i * 3, y = at[o + 1] - PIVOT[0], z = at[o + 2] - PIVOT[1]; if (y > 0.004) return
+  const o = i * 3, y = (at[o + 1] - PIVOT[0]) * SMALL, z = (at[o + 2] - PIVOT[1]) * SMALL; if (y > 0.004) return
   const n = new Int8Array(raw.buffer, raw.byteOffset + i * CORNER + 8, 3), [, b, c] = n
   at[o + 1] = PIVOT[0] + y * UP[0] - z * UP[1]; at[o + 2] = PIVOT[1] + y * UP[1] + z * UP[0]; n[1] = b * UP[0] - c * UP[1]; n[2] = b * UP[1] + c * UP[0]
 }
@@ -111,12 +111,12 @@ export async function gather(look: Look) { await Promise.all(outfit(look).tiles.
 /** The whole soldier as one mesh, the colour of their skin, and how much paler or darker the hands have to be to go with it. */
 export async function dressed(look: Look) { await parts; await breath(); return spread.made(sewn(look)) }
 export function* sewn(look: Look) {
-  // A cap's peak would go through the glass of a breather or a gas mask, so it is turned round. What is on the back sits on whatever is worn.
+  // A cap's peak would go through the glass of a breather or a gas mask and the brow of the steel face, so it is turned round. What is on the back sits on whatever is worn.
   const { names, over } = outfit(look); for (const name of names) if (fresh(name)) { piece(name); yield }
-  const kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = look.mask === 6 || look.mask === 8, out = (kit.back as number) - 0.176
+  const kit = piece(`kit${look.kit}`), a = kit.skin!, head = `face${look.face}`, b = piece(head).skin!, back = [6, 8, 9].includes(look.mask), out = (kit.back as number) - 0.176
   // Wool lies a little higher than the face under it, whatever presses on both.
   const hooded = look.head === 7, pressed = under(over.filter(n => OVER.test(n)), false, 0.0025), low = look.kit === 5, woollen = /mask(1|5)\b/.test(over.join()), deep = woollen && under(over.filter(n => OVER.test(n) || n === SKULL), false, -0.003)
-  const wool = all(hooded && tucked, pressed, hooded && under(['head7'], false, -0.004), hooded && within(0.1), low && throat(true)), bare = all(under(over, back), [1, 5, 9, 10].includes(look.mask) && blackened, deep, woollen && look.mask > 7 && drawn, woollen && hooded && under(['head7'], false, -0.009), woollen && hooded && within(0.17), woollen && low && throat(false))
+  const wool = all(hooded && tucked, pressed, [CAP, 'head9'].some(n => over.includes(n)) && under(over.filter(n => n === CAP || n === 'head9'), back, -0.002), hooded && under(['head7'], false, -0.004), hooded && within(0.1), low && throat(true)), bare = all(under(over, back), [1, 5, 9, 10].includes(look.mask) && blackened, deep, woollen && look.mask > 7 && drawn, woollen && hooded && under(['head7'], false, -0.009), woollen && hooded && within(0.17, 1.72), woollen && low && throat(false))
   const up = [6, 7, 8].includes(look.mask) ? lifted : undefined
   const how: Record<string, Change | undefined> = { [head]: bare, [CAP]: back ? behind : undefined, [STRAPPED]: [5, 8, 9, 10].includes(look.mask) ? loose : undefined, [WOOL]: wool, [SKULL]: wool, [TUBES]: up, [LENSES]: up, [HEADSET]: names.includes(HEADSET) ? bent(look.face) : undefined, [BACKS[look.pack].names[0]]: (at, i) => { at[i * 3 + 2] += out } }
   if (hooded) for (const n of over) if (OVER.test(n)) how[n] = tucked

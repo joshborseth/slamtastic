@@ -132,7 +132,7 @@ def finish(name, co, nor, tri, phi, t, long, wale, put, layer):
     # The shader draws stitches 3.2 mm wide.
     cuv = np.stack([np.abs(phi) * R0, t], -1) * .0032 / wale
     p = dict(co=co, nor=nor, uv=put(uv), cuv=cuv, W=headed(co), tri=tri, layer=np.full(n, layer), kind=np.full(n, KNIT), isle=np.zeros(n, int))
-    done(name, p, neck=name == 'mask1')
+    done(name, p, neck=name in ('mask1', 'mask5'))
 
 
 def sheet_grid(long):
