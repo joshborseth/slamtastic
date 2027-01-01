@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/picture.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://props/t/7aca60a2affe.webp" id="picture"]
+[ext_resource type="Texture2D" path="res://maps/foundry/light.res" id="place_light"]
+[ext_resource type="Texture2D" path="res://maps/foundry/lean.res" id="place_lean"]
+
+[resource]
+resource_name = "glasses"
+shader = ExtResource("shader")
+shader_parameter/picture = ExtResource("picture")
+shader_parameter/place_light = ExtResource("place_light")
+shader_parameter/place_lean = ExtResource("place_lean")
+shader_parameter/metal = 0.0
+shader_parameter/rough = 0.69
