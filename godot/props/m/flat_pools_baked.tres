@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://props/shaders/flat_pools.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://maps/foundry/props/clouds.webp" id="noise"]
+[ext_resource type="Texture2D" path="res://maps/foundry/light.res" id="place_light"]
+[ext_resource type="Texture2D" path="res://maps/foundry/lean.res" id="place_lean"]
+
+[resource]
+resource_name = "flat_pools_baked"
+render_priority = -11
+shader = ExtResource("shader")
+shader_parameter/noise = ExtResource("noise")
+shader_parameter/place_light = ExtResource("place_light")
+shader_parameter/place_lean = ExtResource("place_lean")

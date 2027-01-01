@@ -1,0 +1,245 @@
+name: Godot
+
+# The game in Godot: built on Linux, then started, tested and drawn on real Windows. Nobody who works on this has a Windows machine at
+# hand, and the last thing that was first tried on a player's Windows showed a white screen. See tools/godot/check.ps1 and check.sh.
+#
+# What this can prove: that the very files players get start on Windows, that the rules compute the same there, that Microsoft's Direct3D 12
+# takes every shader and pipeline we have, and that the ways out for machines without it lead to a picture.
+# What it cannot: GitHub's Windows machines have no graphics card. Direct3D is Microsoft's own software adapter (WARP), Vulkan is Mesa's
+# llvmpipe. So nothing here says how fast the game is, or what the drivers of NVIDIA, AMD and Intel make of it; and nobody hears the
+# sound or holds a controller.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["godot/**", "tools/godot/**", ".github/workflows/godot.yml"]
+  push:
+    branches: [main, godot-port, t3/godot-ci]
+    paths: ["godot/**", "tools/godot/**", ".github/workflows/godot.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GODOT_VERSION: 4.7.2
+  MESA_VERSION: 26.3.3
+  MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
+
+jobs:
+  # The build is made even when a test fails (that is the next job's word), so that Windows always gets its say.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version comes from the tags
+      - uses: ./.github/actions/godot
+        with:
+          templates: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: tools/godot/build.sh
+        env:
+          SKIP_TESTS: "1"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: godot/build/windows/Slamtastic.zip
+          archive: false # the zip itself, not another one around it; its name is the artifact's
+          retention-days: 14
+      - run: tar -C godot/build/server -cf slamtastic-server.tar .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Slamtastic-Server-Linux
+          path: slamtastic-server.tar
+          retention-days: 14
+
+  # Proves that the tests pass from source, as an engineer runs them.
+  tests:
+    name: Linux, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/godot
+      - run: godot/tools/test.sh
+
+  # Proves that the server as it is shipped, stripped of pictures, still passes the tests; and that everything can be drawn with the
+  # renderer most players get (Forward+) from the files of the Windows build: whatever was left out of the build shows here.
+  # The pictures are the ones to hold those of Windows against.
+  linux:
+    name: Linux, ${{ matrix.part }} ${{ matrix.share }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: server }
+          # One thing after the other on a processor takes long, so machines share it. More things: more shares.
+          - { part: drawing, share: 1/3 }
+          - { part: drawing, share: 2/3 }
+          - { part: drawing, share: 3/3 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/godot
+      - if: matrix.part == 'server'
+        uses: actions/download-artifact@v8
+        with:
+          name: Slamtastic-Server-Linux
+      - if: matrix.part == 'server'
+        run: |
+          mkdir linux-server && tar -C linux-server -xf slamtastic-server.tar
+          tools/godot/check.sh tests linux-server/slamtastic-server
+      - if: matrix.part == 'drawing'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0 libxcursor1 libxinerama1 libxi6 libxrandr2
+      - if: matrix.part == 'drawing'
+        uses: actions/download-artifact@v8
+        with:
+          name: Slamtastic.zip
+          skip-decompress: true
+      - if: matrix.part == 'drawing'
+        run: |
+          unzip -q Slamtastic.zip
+          DRAW_TIMEOUT=2100 tools/godot/check.sh draw pictures Slamtastic/Slamtastic.exe --share=${{ matrix.share }}
+      - if: always() && matrix.part == 'drawing'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-linux-vulkan-${{ strategy.job-index }}
+          path: pictures
+          retention-days: 14
+
+  windows:
+    name: Windows, ${{ matrix.part }} ${{ matrix.share }}
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: tests }
+          - { part: start }
+          - { part: direct3d12, share: 1/3 }
+          - { part: direct3d12, share: 2/3 }
+          - { part: direct3d12, share: 3/3 }
+          - { part: vulkan, share: 1/3 }
+          - { part: vulkan, share: 2/3 }
+          - { part: vulkan, share: 3/3 }
+          - { part: opengl, share: 1/1 }
+          - { part: nothing, share: 1/1 }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Slamtastic.zip
+          skip-decompress: true
+      - run: Expand-Archive Slamtastic.zip -DestinationPath . ; Get-ChildItem Slamtastic
+      - name: What this machine can draw with
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version
+          Get-CimInstance Win32_VideoController | Format-Table Name, DriverVersion
+          foreach ($f in 'd3d12.dll', 'D3D12Core.dll', 'd3d10warp.dll', 'vulkan-1.dll', 'opengl32.dll', 'd3dcompiler_47.dll') {
+            $p = "$env:SystemRoot\System32\$f"
+            "$f  " + $(if (Test-Path $p) { (Get-Item $p).VersionInfo.ProductVersion } else { 'is not here' })
+          }
+
+      # Proves: the .exe starts on Windows, its files are whole, and every test passes inside it, that is with release-mode scripts.
+      - name: The game tests itself
+        if: matrix.part == 'tests'
+        run: tools/godot/check.ps1 tests Slamtastic
+
+      # Proves: started with a plain double click, no options, the game gets a window, goes on living, and has something in that window on
+      # the actual screen. Look at start.png.
+      - name: Started as a player starts it
+        if: matrix.part == 'start'
+        run: tools/godot/check.ps1 start Slamtastic pictures
+
+      # Proves: with the driver a player gets first, Microsoft's Direct3D 12 accepts every shader and every pipeline, and a picture comes of it.
+      # Cannot prove: the same for the driver of a real card.
+      - name: Everything with Direct3D 12
+        if: matrix.part == 'direct3d12'
+        run: tools/godot/check.ps1 draw Slamtastic pictures default d3d12 -Minutes 40 -Share ${{ matrix.share }}
+
+      # Windows itself has no Vulkan, it comes with the drivers of a card. Here Mesa's stands in for them. It is written into the registry, as
+      # a driver would: the loader does not listen to VK_DRIVER_FILES when an administrator runs it, and everything here runs as one.
+      # Proves: our way of drawing with Vulkan works on Windows. Cannot prove: anything about a card's own Vulkan.
+      - name: Everything with Vulkan
+        if: matrix.part == 'vulkan'
+        run: |
+          curl.exe -sfL --retry 3 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA_VERSION/mesa3d-$env:MESA_VERSION-release-msvc.7z"
+          if ((Get-FileHash mesa.7z).Hash -ne $env:MESA_SHA256) { throw 'mesa.7z is not the file it was' }
+          7z x mesa.7z -omesa -y | Out-Null
+          $icd = (Get-ChildItem mesa\x64 -Filter 'lvp_icd*.json' | Select-Object -First 1).FullName
+          $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
+          tools/godot/check.ps1 draw Slamtastic pictures vulkan vulkan -Minutes 40 -Share ${{ matrix.share }}
+
+      # Proves: the file "If it does not start - OpenGL.bat" leads to a picture even where Windows has no OpenGL worth the name, by way of
+      # ANGLE and Direct3D 11, and that the plainer renderer takes all our shaders.
+      # Cannot prove: OpenGL itself, which needs a card's driver.
+      - name: Everything with OpenGL, which is ANGLE here
+        if: matrix.part == 'opengl'
+        run: tools/godot/check.ps1 draw Slamtastic pictures opengl3 opengl3_angle -Minutes 40 -Share ${{ matrix.share }}
+
+      # A machine with neither Direct3D 12 nor Vulkan: a d3d12.dll that is none lies next to the game, where Windows looks first.
+      # Proves: the game then finds its own way to ANGLE without being told.
+      - name: Without Direct3D 12 and Vulkan
+        if: matrix.part == 'nothing'
+        run: |
+          Set-Content Slamtastic\d3d12.dll 'not a library'
+          tools/godot/check.ps1 draw Slamtastic pictures default opengl3_angle -Minutes 40 -Share ${{ matrix.share }}
+
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.part != 'tests'
+        with:
+          name: pictures-windows-${{ matrix.part }}-${{ strategy.job-index }}
+          path: pictures
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Proves: what Windows draws with Direct3D 12 and with Vulkan looks as it does on Linux, where we look at it while we work. So a thing that
+  # is missing, black or torn on Windows fails here even though nothing complained. The worst of them are next to each other in same.png.
+  # Cannot prove: that it looks right on Linux. OpenGL is left out: its plainer renderer is meant to look different.
+  same:
+    name: Same picture everywhere
+    needs: [linux, windows]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pictures-*
+          path: pictures
+      - run: |
+          mkdir linux direct3d12 vulkan same
+          cp -r pictures/pictures-linux-vulkan-* linux
+          cp -r pictures/pictures-windows-direct3d12-* direct3d12
+          cp -r pictures/pictures-windows-vulkan-* vulkan
+          code=0
+          for w in direct3d12 vulkan; do
+            echo "== Windows with $w"
+            /usr/bin/python3 tools/godot/check_same.py linux $w same/$w.png || code=1
+          done
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: same
+          path: same
+          retention-days: 14
