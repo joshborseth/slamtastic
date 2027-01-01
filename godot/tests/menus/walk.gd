@@ -236,6 +236,17 @@ func _practice() -> void:
 	var t := g.view.time
 	await _until(func() -> bool: return g.view.time > t + 6.0 and g.view.mine().alive == 1, "six seconds")
 	await _step(mode + "_playing", 4)
+	await _key(KEY_ENTER)
+	_is(_page(), "Chat", "enter opens the chat")
+	await _type("rotate to the next one")
+	await _key(KEY_ENTER)
+	_is(_page(), "", "enter sends it")
+	await _until(func() -> bool: return App._lines.get_child_count() > 0, "the line", 5.0)
+	await _key(KEY_ENTER)
+	await _type("two on B")
+	await _step(mode + "_writing", 2)
+	await _key(KEY_ESCAPE)
+	_is(_page(), "", "escape only ends the writing")
 	# A controller opens the menu, and the pointer stays away.
 	await _button(JOY_BUTTON_START)
 	_is(_page(), "Pause", "start pauses")
