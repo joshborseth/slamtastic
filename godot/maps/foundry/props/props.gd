@@ -5,10 +5,12 @@ extends Node3D
 ## browser game's map. The nodes are made when the scene is, so nothing has to be kept in step by hand. No physics: the rules have a solid for every prop.
 ##
 ## Each prop is a node of its own, also the three hundred weeds: then each takes the light of its own place and turns simple at its own distance,
-## and Godot draws those of one shape and one material together all the same.
+## and Godot draws those of one shape and one material together all the same (counted: 936 surfaces in sight of the east spawn are 474 draw calls).
 
 ## What stands where, and what is known about each kind.
 @export var place: JSON
+## Which of them, by their place in `place`, need throw no shadow because nobody could ever see it (tools/godot/props_shade.gd).
+@export var shade: JSON
 ## One scene for each kind, named as `place` names them, each with a `near` and perhaps a `far` shape.
 @export var shapes: Array[PackedScene]
 ## Decals, signs, cloths, sparks, steam and smoke (tools/godot/props_flat.ts).
@@ -26,16 +28,43 @@ const GLOW := {"corner": Vector3(-34, 0.35, -21), "apart": Vector3(2, 1.6, 2), "
 const SLACK := 0.06
 ## What is as small as this, in metres, throws no shadow from so many metres on. Nobody sees it, and each shadow is drawn up to three times.
 const SMALL := 0.9
+## The fine shape of a tree is for whoever stands next to it, and nobody can: they are all behind the walls. So they change to the simple one much sooner than the browser game has it.
+const TREES := 0.3
+## For each level of quality, 0 to 3: how far away the fine shapes stay, how many pixels an edge may be off when Godot takes triangles away, and whether weeds throw shadows.
+## It is done here and not for the whole picture, so that soldiers look the same on every level. So does where each prop stands and how large it is.
+const LEVELS := [{"near": 0.5, "off": 4.0, "weeds": false}, {"near": 0.7, "off": 2.0, "weeds": false}, {"near": 1.0, "off": 1.0, "weeds": true}, {"near": 1.5, "off": 0.5, "weeds": true}]
 
 ## What moves on its own: the node, where it stands and how it moves.
 var _moving: Array[Dictionary] = []
 var _time := 0.0
+var _level := 2
+## What changes with the quality: [the fine shape, the simple one or null, where they change, from where on there is none or 0, whether it is a weed]
+var _all: Array[Array] = []
+var _shapes: Array[MeshInstance3D] = []
+
+## 0 to 3, see LEVELS. May be called at any time.
+func set_level(level: int) -> void:
+	_level = clampi(level, 0, LEVELS.size() - 1)
+	for o in _shapes: o.lod_bias = 1.0 / LEVELS[_level].off
+	for a in _all: _range(a)
+
+func _range(a: Array) -> void:
+	var fine: MeshInstance3D = a[0]; var plain: MeshInstance3D = a[1]
+	if a[4]: fine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if LEVELS[_level].weeds else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if plain == null: return
+	# Both are measured to the middle of one and the same box, or there would be a step where both show or neither.
+	var near: float = a[2] * LEVELS[_level].near; var gone: float = a[3]
+	fine.visibility_range_end = near; fine.visibility_range_end_margin = near * SLACK / 2
+	plain.visibility_range_begin = near; plain.visibility_range_begin_margin = near * SLACK / 2
+	if gone > 0.0: plain.visibility_range_end = gone; plain.visibility_range_end_margin = gone * SLACK / 2
 
 func _ready() -> void:
 	if place == null or get_child_count() > 0: return
 	var by := {}
 	for s in shapes: by[s.resource_path.get_file().get_basename()] = _meshes(s)
-	for p: Dictionary in place.data.props: _stand(p, by[p.name])
+	var dark := {}
+	if shade != null: for i: float in shade.data: dark[int(i)] = true
+	for i: int in place.data.props.size(): _stand(place.data.props[i], by[place.data.props[i].name], dark.has(i))
 	_lamps(place.data.lamps)
 	_flat()
 	_glow()
@@ -54,12 +83,12 @@ static func _meshes(s: PackedScene) -> Dictionary:
 
 static func _v(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 
-func _stand(p: Dictionary, m: Dictionary) -> void:
-	var gone: float = place.data.kinds[p.name].gone
-	var at := Transform3D(Basis.from_euler(_v(p.turn), EULER_ORDER_YXZ).scaled_local(_v(p.size)), _v(p.at))
+func _stand(p: Dictionary, m: Dictionary, dark: bool) -> void:
+	var kind: Dictionary = place.data.kinds[p.name]; var both: Array[MeshInstance3D] = [null, null]
+	var at := Transform3D(Basis.from_euler(_v(p.turn), EULER_ORDER_YXZ).scaled_local(_v(p.size)), _v(p.at)); var small: bool = (at.basis * (m.box as AABB).size).length() < SMALL
 	for side in ["near", "far"]:
 		if not m.has(side): continue
-		var o := MeshInstance3D.new()
+		var o := MeshInstance3D.new(); both[0 if side == "near" else 1] = o
 		o.name = "%s_%s" % [p.name, side]; o.mesh = m[side]; o.transform = at
 		if p.has("tint"): o.set_instance_shader_parameter("tint", Color(p.tint as String))
 		if p.has("patch"): o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; o.set_instance_shader_parameter("light_patch", Vector4(p.patch[0], p.patch[1], p.patch[2], p.patch[3]))
@@ -68,17 +97,14 @@ func _stand(p: Dictionary, m: Dictionary) -> void:
 			for i in 3: o.set_instance_shader_parameter(["own_red", "own_green", "own_blue"][i], Vector4(p.light[i * 4], p.light[i * 4 + 1], p.light[i * 4 + 2], p.light[i * 4 + 3]))
 			o.set_instance_shader_parameter("own_sky", p.light[12])
 		else: o.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
-		if m.has("far"):
-			# Both are measured to the middle of one and the same box, or there would be a step where both show or neither.
-			var near: float = p.near
-			o.custom_aabb = m.box
-			if side == "near": o.visibility_range_end = near; o.visibility_range_end_margin = near * SLACK / 2
-			else:
-				o.visibility_range_begin = near; o.visibility_range_begin_margin = near * SLACK / 2
-				if gone > 0.0: o.visibility_range_end = gone; o.visibility_range_end_margin = gone * SLACK / 2
-				if (at.basis * (m.box as AABB).size).length() < SMALL: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(o, true)
+		if m.has("far"): o.custom_aabb = m.box
+		if dark or (small and side == "far"): o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(o, true); _shapes.append(o); o.lod_bias = 1.0 / LEVELS[_level].off
 		if p.has("move"): o.set_instance_shader_parameter("moves", true); _moving.append({"node": o, "stand": at, "move": p.move, "turn": _v(p.turn), "size": _v(p.size)})
+	var weed: bool = kind.wind == "plant" and small and not dark
+	if both[1] != null or weed:
+		_all.append([both[0], both[1], p.get("near", 0.0) * (TREES if kind.wind == "tree" else 1.0), float(kind.gone), weed])
+		_range(_all[-1])
 
 ## The hanging lamps, and the glow around every lamp. Their light on walls and floors is in the baked light already: these are only to be seen.
 func _lamps(list: Array) -> void:

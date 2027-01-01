@@ -30,6 +30,26 @@ func clear() -> void:
 static func gun_name(id: int) -> String:
 	return GUNS.get(id, "")
 
+var _drawn: Array = []
+
+## Nothing of it is on its way anywhere, and all of its numbers are those it shows.
+func still() -> bool:
+	var p := f.p
+	if p != null and f.eyes >= 0:
+		if p.reload_t > 0.0 or _struck < 0.35 or _filled < 0.35 or _held < 2.95 or (_few > 0.0 and _few < 1.0) or (_asked > 0.0 and _asked < 1.0):
+			return false
+		if absf(_was - p.hp / 100.0) > 0.002 or (_calm > 2.4 and _calm < 3.0):
+			return false
+	var now: Array = [f.eyes, p != null, HudInk.W, HudInk.H, HudInk.E, f.prompt, f.hold, f.carrier, f.mine]
+	if p != null:
+		now.append_array([ceili(p.hp), p.gun_id(), p.ammo(), p.main, p.second, p.nades, p.tacs, p.nades_of, p.tacs_of, p.lethal, p.tac, p.ads if _few > 0.0 else 0.0])
+	if now == _drawn:
+		return true
+	_drawn = now
+	# What begins now begins from here and not from when it was drawn last.
+	_since = minf(_since, every)
+	return false
+
 func paint(dt: float) -> void:
 	if f.p == null or f.eyes < 0:
 		return
@@ -108,8 +128,8 @@ func _arms(dt: float) -> void:
 		var many := mini(40, gun.mag)
 		var step := (w + 0.12 * E) / many
 		var left := ceili(float(ammo) / gun.mag * many)
-		for i in many:
-			d.slab(r - w + i * step, base - h, step - 0.12 * E, h, (HudInk.ALARM if low else HudInk.INK) if i < left else HudInk.NIGHT, 1.0 if i < left else 0.6, LEAN)
+		d.slabs(left, step, r - w, base - h, step - 0.12 * E, h, HudInk.ALARM if low else HudInk.INK, 1.0, LEAN)
+		d.slabs(many - left, step, r - w + left * step, base - h, step - 0.12 * E, h, HudInk.NIGHT, 0.6, LEAN)
 	var l := r - w - 0.9 * E
 	# Of somebody else we are told what they have left, and not how many they began with.
 	if p.lethal != SlamK.NOTHING and maxi(p.nades, p.nades_of) > 0:

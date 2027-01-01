@@ -55,16 +55,27 @@ static var real: float = 1.0
 static var X: float = 32.0
 static var Y: float = 22.0
 
+## Nothing here may make a buffer on the card while the game runs. Godot does that for everything it calls a polygon, and a box with a style, an arc and a triangle array are
+## some: each time they are drawn the processor fills new memory for them, and where it has to hand that over the card's queue it waits. A HUD of a hundred and fifty of them took
+## longer than the fight behind it. What stays: pictures, boxes in nine parts and shapes of up to four corners, which are a line in one long table that Godot sends anyway,
+## and meshes that are made once and kept (`arc`, `cone`).
+static var _soft: Texture2D
+static var _disc: Texture2D
+static var _meshes: Dictionary = {}
+static var _older: Dictionary = {}
+## How many meshes were made so far. Tests ask.
+static var made: int = 0
+## How large the picture of a disc is, to its middle, and how wide the edge is that is laid around it.
+const DISC: int = 64
+
 var on: CanvasItem
 ## Everything drawn after this is set gets that much fainter.
 var fade: float = 1.0
 ## What is drawn stands so far from the corner of the screen: for parts that are only as large as what they show.
 var from: Vector2 = Vector2.ZERO
-var _slab := StyleBoxFlat.new()
 
 func _init(item: CanvasItem) -> void:
 	on = item
-	_slab.anti_aliasing = true
 
 ## `size` is the screen in units of the canvas, `scale` how many real pixels one of them takes, `wish` how large the player wants the HUD, `edge` how much more room around it, as a part of the height.
 static func measure(size: Vector2, scale: float, wish: float = 1.0, edge: float = 0.0) -> void:
@@ -90,17 +101,48 @@ func tint(c: Color, a: float) -> Color:
 
 # ---- Shapes ----
 
+## White with an edge that is clear: drawn in nine parts, its rim is one pixel wide however large the box is, so that a side that leans is smooth.
+static func _rim() -> Texture2D:
+	if _soft == null:
+		# The parts meet where there is white on both sides, or the clear rim would run into the stretched middle.
+		var i := Image.create_empty(6, 6, false, Image.FORMAT_RGBA8)
+		i.fill(Color(1, 1, 1, 0))
+		i.fill_rect(Rect2i(1, 1, 4, 4), Color.WHITE)
+		_soft = ImageTexture.create_from_image(i)
+	return _soft
+
+## A box of any turn and lean with a smooth edge: `t` puts it where it belongs, `half` is half its size.
+func _box(t: Transform2D, half: Vector2, c: Color) -> void:
+	var item := on.get_canvas_item()
+	# One pixel of the picture is one of the screen, and the middle of its rim lies on the edge.
+	var s := real
+	t.x *= s
+	t.y *= s
+	half = half / s + Vector2.ONE
+	RenderingServer.canvas_item_add_set_transform(item, t)
+	RenderingServer.canvas_item_add_nine_patch(item, Rect2(-half, half * 2.0), Rect2(0, 0, 6, 6), _rim().get_rid(), Vector2(2, 2), Vector2(2, 2), RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, c)
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D.IDENTITY)
+
 ## A filled box, from its upper left corner. `lean` is how far it leans to the right for each step of height.
 func slab(x: float, y: float, w: float, h: float, c: Color, a: float = 1.0, lean: float = 0.0) -> void:
-	if w <= 0.0 or a * fade < 0.004:
+	if w <= 0.0 or h <= 0.0 or a * fade < 0.004:
 		return
 	if lean == 0.0:
 		on.draw_rect(Rect2(x - from.x, y - from.y, w, h), tint(c, a))
 		return
-	_slab.bg_color = tint(c, a)
-	_slab.skew = Vector2(lean, 0.0)
-	_slab.anti_aliasing_size = real
-	on.draw_style_box(_slab, Rect2(x - from.x, y - from.y, w, h))
+	_box(Transform2D(Vector2.RIGHT, Vector2(-lean, 1.0), Vector2(x + w * 0.5, y + h * 0.5) - from), Vector2(w, h) * 0.5, tint(c, a))
+
+## Many slabs alike in a row, each `step` after the last: one word to the card where they lean and not one for each.
+func slabs(many: int, step: float, x: float, y: float, w: float, h: float, c: Color, a: float, lean: float) -> void:
+	if many <= 0 or a * fade < 0.004:
+		return
+	var item := on.get_canvas_item()
+	var half := Vector2(w, h) * 0.5 / real + Vector2.ONE
+	var tone := tint(c, a)
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D(Vector2(real, 0.0), Vector2(-lean, 1.0) * real, Vector2(x + w * 0.5, y + h * 0.5) - from))
+	for i in many:
+		RenderingServer.canvas_item_add_nine_patch(item, Rect2(Vector2(i * step / real, 0.0) - half, half * 2.0), Rect2(0, 0, 6, 6), _rim().get_rid(), Vector2(2, 2), Vector2(2, 2), RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, tone)
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D.IDENTITY)
 
 ## A box whose two sides lean by themselves: so much is cut off the left and the right one towards the bottom, or below zero towards the top.
 func plate(x: float, y: float, w: float, h: float, c: Color, a: float, left: float, right: float) -> void:
@@ -113,30 +155,33 @@ func shape(at: PackedVector2Array, c: Color, a: float) -> void:
 	var n := at.size()
 	var full := tint(c, a)
 	var none := Color(full, 0.0)
-	var points: PackedVector2Array = []
-	var colors: PackedColorArray = []
-	var index: PackedInt32Array = []
+	var item := on.get_canvas_item()
+	var inner: PackedVector2Array = []
+	var outer: PackedVector2Array = []
 	for i in n:
 		var p := at[i]
 		var u := (p - at[(i + n - 1) % n]).normalized()
 		var v := (at[(i + 1) % n] - p).normalized()
 		var out := Vector2(u.y, -u.x) + Vector2(v.y, -v.x)
 		out *= real * 0.5 / maxf(0.25, out.length_squared() * 0.5)
-		points.append(p - out - from)
-		points.append(p + out - from)
-		colors.append(full)
-		colors.append(none)
+		inner.append(p - out - from)
+		outer.append(p + out - from)
+	var whole: PackedColorArray = [full]
+	for i in range(1, n - 1, 2):
+		if i + 2 < n:
+			RenderingServer.canvas_item_add_primitive(item, [inner[0], inner[i], inner[i + 1], inner[i + 2]], whole, [], RID())
+		else:
+			RenderingServer.canvas_item_add_primitive(item, [inner[0], inner[i], inner[i + 1]], whole, [], RID())
+	var fades: PackedColorArray = [full, none, none, full]
+	for i in n:
 		var j := (i + 1) % n
-		index.append_array([2 * i, 2 * i + 1, 2 * j + 1, 2 * i, 2 * j + 1, 2 * j])
-		if i > 1:
-			index.append_array([0, 2 * i - 2, 2 * i])
-	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), index, points, colors)
+		RenderingServer.canvas_item_add_primitive(item, [inner[i], outer[i], outer[j], inner[j]], fades, [], RID())
 
 ## A box about its middle, turned clockwise, `hw` and `hd` half as wide and as high as it is. With `thick` it has a line around it, and `fill` says how solid the rest is.
 func quad(x: float, y: float, hw: float, hd: float, turn: float, c: Color, a: float = 1.0, fill: float = 1.0, thick: float = 0.0) -> void:
 	var t := Transform2D(turn, Vector2(x, y))
 	if fill > 0.0:
-		shape([t * Vector2(-hw, -hd), t * Vector2(hw, -hd), t * Vector2(hw, hd), t * Vector2(-hw, hd)], c, a * fill)
+		_box(Transform2D(turn, Vector2(x, y) - from), Vector2(hw, hd), tint(c, a * fill))
 	if thick > 0.0:
 		var q := thick * 0.5
 		var w := hw - q
@@ -154,26 +199,83 @@ func line(x0: float, y0: float, x1: float, y1: float, thick: float, c: Color, a:
 
 ## Part of a ring about a place. Angles go clockwise from the right, `half` is half of it. With `slim` it runs out thinly to both sides. `soft` is how wide its edge fades.
 func arc(x: float, y: float, r0: float, r1: float, mid: float, half: float, c: Color, a: float = 1.0, soft: float = 1.0, slim: bool = false) -> void:
-	if half <= 0.0 or a * fade < 0.004:
+	if half <= 0.0 or r1 <= 0.0 or a * fade < 0.004:
 		return
-	var whole := half >= PI
 	var h := minf(half, PI)
+	# A full disc is a picture: those grow and shrink all the time.
+	if h >= PI and r0 <= 0.0 and soft <= 1.0:
+		_dot(Vector2(x, y) - from, r1, tint(c, a))
+		return
+	# So fine that nobody sees the steps, and so coarse that what moves does not need a new one for every frame: a quarter of a pixel, and a third of a degree.
+	var q := real * 0.25
+	var key := [roundi(r0 / q), roundi(r1 / q), roundi(h * 180.0), roundi(maxf(real, soft) / q), slim]
+	var m := _kept(key)
+	if m == null:
+		m = _keep(key, _ring(key[0] * q, key[1] * q, PI if h >= PI else maxf(key[2], 1) / 180.0, key[3] * q, slim))
+	RenderingServer.canvas_item_add_mesh(on.get_canvas_item(), m.get_rid(), Transform2D(mid, Vector2(x, y) - from), tint(c, a), RID())
+
+## A disc. Its picture has smaller ones of itself, so its edge is about one pixel wide at any size.
+func _dot(at: Vector2, r: float, c: Color) -> void:
+	var s := Vector2.ONE * r / ROOM
+	on.draw_texture_rect(_disc, Rect2(at - s, s * 2.0), false, c)
+
+## Makes the two pictures, which takes a moment: not in a fight.
+static func prepare() -> void:
+	_rim()
+	if _disc != null:
+		return
+	var i := Image.create_empty(DISC * 2, DISC * 2, false, Image.FORMAT_RGBA8)
+	for y in DISC * 2:
+		for x in DISC * 2:
+			var far := Vector2(x + 0.5 - DISC, y + 0.5 - DISC).length()
+			i.set_pixel(x, y, Color(1, 1, 1, clampf(DISC * ROOM - far + 0.5, 0.0, 1.0)))
+	i.generate_mipmaps()
+	_disc = ImageTexture.create_from_image(i)
+
+## How much of the picture of a disc the disc fills.
+const ROOM: float = 0.94
+
+## The mesh of this key if there is one. What was asked for lately is in the first drawer, what was not in the second, and that is thrown away when the first is full:
+## a part of the HUD may still show a mesh it drew a second ago.
+static func _kept(key: Variant) -> ArrayMesh:
+	if _meshes.has(key):
+		return _meshes[key]
+	return _keep(key, _older[key], 0) if _older.has(key) else null
+
+static func _keep(key: Variant, m: ArrayMesh, new: int = 1) -> ArrayMesh:
+	if _meshes.size() >= 300:
+		_older = _meshes
+		_meshes = {}
+	_meshes[key] = m
+	made += new
+	return m
+
+static func _mesh(points: PackedVector2Array, colors: PackedColorArray, index: PackedInt32Array) -> ArrayMesh:
+	var all := []
+	all.resize(Mesh.ARRAY_MAX)
+	all[Mesh.ARRAY_VERTEX] = points
+	all[Mesh.ARRAY_COLOR] = colors
+	all[Mesh.ARRAY_INDEX] = index
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return m
+
+static func _ring(r0: float, r1: float, h: float, soft: float, slim: bool) -> ArrayMesh:
+	var whole := h >= PI
 	var n := clampi(ceili(h * sqrt(r1 / real) * 1.3), 4, 72)
-	var full := tint(c, a)
-	var none := Color(full, 0.0)
-	var q := maxf(real, soft) * 0.5
+	var none := Color(1, 1, 1, 0)
+	var q := soft * 0.5
 	var points: PackedVector2Array = []
 	var colors: PackedColorArray = []
 	var index: PackedInt32Array = []
 	var middle := (r0 + r1) * 0.5
 	for i in n + 1:
 		var k := float(i) / n * 2.0 - 1.0
-		var way := Vector2.from_angle(mid + k * h)
+		var way := Vector2.from_angle(k * h)
 		var d := (r1 - r0) * 0.5 * (maxf(0.0, 1.0 - k * k) if slim else 1.0)
-		var at := Vector2(x, y) - from
-		points.append_array([at + way * maxf(0.0, middle - d - q), at + way * maxf(0.0, middle - d + minf(q, d)), at + way * (middle + d - minf(q, d)), at + way * (middle + d + q)])
-		var end := none if slim and absf(k) == 1.0 else full
-		colors.append_array([full if r0 <= 0.0 else none, end, end, none])
+		points.append_array([way * maxf(0.0, middle - d - q), way * maxf(0.0, middle - d + minf(q, d)), way * (middle + d - minf(q, d)), way * (middle + d + q)])
+		var end := none if slim and absf(k) == 1.0 else Color.WHITE
+		colors.append_array([Color.WHITE if r0 <= 0.0 else none, end, end, none])
 		if i < n:
 			var b := i * 4
 			for j in 3:
@@ -182,24 +284,28 @@ func arc(x: float, y: float, r0: float, r1: float, mid: float, half: float, c: C
 	if not whole and not slim:
 		for i: int in [0, n]:
 			var b := i * 4
-			var side := Vector2.from_angle(mid + (-h if i == 0 else h) + (-PI / 2.0 if i == 0 else PI / 2.0)) * real
+			var side := Vector2.from_angle((-h if i == 0 else h) + (-PI / 2.0 if i == 0 else PI / 2.0)) * real
 			var o := points.size()
 			points.append_array([points[b + 1] + side, points[b + 2] + side])
 			colors.append_array([none, none])
 			index.append_array([b + 1, b + 2, o + 1, b + 1, o + 1, o])
-	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), index, points, colors)
+	return _mesh(points, colors, index)
 
 ## Light that spreads from a place, strongest there.
 func cone(x: float, y: float, r: float, mid: float, half: float, c: Color, a: float = 1.0) -> void:
-	var points: PackedVector2Array = [Vector2(x, y) - from]
-	var colors: PackedColorArray = [tint(c, a)]
-	var index: PackedInt32Array = []
-	for i in 7:
-		points.append(Vector2(x, y) - from + Vector2.from_angle(mid + (i / 3.0 - 1.0) * half) * r)
-		colors.append(Color(c, 0.0))
-		if i < 6:
-			index.append_array([0, i + 1, i + 2])
-	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), index, points, colors)
+	var key := roundi(half * 180.0)
+	var m := _kept(key)
+	if m == null:
+		var points: PackedVector2Array = [Vector2.ZERO]
+		var colors: PackedColorArray = [Color.WHITE]
+		var index: PackedInt32Array = []
+		for i in 7:
+			points.append(Vector2.from_angle((i / 3.0 - 1.0) * half))
+			colors.append(Color(1, 1, 1, 0))
+			if i < 6:
+				index.append_array([0, i + 1, i + 2])
+		m = _keep(key, _mesh(points, colors, index))
+	RenderingServer.canvas_item_add_mesh(on.get_canvas_item(), m.get_rid(), Transform2D(mid, Vector2(r, r), 0.0, Vector2(x, y) - from), tint(c, a), RID())
 
 # ---- Signs ----
 
@@ -310,6 +416,8 @@ static func _line(face: int, s: String, scale: float) -> TextLine:
 ## Forgets the words it has laid out: the screen has another size.
 static func forget() -> void:
 	_lines.clear()
+	_older = _meshes
+	_meshes = {}
 
 static func wide(face: int, s: String, scale: float = 1.0) -> float:
 	return _line(face, s, scale).get_line_width() if s != "" else 0.0
@@ -347,20 +455,37 @@ func cap(name: String, x: float, y: float, high: float, a: float = 1.0) -> float
 		return 0.0
 	var w := cap_wide(name, high)
 	var round := name.length() == 1 and name in "ABXY"
-	_slab.skew = Vector2.ZERO
-	_slab.anti_aliasing_size = real
-	_slab.bg_color = tint(Color("1b222a"), a)
-	_slab.border_color = tint(Color("8f9aa5"), a)
-	_slab.set_border_width_all(1)
-	_slab.set_corner_radius_all(roundi(high * (0.5 if round else 0.18)))
-	on.draw_style_box(_slab, Rect2(x - from.x, y - high * 0.5 - from.y, w, high))
-	_slab.set_border_width_all(0)
-	_slab.set_corner_radius_all(0)
+	var at := Vector2(x + w * 0.5, y) - from
+	var half := Vector2(w, high) * 0.5
+	var r := high * (0.5 if round else 0.18)
+	_rounded(at, half, r, tint(Color("8f9aa5"), a))
+	_rounded(at, half - Vector2.ONE * px(), r - px(), tint(Color("1b222a"), a))
 	text(BOLD, name, x + w * 0.5, y, INK, a, 0.5, high * 0.5 / (1.14 * 0.729 * E), 0.0)
 	return w
 
 static func cap_wide(name: String, high: float) -> float:
 	return maxf(high, wide(BOLD, name, high * 0.5 / (1.14 * 0.729 * E)) + high * 0.6) if name != "" else 0.0
+
+## A box with round corners about its middle: a picture of its own for each size of corner, in nine parts.
+func _rounded(at: Vector2, half: Vector2, r: float, c: Color) -> void:
+	var n := clampi(roundi(r / real), 1, 64)
+	if not _corners.has(n):
+		var side := 2 * n + 4
+		var i := Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+		for y in side:
+			for x in side:
+				var far := Vector2(maxf(absf(x + 0.5 - side * 0.5) - 1.0, 0.0), maxf(absf(y + 0.5 - side * 0.5) - 1.0, 0.0)).length()
+				i.set_pixel(x, y, Color(1, 1, 1, clampf(n - far + 0.5, 0.0, 1.0)))
+		_corners[n] = ImageTexture.create_from_image(i)
+	var item := on.get_canvas_item()
+	var t: Texture2D = _corners[n]
+	var size := half / real + Vector2.ONE
+	var edge := Vector2.ONE * (n + 1)
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D(0.0, Vector2(real, real), 0.0, at))
+	RenderingServer.canvas_item_add_nine_patch(item, Rect2(-size, size * 2.0), Rect2(Vector2.ZERO, t.get_size()), t.get_rid(), edge, edge, RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, c)
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D.IDENTITY)
+
+static var _corners: Dictionary = {}
 
 # ---- Small helpers, client/hud/say.ts ----
 

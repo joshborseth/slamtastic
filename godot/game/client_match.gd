@@ -50,6 +50,8 @@ var own := SlamPlayer.new()
 ## The last news, and the last `KEPT` of them, the oldest first.
 var last: MatchSnapshot = null
 var snaps: Array[MatchSnapshot] = []
+## The news that was the oldest and is not needed any more: the next is written into it.
+var _spare: MatchSnapshot = null
 var hits: ClientHits
 var throws: ClientThrows
 ## Number of the last event we have heard. Every match begins at 0: its first news has only what happened in it.
@@ -146,7 +148,8 @@ func stuck() -> bool:
 # ---- What the server says ----
 
 func hear(bytes: PackedByteArray, now: float) -> void:
-	var s := MatchWire.read_snapshot(bytes)
+	var s := MatchWire.read_snapshot(bytes, _spare)
+	_spare = null
 	if s == null or s.seat != me:
 		return
 	_now = maxf(_now, now)
@@ -170,7 +173,7 @@ func hear(bytes: PackedByteArray, now: float) -> void:
 	last = s
 	snaps.append(s)
 	if snaps.size() > KEPT:
-		snaps.pop_front()
+		_spare = snaps.pop_front()
 	var back := _take(s, first, anew)
 	view.m.copy_from(s.m)
 	if first:

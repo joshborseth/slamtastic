@@ -62,6 +62,7 @@ var _in_round: int = 0
 
 func _init() -> void:
 	layer = 10
+	HudInk.prepare()
 	_stun = _sheet("res://ui/hud/stun.gdshader")
 	_lens = _sheet("res://ui/hud/lens.gdshader")
 	marks = HudMarks.new(frame)

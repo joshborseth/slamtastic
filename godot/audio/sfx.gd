@@ -558,14 +558,14 @@ func _point(v: Voice) -> void:
 func _go(v: Voice) -> void:
 	v.going = true
 	_loudness(v)
-	# All of them in the same piece of the mix, or the room would answer before it was asked.
-	AudioServer.lock()
+	# One right after the other, and the room last, so that it never answers before it was asked. `AudioServer.lock` would put them into the same piece of the mix for certain,
+	# but whoever asks for it waits until the piece that is being mixed is done: a picture that stood still for 20 to 60 ms with every other shot on a busy processor.
+	# Without it the second sound comes a piece later, some ten milliseconds, once in a few hundred times.
 	v.player.play()
 	if v.also != null:
 		v.also.play()
 	if v.room != null:
 		v.room.play()
-	AudioServer.unlock()
 
 func _loudness(v: Voice) -> void:
 	var dB := v.much
