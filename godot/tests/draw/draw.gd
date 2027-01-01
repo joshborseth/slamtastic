@@ -13,7 +13,7 @@ const SIZE := Vector2i(640, 360)
 ## Not drawn one by one: what belongs to the tests and tools (gun_pics takes pictures for the menus), and the game itself, which takes the
 ## window over (check.ps1 starts that whole).
 const SKIP: PackedStringArray = ["res://.godot/", "res://tests/", "res://tools/", "res://build/", "res://app/main.tscn", "res://ui/menu/gun_pics.tscn"]
-## At least so many frames of each thing, and at most so many while pipelines are still being made for it.
+## At least so many frames of each thing (four where they take long), and at most so many while pipelines are still being made for it.
 const FRAMES := 8
 const MOST := 90
 ## Nor longer than this, in ms: the whole map takes seconds for a frame on a processor. A pipeline refused later still counts, for the next thing.
@@ -22,6 +22,7 @@ const PATIENCE := 15000
 ## Take a line away as soon as it is mended, or it will hide the next one.
 const OWED: Dictionary = {
 	"Too many instances using shader instance variables": "OpenGL has room for 256 things with values of their own (light_patch, tint, own_red ...), and Foundry has more props: the rest gets wrong colours",
+	"global_shader_uniforms.instance_buffer_pos.has(p_instance)": "follows from there being no room, see above",
 }
 
 ## Hears every error the engine and the scripts print, from any thread.
@@ -252,7 +253,7 @@ func _picture() -> Image:
 			now += RenderingServer.get_rendering_info(what)
 		still = still + 1 if now == made else 0
 		made = now
-		if i + 1 >= FRAMES and (still >= 4 or Time.get_ticks_msec() - began > PATIENCE):
+		if i + 1 >= FRAMES and still >= 4 or i + 1 >= 4 and Time.get_ticks_msec() - began > PATIENCE:
 			break
 	await RenderingServer.frame_post_draw
 	var tex := get_viewport().get_texture()
@@ -295,8 +296,9 @@ static func same(small: Image, whole: Image) -> bool:
 
 ## Takes the last thing away and sets up an empty stage: "3d" a floor under a sky with a sun and a camera, "2d" a board of two colours.
 func _clear(kind: String) -> void:
-	# The menus hold on to what they stand on.
+	# The menus hold on to what they stand on, and a demo may have begun a match.
 	App.stop()
+	Net.leave()
 	if stage != null:
 		stage.queue_free()
 		remove_child(stage)
