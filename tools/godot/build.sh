@@ -4,6 +4,9 @@
 #   SKIP_TESTS=1 tools/godot/build.sh         the same without running the tests first
 #   TEMPLATE=debug tools/godot/build.sh       with Godot's debug program: slower, but a script error is written down and the game goes on,
 #                                             where the release program is simply gone. For trying things out with others.
+#   PROJECT=/abs/p.tgz tools/godot/build.sh    also packs the imported project, to export it on Windows
+# The game for Windows that is made here compiles its shaders when it is first started. Godot can only ship them compiled for Direct3D 12 when
+# it exports on Windows itself and with a window; CI does that, see tools/godot/export.ps1.
 # Needs: Godot 4.7.2 as `godot` (or GODOT=...) with its export templates, python3, git; bun and ffmpeg for the sounds.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -54,6 +57,12 @@ grep -qF "config/version=\"$version\"" godot/project.godot || { echo "no config/
 rm -rf godot/.godot/exported
 export_as Windows "$out/windows/Slamtastic/Slamtastic.exe"
 export_as Server "$out/server/slamtastic-server"
+# The project as it was exported, for tools/godot/export.ps1, which does it once more on Windows.
+if [ -n "${PROJECT:-}" ]; then
+  templates=$HOME/.local/share/godot/export_templates/4.7.2.stable
+  tar -czf "$PROJECT" --exclude=godot/build --exclude=godot/.godot/exported --exclude=godot/.godot/shader_cache godot \
+    -C "$templates" version.txt windows_release_x86_64.exe windows_release_x86_64_console.exe
+fi
 mv "$kept" godot/project.godot
 kept=
 

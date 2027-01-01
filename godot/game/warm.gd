@@ -8,6 +8,7 @@ extends CanvasLayer
 ##   * nothing is made ready for what is flat, the HUD. So every way of drawing it uses is used here once, and its sheets and the table of scores are shown.
 ##   * the sounds are read off to the side from the moment the match is set up (audio/bank.gd), and whoever fires before theirs is there waits for the disk: thirty to seventy
 ##     milliseconds for each, all through the first seconds. So the loading screen waits until they are read.
+##   * the mirror of a hall is drawn over several pictures, and until it is there steel shows magenta. That is so in every match, for the map is a new one each time.
 ##   * nobody has somebody in every outfit and with every gun around. So four stand there.
 ## No node is told to be visible, only the renderer: whoever owns a node would take it back in the same frame, or be confused.
 
@@ -17,6 +18,11 @@ const FRAMES: int = 3
 const MOST: float = 4.0
 ## As long nothing new was made, and it is over.
 const CALM: int = 5
+## So many pictures of the map alone come first: six sides of a mirror and what is made of them take eight, and steel looks right after sixteen.
+## What is shown below must not be in it, so this has to be over before.
+const MIRROR: int = 16
+## Nobody draws a window that is not to be seen. Then we wait no longer than this, in seconds.
+const UNSEEN: float = 2.0
 ## For the sounds we wait as long at most: a slow disk may not keep anybody out of a match.
 const READ: float = 20.0
 
@@ -30,7 +36,10 @@ var _flat: Array[CanvasItem] = []
 
 ## Does it for the scene of this match, and comes back when it is over.
 static func run(game: ClientGame, map: String) -> void:
-	if _done.has(map) or (DisplayServer.get_name() == "headless" and not always):
+	if DisplayServer.get_name() == "headless" and not always:
+		return
+	await mirror(game.get_tree())
+	if _done.has(map) or not is_instance_valid(game):
 		return
 	_done[map] = true
 	var w := MatchWarm.new()
@@ -40,6 +49,19 @@ static func run(game: ClientGame, map: String) -> void:
 	await w._all(game)
 	if is_instance_valid(w):
 		w.queue_free()
+
+## Comes back when `MIRROR` pictures have been drawn.
+static func mirror(tree: SceneTree) -> void:
+	var to := Engine.get_frames_drawn() + MIRROR
+	var was := -1
+	var till := 0
+	while Engine.get_frames_drawn() < to:
+		if Engine.get_frames_drawn() != was:
+			was = Engine.get_frames_drawn()
+			till = Time.get_ticks_msec() + int(UNSEEN * 1000.0)
+		elif Time.get_ticks_msec() > till:
+			return
+		await tree.process_frame
 
 func _all(game: ClientGame) -> void:
 	var tree := get_tree()
@@ -160,6 +182,7 @@ class Every:
 			box.skew = Vector2(0.1, 0.0) if round_ == 0 else Vector2.ZERO
 			draw_style_box(box, Rect2(0, 0, 30, 20))
 		_hud(picture)
+		_letters()
 		var font := get_theme_default_font()
 		draw_string_outline(font, Vector2(0, 20), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 2, FAINT)
 		draw_string(font, Vector2(0, 20), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, FAINT)
@@ -185,3 +208,22 @@ class Every:
 		_mesh = ArrayMesh.new()
 		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 		draw_mesh(_mesh, null)
+
+	const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-/:.!"
+	## Every letter in every size of the HUD. Godot draws each on its own the first time, with its rim, and a whole line of them took five milliseconds in the middle of a fight.
+	func _letters() -> void:
+		var ink := HudInk.new(self)
+		for face in HudInk.FACES.size():
+			ink.text(face, LETTERS, 0.0, 20.0, Color.WHITE, 0.005)
+			if face != HudInk.HUGE:
+				ink.text(face, LETTERS.to_lower(), 0.0, 20.0, Color.WHITE, 0.005)
+		# Signs and the guns in the feed are read from the disk when they are asked for, and stay.
+		for at: String in [HudInk.ICONS, HudInk.ARMS]:
+			for file in ResourceLoader.list_directory(at):
+				if file.get_extension() in ["png", "svg"]:
+					var t := HudInk.picture(at + file)
+					if t != null:
+						draw_texture_rect(t, Rect2(0, 0, 9, 9), false, FAINT)
+		# These two stand over a round and its end, a little smaller.
+		for scale_: float in [0.9, 0.95]:
+			ink.text(HudInk.WORD, LETTERS, 0.0, 20.0, Color.WHITE, 0.005, 0.0, scale_)

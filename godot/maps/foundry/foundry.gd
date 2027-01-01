@@ -65,6 +65,7 @@ func _settings_changed(key: String = "") -> void:
 ##   its edge                     hard         soft, low    soft         soft, high
 ##   corners get darker (SSAO)    no           no           yes          yes        the dearest of them: every shape is drawn once more for it, with the way it faces
 ##   glow around what is bright   no           yes          yes          yes
+##   looks into the lit air       5            6            9            9          of the hall (Props/Glow): coarser, never darker. It may not go: people stand out against dark iron by it
 ##   textures seen at a slant     2x           4x           8x           16x
 ##   fine shapes of props up to   half as far  0.7          1            1.5        then the simple shape stands there, in the same place and as large
 ##   props get coarser, in pixels 4            2            1            0.5        how far an edge may be from where it belongs

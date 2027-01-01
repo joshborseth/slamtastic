@@ -18,6 +18,7 @@ func test_every_level_shows_the_same_things() -> void:
 		map.set_quality(level)
 		ok(sun.shadow_enabled and sun.directional_shadow_max_distance == far, "level %d: the shadows of the sun reach as far as on the others" % level)
 		ok(map.get_node("Air").environment.fog_enabled and map.get_node("Air").environment.adjustment_enabled, "level %d: fog and film" % level)
+		ok(props.get_node("Glow").visible and int(props._sheet.get_shader_parameter("steps")) >= 5, "level %d: the air of the hall glows" % level)
 		var now: Array = []
 		for o in props._shapes:
 			# Where nothing of a prop is left, and whether anything but a weed throws a shadow. Where the fine shape ends the simple one begins.

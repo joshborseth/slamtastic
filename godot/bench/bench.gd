@@ -58,6 +58,8 @@ var _marks: Dictionary[String, int] = {}
 var _client_us: int = 0
 var _pre: int = 0
 var _post: int = 0
+## Whether there is a picture of the last frame.
+var _has: bool = false
 var _began: int = 0
 var _vp: RID
 var _blind: bool = false
@@ -107,7 +109,11 @@ func _run() -> void:
 	_vp = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp, true)
 	RenderingServer.frame_pre_draw.connect(func() -> void: _pre = Time.get_ticks_usec())
-	RenderingServer.frame_post_draw.connect(func() -> void: _post = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func() -> void:
+		_post = Time.get_ticks_usec()
+		_has = true
+		if _s != null:
+			_s.pictures += 1)
 	await get_tree().process_frame
 	report.about(quality, size, get_viewport().get_visible_rect().size, seconds)
 	print("bench: %s, quality %d, %s" % [report.card, quality, size])
@@ -276,9 +282,15 @@ func section(name: String, long: float, step: Callable, keep: bool = true) -> Be
 	_prev = 0
 	while t < long or _s.frames.size() < 3:
 		await get_tree().process_frame
-		if _blind:
+		var itself := _blind and _has
+		if _blind and not _has:
 			# Everything of the last frame has found its place by now.
 			RenderingServer.force_draw(false, get_process_delta_time())
+		# Although it was told not to, Godot draws by itself after every frame in which something new was made for the card (Main::iteration, has_pending_resources_for_processing).
+		# Then the picture is there already, and a second one would count as the cost of whatever made something.
+		if itself and _prev > 0:
+			_s.made += 1
+		_has = false
 		var now := Time.get_ticks_usec()
 		# What this frame has is what was asked for since the last time we were here.
 		if _prev > 0:
@@ -292,7 +304,10 @@ func section(name: String, long: float, step: Callable, keep: bool = true) -> Be
 		t += dt
 		_client_us = 0
 		step.call(t, dt)
-	return _s
+	# What is drawn from here on, as the next match behind its loading screen, is not part of it.
+	var done := _s
+	_s = null
+	return done
 
 static func _vec_minus(a: PackedInt32Array, b: PackedInt32Array) -> PackedInt32Array:
 	var out := a.duplicate()
@@ -320,7 +335,7 @@ func _note(now: int, pipes: PackedInt32Array, at: float) -> void:
 	s.draw_cpu += orders
 	if _post > _pre:
 		s.wait += maxf(0.0, (_post - _pre) / 1000.0 - orders)
-		if _post < now and not _blind:
+		if _post < now:
 			s.add("between two frames", (now - _post) / 1000.0)
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(_vp)
 	s.gpu += gpu

@@ -31,8 +31,9 @@ const SMALL := 0.9
 ## The fine shape of a tree is for whoever stands next to it, and nobody can: they are all behind the walls. So they change to the simple one much sooner than the browser game has it.
 const TREES := 0.3
 ## For each level of quality, 0 to 3: how far away the fine shapes stay, how many pixels an edge may be off when Godot takes triangles away, and whether weeds throw shadows.
+## And how many looks the glowing air of the hall takes at each pixel: five are as bright as nine, only coarser. It is on every level, or people would be lost before dark iron.
 ## It is done here and not for the whole picture, so that soldiers look the same on every level. So does where each prop stands and how large it is.
-const LEVELS := [{"near": 0.5, "off": 4.0, "weeds": false}, {"near": 0.7, "off": 2.0, "weeds": false}, {"near": 1.0, "off": 1.0, "weeds": true}, {"near": 1.5, "off": 0.5, "weeds": true}]
+const LEVELS := [{"near": 0.5, "off": 4.0, "weeds": false, "air": 5}, {"near": 0.7, "off": 2.0, "weeds": false, "air": 6}, {"near": 1.0, "off": 1.0, "weeds": true, "air": 9}, {"near": 1.5, "off": 0.5, "weeds": true, "air": 9}]
 
 ## What moves on its own: the node, where it stands and how it moves.
 var _moving: Array[Dictionary] = []
@@ -41,12 +42,14 @@ var _level := 2
 ## What changes with the quality: [the fine shape, the simple one or null, where they change, from where on there is none or 0, whether it is a weed]
 var _all: Array[Array] = []
 var _shapes: Array[MeshInstance3D] = []
+var _sheet: ShaderMaterial
 
 ## 0 to 3, see LEVELS. May be called at any time.
 func set_level(level: int) -> void:
 	_level = clampi(level, 0, LEVELS.size() - 1)
 	for o in _shapes: o.lod_bias = 1.0 / LEVELS[_level].off
 	for a in _all: _range(a)
+	if _sheet != null: _sheet.set_shader_parameter("steps", LEVELS[_level].air)
 
 func _range(a: Array) -> void:
 	var fine: MeshInstance3D = a[0]; var plain: MeshInstance3D = a[1]
@@ -155,6 +158,7 @@ func _glow() -> void:
 	var sheet := QuadMesh.new(); sheet.size = Vector2(2, 2)
 	var m := ShaderMaterial.new(); m.shader = air; m.render_priority = Material.RENDER_PRIORITY_MIN; m.set_shader_parameter("box", glow)
 	for k: String in GLOW: m.set_shader_parameter(k, GLOW[k])
+	_sheet = m; m.set_shader_parameter("steps", LEVELS[_level].air)
 	var o := _shown(sheet, m, Vector3.ZERO, "Glow"); o.extra_cull_margin = 16384.0; o.ignore_occlusion_culling = true; o.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	# Mirrors know nothing of depth: they draw all layers but this.
 	o.layers = 1 << 19
