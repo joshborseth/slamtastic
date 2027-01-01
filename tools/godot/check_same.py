@@ -5,13 +5,14 @@ it is not one flat colour.
   python3 tools/godot/check_same.py <folder> <other folder> [sheet.png]
 
 Folders are searched below, and pictures of the same name belong together. A picture is cut into 16 x 9 fields and the worst field counts, as
-the distance of its mean colour, 0 to 1 in red, green or blue. What draw.gd saw moving is caught at different moments, so that has more room.
+the distance of its mean colour, 0 to 1 in red, green or blue. What draw.gd saw moving is caught at different moments, so that has more room:
+molten metal alone, orange in one picture and white in the other, comes to 0.35.
 Needs pillow."""
 import sys
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
-STILL, MOVES = 0.05, 0.35
+STILL, MOVES = 0.05, 0.45
 
 def pictures(folder):
     return {p.name: p for p in sorted(Path(folder).rglob("*.png")) if not p.name.startswith("sheet_")}

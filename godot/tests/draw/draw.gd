@@ -204,7 +204,8 @@ func _one(path: String) -> void:
 			for i in 2:
 				await get_tree().process_frame
 			await RenderingServer.frame_post_draw
-			if apart(img, get_viewport().get_texture().get_image()) > 0.01:
+			# A demo plays by the clock on the wall, whether or not it happens to stand still just now.
+			if path.ends_with("demo.tscn") or apart(img, get_viewport().get_texture().get_image()) > 0.01:
 				say("moves %s" % name)
 			if flat(img):
 				wrong.append("the picture is one colour")
@@ -391,13 +392,14 @@ func _show_scene(packed: PackedScene) -> String:
 	var node := packed.instantiate()
 	var kind := "3d" if node is Node3D or not node.find_children("*", "Node3D", true, false).is_empty() else "2d"
 	_clear(kind)
+	stage.add_child(node)
+	# Only now: many scenes build themselves as they come in, and two floors at one height or two suns would be a picture of nothing.
 	if kind == "3d":
 		if node is WorldEnvironment or not node.find_children("*", "WorldEnvironment", true, false).is_empty():
 			stage.get_node("World").free()
 			stage.get_node("Floor").free()
 		if not node.find_children("*", "DirectionalLight3D", true, false).is_empty():
 			stage.get_node("Sun").free()
-	stage.add_child(node)
 	if node.has_method("attach"):
 		node.call("attach", DemoView.make())
 	if kind == "3d":
