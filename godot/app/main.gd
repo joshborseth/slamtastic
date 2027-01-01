@@ -3,9 +3,8 @@ extends Node
 
 func _ready() -> void:
 	# A server without a window shows nothing.
-	if Net.has_method("wants_server") and Net.call("wants_server"):
-		Net.call("serve")
-		return
+	if Net.wants_server():
+		return Net.serve()
 	if get_tree().current_scene == self:
 		Settings.take_window()
 	for a in OS.get_cmdline_user_args():

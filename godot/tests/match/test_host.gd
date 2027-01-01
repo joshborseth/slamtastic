@@ -349,3 +349,43 @@ func test_eight_play_every_mode() -> void:
 		ok(kinds.has(SlamK.E_LIVE) and kinds.has(SlamK.E_SHOT) and kinds.has(SlamK.E_BLAST), "mode %d is played: %s" % [mode, kinds])
 		all.sort()
 		print("      mode %d: a step with all its news takes %.2f ms, one in a hundred %.2f ms or more; the news are %.2f ms of it" % [mode, all[all.size() / 2] / 1000.0, all[all.size() * 99 / 100] / 1000.0, news / 1000.0 / all.size()])
+
+func test_nobody_comes_in_with_their_nose_at_a_crate() -> void:
+	var map := SlamMapData.load_map("foundry")
+	var h := MatchHost.new(map)
+	var turned := 0
+	for i in map.spots.size():
+		var a := map.spots[i]
+		var b := h.spots[i]
+		if a.yaw == b.yaw:
+			continue
+		turned += 1
+		ok([SlamK.S_SPAWN, SlamK.S_ROUND_SPAWN, SlamK.S_FORWARD_SPAWN].has(a.kind), "only where somebody comes in")
+		ok(h._wide(b, b.yaw) > h._wide(a, a.yaw) + 0.5, "spot %d sees farther than before" % i)
+	# And the map itself, which everybody shares, is as it was: another host turns as many.
+	var again := MatchHost.new(map)
+	for i in map.spots.size():
+		eq(again.spots[i].yaw, h.spots[i].yaw, "spot %d the same for everybody" % i)
+	print("      %d of %d places turned" % [turned, map.spots.size()])
+
+func test_a_mark_finds_the_enemy_but_not_through_smoke() -> void:
+	var h := _duel()
+	var p := h.ps[0]
+	var q := h.ps[1]
+	p.x = 0.0; p.y = 0.0; p.z = 9.0
+	q.x = 0.0; q.y = 0.0; q.z = -4.0
+	var mark := h.cast_mark(0, 0.0, -0.03, false)
+	ok(mark.get("danger", false) and mark.at.is_equal_approx(Vector3(0.0, q.height * 0.85, -4.0)), "the enemy: %s" % mark)
+	mark = h.cast_mark(0, 0.0, -0.5, false)
+	ok(not mark.danger and absf(mark.at.y - 0.35) < 0.01, "the ground: %s" % mark)
+	eq(h.cast_mark(0, PI, 0.5, false), {}, "the open sky")
+	var cloud := h.pr[0]
+	cloud.on = 1
+	cloud.kind = SlamK.T_CLOUD
+	cloud.t = 5.0
+	cloud.z = 2.0
+	ok(h.veiled(Vector3(0, 1.6, 9), Vector3(0, 1.3, -4)), "smoke between them")
+	ok(not h.veiled(Vector3(9, 1.6, 9), Vector3(9, 1.3, -4)), "none beside it")
+	eq(h.cast_mark(0, 0.0, 0.0, false).get("danger", false), false, "nobody to be seen in it")
+	p.alive = 0
+	eq(h.cast_mark(0, 0.0, -0.5, false), {}, "the dead mark nothing")
