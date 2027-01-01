@@ -22,6 +22,9 @@ var shoots: Array[bool] = []
 var uses: Array[bool] = []
 var throws: Array[bool] = []
 
+## Called before and after each step, when somebody wants to write down what happens (steps_ask.gd): with the match, the commands, and whether it is over.
+static var watcher: Callable
+
 ## What went wrong, in words.
 var wrong: Array[String] = []
 ## How often each kind of event came, and the events of each kind that the tests read.
@@ -105,6 +108,8 @@ func step() -> void:
 	var cmds: Array[SlamCmd] = []
 	for i in K.SEATS:
 		cmds.append(_think(i))
+	if watcher.is_valid():
+		watcher.call(self, cmds, false)
 	log.clear()
 	var began := Time.get_ticks_usec()
 	for i in K.SEATS:
@@ -113,6 +118,8 @@ func step() -> void:
 		keys[i] = cmds[i].keys
 	Slam.tick(m, ps, past, pr, keys, map.spots, w, log)
 	took.append(Time.get_ticks_usec() - began)
+	if watcher.is_valid():
+		watcher.call(self, cmds, true)
 	_listen()
 	if m.tick % 10 == 0:
 		for i in K.SEATS:
@@ -141,9 +148,11 @@ func times() -> String:
 	var all := took.duplicate()
 	all.sort()
 	var sum := 0
+	var slow := 0
 	for t in all:
 		sum += t
-	return "%d steps: %.2f ms on average, one in a hundred over %.2f ms, the longest %.2f ms" % [all.size(), sum / 1000.0 / all.size(), all[all.size() * 99 / 100] / 1000.0, all[-1] / 1000.0]
+		slow += 1 if t > 16000 else 0
+	return "%d steps: %.2f ms on average, one in a hundred over %.2f ms, %d of them over 16 ms, the longest %.2f ms" % [all.size(), sum / 1000.0 / all.size(), all[all.size() * 99 / 100] / 1000.0, slow, all[-1] / 1000.0]
 
 # ---- What the seats do ----
 

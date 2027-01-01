@@ -1,8 +1,8 @@
 extends SlamFoundryTest
-## One round won by both zones, one because the others have no lives left, one in which a zone falls and the clock runs out.
+## One round won by both zones, and one because the others have no lives left. To two and not to three: the third would be the first again.
 
-func test_control_to_three() -> void:
-	var g := SlamFoundryPlay.new(K.M_CTRL, 3, 60.0)
+func test_control_to_two() -> void:
+	var g := SlamFoundryPlay.new(K.M_CTRL, 2, 60.0)
 	var n := 0
 	var seen := -1
 	while g.m.phase != 3 and n < 60000:
@@ -16,7 +16,7 @@ func test_control_to_three() -> void:
 			var to := g.at_spot(K.S_CONTROL, zone)
 			var far := g.at_spot(K.S_SPAWN, 10 if g.m.attack == 0 else 0)
 			match g.m.round:
-				0, 2:
+				0:
 					g.side(0, to, false)
 					g.side(1, far, false)
 				1:
@@ -27,5 +27,5 @@ func test_control_to_three() -> void:
 	over_by(g, 0, n)
 	print("      rounds as side:why %s" % str(g.ended))
 	# 5 is both zones, 1 is nobody left.
-	eq(g.ended, ["0:5", "0:1", "0:5"] as Array[String], "how the rounds ended")
-	eq(g.count(K.E_CAP), 12, "two rounds of two zones of three parts")
+	eq(g.ended, ["0:5", "0:1"] as Array[String], "how the rounds ended")
+	eq(g.count(K.E_CAP), 6, "two zones of three parts")

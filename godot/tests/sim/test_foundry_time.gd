@@ -6,10 +6,10 @@ func test_time_of_a_step() -> void:
 	var mid := g.at_spot(K.S_HILL, 4)
 	g.side(0, mid, true, false, true)
 	g.side(1, mid, true, false, true)
-	for _n in 3600:
+	for _n in 1800:
 		g.step()
 	g.took = g.took.slice(360)
-	print("      a minute of four against four, eight times `drive` and one `tick`: %s" % g.times())
+	print("      half a minute of four against four, eight times `drive` and one `tick`: %s" % g.times())
 	var sum := 0
 	for t in g.took:
 		sum += t

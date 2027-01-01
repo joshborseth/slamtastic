@@ -127,7 +127,8 @@ static func behind(m: SlamMatch, ps: Array[SlamPlayer], spots: Array[SlamSpot], 
 				continue
 			near = lo(near, d)
 			v -= 200.0 / hi(d, 4.0) + hi(32.0 - d, 0.0) * 2.5
-			if d > 75.0:
+			# From here on a place only gets worse, and after this loop it gains 9 at most: one that cannot beat the best any more needs none of these rays.
+			if d > 75.0 or v + 9.0 <= best:
 				continue
 			var eye := o.y + o.height - 0.18
 			if SlamWorld.sees(w, o.x, eye, o.z, q.x, q.y + 1.6, q.z) or SlamWorld.sees(w, o.x, eye, o.z, q.x, q.y + 0.9, q.z):
