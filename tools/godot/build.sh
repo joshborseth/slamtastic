@@ -8,16 +8,15 @@ cd "$(dirname "$0")/../.."
 GODOT=${GODOT:-godot}
 out=godot/build
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+kept=
+trap 'if [ -n "$kept" ]; then mv "$kept" godot/project.godot; fi; rm -f "$log"' EXIT
 step() { printf '\n== %s\n' "$*"; }
 
-version=$(git describe --tags --always --dirty 2>/dev/null || echo unknown)
+version=$(git describe --tags --always --dirty --abbrev=8 2>/dev/null || echo unknown)
 case "$("$GODOT" --version)" in 4.7.2.*) ;; *) echo "this needs Godot 4.7.2, and $GODOT is $("$GODOT" --version)"; exit 2 ;; esac
 step "Slamtastic $version"
 rm -rf "$out/windows" "$out/server"
 mkdir -p "$out/windows/Slamtastic" "$out/server"
-# The game can read its own version from res://version.txt.
-printf '%s\n' "$version" >godot/version.txt
 
 step "Sounds"
 if [ -x tools/godot/sounds.sh ]; then
@@ -44,8 +43,15 @@ export_as() {
   if grep -E -A3 "ERROR" "$log"; then echo "errors on export"; exit 1; fi
   [ -s "$2" ] || { tail -40 "$log"; echo "no $2"; exit 1; }
 }
+# The build carries its own version while it is exported: the menu shows it, and a server turns away whoever has another build.
+kept=$(mktemp "$PWD/$out/project.XXXXXX")
+cp -p godot/project.godot "$kept"
+sed -i "s|^config/version=.*|config/version=\"$version\"|" godot/project.godot
+grep -qF "config/version=\"$version\"" godot/project.godot || { echo "no config/version in project.godot"; exit 1; }
 export_as Windows "$out/windows/Slamtastic/Slamtastic.exe"
 export_as Server "$out/server/slamtastic-server"
+mv "$kept" godot/project.godot
+kept=
 
 step "Anything left out?"
 # Godot takes along what it knows as a resource or has imported. Any other file is there when the game runs from source and gone in the
@@ -73,7 +79,7 @@ for dir in "$out/windows/Slamtastic" "$out/server"; do
   cp "$out/godot-licence.txt" "$dir/licences/Godot.txt"
   cp public/font/OFL.txt "$dir/licences/Fonts-OFL.txt"
   cp CREDITS.md "$dir/CREDITS.md"
-  cp godot/version.txt "$dir/version.txt"
+  printf '%s\n' "$version" >"$dir/version.txt"
 done
 rm "$out/godot-licence.txt"
 # What the engine cannot do by itself is to start anew after a driver has taken it down. These two are for that.
