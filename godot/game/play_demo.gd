@@ -7,6 +7,7 @@ extends Node
 ##       [--games n] [--far metres]                              leaves after so many games of a series; what counts as put right far
 ##       [--tell]                                                a word every five seconds on how it goes
 ##       [--shots dir] [--at 5,10,20] [--hide]                   pictures after so many seconds of the match, without anything drawn in between, then it ends
+##       [--on see,friend,fire,dead]                             each of them waits, one after the other, for somebody of theirs or ours to be in the picture, a shot of ours, our fall
 ##
 ## At the end it prints one line, CLIENT and what this client knows of the match as JSON, and leaves with 0, or with 1 if it lost the connection.
 
@@ -17,6 +18,8 @@ var _args: Dictionary[String, String] = {}
 var _line: NetBadLine
 var _begun: float = -1.0
 var _at: Array = []
+var _on: PackedStringArray = []
+var _shot_at: float = -9.0
 var _busy: bool = false
 var _ready_told: bool = false
 var _kills: Dictionary[int, int] = {}
@@ -38,6 +41,7 @@ func _ready() -> void:
 	if _args.has("shots"):
 		for t in _arg("at", "8").split(","):
 			_at.append(float(t))
+		_on = _arg("on").split(",", false)
 		_draw(false)
 	Net.match_loading.connect(_load)
 	Net.match_over.connect(_over)
@@ -97,6 +101,8 @@ func _load(info: Dictionary) -> void:
 	Net.loaded()
 
 func _heard(e: SlamEvent) -> void:
+	if e.kind == SlamK.E_SHOT and e.a == game.view.me:
+		_shot_at = game.view.time
 	if e.kind == SlamK.E_KILL:
 		_kills[e.b] = _kills.get(e.b, 0) + 1
 
@@ -150,6 +156,30 @@ func _draw(on: bool) -> void:
 
 var _next_word: int = 0
 
+## Whether what the next picture waits for is there.
+func _worth_it() -> bool:
+	if _on.is_empty():
+		return true
+	var v := game.view
+	var me := v.mine()
+	match _on[0]:
+		"dead":
+			return me.alive == 0 and v.time - _shot_at > 0.0
+		"fire":
+			return me.alive == 1 and v.time - _shot_at < 0.02
+	if me.alive == 0:
+		return false
+	var eye := Vector3(me.x, me.y + me.height - SlamK.EYE, me.z)
+	var ahead := Vector3(-sin(me.yaw) * cos(me.pitch), sin(me.pitch), -cos(me.yaw) * cos(me.pitch))
+	for i in SlamK.SEATS:
+		var q := v.seats[i]
+		if i == v.me or q.active == 0 or q.alive == 0 or v.friend(i) != (_on[0] == "friend"):
+			continue
+		var to := Vector3(q.x, q.y + 1.0, q.z) - eye
+		if to.length() > 3.0 and to.length() < 16.0 and ahead.dot(to.normalized()) > 0.9 and SlamFight.shows(v.map.world, eye.x, eye.y, eye.z, SlamFight.pose(q)):
+			return true
+	return false
+
 func _process(_dt: float) -> void:
 	if _args.has("tell") and Time.get_ticks_msec() >= _next_word:
 		_next_word = Time.get_ticks_msec() + 5000
@@ -158,21 +188,26 @@ func _process(_dt: float) -> void:
 			print("%d s: tick %d, phase %d, %d:%d, steps %d, fixes %d, at %s" % [Time.get_ticks_msec() / 1000, game.client.last.tick if game.client.last != null else -1, m.phase, m.score_a, m.score_b, game.client.steps, game.client.fixes, Vector3(game.view.mine().x, game.view.mine().y, game.view.mine().z)])
 		else:
 			print("%d s: %s" % [Time.get_ticks_msec() / 1000, Net.lobby.get("phase", "no lobby")])
-	if _begun < 0.0 or _busy or _at.is_empty() or game.view.time - _begun < _at[0]:
+	if _begun < 0.0 or _busy or _at.is_empty() or game.view.time - _begun < _at[0] or not _worth_it():
 		return
 	_busy = true
 	var when: float = _at.pop_front()
 	_draw(true)
 	if _args.has("hide") and game.hud != null:
 		game.hud.set("hidden", true)
-	# Lights and shadows take a few pictures to settle.
-	for i in 4:
+	# One picture is laid over the one before, and here whole steps of the match lie between them: so it stands still until they agree.
+	await RenderingServer.frame_post_draw
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	for i in 6:
 		await RenderingServer.frame_post_draw
-	var path := "%s/%s_%02d.png" % [_arg("shots"), _arg("name", "play"), int(when)]
+	var path := "%s/%s_%02d%s.png" % [_arg("shots"), _arg("name", "play"), int(when), "_" + _on[0] if not _on.is_empty() else ""]
+	if not _on.is_empty():
+		_on.remove_at(0)
 	get_viewport().get_texture().get_image().save_png(path)
 	var p := game.view.mine()
 	print("picture: %s, me at (%.2f, %.2f, %.2f), camera at %s, alive %d, eyes %d" % [path, p.x, p.y, p.z, game.eyes.global_position, p.alive, game.view.eyes])
 	_busy = false
+	game.process_mode = Node.PROCESS_MODE_INHERIT
 	if _at.is_empty():
 		if get_tree().current_scene == self:
 			_leave(0)
