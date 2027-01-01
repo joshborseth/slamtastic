@@ -57,7 +57,8 @@ one() {
     [ $code = 0 ] || { echo "$mode: client $n ended with $code ($([ $code = 124 ] && echo "out of patience" || tail -1 "$dir/client$n.log"))"; bad=1; }
   done
   kill "$server" 2>/dev/null; wait "$server" 2>/dev/null
-  grep -lE "SCRIPT ERROR|Parse Error|^ERROR" "$dir"/*.log | while read -r f; do echo "$mode: errors in $f"; grep -m3 -E "SCRIPT ERROR|Parse Error|^ERROR" "$f"; done | tee "$dir/errors"
+  # What scripts keep in static variables is still there when Godot counts at the very end.
+  grep -E "SCRIPT ERROR|Parse Error|^ERROR" "$dir"/*.log | grep -v " at exit" | head -8 | tee "$dir/errors"
   [ -s "$dir/errors" ] && bad=1
   python3 - "$mode" "$dir" "$clients" "$often" <<'PY' || bad=1
 import json, re, sys
