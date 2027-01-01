@@ -132,13 +132,16 @@ func test_respawn_waits() -> void:
 	go_on(s, spots, 1, 0, w)
 	eq(s.ps[0].alive, 1, "let go")
 	SlamFight.hurt(s.m, s.ps, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, s.log)
-	# Just back, one is safe for a moment.
+	# Just back, one is safe for a moment. (The original's test did not notice: there nobody went down a second time.)
 	eq(s.ps[0].alive, 1, "safe")
 	s.ps[0].safe_t = 0.0
 	SlamFight.hurt(s.m, s.ps, 1, 0, 150.0, 0, 1, 0.0, 1.0, 0.0, s.log)
 	eq(s.ps[0].alive, 0, "down again")
 	s.keys[0] = K.WAIT
-	go_on(s, spots, 760, 0, w)
+	# Three seconds to wait, and ten that one can put it off.
+	go_on(s, spots, 775, 0, w)
+	eq(s.ps[0].alive, 0, "thirteen seconds")
+	go_on(s, spots, 10, 0, w)
 	eq(s.ps[0].alive, 1, "not for ever")
 
 func test_wound_heals() -> void:
@@ -226,10 +229,20 @@ func test_start_and_join() -> void:
 	eq(s.m.phase, 0, "six seconds")
 	go_on(s, hills(), 1)
 	eq(s.m.phase, 1, "live")
+	# Seat 1 sees the place across the empty floor: whoever joins waits for it, and after two seconds comes in all the same.
 	s.ps[2].active = 1
 	s.ps[2].alive = 0
 	Slam.join(s.m, s.ps, hills(), flat_floor(), 2, s.log)
-	eq(s.ps[2].alive, 1, "in at once")
+	eq(s.ps[2].alive, 0, "it is watched")
+	go_on(s, hills(), 122)
+	eq(s.ps[2].alive, 1, "in after two seconds")
+	# Nobody stands on it either.
+	s.ps[0].z = 20.0
+	s.ps[2].z = -20.0
+	s.ps[3].active = 1
+	s.ps[3].alive = 0
+	Slam.join(s.m, s.ps, hills(), packed([box_of(-50.0, -1.0, -50.0, 50.0, 0.0, 50.0), box_of(-8.0, 0.0, -40.0, -7.0, 5.0, 40.0)]), 3, s.log)
+	eq(s.ps[3].alive, 1, "nobody sees it: in at once")
 	# In a mode of rounds one waits for the next.
 	var r := round_on()
 	r.ps[2].active = 1

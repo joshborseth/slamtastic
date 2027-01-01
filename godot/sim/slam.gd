@@ -85,9 +85,7 @@ static func predict(p: SlamPlayer, w: SlamWorld, c: SlamCmd, who: int, still: in
 		return
 	var did := act(p, c, w, who, 1 if p.work > 0.0 and (c.keys & USE) != 0 else still, log)
 	if did == 1 and still == 0:
-		var got: Array[SlamFight.Wound] = []
-		for _n in SEATS:
-			got.append(SlamFight.Wound.new())
+		var got := SlamFight.no_wounds()
 		SlamFight.volley(p, who, them, w, got, log)
 		for j in them.size():
 			var b := got[j]
