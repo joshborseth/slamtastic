@@ -14,6 +14,8 @@ on:
     paths: ["godot/**", "tools/godot/**", ".github/workflows/godot.yml"]
   push:
     branches: [main, godot-port, t3/godot-ci]
+    # A tag such as windows-0.1.0 is a release: all of this, and then `publish` at the end. The build calls itself by the tag.
+    tags: ["windows-*"]
     paths: ["godot/**", "tools/godot/**", ".github/workflows/godot.yml"]
 
 permissions:
@@ -334,3 +336,34 @@ jobs:
           name: same
           path: same
           retention-days: 14
+
+  # Only for a tag: what was built and checked above goes on the Releases page, for players to download without an account.
+  # The server turns away every build but its own, so the two packages of one release belong together.
+  publish:
+    name: A release for players
+    if: startsWith(github.ref, 'refs/tags/windows-')
+    needs: [release, tests, strict, linux, windows, same]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Slamtastic.zip
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: Slamtastic-Server-Linux
+      - run: mv slamtastic-server.tar Slamtastic-Server-Linux.tar
+      - run: |
+          cat > notes.md <<'NOTES'
+          Slamtastic for Windows: 4v4 on Foundry with Hardpoint, Search and Destroy, Control and Team Deathmatch, a best of five, and bots for empty seats.
+
+          **Play:** download `Slamtastic.zip`, unzip the whole folder and start `Slamtastic.exe`. Nobody has signed it, so Windows may say that it protected your computer: "More info", then "Run anyway". It needs Windows 10 or 11, 64 bit.
+
+          **With friends:** "Host a match" or "Join a match" in the menu. Everybody needs this same release. How to host, and the server without a window for Linux (`Slamtastic-Server-Linux.tar`), are in the [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/godot/README.md#hosting).
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --title "Slamtastic for Windows ${GITHUB_REF_NAME#windows-}" --notes-file notes.md Slamtastic.zip Slamtastic-Server-Linux.tar
+        env:
+          GH_TOKEN: ${{ github.token }}
