@@ -16,6 +16,8 @@ var lobby: Dictionary = {}
 var my_id: int = 0
 var is_host: bool = false
 var ping: int = 0
+var key: String = ""
+var broken: bool = false
 var told: Array[String] = []
 ## What `host`, `practice` and `join` answer with.
 var answer: Error = OK
@@ -76,8 +78,9 @@ func leave() -> void:
 		return
 	gone("")
 
-## The line is cut, or I have left.
-func gone(why: String) -> void:
+## I have left, or was sent away, or with `broke` the line is cut.
+func gone(why: String, broke: bool = false) -> void:
+	broken = broke
 	lobby = {}
 	is_host = false
 	my_id = 0
@@ -172,8 +175,8 @@ func chat(text: String) -> void:
 	told.append("chat " + text)
 	said.emit(str(_who(my_id).get("name", "")), text)
 
-## The match that is on ends like this.
-func finish(winner: int, score: Array) -> void:
+## The match that is on ends like this. `stood_in` are bots who are not here any more: [name, team].
+func finish(winner: int, score: Array, stood_in: Array = []) -> void:
 	lobby.phase = "results"
 	if winner >= 0:
 		lobby.series.wins[winner] += 1
@@ -182,9 +185,12 @@ func finish(winner: int, score: Array) -> void:
 	var players: Array = []
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 4
-	for p: Dictionary in lobby.people:
+	var all: Array = lobby.people.duplicate()
+	for b: Array in stood_in:
+		all.append({ "id": -1, "seat": b[1] * 4, "team": b[1], "name": b[0], "bot": true, "left": true })
+	for p: Dictionary in all:
 		var k := dice.randi_range(9, 34)
-		players.append({ "id": p.id, "seat": p.seat, "team": p.team, "name": p.name, "bot": p.bot, "left": false, "kills": k, "deaths": dice.randi_range(12, 30), "assists": dice.randi_range(1, 12), "score": k * 100 + dice.randi_range(0, 30) * 25, "damage": k * 104 + dice.randi_range(0, 900), "obj_a": dice.randi_range(0, 95), "obj_b": dice.randi_range(0, 4) })
+		players.append({ "id": p.id, "seat": p.seat, "team": p.team, "name": p.name, "bot": p.bot, "left": p.get("left", false), "kills": k, "deaths": dice.randi_range(12, 30), "assists": dice.randi_range(1, 12), "score": k * 100 + dice.randi_range(0, 30) * 25, "damage": k * 104 + dice.randi_range(0, 900), "obj_a": dice.randi_range(0, 95), "obj_b": dice.randi_range(0, 4) })
 	lobby_changed.emit()
 	match_over.emit({ "winner": winner, "score": score, "players": players, "series": { "wins": lobby.series.wins.duplicate(), "next": -1 if over else lobby.series.modes[lobby.series.game] } })
 

@@ -40,7 +40,8 @@ func test_who_comes_late_and_who_vanishes() -> void:
 	eq([Array(s.players[1].lefts), s.server().match_host.ps[bens].active], [[""], 0], "and the seat is empty")
 	ok(await s.run_out(9, 3), "it ends")
 	await s.until(func() -> bool: return s.host.results.size() == 1)
-	eq(s.host.results[0].players.filter(func(p: Dictionary) -> bool: return p.left).map(func(p: Dictionary) -> String: return p.name), ["Cy", "Ben"], "those who left are in the table")
+	eq(s.host.results[0].players.filter(func(p: Dictionary) -> bool: return p.left and not p.bot).map(func(p: Dictionary) -> String: return p.name), ["Ben"], "whoever left for good is in the table as such")
+	eq(s.host.results[0].players.filter(func(p: Dictionary) -> bool: return p.name.begins_with("Cy")).map(func(p: Dictionary) -> Array: return [p.id, p.left]), [[back.net.my_id, false]], "and whoever came back is in it once")
 	eq(s.host.results[0].series, { "wins": [1, 0], "next": -1 }, "one game is all")
 	# The host goes, and everybody hears why.
 	s.host.net.leave()

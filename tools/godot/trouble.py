@@ -124,9 +124,10 @@ class Scene:
         self.procs.append(p)
         return p
 
-    def server(self, *more, mode="tdm"):
+    def server(self, *more, mode="tdm", books=False):
+        """With `books` it keeps the books of every game itself, and says TALLY right or wrong at the end (tests/net/tally_server.gd). The server of a build cannot."""
         self.port = free_port()
-        start = shlex.split(os.environ["SERVER"]) if "SERVER" in os.environ else [GODOT, "--headless", "--path", "."]
+        start = shlex.split(os.environ["SERVER"]) if "SERVER" in os.environ else [GODOT, "--headless", "--path", "."] + ["res://tests/net/tally_server.tscn"] * books
         p = self.run("server", start + ["--", "--server", "--port", str(self.port), "--mode", mode, "--best", "1", "--ready", "one", *more])
         self.until(lambda: "server on port" in self.said("server"), 40, "the server is up")
         return p
@@ -249,9 +250,9 @@ def kill(p, s=signal.SIGKILL):
     Guest.kill(type("It", (), {"p": p}), s)
 
 
-def both_in(s, line_for_ben=True, *more, mode="tdm"):
+def both_in(s, line_for_ben=True, *more, mode="tdm", books=False):
     """Ada starts a match on a server of its own, and Ben comes into it when it is running, over a line that can break."""
-    server = s.server(*more, mode=mode)
+    server = s.server(*more, mode=mode, books=books)
     ada, ben = s.guest("Ada"), s.guest("Ben")
     ada.say("join " + s.address())
     ada.until(lambda h: h["at"] == "lobby", 20, "in the lobby")
@@ -310,6 +311,34 @@ def torn(s):
     h = ben.plays()
     s.ok(h["team"] == team, "on the side where Ben was (%d, seat %d): %s" % (team, seat, h))
     ada.plays()
+
+
+def rejoined(s):
+    """A cable is pulled in the middle of a match. One press on the notice and Ben is back in the old place, plays on, and is in the table once, as everybody sees it."""
+    _, ada, ben, line = both_in(s, True, "--limit", "22", books=True)
+    had = ben.until(lambda h: sum(h.get("mine", [0])) > 0, 60, "Ben has done something")
+    line.hole = True
+    had = ben.until(lambda h: h.get("stuck"), 5, "nothing gets through")
+    ben.home(LOST, 20)
+    ada.until(lambda h: h["people"] == ["Ada"], 20, "the server knows it")
+    line.hole = False
+    # Ben reads it first. The bot has come in by then, and does something.
+    time.sleep(8)
+    h = ben.say("rejoin")
+    s.ok(h["at"] == "joining", "one press, and Ben is on the way: %s" % h)
+    h = ben.plays()
+    s.ok(h["team"] == had["team"] and h["seat"] == had["seat"], "in the same seat: %s and %s" % (had["seat"], h["seat"]))
+    s.ok(all(now >= then for now, then in zip(h["mine"], had["mine"])), "with the numbers from before: %s and %s" % (had["mine"], h["mine"]))
+    a = ada.until(lambda h: h["at"] == "results", 110, "the end")
+    b = ben.until(lambda h: h["at"] == "results", 10, "the same end")
+    s.ok(a["players"] == b["players"], "the same table: %s and %s" % (a["players"], b["players"]))
+    bens = [p for p in a["players"] if p["name"].startswith("Ben")]
+    s.ok(len(bens) == 1 and not bens[0]["left"] and bens[0]["id"] == b["id"], "Ben is in it once: %s" % bens)
+    s.ok(bens[0]["deaths"] >= h["mine"][1] and bens[0]["damage"] >= h["mine"][4], "with everything: %s and %s" % (h["mine"], bens[0]))
+    if "SERVER" not in os.environ:
+        s.until(lambda: "TALLY" in s.said("server"), 5, "the server has looked at its books")
+        s.ok("TALLY right" in s.said("server"), "the table is %s" % s.said("server")[s.said("server").find("TALLY"):][:900])
+    s.note("%d bots stood in, it ended %d:%d" % (len([p for p in a["players"] if p["bot"] and p["left"]]), *a["result"]))
 
 
 def torn_short(s):
@@ -446,7 +475,7 @@ def other_version(s):
     s.ok("port" not in ada.how()["told"][-1], "and nothing about ports: %s" % ada.how()["told"])
 
 
-SCENES = [late, at_the_end, torn, torn_short, asleep, crashed, dead_server, frozen_server, dead_while_loading, host_goes, host_quits, host_dies, next_host, other_version]
+SCENES = [late, at_the_end, torn, rejoined, torn_short, asleep, crashed, dead_server, frozen_server, dead_while_loading, host_goes, host_quits, host_dies, next_host, other_version]
 
 
 def play(job):

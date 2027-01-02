@@ -1,6 +1,9 @@
 extends MenuPage
 ## How the match went, how the series stands, and what comes next.
 
+## More lines than this on a side do not fit: then those who stood in share one.
+const LINES: int = 8
+
 var _go: Button
 var _status: Label
 
@@ -125,15 +128,32 @@ func _table(t: int, k: int, mode: int, players: Array) -> Control:
 	v.add_child(_line(heads, false, true))
 	var list := players.filter(func(q: Dictionary) -> bool: return int(q.get("team", 0)) == t)
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("score", 0)) > int(b.get("score", 0)))
-	for q: Dictionary in list:
+	# Bots that kept a seat warm come last, under a word of their own: what they did is part of how the side did, and they are not four more people.
+	var stood_in := list.filter(_stood_in)
+	list = list.filter(func(q: Dictionary) -> bool: return not _stood_in(q))
+	if list.size() + stood_in.size() > LINES:
+		stood_in = [_together(stood_in)]
+	for q: Dictionary in list + stood_in:
+		if not stood_in.is_empty() and is_same(q, stood_in[0]):
+			v.add_child(MenuKit.caps("Stood in"))
 		var cells: Array = [str(q.get("name", ""))]
 		for c: Array in cols:
 			cells.append(c[1].call(q))
 		v.add_child(_line(cells, int(q.get("id", -2)) == app.net.my_id, false, q.get("left", false)))
-	if list.is_empty():
+	if list.is_empty() and stood_in.is_empty():
 		v.add_child(MenuKit.words("Nobody", "Fine"))
 	p.add_child(v)
 	return p
+
+static func _stood_in(q: Dictionary) -> bool:
+	return q.get("bot", false) and q.get("left", false)
+
+static func _together(all: Array) -> Dictionary:
+	var sum := { "name": "%d bots" % all.size(), "bot": true, "left": true }
+	for q: Dictionary in all:
+		for k: String in ["kills", "deaths", "assists", "score", "damage", "obj_a", "obj_b"]:
+			sum[k] = int(sum.get(k, 0)) + int(q.get(k, 0))
+	return sum
 
 func _line(cells: Array, me: bool, head: bool, gone: bool = false) -> Control:
 	var p := PanelContainer.new()

@@ -5,7 +5,7 @@ extends Node
 ##   godot --headless --path godot res://tests/net/guest.tscn -- --robot --ear 41000 --name Ada
 ##
 ## It listens on that UDP port of this computer and answers every line with how it is, as JSON: "how" asks nothing else, and then there are
-## "join <address>", "host <port>", "setup <json>", "ready", "start", "stop", "leave", "quit", "version <text>".
+## "join <address>", "rejoin" (the first choice of the question that is open), "host <port>", "setup <json>", "ready", "start", "stop", "leave", "quit", "version <text>".
 
 var _ear := PacketPeerUDP.new()
 var _name: String = "Guest"
@@ -47,6 +47,8 @@ func _do(what: String, more: String) -> void:
 	match what:
 		"join":
 			App.join(more)
+		"rejoin":
+			(App.page().first as Button).pressed.emit()
 		"host":
 			# As App.host_match does it, which always takes the same port.
 			App._begin(func() -> Error: return Net.host(int(more), _name), "No.")
@@ -69,10 +71,10 @@ func _how() -> Dictionary:
 	var out := { "at": App.at, "page": str(App.page().name) if App.page() != null else "", "way": _way, "told": _told, "host": Net.is_host, "ping": Net.ping,
 		"people": Net.lobby.get("people", []).filter(func(p: Dictionary) -> bool: return not p.bot).map(func(p: Dictionary) -> String: return p.name),
 		"seats": Net.lobby.get("people", []).size(), "phase": Net.lobby.get("phase", ""), "mode": App.info.get("mode", -1), "team": App.me().get("team", -1),
-		"result": App.result.get("score", []), "listeners": Net.snapshot.get_connections().size(), "nodes": get_tree().get_node_count() }
+		"result": App.result.get("score", []), "players": App.result.get("players", []), "id": Net.my_id, "listeners": Net.snapshot.get_connections().size(), "nodes": get_tree().get_node_count() }
 	var g := App._game as ClientGame if is_instance_valid(App._game) else null
 	if g != null and g.client != null and g.client.last != null:
 		var c := g.client
-		out.merge({ "tick": c.last.tick, "steps": c.steps, "ack": c.last.ack, "seat": c.me, "active": c.last.own.active, "score": [c.last.m.score_a, c.last.m.score_b],
+		out.merge({ "tick": c.last.tick, "steps": c.steps, "ack": c.last.ack, "seat": c.me, "active": c.last.own.active, "mine": MatchHost.COUNTS.map(func(f: StringName) -> int: return c.last.own.get(f)), "score": [c.last.m.score_a, c.last.m.score_b],
 			"bodies": c.last.seen.filter(func(p: SlamPlayer) -> bool: return p.active == 1).size(), "stuck": c.stuck(), "names": Array(g.view.names), "far": c.far_fixes })
 	return out

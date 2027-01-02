@@ -24,6 +24,8 @@ const LOOSE: int = 5
 const LASTS: Array[int] = [SlamK.E_KILL, SlamK.E_ZONE, SlamK.E_HOLD, SlamK.E_PLANT, SlamK.E_DEFUSE, SlamK.E_BOOM, SlamK.E_ROUND, SlamK.E_LIVE, SlamK.E_GRAB, SlamK.E_DROP, SlamK.E_SCORE, SlamK.E_OVER, SlamK.E_HOME, SlamK.E_CAP]
 const STALE: int = 60
 const KEPT: int = 400
+## What the table at the end counts for everybody.
+const COUNTS: Array[StringName] = [&"kills", &"deaths", &"assists", &"score", &"damage", &"obj_a", &"obj_b"]
 ## The phases of `SlamMatch.phase`: the countdown, the round, the pause after it, and the end.
 const _BEFORE: int = 0
 const _AFTER: int = 3
@@ -216,6 +218,20 @@ func sit(seat: int, team: int, load: MatchLoad, late: bool) -> void:
 	_log.clear()
 	Slam.join(m, ps, spots, map.world, seat, _log)
 	_spread()
+
+## Whoever has just sat down was here before: they go on with the numbers they had, by the names of `COUNTS`. With `lives` they still have a life in the round that is on,
+## and come in at their own end at once; otherwise they wait as everybody does who comes in the middle of one. It costs their side no life in Control: that one is paid for.
+func resume(seat: int, counts: Dictionary, lives: bool) -> void:
+	var p := ps[seat]
+	for f in COUNTS:
+		p.set(f, counts[f])
+	if lives and not p.alive and m.phase == 1 and SlamSpawns.by_rounds(m.mode):
+		# Their patience is at its end: they take the best place there is, also when an enemy sees all of them.
+		p.spawn_t = -SlamSpawns.PATIENCE
+		_log.clear()
+		SlamSpawns.place(m, ps, spots, map.world, seat, _log)
+		_spread()
+	_scene = null
 
 func stand(seat: int) -> void:
 	seats[seat] = null

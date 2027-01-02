@@ -1,5 +1,6 @@
 extends SlamTest
-## The table at the end of matches that were played: two people and bots, one of whom leaves in the middle, while a third comes late. Against what happened (tally.gd).
+## The table at the end of matches that were played: three people and bots. In the middle one of them leaves for good, another one is gone for a while, twice, and a fourth comes late.
+## Against what happened (tally.gd).
 
 ## Somebody in the process of the server whose moves a bot makes.
 class Guest:
@@ -10,9 +11,9 @@ class Guest:
 	var run: int = -1
 	var results: Array[Dictionary] = []
 
-	func _init(s: NetServer, name: String) -> void:
+	func _init(s: NetServer, name: String, key: String = "") -> void:
 		line = s.local()
-		tell({ "t": "hello", "v": NetServer.VERSION, "wire": MatchWire.VERSION, "made": ProjectSettings.get_setting("application/config/version"), "name": name, "gun": 0 })
+		tell({ "t": "hello", "v": NetServer.VERSION, "wire": MatchWire.VERSION, "made": ProjectSettings.get_setting("application/config/version"), "name": name, "gun": 0, "key": key })
 
 	func tell(m: Dictionary) -> void:
 		var b := PackedByteArray([NetServer.TALK])
@@ -48,11 +49,15 @@ func _table(mode: int, limit: int, half: Callable) -> void:
 	s.room.plan()
 	var books := NetTally.new()
 	var ada := Guest.new(s, "Ada")
-	var ben := Guest.new(s, "Ben")
+	var ben := Guest.new(s, "Ben", "the key of Ben, whoever that is")
+	var dee := Guest.new(s, "Dee", "the key of Dee, whoever that is")
 	s.step()
 	ada.tell({ "t": "start" })
-	var all: Array[Guest] = [ada, ben]
+	var all: Array[Guest] = [ada, ben, dee]
 	var cy: Guest = null
+	# When Ben comes or goes next, and how often he was back.
+	var turn := 0
+	var back := 0
 	var n := 0
 	while ada.results.is_empty() and n < 60 * 60 * 30:
 		n += 1
@@ -65,16 +70,30 @@ func _table(mode: int, limit: int, half: Callable) -> void:
 		if cy == null and half.call(s.match_host):
 			cy = Guest.new(s, "Cy")
 			all.append(cy)
-			ben.tell({ "t": "leave" })
-			all.erase(ben)
+			dee.tell({ "t": "leave" })
+			all.erase(dee)
+			turn = n
+		if cy != null and n == turn and back < 2:
+			if all.has(ben):
+				ben.tell({ "t": "leave" })
+				all.erase(ben)
+			else:
+				ben = Guest.new(s, "Ben", "the key of Ben, whoever that is")
+				all.append(ben)
+				back += 1
+			turn = n + 400
 	if not ada.results.is_empty():
 		var r := ada.results[0]
 		eq(r, s.last_result, "what people hear")
-		eq(books.wrong(r, { ada.id: "Ada", ben.id: "Ben", cy.id if cy != null else -2: "Cy" }), [] as Array[String], "the table")
-		for name: String in ["Ada", "Ben", "Cy"]:
+		eq(books.wrong(r), [] as Array[String], "the table")
+		for name: String in ["Ada", "Ben", "Cy", "Dee"]:
 			var rows: Array = r.players.filter(func(p: Dictionary) -> bool: return p.name == name)
 			eq(rows.size(), 1, "%s has one line" % name)
-			eq(rows.size() == 1 and rows[0].left, name == "Ben", "and %s has left, or not" % name)
+			eq(rows.size() == 1 and rows[0].left, name == "Dee" or (name == "Ben" and ben.mind == null), "and %s has left, or not" % name)
+		ok(back > 0, "Ben was back")
+		# In two rounds of Search and Destroy a bot may have done nothing at all.
+		if mode != SlamK.M_FUSE:
+			ok(r.players.any(func(p: Dictionary) -> bool: return p.bot and p.left), "a bot that stood in is in the table")
 		ok(r.players.any(func(p: Dictionary) -> bool: return p.kills > 0 and p.damage > 0), "there is something in it")
 		# A short match can go by without anybody planting, or end before a point falls. The hill is always held by somebody.
 		if mode == SlamK.M_ZONE:

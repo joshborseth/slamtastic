@@ -35,6 +35,11 @@ const PACKETS_MOST: float = 900.0
 ## Of the chat: letters in a line, and lines in five seconds.
 const LINE: int = 160
 const LINES: int = 6
+## Somebody comes whose key a person in the match already has: if nothing at all is heard from that one for so many ms, it is their own old line, and they get their place from it.
+const GHOST: int = 2000
+## The lengths a key may have.
+const KEY_LEAST: int = 16
+const KEY_MOST: int = 64
 ## Nobody gets more help with their line than for so many ms.
 const LONG_LINE: int = 300
 
@@ -59,6 +64,9 @@ class Link:
 	var pauses: bool = false
 	## When it is cut off for good, after a last word, or 0.
 	var closing: int = 0
+	## What they said when they came, and when, while we listen whether the line that has their key is dead.
+	var hello: Dictionary = {}
+	var asked: int = 0
 
 	func send(bytes: PackedByteArray, how: int = NetPipe.SURE) -> void:
 		if pipe == null:
@@ -70,6 +78,17 @@ class Link:
 		var bytes := PackedByteArray([TALK])
 		bytes.append_array(var_to_bytes(m))
 		send(bytes)
+
+## Somebody who sat in this match and does not any more, as they stood when they went.
+class Gone:
+	extends RefCounted
+	var key: String
+	## Their line in the table. What clients get is made of it, so the key is not in there.
+	var row: Dictionary
+	var gun: int
+	## The round in which they went, and whether they had their life in it still.
+	var round: int
+	var alive: bool
 
 ## Something for whoever runs a server without a window to print.
 signal noted(line: String)
@@ -94,12 +113,13 @@ var finished: int = 0
 var _pipes: Array[NetPipe] = []
 var _links: Dictionary[int, Link] = {}
 var _next_link: int = 1
-## By seat: who plays it if the server does, the number of their last move, and whether the match has anybody sitting there.
+## By seat: who plays it if the server does, the number of their last move, and who sits there in the match, or null. While somebody loads who came late, that is still the bot whose
+## place they have in the room.
 var _minds: Array[BotMind] = []
 var _seqs: PackedInt64Array = []
-var _taken: PackedByteArray = []
-## Those who played in this match and have left, as they stood then.
-var _left: Array[Dictionary] = []
+var _who: Array[NetPerson] = []
+## Those who sat in this match and have left it: people, and the bots that stood in for them. Whoever comes back is taken out again.
+var _gone: Array[Gone] = []
 var _until: int = 0
 var _changed: bool = false
 var _pinged: int = 0
@@ -117,8 +137,8 @@ func _clear_seats() -> void:
 	_minds.fill(null)
 	_seqs.resize(SlamK.SEATS)
 	_seqs.fill(0)
-	_taken.resize(SlamK.SEATS)
-	_taken.fill(0)
+	_who.resize(SlamK.SEATS)
+	_who.fill(null)
 
 # ---- Lines ----
 
@@ -354,13 +374,30 @@ func _hello(l: Link, m: Dictionary) -> void:
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	if NetModes.number(m.get("v"), -1) != VERSION or NetModes.number(m.get("wire"), -1) != MatchWire.VERSION or str(m.get("made")) != version:
 		return _bye(l, other_version(version, NetRoom.tidy_name(m.get("made"), "")))
-	var p := room.enter(m.get("name"))
+	var key: String = m.key if m.get("key") is String and m.key.length() >= KEY_LEAST and m.key.length() <= KEY_MOST else ""
+	# Two can be here with one key, as when the game runs twice on one computer. Nobody loses their seat to the other for that. But their own old line may be dead and nobody knows it yet.
+	var now := Time.get_ticks_msec()
+	if l.hello.is_empty():
+		l.asked = now
+	var ghost := _silent_with(key, l.asked)
+	if ghost != null and now - l.asked < GHOST:
+		l.hello = m
+		return
+	l.hello = {}
+	if ghost != null:
+		_lose(ghost, "they have come back on another line")
+	var gone := _gone_with(key)
+	var p := room.enter(m.get("name"), key, gone.row.seat if gone != null else -1)
 	if p == null:
 		return _bye(l, "The lobby is full.")
 	l.person = p
 	if l.ping >= 0.0:
 		p.ping = roundi(l.ping)
-	_arm(p, NetModes.number(m.get("gun"), SlamK.RIPSAW))
+	if gone != null:
+		# Also if the game ends before they have the map: the line in the table is theirs.
+		gone.row.id = p.id
+		gone.row.name = p.name
+	_arm(p, gone.gun if gone != null else NetModes.number(m.get("gun"), SlamK.RIPSAW))
 	_crown()
 	_changed = true
 	l.talk({ "t": "you", "id": p.id })
@@ -378,6 +415,23 @@ func _hello(l: Link, m: Dictionary) -> void:
 		RESULTS:
 			# That game is no concern of theirs: nobody waits for them to have seen its end.
 			p.ready = true
+
+## The line of somebody with this key in the match of whom nothing was heard since then, or null. Whoever plays is heard sixty times a second, so that means something.
+## Others need not say much: whoever loads, waits in the lobby or sits at this computer is taken for alive.
+func _silent_with(key: String, since: int) -> Link:
+	for l: Link in _links.values():
+		if key != "" and phase == MATCH and l.pipe != null and l.person != null and l.person.there and l.person.key == key and l.heard <= since:
+			return l
+	return null
+
+## Who went last of those with this key and is not back yet: while somebody loads, what is written down of them has their new number. Null if nobody did, or if it is too late.
+func _gone_with(key: String) -> Gone:
+	if key == "" or match_host == null or phase == RESULTS:
+		return null
+	for i in range(_gone.size() - 1, -1, -1):
+		if _gone[i].key == key and not room.people.has(_gone[i].row.id):
+			return _gone[i]
+	return null
 
 ## What somebody is told whose game is not the one this server runs. Two that call themselves the same can still differ when they are run from source.
 static func other_version(ours: String, theirs: String) -> String:
@@ -412,7 +466,7 @@ func _arm(p: NetPerson, gun: int) -> void:
 
 ## Gives somebody who is in the match the gun they have by now.
 func _hand(p: NetPerson) -> void:
-	if match_host != null and p.there and _taken[p.seat]:
+	if match_host != null and p.there and _who[p.seat] == p:
 		match_host.arm(p.seat, MatchLoad.of(p.gun))
 
 ## One Verdict a side: whoever comes second has the Ripsaw. A bot gives it up for a person.
@@ -467,8 +521,8 @@ func _leave(p: NetPerson) -> void:
 	var was_host := p.host
 	p.host = false
 	var seat := p.seat
-	if _plays(p) and phase != LOADING:
-		_left.append(_line_in_table(p, true))
+	if match_host != null and _who[seat] == p and phase == MATCH:
+		_keep(p)
 	room.leave(p)
 	_changed = true
 	_speak("", "%s left." % p.name)
@@ -479,20 +533,33 @@ func _leave(p: NetPerson) -> void:
 		return _home()
 	if match_host == null:
 		return
-	if _minds[seat] != null:
+	if _who[seat] != null and _who[seat] != p:
 		# They never got into the match: the bot whose seat they were to have still plays there.
-		_sit_bot(seat)
+		room.again(_who[seat])
 		return
-	if _taken[seat]:
+	if _who[seat] != null:
 		match_host.stand(seat)
-		_taken[seat] = 0
+		_who[seat] = null
 	if phase != RESULTS and room.setup.bots:
 		var bot := _sit_bot(seat)
 		if bot != null:
 			_seat(bot, phase == MATCH)
 
-func _plays(p: NetPerson) -> bool:
-	return match_host != null and p.there and _taken[p.seat] != 0
+## Writes down how somebody stands who gives up their seat in the middle of a match.
+func _keep(p: NetPerson) -> void:
+	# A bot that did nothing before somebody came for its seat, or somebody who never had the map, would only be a line of noughts.
+	if (p.bot or not p.there) and not _did_something(p.seat):
+		return
+	var g := Gone.new()
+	g.key = p.key
+	g.row = _line_in_table(p, true)
+	g.gun = p.gun
+	g.round = match_host.m.round
+	g.alive = match_host.ps[p.seat].alive == 1
+	_gone.append(g)
+
+func _did_something(seat: int) -> bool:
+	return MatchHost.COUNTS.any(func(f: StringName) -> bool: return match_host.ps[seat].get(f) != 0)
 
 ## A bot in the lobby's list for exactly this seat.
 func _sit_bot(seat: int) -> NetPerson:
@@ -546,7 +613,7 @@ func _next_game() -> void:
 	match_host = MatchHost.new(map)
 	run += 1
 	_clear_seats()
-	_left.clear()
+	_gone.clear()
 	for p in room.seated():
 		p.ready = false
 		_seat(p, false)
@@ -566,20 +633,37 @@ func _send_loading(l: Link) -> void:
 
 ## Puts somebody into their seat of the match.
 func _seat(p: NetPerson, late: bool) -> void:
-	if _taken[p.seat]:
+	var stand_in_lives := false
+	if _who[p.seat] != null:
+		if late:
+			_keep(_who[p.seat])
+			stand_in_lives = match_host.ps[p.seat].alive == 1
 		match_host.stand(p.seat)
-	_taken[p.seat] = 1
+	_who[p.seat] = p
 	_seqs[p.seat] = 0
 	_minds[p.seat] = BotMind.make(room.setup.skill, p.seat, map) if p.bot else null
 	match_host.sit(p.seat, p.team, MatchLoad.of(p.gun), late)
 	_tell_line(p)
+	for g in _gone:
+		if late and g.row.id == p.id:
+			_gone.erase(g)
+			_resume(p, g, stand_in_lives)
+			return
+
+func _resume(p: NetPerson, gone: Gone, stand_in_lives: bool) -> void:
+	# A life is given out when a round begins. Whoever went in this one has theirs if they had not lost it. If it has begun without them, it went to the bot in their place, and they
+	# have what that one left of it. In Control one comes back several times in a round, so there a living bot is as good as having lived oneself.
+	var lives := stand_in_lives
+	if gone.round == match_host.m.round:
+		lives = gone.alive or (stand_in_lives and room.mode() != SlamK.M_FUSE)
+	match_host.resume(p.seat, gone.row, lives)
 
 func _loaded(p: NetPerson) -> void:
 	if p.there or (phase != LOADING and phase != MATCH):
 		return
 	if phase == MATCH:
 		# A seat they have sat in since the beginning is theirs already.
-		if not _taken[p.seat] or _minds[p.seat] != null:
+		if _who[p.seat] != p:
 			_seat(p, true)
 		_line_of(p).talk({ "t": "began", "run": run })
 	p.there = true
@@ -632,10 +716,14 @@ func _line_in_table(p: NetPerson, left: bool) -> Dictionary:
 func _finish() -> void:
 	var m: SlamMatch = match_host.m
 	var table: Array[Dictionary] = []
-	for p in room.seated():
-		if _plays(p):
-			table.append(_line_in_table(p, false))
-	table.append_array(_left)
+	for seat in SlamK.SEATS:
+		var p := _who[seat]
+		# The bot whose place belongs to somebody who still loads has stood in to the end.
+		var out := p != null and room.at(seat) != p
+		if p != null and (not out or _did_something(seat)):
+			table.append(_line_in_table(p, out))
+	for g in _gone:
+		table.append(g.row)
 	room.won(m.winner)
 	finished += 1
 	last_result = { "winner": m.winner, "score": [m.score_a, m.score_b], "players": table, "series": { "wins": Array(room.wins), "next": room.next() } }
@@ -712,6 +800,7 @@ func _look_after(now: int) -> void:
 	if gap > HELD_UP:
 		for l: Link in _links.values():
 			l.heard = mini(now, l.heard + gap)
+			l.asked += gap
 	for l: Link in _links.values():
 		if l.closing:
 			if now > l.closing:
@@ -719,7 +808,9 @@ func _look_after(now: int) -> void:
 		elif l.pipe == null:
 			continue
 		elif l.person == null:
-			if now - l.since > HELLO_MS:
+			if not l.hello.is_empty():
+				_hello(l, l.hello)
+			elif now - l.since > HELLO_MS:
 				_lose(l)
 		elif now - l.heard > (loading_ms if match_host != null and not l.person.there else silent_ms):
 			_lose(l, "not a word for %.1f s" % ((now - l.heard) / 1000.0))

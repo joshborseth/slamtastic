@@ -32,6 +32,7 @@ class Player:
 	func _init(as_: String) -> void:
 		name = as_
 		net = NET.new()
+		net.key = "the key of %s, whoever that is" % as_
 		# The first test runs while the tree is still being put up.
 		(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(net)
 		net.match_loading.connect(func(info: Dictionary) -> void:

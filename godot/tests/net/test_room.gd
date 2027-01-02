@@ -51,6 +51,29 @@ func test_sides() -> void:
 		eq(p.seat / 4, p.team, "the seat says the side")
 	eq(seats.size(), 8, "a seat each")
 
+func test_who_comes_back() -> void:
+	var r := NetRoom.new()
+	var a := r.enter("Player", "a")
+	var b := r.enter("Player", "b")
+	r.leave(a)
+	r.leave(b)
+	eq([r.enter("Player", "b").team, r.enter("Player", "a").team], [1, 0], "the key says who it is, and not the name")
+	var c := r.enter("c", "c")
+	r.enter_bot(0, false)
+	r.enter_bot(0, false)
+	var seat := c.seat
+	r.leave(c)
+	var bot := r.enter_bot(0, true)
+	eq(bot.seat, seat, "a bot has the seat")
+	r.enter_bot(0, true)
+	c = r.enter("c", "c", seat)
+	eq([c.seat, r.people.has(bot.id)], [seat, false], "and gives it back")
+	r.leave(c)
+	r.again(bot)
+	eq([r.at(seat), r.count(0)], [bot, 4], "or has it again")
+	for p: NetPerson in r.people.values():
+		ok(not str(p.state()).contains("key"), "nobody is told of a key")
+
 func test_series() -> void:
 	var r := NetRoom.new()
 	var a := r.enter("a")

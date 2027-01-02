@@ -54,6 +54,8 @@ var _turn: int = 0
 var _loading: String = ""
 var _since: int = 0
 var _address: String = ""
+## The address of the server we are or were on, for coming back.
+var _joined: String = ""
 ## Another window has the keys now.
 var _away: bool = false
 ## The results have been seen enough: on to the lobby as soon as there is one.
@@ -233,6 +235,8 @@ func join(address: String) -> void:
 func _begin(how: Callable, sorry: String) -> void:
 	said.clear()
 	at = "joining"
+	_joined = ""
+	net.key = my_key()
 	net.set_class(int(Settings.value("gun")))
 	var err: Error = how.call()
 	if err != OK:
@@ -240,6 +244,12 @@ func _begin(how: Callable, sorry: String) -> void:
 		_address = ""
 		MenuKit.sound("nope")
 		ask("That did not work", sorry)
+
+## What a server knows us by when the line broke and we come back: made once, by chance, and told to nobody but the servers we join.
+func my_key() -> String:
+	if Settings.value("net/key") == "":
+		Settings.put("net/key", Crypto.new().generate_random_bytes(16).hex_encode())
+	return Settings.value("net/key")
 
 func _name() -> String:
 	return str(Settings.value("name"))
@@ -309,6 +319,7 @@ func _lobby_changed() -> void:
 		return
 	if at == "joining" and _address != "":
 		_remember(_address)
+		_joined = _address
 		_address = ""
 	if phase == "lobby" and at in ["joining", "loading", "match"]:
 		at = "lobby"
@@ -403,6 +414,7 @@ func _left(why: String) -> void:
 		return
 	if at == "joining" and why.begins_with("Could not reach"):
 		why += " Ask the host whether their lobby is open, and whether port %d (UDP) is let through to their computer." % PORT
+	var was := at
 	at = "home"
 	_turn += 1
 	_loading = ""
@@ -410,8 +422,14 @@ func _left(why: String) -> void:
 	_unstage()
 	go("home")
 	MenuKit.music("menu")
-	if why != "":
+	if why == "":
+		return
+	if not net.broken or _joined == "":
 		ask("Disconnected", why)
+		return
+	if was == "match":
+		why += " If you are back before this game ends, you go on with your score."
+	ask("Disconnected", why, [["Rejoin", join.bind(_joined)], ["To the menu", back]])
 
 func _said(name: String, text: String) -> void:
 	said.append([name, text])

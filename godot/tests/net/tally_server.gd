@@ -6,7 +6,6 @@ extends Node
 var _service: NetService
 var _books := NetTally.new()
 var _done: int = 0
-var _people: Dictionary[int, String] = {}
 
 func _ready() -> void:
 	_service = NetService.new(get_tree())
@@ -16,11 +15,7 @@ func _physics_process(_dt: float) -> void:
 	var s := _service.server
 	s.step()
 	_books.watch(s)
-	for p in s.room.folk():
-		if p.there:
-			_people[p.id] = p.name
 	if s.finished > _done:
 		_done = s.finished
-		var wrong := _books.wrong(s.last_result, _people)
+		var wrong := _books.wrong(s.last_result)
 		print("TALLY %s%s" % ["right" if wrong.is_empty() else "wrong: " + "; ".join(wrong), NetTally.line(s.last_result)])
-		_people.clear()

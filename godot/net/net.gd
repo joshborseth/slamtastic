@@ -16,7 +16,7 @@ signal match_loading(info: Dictionary)
 signal match_began()
 signal snapshot(bytes: PackedByteArray)
 ## { winner, score: [a, b], players: [{ id, seat, team, name, bot, left, kills, deaths, assists, score, damage, obj_a, obj_b }], series: { wins: [a, b], next: mode or -1 } }.
-## `winner` is neither 0 nor 1 for a draw. `left` is for those who went before the end.
+## `winner` is neither 0 nor 1 for a draw. `left` is for those who went before the end; a bot with `left` stood in for somebody until they came. Nobody who came back is in it twice.
 signal match_over(result: Dictionary)
 ## The connection is gone, with a sentence for the player, or "" if they asked for it.
 signal left(why: String)
@@ -32,6 +32,10 @@ var my_id: int = 0
 var is_host: bool = false
 ## How long my line takes there and back, in ms. 0 for whoever hosts.
 var ping: int = 0
+## What a server knows me by when I come back into a match: then I have my place and my numbers again. Nobody else gets to hear it. Without one I am somebody new each time.
+var key: String = ""
+## When `left` is emitted: I was in and the line broke, so the server may still be there. False if somebody ended it, or nobody answered.
+var broken: bool = false
 
 ## How long somebody waits for an answer when they join, and after how long without a word the server is gone: in a match or a lobby, and while anybody loads, in ms.
 ## The server of somebody who hosts says nothing either while their own computer puts the map up.
@@ -116,13 +120,14 @@ func join(address: String, name: String = "") -> Error:
 	p.got.connect(func(_id: int, bytes: PackedByteArray) -> void: _hear(bytes))
 	p.gone.connect(func(_id: int) -> void:
 		if _pipe == p:
-			_lost("The connection to the server was lost." if _greeted else "Could not reach %s." % _address))
+			_cut())
 	return OK
 
 func leave() -> void:
 	if not _connected():
 		return
 	_end()
+	broken = false
 	lobby_changed.emit()
 	left.emit("")
 
@@ -132,7 +137,7 @@ func _connected() -> bool:
 func _hello(name: String) -> void:
 	if name != "":
 		_name = name
-	_tell({ "t": "hello", "v": NetServer.VERSION, "wire": MatchWire.VERSION, "made": ProjectSettings.get_setting("application/config/version", ""), "name": _name, "gun": _gun })
+	_tell({ "t": "hello", "v": NetServer.VERSION, "wire": MatchWire.VERSION, "made": ProjectSettings.get_setting("application/config/version", ""), "name": _name, "gun": _gun, "key": key })
 
 ## Out of everything, without a word to anybody here.
 func _end() -> void:
@@ -155,8 +160,14 @@ func _end() -> void:
 	_in = false
 	_early.clear()
 
-func _lost(why: String) -> void:
+## Nothing comes over the line any more.
+func _cut() -> void:
+	var was_in := _greeted
+	_lost("The connection to the server was lost." if was_in else "Could not reach %s." % _address, was_in)
+
+func _lost(why: String, broke: bool = false) -> void:
 	_end()
+	broken = broke
 	lobby_changed.emit()
 	left.emit(why)
 
@@ -347,9 +358,9 @@ func _physics_process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if not _greeted:
 		if now - _since > join_ms:
-			_lost("Could not reach %s." % _address)
+			_cut()
 	elif now - _heard > (loading_ms if lobby.get("phase") == "loading" else silent_ms):
-		_lost("The connection to the server was lost.")
+		_cut()
 
 func _exit_tree() -> void:
 	_end()

@@ -4,7 +4,7 @@ extends RefCounted
 ##   godot --path godot -- --screen=lobby
 ##   godot/tools/shot.sh res://app/main.tscn /abs/out.png 30 1280 720 --screen=lobby
 
-const ALL: PackedStringArray = ["home", "home-first", "join", "wait", "failed", "lobby", "lobby-guest", "practice", "loading", "loading-control", "classes", "pause", "chat", "results", "results-lost", "results-series", "stand-in", "typer", "bind", "ask",
+const ALL: PackedStringArray = ["home", "home-first", "join", "wait", "failed", "broken", "lobby", "lobby-guest", "practice", "loading", "loading-control", "classes", "pause", "chat", "results", "results-lost", "results-series", "results-stood-in", "results-stood-in-many", "stand-in", "typer", "bind", "ask",
 	"settings", "settings-controller", "settings-keys", "settings-video", "settings-sound", "settings-game", "credits", "credits-godot"]
 
 static func open(host: Node, name: String) -> void:
@@ -21,6 +21,10 @@ static func open(host: Node, name: String) -> void:
 		"home": pass
 		"join": App.show_page("join")
 		"wait": App.show_page("wait", { "address": "play.example.com" })
+		"broken":
+			App._joined = "192.168.1.20"
+			App.at = "match"
+			net.gone("The connection to the server was lost.", true)
 		"failed": App.ask("Disconnected", "Could not reach 192.168.1.20. Ask the host whether the lobby is open, and whether port 5290 (UDP) is let through to their computer.")
 		"settings":
 			App.show_page("settings", { "section": name.get_slice("-", 1).capitalize() if name.contains("-") else "Mouse" })
@@ -89,6 +93,10 @@ static func _match(net: MenuFakeNet, name: String) -> void:
 				net.lobby.series.game = 3
 				App.info.mode = 5
 				net.finish(0, [3, 1])
+			elif name.begins_with("results-stood-in"):
+				# Two sides in which people came and went, in the mode with the most columns.
+				App.info.mode = 5
+				net.finish(0, [3, 1], [["Bishop", 0], ["Castellan", 1], ["Dace", 1]] + ([["Greer", 1], ["Juno", 1], ["Quill", 0], ["Brandt", 0], ["Ferro", 0], ["Halloran the Bot", 0], ["Ibarra", 0]] if name.ends_with("many") else []))
 			else:
 				net.finish(1 if name == "results-lost" else 0, [217, 250] if name == "results-lost" else [250, 203])
 

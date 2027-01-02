@@ -17,6 +17,8 @@ var ping: int = 0
 var there: bool = false
 ## A bot that only came to fill a seat for a series. It goes when that is over.
 var filler: bool = false
+## What their game says to be known by when they come back, or "". Only the server knows it: whoever has it can take their place, so it is not in `state`.
+var key: String = ""
 
 func state() -> Dictionary:
 	return { "id": id, "name": name, "team": team, "seat": seat, "ready": ready or bot, "gun": gun, "bot": bot, "host": host, "ping": ping }

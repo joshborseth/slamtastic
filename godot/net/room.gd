@@ -22,7 +22,7 @@ var team_names: PackedStringArray = NetModes.TEAMS.duplicate()
 var crossed: bool = false
 ## Which side of the lobby attacks first in the first game played in rounds. In the next such game it is the other one.
 var first: int = 0
-## Which side somebody was on who has left, as sides of the lobby, by name. They find their way back to it.
+## Which side somebody was on who has left, as sides of the lobby, by their key, or by name if they have none. They find their way back to it.
 var _was: Dictionary[String, int] = {}
 var _next_id: int = 1
 
@@ -109,23 +109,28 @@ func _sit(p: NetPerson, seat: int) -> void:
 	p.team = seat / SIDE
 	people[p.id] = p
 
-## Somebody comes in: to the side they were on before, or else the one with fewer people. A bot makes room. Null if eight people are here.
-func enter(wanted: Variant) -> NetPerson:
+## Somebody comes in: to the side they were on before, or else the one with fewer people, and to this seat if it is on that side and can be had. A bot makes room. Null if eight people are here.
+func enter(wanted: Variant, key: String = "", wish: int = -1) -> NetPerson:
 	var name := tidy_name(wanted)
+	var known := key if key != "" else name
 	var a := count(0, true)
 	var b := count(1, true)
 	var team := 0 if a < b or (a == b and count(0) <= count(1)) else 1
-	if _was.has(name):
-		team = 1 - _was[name] if crossed else _was[name]
+	if _was.has(known):
+		team = 1 - _was[known] if crossed else _was[known]
 	if count(team, true) >= SIDE:
 		team = 1 - team
 	var seat := free_seat(team)
-	if seat < 0:
+	if wish >= 0 and wish / SIDE == team and (at(wish) == null or at(wish).bot):
+		seat = wish
+	elif seat < 0:
 		seat = _spare(team)
 		if seat < 0:
 			return null
+	if at(seat) != null:
 		people.erase(at(seat).id)
 	var p := NetPerson.new()
+	p.key = key
 	p.name = _own_name(name)
 	_sit(p, seat)
 	return p
@@ -155,10 +160,15 @@ func enter_bot(team: int, filler: bool) -> NetPerson:
 	_sit(p, seat)
 	return p
 
+## A bot that had made room has its seat again: whoever wanted it never sat down.
+func again(bot: NetPerson) -> void:
+	bot.name = _own_name(bot.name, bot)
+	people[bot.id] = bot
+
 func leave(p: NetPerson) -> void:
 	people.erase(p.id)
 	if not p.bot:
-		_was[p.name] = 1 - p.team if crossed else p.team
+		_was[p.key if p.key != "" else p.name] = 1 - p.team if crossed else p.team
 
 ## Puts somebody on the other side. A bot changes places with them if there is no room, people do not. False if they stay.
 func move(p: NetPerson, team: int) -> bool:

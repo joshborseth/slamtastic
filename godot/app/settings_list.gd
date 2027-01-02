@@ -73,6 +73,8 @@ static func _list() -> Array[Dictionary]:
 		# The class one had last, and the addresses one joined, the newest first.
 		_hidden("gun", 0),
 		_hidden("net/recent", []),
+		# What servers know this installation by: App.my_key().
+		_hidden("net/key", ""),
 
 		_pick("Video", "Screen", "video/mode", "Window", "fullscreen", [["Window", "window"], ["Borderless", "borderless"], ["Full screen", "fullscreen"]], "Full screen has the screen to itself and the least delay. Borderless fills it too and lets you change to another window at once. Both have the resolution of your desktop."),
 		_pick("Video", "Screen", "video/size", "Size of the window", "1600x900", [["1280 x 720", "1280x720"], ["1600 x 900", "1600x900"], ["1920 x 1080", "1920x1080"], ["2560 x 1440", "2560x1440"]], "Only in a window. For more frames a second in full screen, lower the resolution of the world below."),
