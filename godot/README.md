@@ -4,7 +4,7 @@ The same game as in the browser, in Godot: 4v4 on Foundry, with a server that de
 
 ## Play
 
-1. Get `Slamtastic.zip`. Until there are releases it is at the bottom of a run of the workflow [Godot](https://github.com/joshborseth/slamtastic/actions/workflows/godot.yml), under "Artifacts" (this needs a GitHub account).
+1. Get `Slamtastic.zip` from the newest entry on the [Releases](https://github.com/joshborseth/slamtastic/releases) page.
 2. Unzip the whole folder somewhere.
 3. Start `Slamtastic.exe`. Nobody has signed it, so Windows may say that it protected your computer: "More info", then "Run anyway".
 
@@ -15,7 +15,7 @@ It needs Windows 10 or 11, 64 bit. If no picture comes, update the driver of the
 
 The game uses port **5290**, over UDP; over TCP as well for those who join by a `ws://` address. In one house nothing has to be set up. Over the internet whoever hosts passes port 5290 on to their computer in their router.
 
-**A server without a window**: `Dedicated server.bat` in the folder, or `slamtastic-server -- --server` on Linux (the artifact `Slamtastic-Server-Linux`). Options: `--port 5290`, `--mode hp|snd|ctrl|tdm`, `--best 1|3|5`, `--bots 0-8`, `--skill 0-3`, `--auto`.
+**A server without a window**: `Dedicated server.bat` in the folder, or `slamtastic-server -- --server` on Linux (`Slamtastic-Server-Linux.tar` of the same release). Options: `--port 5290`, `--mode hp|snd|ctrl|tdm`, `--best 1|3|5`, `--bots 0-8`, `--skill 0-3`, `--auto`.
 
 ## Hosting
 
@@ -30,7 +30,7 @@ A match can be hosted from the menu ("Host a match") or by a server without a wi
 **On Linux** (64 bit; no screen, no graphics card, no Godot needed)
 
 ```sh
-chmod +x slamtastic-server                                   # once: it is the one file in the artifact Slamtastic-Server-Linux that matters
+tar -xf Slamtastic-Server-Linux.tar                          # from the same release as the game: the server only lets in its own build
 ./slamtastic-server --headless -- --server --ready all       # the lone -- belongs there: what follows it is for the game and not for the engine
 sudo ufw allow 5290                                          # only if there is a firewall, here ufw: UDP and TCP
 ```
@@ -88,6 +88,7 @@ tools/godot/build.sh                     # the build: godot/build/windows/Slamta
 - An exported game refuses a scene on its command line. `tools/godot/check.sh` and `check.ps1` therefore lay an `override.cfg` with another main scene next to it.
 - The `Slamtastic.zip` to give to people is the one CI makes on Windows (`tools/godot/export.ps1`): only there can Godot put Direct3D 12's compiled shaders into it. The one from `build.sh` is the same game, but compiles them at its first start: on GitHub's Windows, without a graphics card, the first match then took 116 seconds to load and not 78, and 65 from the second start on.
 - `.github/workflows/godot.yml` builds all of it, then starts, tests and draws the game on real Windows, and says at each step what that proves.
+- A release: push a tag `windows-<version>`, such as `windows-0.1.0`. The workflow builds and checks that commit, and puts `Slamtastic.zip` and the Linux server on the Releases page. The build calls itself by the tag, and a server only lets in players with the same build, so whoever runs a server updates it with every release.
 - Windows begins with Direct3D 12, then tries Vulkan, OpenGL 3.3 and Direct3D 11 (ANGLE) by itself. The last two use Godot's plainer Compatibility renderer: a shader has to work there too.
 
 ## Quality levels
