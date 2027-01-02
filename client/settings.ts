@@ -4,7 +4,7 @@ import type { Quality } from './gfx/view.ts'
 import { HELD, PRESSED, ALWAYS, type Ways } from './input/legs.ts'
 import { LAYOUTS, OWN_LAYOUT, type Buttons } from './input/layouts.ts'
 import { inHand, tidyClasses, tidyLoad, type Classes, type Load } from '../shared/classes.ts'
-import { plain, tidyCamos, tidyLook, type Look } from '../shared/look.ts'
+import { FIRST_WEAR, OPERATORS, plain, tidyCamos, tidyLook, type Look } from '../shared/look.ts'
 import type { Queue } from '../shared/net.ts'
 
 export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' | 'sprint' | 'fire' | 'ads' | 'reload' | 'swap' | 'first' | 'second' | 'melee' | 'nade' | 'tac' | 'use' | 'ping' | 'inspect' | 'scores' | 'map' | 'lookLeft' | 'lookRight' | 'lookUp' | 'lookDown'
@@ -25,7 +25,7 @@ export const SCOPES = [1.7, 3] as const
 const camos = tidyCamos(null)
 const held = (c: Classes): { classes: Classes; load: Load; gun: number; kit: number } => ({ classes: c, load: tidyLoad(c.list[c.at]), ...inHand(c.list[c.at]) })
 export const defaults = {
-  name: '', look: { ...plain(), gunCamo: camos[0], sideCamo: camos[4] }, camos, seenIntro: false, /** First steps were taken, or left out. */ taught: false, /** Who runs beside us in the races of the Range: our own best, or the first of the leaderboard. */ against: 'best' as 'best' | 'first', /** The ranked queue home shows. */ queue: 'squad' as Queue,
+  name: '', look: { ...plain(), gunCamo: camos[0], sideCamo: camos[4] }, camos, seenIntro: false, /** The soldier of an older page was changed for today's first operator, if nobody had dressed it. */ operators: false, /** First steps were taken, or left out. */ taught: false, /** Who runs beside us in the races of the Range: our own best, or the first of the leaderboard. */ against: 'best' as 'best' | 'first', /** The ranked queue home shows. */ queue: 'squad' as Queue,
   /** `load` is always the class in hand, and `gun` and `kit` the gun it begins with: see `hold`. */
   ...held(tidyClasses(null)),
   /** How the legs are told what to do: see input/legs.ts. */
@@ -66,7 +66,11 @@ function load(): Settings {
     for (const [now, was] of [['sensMid', 'sensAds'], ['sensFar', 'sensAds'], ['padMid', 'padAds'], ['padFar', 'padAds'], ['deadMove', 'dead'], ['marks', 'effects'], ['ambient', 'effects']]) if (x[now] === undefined && typeof x[was] === 'number') out[now] = x[was]
     const camos = tidyCamos(x.camos)
     Object.assign(out, held(tidyClasses(x.classes, x.gun)))
-    out.camos = camos; out.look = { ...(x.look ? tidyLook(x.look) : plain()), gunCamo: camos[out.gun as number] ?? 0, sideCamo: camos[4] }
+    const worn = x.look ? tidyLook(x.look) : plain()
+    // Whoever never dressed their soldier wore what everybody wore: they get today's first operator, once.
+    if (!x.operators && Object.entries(FIRST_WEAR).every(([k, v]) => worn[k as keyof Look] === v)) Object.assign(worn, OPERATORS[0].wear)
+    out.operators = true
+    out.camos = camos; out.look = { ...worn, gunCamo: camos[out.gun as number] ?? 0, sideCamo: camos[4] }
     return out as Settings
   } catch { return { ...defaults, ...held(tidyClasses(null)), look: { ...defaults.look }, camos: [...camos], keys: { ...KEYS }, keys2: { ...KEYS2 }, buttons: {} } }
 }

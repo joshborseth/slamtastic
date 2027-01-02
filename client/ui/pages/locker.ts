@@ -1,6 +1,6 @@
 /** The locker: your soldier and your card, each large in the light while you change it. What guns wear is chosen where they are: in the class editor. */
 import type { App } from '../../app.ts'
-import { anyLook, CAMOS, CARDS, COLORS, FACES, HEADS, KITS, MASKS, PACKS, PATCHES, TITLES, WINS, type Look } from '../../../shared/look.ts'
+import { anyLook, CAMOS, CARDS, COLORS, FACES, HEADS, KITS, MASKS, OPERATORS, operatorOf, PACKS, PATCHES, TITLES, WINS, type Look } from '../../../shared/look.ts'
 import { playerCard } from '../card.ts'
 import { cardArt } from '../cardart.ts'
 import { emblem, patchId } from '../emblems.ts'
@@ -26,7 +26,10 @@ export function locker(app: App): Page {
   const fits = (key: Fit & keyof Look, list: readonly string[], cls = '') => tiles(cls, list, k[key], i => { put(key, i); if (key === 'win') app.stage.move(i) }, () => h('canvas'), 'fit')
   const colour = (title: string, now: string, set: (c: string) => void) => { const box = h('div', { class: 'tile-grid colours' }, ...COLORS.map((c, i) => { const b = h('button', { type: 'button', class: `tile colour ${c === now ? 'on' : ''}`, style: `--c:${c}`, key: `${title}${i}`, label: `${title} ${i + 1}`, onclick: () => { on(box, b); set(c) } }); return b })); box.dataset.group = title; return h('div', { style: 'display:grid;gap:.6em' }, h('h3', {}, title), box) }
 
+  /** A whole soldier at once: the face, the build and the card stay one's own. */
+  const whole = () => tiles('few', OPERATORS.map(o => o.name), operatorOf(k), i => { if (operatorOf(k) === i) return; keep(); Object.assign(k, OPERATORS[i].wear); app.dress(); name() }, () => h('canvas'), 'fit')
   const soldier: Shelf[] = [
+    { name: 'Operator', now: () => OPERATORS[operatorOf(k)]?.name ?? 'Your own', shot: 'body', turn: 0.3, fit: 'op', make: () => [whole(), h('p', { class: 'fine' }, 'A whole soldier at once. Change any part of it on the other shelves.')] },
     { name: 'Face', now: () => FACES[k.face], shot: 'face', fit: 'face', make: () => [fits('face', FACES)] },
     { name: 'Headgear', now: () => HEADS[k.head], shot: 'face', turn: 0.35, fit: 'head', make: () => [fits('head', HEADS)] },
     { name: 'Mask', now: () => MASKS[k.mask], shot: 'face', turn: 0.2, fit: 'mask', make: () => [fits('mask', MASKS)] },
