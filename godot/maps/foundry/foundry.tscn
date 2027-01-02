@@ -1,0 +1,98 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://maps/foundry/foundry.gd" id="1"]
+[ext_resource type="ArrayMesh" path="res://maps/foundry/brushes.res" id="2"]
+[ext_resource type="Shader" path="res://shaders/sky.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://maps/foundry/sky.webp" id="4"]
+[ext_resource type="Texture2D" path="res://maps/foundry/sky_light.hdr" id="5"]
+[ext_resource type="CompressedTexture3D" path="res://maps/foundry/film.png" id="6"]
+[ext_resource type="ArrayOccluder3D" path="res://maps/foundry/walls.res" id="7"]
+[ext_resource type="PackedScene" path="res://maps/foundry/props/props.tscn" id="8"]
+
+[sub_resource type="ShaderMaterial" id="sky_look"]
+shader = ExtResource("3")
+shader_parameter/picture = ExtResource("4")
+shader_parameter/light = ExtResource("5")
+shader_parameter/turn = -0.10813
+shader_parameter/power = 1.25
+shader_parameter/light_power = 1.7
+shader_parameter/to_sun = Vector3(0.578922, 0.667987, 0.467591)
+shader_parameter/glow = Vector3(1.0667, 0.9167, 0.7167)
+shader_parameter/air_sun = Vector3(0.7145, 0.7808, 0.9269)
+shader_parameter/air_side = Vector3(0.5125, 0.5957, 0.7619)
+shader_parameter/air_away = Vector3(0.8993, 0.9307, 1.0072)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_look")
+process_mode = 1
+
+[sub_resource type="Environment" id="air"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.68, 0.76, 1)
+ambient_light_energy = 0.5
+reflected_light_source = 2
+tonemap_mode = 1
+tonemap_exposure = 0.9
+tonemap_white = 16.0
+ssao_enabled = true
+ssao_radius = 0.75
+ssao_intensity = 1.5
+ssao_power = 1.5
+glow_enabled = true
+glow_levels/2 = 0.6
+glow_levels/3 = 0.6
+glow_levels/4 = 0.4
+glow_levels/5 = 0.2
+glow_intensity = 0.12
+glow_hdr_threshold = 2.0
+glow_hdr_scale = 1.0
+glow_blend_mode = 0
+fog_enabled = true
+fog_light_color = Color(0.82, 0.87, 0.95, 1)
+fog_density = 0.0009
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_color_correction = ExtResource("6")
+
+[node name="Foundry" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Brushes" type="MeshInstance3D" parent="."]
+layers = 1024
+gi_mode = 0
+mesh = ExtResource("2")
+
+[node name="Props" parent="." instance=ExtResource("8")]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.628337, -0.519655, 0.578922, 0.000000, 0.744173, 0.667987, -0.777941, -0.419721, 0.467591, 0, 30, 0)
+light_color = Color(1, 0.9354, 0.8389, 1)
+light_energy = 2.0372
+light_bake_mode = 0
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.2
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.22
+directional_shadow_max_distance = 80.0
+
+[node name="Air" type="WorldEnvironment" parent="."]
+environment = SubResource("air")
+
+[node name="PlaceLight" type="LightmapGI" parent="."]
+
+[node name="Walls" type="OccluderInstance3D" parent="."]
+occluder = ExtResource("7")
+
+[node name="Hall" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+size = Vector3(26.6, 8.2, 16.6)
+origin_offset = Vector3(-6, -1.6, 1.5)
+blend_distance = 0.8
+max_distance = 60.0
+interior = true
+reflection_mask = 1047551
+cull_mask = 524287
+ambient_mode = 0
