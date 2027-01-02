@@ -14,11 +14,11 @@ export type Look = {
   card: number; title: number
 }
 export const FACES = ['Rook', 'Slate', 'Hale', 'Vance', 'Cole', 'Onyx', 'Wren', 'Sable', 'Flint', 'Dune', 'Frost', 'Marsh', 'Ember', 'Lark']
-export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret']
-export const MASKS = ['None', 'Balaclava', 'Respirator', 'Shemagh', 'Shades', 'Skull', 'Breather', 'Goggles']
-export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon']
+export const HEADS = ['Bare head', 'Assault helmet', 'Night vision', 'Patrol helmet', 'Headset', 'Field cap', 'Beanie', 'Hood', 'Visor helmet', 'Beret', 'Raid helmet', 'Quad goggles', 'Ragged hood']
+export const MASKS = ['None', 'Balaclava', 'Respirator', 'Shemagh', 'Shades', 'Skull', 'Breather', 'Goggles', 'Gas mask', 'Steel face', 'Demon']
+export const KITS = ['Light rig', 'Plate carrier', 'Heavy armor', 'Recon', 'Siege armor', 'Raider', 'Shroud', 'Field jacket']
 /** What is carried on the back. */
-export const PACKS = ['Plates only', 'Radio', 'Breacher', 'Medic', 'Assault pack']
+export const PACKS = ['Plates only', 'Radio', 'Breacher', 'Medic', 'Assault pack', 'Patrol pack']
 /** Patterns for cloth. */
 export const CAMOS = ['Plain', 'Woodland', 'Digital', 'Tiger', 'Splinter', 'Fleck', 'Brush', 'Contour', 'Hex']
 /** Patterns for guns: the first ones take the gun's colour, the rest bring their own. The last nine are for winners: one for each division, a wreath, and what falls from the roof after a final. Everybody has them all. */
@@ -30,30 +30,32 @@ export const WINS = ['At ease', 'Salute', 'Fist pump', 'Arms up', 'Slow clap', '
 /** The player's card: what lies behind the patch and the name, and the line under it. */
 export const CARDS = ['Slate', 'Signal', 'Blueprint', 'Red Alert', 'Hazard', 'Contour', 'Blue Hour', 'Gold Coast', 'Night Shift', 'Forge', 'Carbon', 'Digital', 'Radar', 'Sunburst', 'Storm Front', 'Splinter', 'Checkpoint', 'Afterburner', 'Deep Water', 'Medal Case']
 export const TITLES = ['Recruit', 'Point Man', 'First In', 'Last Out', 'Route Runner', 'Anchor', 'Entry Man', 'Shot Caller', 'Hill Keeper', 'Wire Cutter', 'One Shot', 'Long Shot', 'Door Kicker', 'Quiet One', 'Loose Cannon', 'Old Hand', 'Night Owl', 'Heavy Hitter', 'No Reload', 'Clean Sheet', 'Overtime', 'Hard Target', 'Crowd Control', 'Slammer']
-export const COLORS = ['#5b5f45', '#8a7a57', '#3b4149', '#22262a', '#6b3a2e', '#2f4d5f', '#a59d8a', '#4d5a3c', '#7a2430', '#c98a2b', '#d9d6cd', '#51406e']
+export const COLORS = ['#5b5f45', '#8a7a57', '#3b4149', '#22262a', '#6b3a2e', '#2f4d5f', '#a59d8a', '#4d5a3c', '#7a2430', '#c98a2b', '#d9d6cd', '#51406e', '#101215']
+/** What a whole soldier is made of, apart from who it is and what is carried. */
+export type Wear = Pick<Look, 'head' | 'mask' | 'kit' | 'pack' | 'cloth' | 'vest' | 'gear' | 'camo'>
+const [BLACK, COAL, SLATE, OLIVE, TAN, SAND, WHITE] = ['#101215', '#22262a', '#3b4149', '#5b5f45', '#8a7a57', '#a59d8a', '#d9d6cd']
+/** Whole soldiers, each thought out as one, with the face covered: head, mask, kit, back, cloth, vest, gear and camo in the order of the lists above. Black and slate with one thing to remember each by. The first is what a new player wears; whoever is dressed by chance gets one of them. */
+export const OPERATORS: readonly { name: string; wear: Wear }[] = ([
+  ['Nightjar', 11, 1, 0, 0, COAL, BLACK, BLACK, 0], ['Grim', 10, 5, 5, 5, BLACK, BLACK, BLACK, 0], ['Vapor', 10, 8, 7, 0, SLATE, BLACK, BLACK, 0], ['Ronin', 7, 10, 0, 0, BLACK, COAL, BLACK, 0],
+  ['Anvil', 10, 9, 2, 0, BLACK, SLATE, BLACK, 0], ['Widow', 11, 10, 7, 0, COAL, BLACK, BLACK, 7], ['Plague', 12, 8, 6, 0, SLATE, BLACK, BLACK, 0], ['Whiteout', 11, 5, 2, 0, WHITE, SLATE, COAL, 4],
+  ['Hollow', 12, 5, 6, 0, BLACK, COAL, BLACK, 0], ['Bulwark', 11, 8, 2, 0, COAL, BLACK, BLACK, 8], ['Sirocco', 11, 3, 6, 0, SAND, TAN, COAL, 0], ['Scar', 7, 9, 0, 0, TAN, COAL, BLACK, 0],
+] as const).map(([name, head, mask, kit, pack, cloth, vest, gear, camo]) => ({ name, wear: { head, mask, kit, pack, cloth, vest, gear, camo } }))
+/** Which of them a soldier is, or -1 for one dressed by hand. */
+export const operatorOf = (l: Wear) => OPERATORS.findIndex(({ wear }) => (Object.keys(wear) as (keyof Wear)[]).every(k => wear[k] === l[k]))
+/** What everybody wore before there were whole soldiers to choose. */
+export const FIRST_WEAR: Wear = { head: 1, mask: 0, kit: 1, pack: 0, cloth: OLIVE, vest: SLATE, gear: COAL, camo: 1 }
 export const plain = (): Look => ({
-  face: 1, build: 0.5, head: 1, mask: 0, kit: 1, pack: 0, cloth: '#5b5f45', vest: '#3b4149', gear: '#22262a', camo: 1, gun: '#3b4149', gunCamo: 0, sideCamo: 0, patch: 2, tag: '', win: 0, card: 0, title: 0,
+  face: 1, build: 0.5, ...OPERATORS[0].wear, gun: '#3b4149', gunCamo: 0, sideCamo: 0, patch: 2, tag: '', win: 0, card: 0, title: 0,
 })
-/** What goes together: cloth, vest, gear and patterns of one place and one trade. A soldier who was drawn from a hat looks like nobody. */
-const DRESS: readonly { cloth: readonly string[]; vest: readonly string[]; gear: readonly string[]; camo: readonly number[] }[] = [
-  { cloth: ['#4d5a3c', '#5b5f45'], vest: ['#5b5f45', '#8a7a57'], gear: ['#22262a', '#5b5f45'], camo: [1, 1, 5, 3, 0] },
-  { cloth: ['#a59d8a', '#8a7a57'], vest: ['#8a7a57', '#5b5f45'], gear: ['#5b5f45', '#8a7a57', '#3b4149'], camo: [2, 5, 6, 0] },
-  { cloth: ['#22262a', '#3b4149'], vest: ['#22262a', '#3b4149'], gear: ['#22262a'], camo: [0, 0, 7, 3] },
-  { cloth: ['#2f4d5f', '#3b4149'], vest: ['#22262a', '#3b4149'], gear: ['#22262a'], camo: [0, 2, 4] },
-  { cloth: ['#d9d6cd', '#a59d8a'], vest: ['#3b4149', '#a59d8a'], gear: ['#3b4149', '#22262a'], camo: [4, 6, 2] },
-]
-/** Head and face, in the order of `HEADS` and `MASKS`: what soldiers wear together. */
-const TOPS = [[1, 0], [1, 1], [1, 4], [1, 5], [2, 0], [2, 1], [3, 3], [3, 4], [3, 2], [4, 0], [4, 4], [4, 1], [5, 4], [5, 0], [6, 1], [6, 0], [6, 5], [7, 1], [8, 0], [9, 0]] as const
 const pick = <T,>(l: readonly T[], r: () => number) => l[Math.floor(r() * l.length)]
-/** Somebody new, dressed so that it goes together. Everything else is there to be chosen by hand. */
+/** Somebody new: one of the whole soldiers, with a face and a card of their own. Everything else is there to be chosen by hand. */
 export function anyLook(seed = Math.random()): Look {
   let n = Math.floor(seed * 2147483646) + 1
   const r = () => (n = (n * 48271) % 2147483647) / 2147483647
   r()
   const at = (l: readonly unknown[]) => Math.floor(r() * l.length)
-  const dress = pick(DRESS, r), [head, mask] = pick(TOPS, r)
   return {
-    face: at(FACES), build: r(), head, mask, kit: at(KITS), pack: at(PACKS), cloth: pick(dress.cloth, r), vest: pick(dress.vest, r), gear: pick(dress.gear, r), camo: pick(dress.camo, r),
+    face: at(FACES), build: r(), ...pick(OPERATORS, r).wear,
     gun: pick(COLORS, r), gunCamo: at(GUN_CAMOS), patch: at(PATCHES), tag: '', win: at(WINS), card: at(CARDS), title: at(TITLES), sideCamo: at(GUN_CAMOS),
   }
 }

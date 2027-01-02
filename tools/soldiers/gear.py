@@ -1,4 +1,4 @@
-"""Step 4. What goes on the head: nine kinds of headgear and seven masks, each made to fit all fourteen heads.
+"""Step 4. What goes on the head: nine kinds of headgear and, in masks.py and fierce.py, what covers the face, each made to fit all fourteen heads.
 
 uv run --with numpy,scipy,pillow python3 -I tools/soldiers/gear.py <assets folder> <scratch folder> [which]
 """
@@ -85,8 +85,8 @@ def fitted(co, tri, scale, gap, at=(0, 0, 0), low=-.25, tight=.3):
     return lambda q: moved(best.x, q)
 
 
-def cap(p, slack=.004):
-    """How near it comes to the middle of the head in each direction: whatever is under it has to be smaller. In millimetres, 0 where it leaves the head alone."""
+def cap(p, slack=.004, neck=False):
+    """How near it comes to the middle of the head in each direction: whatever is under it has to be smaller. In millimetres, 0 where it leaves the head alone. `neck`: it goes into the collar, and the skin below its hem stays inside as well."""
     # What closes a hat from below says nothing about the head in it.
     T = p['co'][p['tri']]
     n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
@@ -102,6 +102,11 @@ def cap(p, slack=.004):
     fine = fine.reshape(HIGH, 3, WIDE, 3).transpose(0, 2, 1, 3).reshape(HIGH, WIDE, 9)
     r = np.where((fine < .26).sum(-1) >= 7, fine.min(-1), 9)
     r = np.where(r < .26, np.clip((r - slack) * 1000, 1, 255), 0)
+    if neck:
+        for c in r.T:
+            on = np.flatnonzero(c)
+            if len(on) > 1:
+                c[:on[0]] = min(c[on[0]], c[on[1]]) - 3
     return base64.b64encode(r.astype(np.uint8).tobytes()).decode()
 
 
@@ -194,10 +199,10 @@ box = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 ARMS = [[(1215, 1138), (1326, 1100), (1340, 1136), (1229, 1178)]]
 
 
-def done(name, p, most=None, cover=True, band=0., **more):
+def done(name, p, most=None, cover=True, band=0., neck=False, **more):
     p.setdefault('band', np.full(len(p['co']), band))
     if cover:
-        more['cap'] = np.array(cap(p))
+        more['cap'] = np.array(cap(p, neck=neck))
     if most:
         more['most'] = most
     save(name, p, **more)
@@ -253,14 +258,21 @@ def assault():
     lo, hi = glass_co.min(0) - [.012, .014, .02], glass_co.max(0) + [.012, .014, .012]
     mid = np.stack([w['co'][tv[isle == j]].reshape(-1, 3).mean(0) for j in range(isle.max() + 1)])
     big = np.stack([np.ptp(w['co'][tv[isle == j]].reshape(-1, 3), axis=0) for j in range(isle.max() + 1)])
-    eye = (np.abs(mid[:, 1] - glass_co[:, 1].mean()) < .034) & (mid[:, 2] < hi[2]) & (big[:, 1] < .09)
+    eye = (np.abs(mid[:, 1] - glass_co[:, 1].mean()) < .034) & (mid[:, 2] < hi[2]) & (big[:, 1] < .1)
     rim = eye[isle]
-    # The microphone is half as big and stops at the corner of the mouth.
-    for j in np.flatnonzero((mid[:, 1] < 1.66) & (mid[:, 2] < -.17)):
+    # The microphone is half as big. It and the wire it is on are bent down, or they look like a moustache.
+    ends = (mid[:, 1] < 1.66) & (mid[:, 2] < -.17)
+    wire = (mid[:, 1] > 1.645) & (mid[:, 1] < 1.675) & (mid[:, 2] < -.1) & (mid[:, 0] < -.03) & (big[:, 2] > .1)
+    print('   microphone', np.flatnonzero(ends), np.flatnonzero(wire))
+    for j in np.flatnonzero(ends | wire):
         v = np.unique(tv[isle == j])
-        w['co'][v] = (w['co'][v] - [-.027, 1.64, -.196]) * .5 + [-.029, 1.638, -.192]
+        c = w['co'][v]
+        if ends[j]:
+            c = (c - [-.027, 1.64, -.196]) * .5 + [-.029, 1.638, -.192]
+        t = np.clip((c[:, :1] + .106) / .078, 0, 1.1) ** 2
+        w['co'][v] = c + t * [-.012, -.030, .020]
     print('   goggles', rim.sum(), 'of', len(rim))
-    done('head1', stiff(part(w, tv[~rim], tl[~rim], isle[~rim], onto(0), 8)), 4200)
+    done('head1', stiff(part(w, tv[~rim], tl[~rim], isle[~rim], onto(0), 8)), 3000)
     g = placed(glass, move)
     a = part(w, tv[rim], tl[rim], isle[rim], onto(0), 8)
     gv, gl, gi = own(g)
@@ -320,7 +332,7 @@ def visor():
     o[0], o[2] = np.where(glass[..., None], .13, o[0]), np.where(glass, .07, o[2])
     o[1] = np.where(glass[..., None], [.5, .5, 1], o[1])
     w = placed(d, move)
-    done('head8', stiff(part(w, tv, tl, isle, onto(0), 9, (kind & 127)[isle])), 5200)
+    done('head8', stiff(part(w, tv, tl, isle, onto(0), 9, (kind & 127)[isle])), 3600)
     Tile('h8').lay(o).save()
 
 

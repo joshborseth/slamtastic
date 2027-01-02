@@ -63,15 +63,16 @@ def skin(long, k):
 
 
 def collars(rows):
-    """How much room the four uniforms leave round the neck, in the same rows and columns."""
+    """How much room the uniforms leave round the neck, in the same rows and columns."""
     g = np.full((rows, TURN), 9.)
-    for i in range(4):
+    for i in (1, 3, 4, 5):
         p = np.load(f'{MADE}/kit{i}.npz')
         T = p['co'][p['tri']]
         near = (np.hypot(T[..., 0], T[..., 2] - AXIS).max(1) < .15) & (T[..., 1].min(1) > 1.45)
         d = points(p['co'], p['tri'][near], 200000) - MIDST
         j, k = np.round((A - d[:, 1]) / STEP).astype(int), np.round((np.arctan2(d[:, 0], -d[:, 2]) / (2 * np.pi) + .5) * TURN).astype(int) % TURN
-        ok = j < rows
+        # The high collars of the last two stand off the chin: there only the throat counts. What bodies.py makes is not asked at all: its neck guard stands before the chin, and its knitted collars give way (`throat` in wardrobe.ts).
+        ok = (j < rows) & ((i < 4) | (j > .322 / STEP))
         np.minimum.at(g, (j[ok], k[ok]), np.hypot(d[ok, 0], d[ok, 2]))
     return minimum_filter(g, 7, mode=('nearest', 'wrap'))
 
@@ -131,7 +132,7 @@ def finish(name, co, nor, tri, phi, t, long, wale, put, layer):
     # The shader draws stitches 3.2 mm wide.
     cuv = np.stack([np.abs(phi) * R0, t], -1) * .0032 / wale
     p = dict(co=co, nor=nor, uv=put(uv), cuv=cuv, W=headed(co), tri=tri, layer=np.full(n, layer), kind=np.full(n, KNIT), isle=np.zeros(n, int))
-    done(name, p)
+    done(name, p, neck=name in ('mask1', 'mask5'))
 
 
 def sheet_grid(long):
@@ -181,7 +182,7 @@ def thread(along, pitch):
 
 
 def balaclava(t, dst):
-    LONG = .368
+    LONG = .384
     base, rows = skin(LOW, .72), int(LOW / STEP) + 2
     s, phi = np.arange(rows)[:, None] * STEP, (np.arange(TURN) / TURN * 2 - 1)[None] * np.pi
     jaw = .262 - .02 * smooth(.7, 1.8, np.abs(phi))
@@ -189,7 +190,7 @@ def balaclava(t, dst):
     folds = noise(4, rows, .0055, 26) * .0013 * smooth(-.012, .022, s - jaw) + noise(9, rows, .011, 9) * .0005 * smooth(.17, .2, s)
     base = base + folds * (1 + .4 * np.cos(phi))
     # It is tucked into the collar, whichever that is.
-    base = G(np.minimum(base, np.maximum(collars(rows) - .0065, .045)), (2.5, 2), mode=('nearest', 'wrap'))
+    base = G(np.minimum(base, np.maximum(collars(rows) - .0045, .045)), (2.5, 2), mode=('nearest', 'wrap'))
 
     # The slot for the eyes: lower over the outer corners, higher over the bridge of the nose. Told in metres across and down.
     def rim(a):
@@ -232,7 +233,7 @@ def balaclava(t, dst):
     # The neck is ribbed, so that it stays up. So is the band round the eyes.
     neck = smooth(.006, .014, t_ - .278 + .02 * smooth(.7, 1.8, phi))
     rib = np.cos(phi * R0 / .0042 * 2 * np.pi)
-    h += neck * np.tanh(rib * 1.6) * .00042
+    h += neck * np.tanh(rib * 1.6) * .00012
     band = smooth(.0002, .0012, d) * (1 - smooth(.0118, .0128, d))
     h += band * np.tanh(np.cos(along / .0036 * 2 * np.pi) * 1.4) * .00016
     # Two rows of thread hold the hem.
